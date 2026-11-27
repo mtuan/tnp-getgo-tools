@@ -120,6 +120,7 @@ export function DynamicQuestionAi({
   hasGeneratedExplanation = false,
   onApply,
   onHistoryOpen,
+  withinForm = false,
 }: {
   record: ContestQuizQuestionRecord;
   context: Record<string, unknown>;
@@ -130,6 +131,7 @@ export function DynamicQuestionAi({
   hasGeneratedExplanation?: boolean;
   onApply(record: ContestQuizQuestionRecord): void;
   onHistoryOpen(): void;
+  withinForm?: boolean;
 }) {
   const toast = useToast();
   const previewCopy = (locale === "vi" ? vi : en).aiFixPreview;
@@ -263,8 +265,8 @@ export function DynamicQuestionAi({
     if (version !== requestVersion.current) return;
     onApply(candidate);
   }
-  async function submit(event: FormEvent) {
-    event.preventDefault();
+  async function submit(event?: FormEvent) {
+    event?.preventDefault();
     if (busy) return;
     if (mode === "fix" && !instructions.trim()) {
       toast.show({
@@ -436,11 +438,15 @@ export function DynamicQuestionAi({
     });
     void window.getgo.cancelDynamicQuestionAi().catch(() => undefined);
   }
+  const FormElement = withinForm ? "div" : "form";
   return (
     <ui.Panel
       className={`ai-generator-panel ai-generator-compact ${busy ? "is-processing" : ""}`}
     >
-      <form className="ai-generator-form" onSubmit={submit}>
+      <FormElement
+        className="ai-generator-form"
+        onSubmit={withinForm ? undefined : submit}
+      >
         {busy ? (
           <div className="ai-generator-processing">
             <span className="mini-spinner" />
@@ -480,8 +486,9 @@ export function DynamicQuestionAi({
                     <Wrench size={15} />
                   )
                 }
-                type="submit"
+                type={withinForm ? "button" : "submit"}
                 variant="solid"
+                onClick={withinForm ? () => void submit() : undefined}
               >
                 {mode === "generate"
                   ? "Generate"
@@ -509,7 +516,7 @@ export function DynamicQuestionAi({
             )}
           </>
         )}
-      </form>
+      </FormElement>
       {rejectedFix && (
         <section
           className="ai-fix-rejected-preview"

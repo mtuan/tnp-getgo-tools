@@ -420,6 +420,16 @@ export function renderQuizOverview(context: QuizOverviewContext) {
             questions={questionRecords as ContestQuizQuestionRecord[]}
             activeQuestionNumber={questions[compareQuestionIndex]?.number}
             sharedCode={quiz.sharedCode}
+            locale={locale}
+            questionPathPrefix={`${quiz.relativePath}/questions`}
+            editorContext={{
+              contestId: quiz.contest,
+              quizId: quiz.id,
+              title: quiz.title,
+              year: quiz.year,
+              grade: quiz.grade,
+              round: quiz.round,
+            }}
             supportedLanguages={quiz.supportedLanguages ?? ["en", "vi"]}
             copy={compareCopy}
             onToggleReviewed={async (record, stage, reviewed) => {
@@ -477,6 +487,34 @@ export function renderQuizOverview(context: QuizOverviewContext) {
               } catch (cause) {
                 toast.show({
                   title: compareCopy.staticSaveFailed,
+                  description: cause instanceof Error ? cause.message : String(cause),
+                  variant: "error",
+                });
+                throw cause;
+              }
+            }}
+            onSaveDynamicQuestion={async (record) => {
+              const nextRecord = withQuestionStatus({
+                ...record,
+                reviewStages: {
+                  static: Boolean(record.reviewStages?.static),
+                  dynamic: false,
+                },
+              }, "pending");
+              try {
+                const saved = await managerApi.saveQuizQuestion(quiz.manifestPath, nextRecord);
+                setQuestionRecords((current: ContestQuizQuestionRecord[]) =>
+                  current.map((question) =>
+                    String(question.question_no) === String(saved.question_no) ? saved : question,
+                  ),
+                );
+                toast.show({
+                  title: compareCopy.dynamicSaved,
+                  description: compareCopy.dynamicSavedDescription.replace("{number}", String(saved.question_no)),
+                });
+              } catch (cause) {
+                toast.show({
+                  title: compareCopy.dynamicSaveFailed,
                   description: cause instanceof Error ? cause.message : String(cause),
                   variant: "error",
                 });

@@ -1,5 +1,5 @@
 import { Component, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
-import { Asterisk, Check, CheckCircle2 } from "lucide-react";
+import { Asterisk, Check, CheckCircle2, ImagePlus, Images, Trash2, Upload } from "lucide-react";
 import {
   formatAuthoringChoice,
   type RuntimeQuestion,
@@ -23,16 +23,27 @@ export type QuestionPreviewEditor = {
     vietnameseExplanation: string;
     choiceLabel: string;
     choiceActions: string;
+    imageActions: string;
+    addImage: string;
     setCorrectChoice: string;
     setOtherChoice: string;
     clearOtherChoice: string;
-    otherChoiceState: string;
+    chooseExtractedImage: string;
+    uploadImage: string;
+    deleteImage: string;
   };
   onQuestionTextChange(language: "en" | "vi", value: string): void;
   onExplanationChange(language: "en" | "vi", value: string): void;
   onChoiceChange(label: string, value: string): void;
   onSetCorrectChoice(label: string): void;
   onSetOtherChoice(label: string | undefined): void;
+  onChooseExtractedImage?(label: string): void;
+  onUploadImage(label: string): void;
+  onChooseExtractedQuestionImage?(index: number): void;
+  onUploadQuestionImage(index: number): void;
+  onDeleteQuestionImage(index: number): void;
+  onAddExtractedQuestionImage?(): void;
+  onUploadNewQuestionImage(): void;
 };
 
 function InlineEditableText({ value, label, className = "", onChange }: {
@@ -42,6 +53,7 @@ function InlineEditableText({ value, label, className = "", onChange }: {
   onChange(value: string): void;
 }) {
   const element = useRef<HTMLDivElement>(null);
+  const preserveSelectionOnMouseUp = useRef(false);
   useLayoutEffect(() => {
     if (!element.current || document.activeElement === element.current) return;
     if (element.current.innerText !== value) element.current.innerText = value;
@@ -55,6 +67,23 @@ function InlineEditableText({ value, label, className = "", onChange }: {
     aria-label={label}
     aria-multiline="true"
     data-placeholder={label}
+    onPointerDown={(event) => {
+      preserveSelectionOnMouseUp.current = document.activeElement !== event.currentTarget;
+    }}
+    onFocus={(event) => {
+      const selection = window.getSelection();
+      if (!selection) return;
+      const range = document.createRange();
+      range.selectNodeContents(event.currentTarget);
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }}
+    onMouseUp={(event) => {
+      if (!preserveSelectionOnMouseUp.current) return;
+      event.preventDefault();
+      preserveSelectionOnMouseUp.current = false;
+    }}
+    onBlur={() => { preserveSelectionOnMouseUp.current = false; }}
     onInput={(event) => onChange(event.currentTarget.innerText)}
   />;
 }
@@ -342,20 +371,49 @@ function QuestionPreviewContent({
           supportedLanguages={supportedLanguages}
           editor={editor}
         />
-        {question.image_datas?.map((image, index) => (
-          <div
-            className="question-preview-image"
-            key={`${String(image)}-${index}`}
-          >
-            <PreviewValue
-              manifestPath={manifestPath}
-              value={image}
-              alt={`Question illustration ${index + 1}`}
-              onImageClick={onImageClick}
-              imageActionLabel={imageActionLabel}
-            />
+        {(Boolean(question.image_datas?.length) || editor) && (
+          <div className="question-preview-images">
+            {question.image_datas?.map((image, index) => (
+              <div
+                className="question-preview-image"
+                key={`${String(image)}-${index}`}
+              >
+                <PreviewValue
+                  manifestPath={manifestPath}
+                  value={image}
+                  alt={`Question illustration ${index + 1}`}
+                  onImageClick={onImageClick}
+                  imageActionLabel={imageActionLabel}
+                />
+                {editor && <ActionMenu
+                  iconOnly
+                  variant="icon"
+                  color="neutral"
+                  label={editor.labels.imageActions.replace("{number}", String(index + 1))}
+                  triggerTabIndex={-1}
+                  buttonClassName="question-preview-image-menu"
+                  items={[
+                    ...(editor.onChooseExtractedQuestionImage ? [{ id: "extracted-image", label: editor.labels.chooseExtractedImage, icon: Images, onSelect: () => editor.onChooseExtractedQuestionImage?.(index) }] : []),
+                    { id: "upload-image", label: editor.labels.uploadImage, icon: Upload, onSelect: () => editor.onUploadQuestionImage(index) },
+                    { id: "delete-image", label: editor.labels.deleteImage, icon: Trash2, color: "danger", onSelect: () => editor.onDeleteQuestionImage(index) } as const,
+                  ]}
+                />}
+              </div>
+            ))}
+            {editor && <ActionMenu
+              iconOnly
+              variant="icon"
+              color="primary"
+              label={editor.labels.addImage}
+              triggerIcon={<ImagePlus />}
+              buttonClassName="question-preview-add-image"
+              items={[
+                ...(editor.onAddExtractedQuestionImage ? [{ id: "extracted-image", label: editor.labels.chooseExtractedImage, icon: Images, onSelect: editor.onAddExtractedQuestionImage }] : []),
+                { id: "upload-image", label: editor.labels.uploadImage, icon: Upload, onSelect: editor.onUploadNewQuestionImage },
+              ]}
+            />}
           </div>
-        ))}
+        )}
         {inputParts.length ? (
           <div className="question-preview-multiple-inputs">
             {inputParts.map((part, index) => (
@@ -384,13 +442,14 @@ function QuestionPreviewContent({
           <div className="question-preview-choices">
             {choices.map(([label, value]) => {
               const otherChoice = label === question.answer.otherChoiceKey;
+              const imageChoice = typeof value === "string" && (value.startsWith("asset:") || value.startsWith("data:image/"));
               return (
               <div
                 className={[correct.includes(label) ? "is-correct" : "", otherChoice ? "is-other-choice" : ""].filter(Boolean).join(" ")}
                 key={label}
               >
                 <b>{label}.</b>
-                <div className="question-preview-choice-value">{editor ? <InlineEditableText
+                <div className="question-preview-choice-value">{editor && !imageChoice ? <InlineEditableText
                   value={questionText(label === question.answer.otherChoiceKey ? value : formatAuthoringChoice(question.answer, value))}
                   label={editor.labels.choiceLabel.replace("{label}", label)}
                   onChange={(next) => editor.onChoiceChange(label, next)}
@@ -398,14 +457,16 @@ function QuestionPreviewContent({
                   <PreviewValue manifestPath={manifestPath} value={label === question.answer.otherChoiceKey ? value : formatAuthoringChoice(question.answer, value)} alt={`Choice ${label}`} onImageClick={onImageClick} imageActionLabel={imageActionLabel} />
                   {question.answer.unit && label !== question.answer.otherChoiceKey ? ` ${question.answer.unit}` : ""}
                 </>}{editor && question.answer.unit && label !== question.answer.otherChoiceKey && <span className="question-preview-choice-unit"> {String(question.answer.unit)}</span>}</div>
-                {editor && otherChoice && <span className="question-preview-choice-other-state">{editor.labels.otherChoiceState}</span>}
                 {editor && <ActionMenu
                   iconOnly
                   variant="icon"
                   color="neutral"
                   label={editor.labels.choiceActions.replace("{label}", label)}
+                  triggerTabIndex={-1}
                   buttonClassName="question-preview-choice-menu"
                   items={[
+                    ...(imageChoice && editor.onChooseExtractedImage ? [{ id: "extracted-image", label: editor.labels.chooseExtractedImage, icon: Images, onSelect: () => editor.onChooseExtractedImage?.(label) }] : []),
+                    ...(imageChoice ? [{ id: "upload-image", label: editor.labels.uploadImage, icon: Upload, onSelect: () => editor.onUploadImage(label) }] : []),
                     { id: "correct", label: editor.labels.setCorrectChoice, icon: CheckCircle2, trailingIcon: correct.includes(label) ? Check : undefined, onSelect: () => editor.onSetCorrectChoice(label) },
                     { id: "other", label: otherChoice ? editor.labels.clearOtherChoice : editor.labels.setOtherChoice, icon: Asterisk, trailingIcon: otherChoice ? Check : undefined, onSelect: () => editor.onSetOtherChoice(otherChoice ? undefined : label) },
                   ]}

@@ -151,6 +151,7 @@ export function AdvancedQuestionEditor({
   onChange,
   onSave,
   onFeedbackSave,
+  layout = "default",
 }: {
   record: ContestQuizQuestionRecord;
   path: string;
@@ -162,6 +163,7 @@ export function AdvancedQuestionEditor({
   onChange(record: ContestQuizQuestionRecord): void;
   onSave(): void;
   onFeedbackSave(value: Omit<Feedback, "updatedAt"> | null): Promise<void>;
+  layout?: "default" | "drawer";
 }) {
   const [errors, setErrors] = useState<GenerationErrorDetail[]>([]);
   const [errorSourceKey, setErrorSourceKey] = useState<string | null>(null);
@@ -513,24 +515,33 @@ export function AdvancedQuestionEditor({
         : undefined,
     };
   });
+  const aiGenerator = (
+    <DynamicQuestionAi
+      record={record}
+      context={context}
+      locale={locale}
+      manifestPath={manifestPath}
+      supportedLanguages={supportedLanguages}
+      diagnostics={errors.map((error) => error.summary)}
+      hasGeneratedExplanation={Boolean(
+        text(preview.question.explanation?.en).trim() ||
+          text(preview.question.explanation?.vi).trim(),
+      )}
+      onApply={onChange}
+      onHistoryOpen={() => setAiHistoryOpen(true)}
+      withinForm={layout === "drawer"}
+    />
+  );
   return (
     <>
-      <div className="advanced-question-layout">
+      <div
+        className={`advanced-question-layout${layout === "drawer" ? " is-drawer-layout" : ""}`}
+      >
+        {layout === "drawer" && (
+          <div className="advanced-question-ai-row">{aiGenerator}</div>
+        )}
         <div className="advanced-question-editors">
-          <DynamicQuestionAi
-            record={record}
-            context={context}
-            locale={locale}
-            manifestPath={manifestPath}
-            supportedLanguages={supportedLanguages}
-            diagnostics={errors.map((error) => error.summary)}
-            hasGeneratedExplanation={Boolean(
-              text(preview.question.explanation?.en).trim() ||
-              text(preview.question.explanation?.vi).trim(),
-            )}
-            onApply={onChange}
-            onHistoryOpen={() => setAiHistoryOpen(true)}
-          />
+          {layout === "default" && aiGenerator}
           {editorFields.map((field) => (
             <ui.AccordionSection
               className="advanced-question-editor-panel"

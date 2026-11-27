@@ -301,6 +301,7 @@ export function restoredPage(
   questionTab: QuestionEditorTab;
   alphabetTab: AlphabetEditorTab;
   quizTab: QuizDetailTab;
+  reviewQuestionNo: string | null;
 } {
   const rootRoute = routeMode === "topics" ? "/topics" : "/quizzes/contests";
   if (!route || (route !== rootRoute && !route.startsWith(`${rootRoute}/`)))
@@ -310,6 +311,7 @@ export function restoredPage(
       questionTab: "static",
       alphabetTab: "info",
       quizTab: "questions",
+      reviewQuestionNo: null,
     };
   let url: URL;
   try {
@@ -362,6 +364,7 @@ export function restoredPage(
       questionTab,
       alphabetTab,
       quizTab,
+      reviewQuestionNo: null,
     };
   if (parts[quizMarkerIndex] !== "quizzes" || !parts[quizIndex])
     return {
@@ -370,6 +373,7 @@ export function restoredPage(
       questionTab,
       alphabetTab,
       quizTab,
+      reviewQuestionNo: null,
     };
   const quiz = snapshot.quizzes.find(
     (item) => item.contest === contest.id && item.id === parts[quizIndex],
@@ -381,6 +385,7 @@ export function restoredPage(
       questionTab,
       alphabetTab,
       quizTab,
+      reviewQuestionNo: null,
     };
   if (quizTab !== "info" && quizTab !== "code" && quizTab !== "review")
     quizTab = quiz.type === "alphabet" ? "alphabets" : "questions";
@@ -401,5 +406,6 @@ export function restoredPage(
     questionTab,
     alphabetTab,
     quizTab,
+    reviewQuestionNo: quizTab === "review" ? url.searchParams.get("question") : null,
   };
 }

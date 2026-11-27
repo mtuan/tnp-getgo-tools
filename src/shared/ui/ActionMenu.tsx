@@ -1,6 +1,6 @@
 import { ChevronDown, Dot, MoreHorizontal, type LucideIcon } from "lucide-react";
 import { createPortal } from "react-dom";
-import { useId, type MouseEvent } from "react";
+import { useId, type MouseEvent, type ReactNode } from "react";
 import { Button, type ButtonColor, type ButtonVariant } from "./Button";
 import { TableActionButton } from "./TableActionButton";
 import { useSelectDropdown } from "./Select";
@@ -29,6 +29,8 @@ export function ActionMenu({
   color = "neutral",
   iconOnly = false,
   buttonClassName = "",
+  triggerIcon,
+  triggerTabIndex,
 }: {
   label?: string;
   items: ActionMenuItem[];
@@ -37,6 +39,8 @@ export function ActionMenu({
   color?: ButtonColor;
   iconOnly?: boolean;
   buttonClassName?: string;
+  triggerIcon?: ReactNode;
+  triggerTabIndex?: number;
 }) {
   const dropdown = useSelectDropdown();
   const menuId = useId();
@@ -44,6 +48,7 @@ export function ActionMenu({
     className: buttonClassName,
     color,
     disabled,
+    tabIndex: triggerTabIndex,
     "aria-label": iconOnly ? label : undefined,
     title: iconOnly ? label : undefined,
     "aria-haspopup": "menu" as const,
@@ -61,9 +66,10 @@ export function ActionMenu({
   return (
     <div className="ui-action-menu-trigger" ref={dropdown.ref}>
       {iconOnly ? (
-        <TableActionButton {...triggerProps} variant={variant} icon={<MoreHorizontal />} />
+        <TableActionButton {...triggerProps} variant={variant} icon={triggerIcon ?? <MoreHorizontal />} />
       ) : (
         <Button {...triggerProps} variant={variant}>
+          {triggerIcon}
           {label}
           <ChevronDown size={14} />
         </Button>

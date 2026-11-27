@@ -30,8 +30,14 @@ function MarkdownChildren({
     })}</>;
   }
   if (Array.isArray(children)) {
-    return <>{children.map((child, index) =>
-      <MarkdownChildren autoSize={autoSize} key={index} nowrap={nowrap} protectedMath={protectedMath}>{child}</MarkdownChildren>)}</>;
+    return <>{children.map((child, index) => {
+      const previous = children[index - 1];
+      const followsMarkdownBreak = isValidElement(previous) && previous.type === "br";
+      const normalizedChild = followsMarkdownBreak && typeof child === "string"
+        ? child.replace(/^\r?\n/, "")
+        : child;
+      return <MarkdownChildren autoSize={autoSize} key={index} nowrap={nowrap} protectedMath={protectedMath}>{normalizedChild}</MarkdownChildren>;
+    })}</>;
   }
   if (isValidElement<{ children?: ReactNode }>(children)) {
     if (children.type === "code" || children.type === "pre" || children.props.children === undefined) return children;

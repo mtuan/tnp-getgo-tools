@@ -145,6 +145,23 @@ export function QuizManager({
   const [questionRecords, setQuestionRecords] = useState<QuizQuestionRecord[]>(
     [],
   );
+  useEffect(() => {
+    if (page.kind !== "quiz" || quizTab !== "review" || !questionRecords.length) return;
+    let requestedQuestionNo: string | null = null;
+    try {
+      const route = new URL(initialRoute ?? "", "app://getgo");
+      if (route.searchParams.get("tab") === "review")
+        requestedQuestionNo = route.searchParams.get("question");
+    } catch {
+      requestedQuestionNo = restored.reviewQuestionNo;
+    }
+    if (!requestedQuestionNo) return;
+    const index = questionRecords.findIndex(
+      (record) => String(record.question_no) === requestedQuestionNo,
+    );
+    if (index >= 0)
+      setCompareQuestionIndex((current) => current === index ? current : index);
+  }, [compareQuizKey, initialRoute, questionRecords, quizTab, restored.reviewQuestionNo]);
   const [alphabetDictionary, setAlphabetDictionary] = useState<AlphabetDictionary>({ schemaVersion: 1, words: [] });
   const [topicDictionary, setTopicDictionary] = useState<KidLearningDictionary>({ schemaVersion: 2, entries: [] });
   const [topicResourceError, setTopicResourceError] = useState<string | null>(null);
@@ -476,10 +493,16 @@ export function QuizManager({
       );
       if (pendingQuestionNo) setPendingQuestionNo(null);
     }
-    if (page.kind === "quiz")
+    if (page.kind === "quiz") {
+      if (quizTab === "review" && restored.reviewQuestionNo && !questionRecords.length)
+        return;
+      const reviewQuestion = quizTab === "review"
+        ? questionRecords[compareQuestionIndex]?.question_no
+        : undefined;
       onRouteChange(
-        `${quizRoute(page.quiz.contest, page.quiz.id)}${pendingQuestionNo ? `/questions/${encodeURIComponent(pendingQuestionNo)}?tab=${page.quiz.type === "alphabet" ? alphabetEditorTab : questionEditorTab}` : `?tab=${quizTab}`}`,
+        `${quizRoute(page.quiz.contest, page.quiz.id)}${pendingQuestionNo ? `/questions/${encodeURIComponent(pendingQuestionNo)}?tab=${page.quiz.type === "alphabet" ? alphabetEditorTab : questionEditorTab}` : `?tab=${quizTab}${reviewQuestion !== undefined ? `&question=${encodeURIComponent(String(reviewQuestion))}` : ""}`}`,
       );
+    }
   }, [
     alphabetEditorTab,
     onRouteChange,
@@ -488,6 +511,8 @@ export function QuizManager({
     questionEditorTab,
     quizTab,
     contestTab,
+    compareQuestionIndex,
+    questionRecords,
   ]);
 
   useEffect(() => {
@@ -503,6 +528,12 @@ export function QuizManager({
     ])
       .then(([records, dictionary]) => {
         if (!active) return;
+        if (quizTab === "review" && restored.reviewQuestionNo) {
+          const reviewIndex = records.findIndex(
+            (record) => String(record.question_no) === restored.reviewQuestionNo,
+          );
+          if (reviewIndex >= 0) setCompareQuestionIndex(reviewIndex);
+        }
         setQuestionRecords(records);
         setAlphabetDictionary(dictionary);
         setQuestionOrder(null);

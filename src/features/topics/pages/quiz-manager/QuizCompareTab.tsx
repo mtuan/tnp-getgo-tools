@@ -1,14 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { History, Zap } from "lucide-react";
-import type { ContestQuizQuestionRecord } from "../../../../shared/domain/models";
+import type { AppSettings, ContestQuizQuestionRecord } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
 import { questionService, type GeneratedQuestion } from "../../../quiz-editor/components/question-service";
 import { questionHasDynamicParams } from "../../../quiz-editor/domain/question-dynamics";
-import { QuizReviewToggle } from "./QuizReviewToggle";
 import { QuizStaticReviewPanel } from "./QuizStaticReviewPanel";
+import { QuizDynamicReviewPanel } from "./QuizDynamicReviewPanel";
 
 type CompareMode = "original" | "dynamic";
-type CompareCopy = {
+export type CompareCopy = {
   generateOriginal: string;
   generateQuestion: string;
   editQuestion: string;
@@ -38,6 +37,8 @@ type CompareCopy = {
   saveInlineEdit: string;
   advancedEdit: string;
   advancedEditTitle: string;
+  dynamicEditTitle: string;
+  saveDynamicEdit: string;
   cancelEdit: string;
   englishQuestion: string;
   vietnameseQuestion: string;
@@ -46,13 +47,22 @@ type CompareCopy = {
   correctAnswer: string;
   choiceLabel: string;
   choiceActions: string;
+  imageActions: string;
+  addImage: string;
   setCorrectChoice: string;
   setOtherChoice: string;
   clearOtherChoice: string;
-  otherChoiceState: string;
+  chooseExtractedImage: string;
+  uploadImage: string;
+  deleteImage: string;
+  imageUploadFailed: string;
+  imagePicker: import("./PdfExtractedImagePickerDialog").PdfImagePickerCopy;
   staticSaved: string;
   staticSavedDescription: string;
   staticSaveFailed: string;
+  dynamicSaved: string;
+  dynamicSavedDescription: string;
+  dynamicSaveFailed: string;
 };
 type PreviewResult = {
   record: ContestQuizQuestionRecord;
@@ -100,6 +110,10 @@ export function QuizCompareTab({
   copy,
   onToggleReviewed,
   onSaveStaticQuestion,
+  onSaveDynamicQuestion,
+  questionPathPrefix,
+  editorContext,
+  locale,
   supportedLanguages,
 }: {
   manifestPath: string;
@@ -110,6 +124,10 @@ export function QuizCompareTab({
   copy: CompareCopy;
   onToggleReviewed: (record: ContestQuizQuestionRecord, stage: "static" | "dynamic", reviewed: boolean) => Promise<void>;
   onSaveStaticQuestion: (record: ContestQuizQuestionRecord) => Promise<void>;
+  onSaveDynamicQuestion: (record: ContestQuizQuestionRecord) => Promise<void>;
+  questionPathPrefix: string;
+  editorContext: Record<string, unknown>;
+  locale: AppSettings["locale"];
   supportedLanguages: Array<"en" | "vi">;
 }) {
   const [previews, setPreviews] = useState<PreviewResult[] | null>(null);
@@ -276,6 +294,7 @@ export function QuizCompareTab({
             record={activePreview.record}
             preview={activePreview.staticGenerated}
             manifestPath={manifestPath}
+            hasSourcePdf={hasSourcePdf}
             supportedLanguages={supportedLanguages}
             copy={copy}
             reviewPending={pendingReviewStage === "static"}
@@ -283,26 +302,24 @@ export function QuizCompareTab({
             onToggleReviewed={() => void toggleReviewed("static")}
             onSave={onSaveStaticQuestion}
           />
-          <section className="quiz-review-panel">
-            <header>
-              <h2>{copy.dynamicQuestion}</h2>
-              <span className="question-preview-actions">
-                <QuizReviewToggle
-                  reviewed={Boolean(activePreview.record.reviewStages?.dynamic)}
-                  pending={pendingReviewStage === "dynamic"}
-                  disabled={pendingReviewStage !== null}
-                  reviewedLabel={copy.markDynamicReviewed}
-                  pendingLabel={copy.markDynamicPending}
-                  onToggle={() => void toggleReviewed("dynamic")}
-                />
-                <ui.Button variant="icon" title={copy.generateOriginal} aria-label={copy.generateOriginal} icon={<History size={16} />} loading={pendingModes[String(activePreview.record.question_no)] === "original"} disabled={Boolean(pendingModes[String(activePreview.record.question_no)])} onClick={() => void generatePreview(activePreview.record, "original")} />
-                <ui.Button variant="icon" title={copy.generateQuestion} aria-label={copy.generateQuestion} icon={<Zap size={16} />} loading={pendingModes[String(activePreview.record.question_no)] === "dynamic"} disabled={Boolean(pendingModes[String(activePreview.record.question_no)])} onClick={() => void generatePreview(activePreview.record, "dynamic")} />
-              </span>
-            </header>
-            <div className="quiz-review-panel-content">
-              {activePreview.error || !activePreview.generated ? <ui.ErrorFrame message={`${copy.questionFailed} ${activePreview.error ?? ""}`.trim()} /> : <ui.QuestionPreview heading={copy.questionLabel.replace("{number}", String(activePreview.record.question_no))} question={activePreview.generated.question} params={activePreview.generated.params} manifestPath={manifestPath} supportedLanguages={supportedLanguages} choiceLayout="horizontal" density="compact" />}
-            </div>
-          </section>
+          <QuizDynamicReviewPanel
+            record={activePreview.record}
+            generated={activePreview.generated}
+            generationError={activePreview.error}
+            manifestPath={manifestPath}
+            questionPath={`${questionPathPrefix}/q${activePreview.record.question_no}`}
+            sharedCode={sharedCode}
+            editorContext={editorContext}
+            locale={locale}
+            supportedLanguages={supportedLanguages}
+            copy={copy}
+            reviewPending={pendingReviewStage === "dynamic"}
+            reviewDisabled={pendingReviewStage !== null}
+            generationMode={pendingModes[String(activePreview.record.question_no)]}
+            onToggleReviewed={() => void toggleReviewed("dynamic")}
+            onGenerate={(mode) => void generatePreview(activePreview.record, mode)}
+            onSave={onSaveDynamicQuestion}
+          />
         </div>
       )}
     </div>

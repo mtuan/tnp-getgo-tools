@@ -69,12 +69,14 @@ export function PdfExtractedImagePickerDialog({
   manifestPath,
   targetReference,
   addImages,
+  selectImage,
   copy,
   onClose,
 }: {
   manifestPath: string;
   targetReference?: string;
   addImages?: (references: string[]) => Promise<void>;
+  selectImage?: (reference: string) => Promise<void>;
   copy: PdfImagePickerCopy;
   onClose(): void;
 }) {
@@ -108,6 +110,9 @@ export function PdfExtractedImagePickerDialog({
         window.dispatchEvent(new CustomEvent("getgo:quiz-asset-updated", {
           detail: { manifestPath, reference: targetReference, preview: result.preview },
         }));
+      } else if (selectImage) {
+        const result = await window.getgo.addQuizAssetFromSourceExtract(manifestPath, selected[0].asset);
+        await selectImage(result.reference);
       } else if (addImages) {
         const results = await Promise.all(selected.map((image) =>
           window.getgo.addQuizAssetFromSourceExtract(manifestPath, image.asset)
@@ -128,11 +133,11 @@ export function PdfExtractedImagePickerDialog({
     <ui.DialogFrame
       presentation="modal"
       className="pdf-extracted-image-dialog"
-      title={targetReference ? copy.title : copy.addTitle}
+      title={targetReference || selectImage ? copy.title : copy.addTitle}
       busy={busy}
       error={error}
       cancelLabel={copy.cancel}
-      submitLabel={targetReference ? copy.select : copy.selectMultiple}
+      submitLabel={targetReference || selectImage ? copy.select : copy.selectMultiple}
       submitDisabled={loading || !selected.length}
       onClose={onClose}
       onSubmit={apply}
@@ -149,10 +154,10 @@ export function PdfExtractedImagePickerDialog({
                 manifestPath={manifestPath}
                 image={image}
                 selected={selectedIndex >= 0}
-                selectedOrder={selectedIndex >= 0 && !targetReference ? selectedIndex + 1 : undefined}
+                selectedOrder={selectedIndex >= 0 && !targetReference && !selectImage ? selectedIndex + 1 : undefined}
                 copy={copy}
                 onSelect={(event) => setSelected((current) => {
-                  if (targetReference) return [image];
+                  if (targetReference || selectImage) return [image];
                   if (!event.metaKey && !event.ctrlKey) return [image];
                   const currentIndex = current.findIndex((item) => item.id === image.id);
                   return currentIndex >= 0
