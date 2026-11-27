@@ -53,6 +53,7 @@ export function renderQuizPage(context: QuizPageContext) {
     quizPublishCopy,
     quizTab,
     routeMode,
+    version,
     runButtonAction,
     saving,
     savingVerification,
@@ -494,6 +495,7 @@ export function renderQuizPage(context: QuizPageContext) {
       setPendingQuestionNo,
       setPreviewQuestion,
       setQuestionDraftRecord,
+      setQuestionEditorTab,
       setQuestionOrder,
       setQuestionRecords,
       setQuizInfoDirty,
@@ -504,6 +506,7 @@ export function renderQuizPage(context: QuizPageContext) {
       snapshot,
       toast,
       verifiedCount,
+      version,
     });
 
 }

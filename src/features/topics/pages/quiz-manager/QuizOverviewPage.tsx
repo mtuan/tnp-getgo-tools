@@ -1,3 +1,4 @@
+import type { Dispatch, SetStateAction } from "react";
 import { CheckCheck, ExternalLink, FolderOpen, ListOrdered, Plus, RefreshCw, Sparkles, Trash2 } from "lucide-react";
 import type { ContestQuizQuestionRecord, QuizSummary } from "../../../../shared/domain/models";
 import { QuizCrudDialog } from "../../components/CrudDialogs";
@@ -21,6 +22,7 @@ import { isBulkCodexQuestionCandidate, wasGeneratedByCurrentCodexSkill } from ".
 import { AiGeneratedIndicator } from "../../components/AiGeneratedIndicator";
 import { withQuestionStatus } from "../../../quiz-editor/domain/question-status";
 import { confirmContentSafetyReview } from "../../../content-safety/components/confirm-content-safety-review";
+import type { QuestionEditorTab } from "../../../quiz-editor/components/QuestionEditorTabs";
 
 type QuizOverviewContext = Record<string, any> & {
   questionRecords: import("../../../../shared/domain/models").QuizQuestionRecord[];
@@ -28,6 +30,10 @@ type QuizOverviewContext = Record<string, any> & {
   displayedQuestions: QuestionListItem[];
   questionColumns: DataColumn<QuestionListItem>[];
   alphabetColumns: DataColumn<QuestionListItem>[];
+  setPendingQuestionNo: Dispatch<SetStateAction<string | null>>;
+  setQuestionEditorTab: Dispatch<SetStateAction<QuestionEditorTab>>;
+  setSelectedQuestion: Dispatch<SetStateAction<number>>;
+  version: "v1" | "v2";
 };
 
 export function renderQuizOverview(context: QuizOverviewContext) {
@@ -61,6 +67,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
     setContestTab,
     setCompareQuestionIndex,
     setPendingQuestionNo,
+    setQuestionEditorTab,
     setQuestionDraftRecord,
     setQuestionOrder,
     setQuestionRecords,
@@ -71,6 +78,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
     snapshot,
     toast,
     verifiedCount,
+    version,
   } = context;
   const marketplaceCopy = (locale === "vi" ? vi : en).marketplaceManager;
   const compareCopy = (locale === "vi" ? vi : en).quizCompare;
@@ -420,16 +428,6 @@ export function renderQuizOverview(context: QuizOverviewContext) {
             questions={questionRecords as ContestQuizQuestionRecord[]}
             activeQuestionNumber={questions[compareQuestionIndex]?.number}
             sharedCode={quiz.sharedCode}
-            locale={locale}
-            questionPathPrefix={`${quiz.relativePath}/questions`}
-            editorContext={{
-              contestId: quiz.contest,
-              quizId: quiz.id,
-              title: quiz.title,
-              year: quiz.year,
-              grade: quiz.grade,
-              round: quiz.round,
-            }}
             supportedLanguages={quiz.supportedLanguages ?? ["en", "vi"]}
             copy={compareCopy}
             onToggleReviewed={async (record, stage, reviewed) => {
@@ -493,33 +491,20 @@ export function renderQuizOverview(context: QuizOverviewContext) {
                 throw cause;
               }
             }}
-            onSaveDynamicQuestion={async (record) => {
-              const nextRecord = withQuestionStatus({
-                ...record,
-                reviewStages: {
-                  static: Boolean(record.reviewStages?.static),
-                  dynamic: false,
-                },
-              }, "pending");
-              try {
-                const saved = await managerApi.saveQuizQuestion(quiz.manifestPath, nextRecord);
-                setQuestionRecords((current: ContestQuizQuestionRecord[]) =>
-                  current.map((question) =>
-                    String(question.question_no) === String(saved.question_no) ? saved : question,
-                  ),
+            onEditDynamicQuestion={(record) => {
+              if (version === "v2") {
+                onRouteChange(
+                  `/topics/${encodeURIComponent(quiz.contest)}/quizzes/${encodeURIComponent(quiz.id)}/dynamic-questions/${encodeURIComponent(String(record.question_no))}/edit`,
                 );
-                toast.show({
-                  title: compareCopy.dynamicSaved,
-                  description: compareCopy.dynamicSavedDescription.replace("{number}", String(saved.question_no)),
-                });
-              } catch (cause) {
-                toast.show({
-                  title: compareCopy.dynamicSaveFailed,
-                  description: cause instanceof Error ? cause.message : String(cause),
-                  variant: "error",
-                });
-                throw cause;
+                return;
               }
+              const index = questionRecords.findIndex(
+                (question) =>
+                  String(question.question_no) === String(record.question_no),
+              );
+              if (index >= 0) setSelectedQuestion(index);
+              setQuestionEditorTab("dynamic");
+              setPendingQuestionNo(String(record.question_no));
             }}
           />
         )}

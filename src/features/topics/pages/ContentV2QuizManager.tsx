@@ -36,6 +36,7 @@ interface Props {
   onOpenJobs(): void;
   onBackActionChange(action: (() => void) | null): void;
   onSpeechSettingsChange(language: SpeechLanguage, settings: SpeechLanguageSettings): Promise<void>;
+  version?: "v1" | "v2";
 }
 
 type TopicDefinition = {
@@ -159,16 +160,16 @@ export function adaptContentV2Snapshot(snapshot: RepositoryViewData): Repository
   return { ...snapshot, contests, quizzes };
 }
 
-function questionNumber(id: string, order: number): number {
+export function contentV2QuestionNumber(id: string, order: number): number {
   const match = id.match(/^(?:q|letter-)(\d+)$/i);
   return Number(match?.[1] ?? order + 1);
 }
 
-function toManagerQuestion(question: ContentV2Question): QuizQuestionRecord {
+export function toManagerQuestion(question: ContentV2Question): QuizQuestionRecord {
   if (question.type === "alphabet-letter")
     return {
       type: "alphabet",
-      question_no: questionNumber(question.id, question.order),
+      question_no: contentV2QuestionNumber(question.id, question.order),
       src: question.src,
       letter: question.letter,
       uppercase: question.uppercase,
@@ -178,9 +179,9 @@ function toManagerQuestion(question: ContentV2Question): QuizQuestionRecord {
       ...(question.status === "reviewed" ? { status: "verified" } : question.status === "rejected" ? { status: "rejected" } : {}),
     };
   if (question.type === "pronunciation-sound")
-    return { type: "pronunciation-sound", question_no: questionNumber(question.id, question.order), src: question.src, title: question.title, letter: question.letter, tones: question.tones, sounds: question.sounds, ...(question.status === "reviewed" ? { status: "verified" } : question.status === "rejected" ? { status: "rejected" } : {}) };
+    return { type: "pronunciation-sound", question_no: contentV2QuestionNumber(question.id, question.order), src: question.src, title: question.title, letter: question.letter, tones: question.tones, sounds: question.sounds, ...(question.status === "reviewed" ? { status: "verified" } : question.status === "rejected" ? { status: "rejected" } : {}) };
   return {
-    question_no: questionNumber(question.id, question.order),
+    question_no: contentV2QuestionNumber(question.id, question.order),
     src: question.src,
     reviewStages: question.reviewStages ?? {
       static: question.status === "reviewed",
@@ -208,7 +209,7 @@ function reviewStatus(question: QuizQuestionRecord): "pending" | "reviewed" | "r
   return question.status === "verified" ? "reviewed" : question.status === "rejected" ? "rejected" : "pending";
 }
 
-function fromManagerQuestion(
+export function fromManagerQuestion(
   stored: ContentV2Question,
   question: QuizQuestionRecord,
   compiledJs?: string,
@@ -260,6 +261,41 @@ function fromManagerQuestion(
   };
 }
 
+export async function saveContentV2ManagerQuestion(
+  topicId: string,
+  quizId: string,
+  stored: ContentV2Question,
+  question: QuizQuestionRecord,
+): Promise<ContentV2Question> {
+  const dynamic = question.authoringMode !== "reference"
+    ? question.advancedDynamic
+    : undefined;
+  const dynamicSourceChanged = Boolean(
+    dynamic && stored.type === "competition-question" && (
+      dynamic.paramsGeneratorTs !== stored.dynamic?.paramsGeneratorTs
+      || dynamic.questionGeneratorTs !== stored.dynamic?.questionGeneratorTs
+      || dynamic.originParamsTs !== stored.dynamic?.originParamsTs
+      || dynamic.explanationGeneratorTs !== stored.dynamic?.explanationGeneratorTs
+    ),
+  );
+  const dynamicCompilationRequired = Boolean(
+    dynamic
+    && stored.type === "competition-question"
+    && (dynamicSourceChanged || !stored.dynamic?.compiledJs?.trim()),
+  );
+  const compiledJs = dynamic
+    ? dynamicCompilationRequired
+      ? await questionService.compileDynamicDraft(
+          question as ContestQuizQuestionRecord,
+        )
+      : stored.type === "competition-question"
+        ? stored.dynamic?.compiledJs
+        : undefined
+    : undefined;
+  const next = fromManagerQuestion(stored, question, compiledJs);
+  return window.getgo.saveContentV2Question(topicId, quizId, next);
+}
+
 function findQuiz(snapshot: RepositoryViewData, manifestPath: string) {
   const quiz = snapshot.contentV2.quizzes.find((item) => item.filePath === manifestPath);
   if (!quiz) throw new Error("The v2 quiz is no longer available.");
@@ -268,7 +304,7 @@ function findQuiz(snapshot: RepositoryViewData, manifestPath: string) {
 
 function findQuestionSummary(snapshot: RepositoryViewData, topicId: string, quizId: string, number: string | number) {
   const value = String(number);
-  const summary = snapshot.contentV2.questions.find((item) => item.topicId === topicId && item.quizId === quizId && (item.id === value || String(questionNumber(item.id, item.order)) === value));
+  const summary = snapshot.contentV2.questions.find((item) => item.topicId === topicId && item.quizId === quizId && (item.id === value || String(contentV2QuestionNumber(item.id, item.order)) === value));
   if (!summary) throw new Error(`Question ${value} was not found.`);
   return summary;
 }
@@ -356,30 +392,12 @@ export function ContentV2QuizManager(props: Props) {
         const quiz = findQuiz(props.snapshot, manifestPath);
         const summary = findQuestionSummary(props.snapshot, quiz.topicId, quiz.id, question.question_no);
         const stored = await window.getgo.loadContentV2Question(quiz.topicId, quiz.id, summary.id);
-        const dynamic = question.authoringMode !== "reference" ? question.advancedDynamic : undefined;
-        const dynamicSourceChanged = Boolean(dynamic && stored.type === "competition-question" && (
-          dynamic.paramsGeneratorTs !== stored.dynamic?.paramsGeneratorTs
-          || dynamic.questionGeneratorTs !== stored.dynamic?.questionGeneratorTs
-          || dynamic.originParamsTs !== stored.dynamic?.originParamsTs
-          || dynamic.explanationGeneratorTs !== stored.dynamic?.explanationGeneratorTs
-        ));
-        // Review status and static-field updates are independent from generated
-        // code. Also heal migrated/source-only records that have never produced
-        // a publishable compiled artifact.
-        const dynamicCompilationRequired = Boolean(
-          dynamic
-          && stored.type === "competition-question"
-          && (dynamicSourceChanged || !stored.dynamic?.compiledJs?.trim()),
+        const next = await saveContentV2ManagerQuestion(
+          quiz.topicId,
+          quiz.id,
+          stored,
+          question,
         );
-        const compiledJs = dynamic
-          ? dynamicCompilationRequired
-            ? await questionService.compileDynamicDraft(question as ContestQuizQuestionRecord)
-            : stored.type === "competition-question"
-              ? stored.dynamic?.compiledJs
-              : undefined
-          : undefined;
-        const next = fromManagerQuestion(stored, question, compiledJs);
-        await window.getgo.saveContentV2Question(quiz.topicId, quiz.id, next);
         await reloadFromFiles(quiz.topicId);
         return toManagerQuestion(next);
       },
@@ -567,5 +585,5 @@ export function ContentV2QuizManager(props: Props) {
       deleteContest: async (id) => { await window.getgo.deleteContentV2Topic(id); return reloadFromFiles(); },
     };
   }, [managerSnapshot, props]);
-  return <QuizManager locale={props.locale} speechSettings={props.speechSettings} snapshot={managerSnapshot} initialRoute={props.initialRoute} onSnapshotChange={props.onSnapshotChange} onRouteChange={props.onRouteChange} onOpenJobs={props.onOpenJobs} onBackActionChange={props.onBackActionChange} onSpeechSettingsChange={props.onSpeechSettingsChange} api={api} routeMode="topics" />;
+  return <QuizManager locale={props.locale} speechSettings={props.speechSettings} snapshot={managerSnapshot} initialRoute={props.initialRoute} onSnapshotChange={props.onSnapshotChange} onRouteChange={props.onRouteChange} onOpenJobs={props.onOpenJobs} onBackActionChange={props.onBackActionChange} onSpeechSettingsChange={props.onSpeechSettingsChange} api={api} routeMode="topics" version={props.version} />;
 }

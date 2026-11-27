@@ -55,6 +55,7 @@ export function QuizManager({
   onSpeechSettingsChange,
   api,
   routeMode = "legacy",
+  version = "v1",
 }: QuizManagerProps) {
   const managerApi = api ?? window.getgo;
   const toast = useToast();
@@ -678,6 +679,7 @@ export function QuizManager({
       quizPublishCopy,
       quizTab,
       routeMode,
+      version,
       runButtonAction,
       saving,
       savingVerification,

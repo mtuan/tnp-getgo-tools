@@ -36,6 +36,9 @@ import { includeOriginalParameterSignatures } from "../domain/generator-signatur
 import { questionService } from "./question-service";
 import { QuestionFeedback } from "./QuestionFeedback";
 import * as ui from "../../../shared/ui";
+import en from "../../../shared/localization/en.json";
+import vi from "../../../shared/localization/vi.json";
+import { editorModelUri } from "../domain/editor-model-uri";
 
 type AdvancedDynamic = NonNullable<ContestQuizQuestionRecord["advancedDynamic"]>;
 
@@ -163,8 +166,9 @@ export function AdvancedQuestionEditor({
   onChange(record: ContestQuizQuestionRecord): void;
   onSave(): void;
   onFeedbackSave(value: Omit<Feedback, "updatedAt"> | null): Promise<void>;
-  layout?: "default" | "drawer";
+  layout?: "default" | "comparison";
 }) {
+  const compareCopy = (locale === "vi" ? vi : en).quizCompare;
   const [errors, setErrors] = useState<GenerationErrorDetail[]>([]);
   const [errorSourceKey, setErrorSourceKey] = useState<string | null>(null);
   const [preview, setPreview] = useState<{
@@ -381,10 +385,11 @@ export function AdvancedQuestionEditor({
     }
   };
   useEffect(() => {
-    if (generatedQuestionRef.current === record.question_no) return;
-    generatedQuestionRef.current = record.question_no;
-    void generate();
-  }, [record.question_no]);
+    const generationKey = `${layout}:${String(record.question_no)}`;
+    if (generatedQuestionRef.current === generationKey) return;
+    generatedQuestionRef.current = generationKey;
+    void generate(layout === "comparison");
+  }, [layout, record.question_no]);
   const panelCopy = {
     params: {
       title: "Parameters generator",
@@ -485,7 +490,7 @@ export function AdvancedQuestionEditor({
     const extraLib = sharedContext
       ? {
           content: sharedContext,
-          filePath: `file://${path.replaceAll("\\", "/")}.shared-context.ts`,
+          filePath: editorModelUri(`${path}.shared-context.ts`),
           replaceGroup: "active-quiz-shared-context",
         }
       : undefined;
@@ -529,27 +534,23 @@ export function AdvancedQuestionEditor({
       )}
       onApply={onChange}
       onHistoryOpen={() => setAiHistoryOpen(true)}
-      withinForm={layout === "drawer"}
     />
   );
   return (
     <>
       <div
-        className={`advanced-question-layout${layout === "drawer" ? " is-drawer-layout" : ""}`}
+        className={`advanced-question-layout${layout === "comparison" ? " is-comparison-layout" : ""}`}
       >
-        {layout === "drawer" && (
-          <div className="advanced-question-ai-row">{aiGenerator}</div>
-        )}
         <div className="advanced-question-editors">
-          {layout === "default" && aiGenerator}
+          {aiGenerator}
           {editorFields.map((field) => (
             <ui.AccordionSection
               className="advanced-question-editor-panel"
               title={panelCopy[field.id].title}
               description={panelCopy[field.id].description}
               key={field.id}
-              actionsAlwaysVisible
-              actions={
+              actionsAlwaysVisible={layout !== "comparison"}
+              actions={layout !== "comparison" ? (
                 <span className="button-group">
                   <Button
                     variant="icon"
@@ -596,7 +597,7 @@ export function AdvancedQuestionEditor({
                     }}
                   />
                 </span>
-              }
+              ) : undefined}
               expanded={expandedCodePanels.has(field.id)}
               onExpandedChange={(expanded) =>
                 setExpandedCodePanels((current) => {
@@ -660,7 +661,7 @@ export function AdvancedQuestionEditor({
         <div className="advanced-question-sidebar">
           <Panel
             className="question-preview-panel"
-            title={`Question ${preview.question.question_no}`}
+            title={layout === "comparison" ? compareCopy.dynamicPreview : `Question ${preview.question.question_no}`}
             meta={
               <span className="question-preview-actions">
                 <QuestionFeedback
@@ -706,6 +707,15 @@ export function AdvancedQuestionEditor({
             )}
           </Panel>
         </div>
+        {layout === "comparison" && <div className="advanced-question-static-sidebar">
+          <Panel className="question-preview-panel" title={compareCopy.originalStaticQuestion}>
+            <QuestionPreview
+              question={questionService.loadStatic(record).question}
+              manifestPath={manifestPath}
+              supportedLanguages={supportedLanguages}
+            />
+          </Panel>
+        </div>}
       </div>
       {aiHistoryOpen && record.aiResponse && (
         <AiHistoryDrawer

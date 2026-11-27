@@ -47,6 +47,7 @@ export function QuestionEditorTabs(props: Props) {
     />
   ) : <AdvancedQuestionEditor
     {...props}
+    layout="comparison"
     record={props.record.advancedDynamic ? props.record : questionService.createDynamicDraft(props.record)}
   />;
   return (

@@ -29,6 +29,7 @@ export interface QuizManagerProps {
   ): Promise<void>;
   api?: QuizManagerApi;
   routeMode?: "legacy" | "topics";
+  version?: "v1" | "v2";
 }
 
 export function QuestionEditorKeyboardShortcuts({

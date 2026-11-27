@@ -85,6 +85,7 @@ const V2EnvironmentPage = lazy(() => import("../../features/v2/pages/V2Environme
 const V2NativePage = lazy(() => import("../../features/v2/pages/V2NativePage").then((module) => ({ default: module.V2NativePage })));
 const V2JobsPage = lazy(() => import("../../features/v2/pages/V2JobsPage").then((module) => ({ default: module.V2JobsPage })));
 const V2TopicsPage = lazy(() => import("../../features/v2/pages/V2TopicsPage").then((module) => ({ default: module.V2TopicsPage })));
+const V2DynamicQuestionEditPage = lazy(() => import("../../features/v2/pages/V2DynamicQuestionEditPage").then((module) => ({ default: module.V2DynamicQuestionEditPage })));
 
 const lastRouteKey = "getgo-tools:last-route";
 const sidebarCollapsedKey = "getgo-tools:sidebar-collapsed";
@@ -490,6 +491,9 @@ export function App() {
   const deploymentTarget = deploymentTargetFromRoute(currentRoute) ?? settings.environment;
   const isV2Route = currentRoute === "/v2" || currentRoute.startsWith("/v2/");
   const v2TopicsWorkspace = view === "v2-topics" && new URL(currentRoute, "app://getgo").pathname.startsWith("/v2/topics/content");
+  const v2DynamicQuestionEdit = view === "v2-topics" && /^\/v2\/topics\/content\/[^/]+\/quizzes\/[^/]+\/dynamic-questions\/[^/]+\/edit\/?$/.test(
+    new URL(currentRoute, "app://getgo").pathname,
+  );
   const v2NavigationCopy = settings.locale === "vi" ? vi.v2Dashboard : en.v2Dashboard;
   const v2RouteTitle = view === "v2-local" ? `${v2NavigationCopy.web} / ${v2NavigationCopy.localWeb}`
     : view === "v2-web-deployment" ? `${v2NavigationCopy.web} / ${v2NavigationCopy.deployment}`
@@ -790,7 +794,19 @@ export function App() {
                 <V2TopicsPage locale={settings.locale} environment={settings.environment} onNavigate={goToRoute} />
               </Suspense>
             )}
-            {settings.repositoryPath && view === "v2-topics" && v2TopicsWorkspace && (
+            {settings.repositoryPath && v2DynamicQuestionEdit && (
+              checkingEnvironment
+                ? <PageLoading label={settings.locale === "vi" ? "Đang tải câu hỏi động" : "Loading dynamic question"} />
+                : <Suspense fallback={<PageLoading label={settings.locale === "vi" ? "Đang tải trang" : "Loading page"} />}>
+                  <V2DynamicQuestionEditPage
+                    locale={settings.locale}
+                    route={routeRequest.route}
+                    onNavigate={goToRoute}
+                    onBackActionChange={updateQuizBackAction}
+                  />
+                </Suspense>
+            )}
+            {settings.repositoryPath && view === "v2-topics" && v2TopicsWorkspace && !v2DynamicQuestionEdit && (
               checkingEnvironment
                 ? <PageLoading label={settings.locale === "vi" ? "Đang tải chủ đề" : "Loading topics"} />
                 : <Suspense fallback={<PageLoading label={settings.locale === "vi" ? "Đang tải trang" : "Loading page"} />}>
@@ -804,6 +820,7 @@ export function App() {
                     onOpenJobs={() => goToRoute("/v2/jobs")}
                     onBackActionChange={updateQuizBackAction}
                     onSpeechSettingsChange={changeSpeechSettings}
+                    version="v2"
                   />
                 </Suspense>
             )}

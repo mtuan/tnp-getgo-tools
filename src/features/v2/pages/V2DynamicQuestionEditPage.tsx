@@ -1,0 +1,329 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Check, RefreshCcw, RotateCcw, Save } from "lucide-react";
+import type {
+  AppSettings,
+  ContestQuizQuestionRecord,
+  QuestionFeedback,
+} from "../../../shared/domain/models";
+import type { ContentV2Question, ContentV2Quiz } from "../../topics/domain/content-v2";
+import en from "../../../shared/localization/en.json";
+import vi from "../../../shared/localization/vi.json";
+import * as ui from "../../../shared/ui";
+import { AdvancedQuestionEditor } from "../../quiz-editor/components/AdvancedQuestionEditor";
+import { questionService } from "../../quiz-editor/components/question-service";
+import { withQuestionStatus } from "../../quiz-editor/domain/question-status";
+import {
+  saveContentV2ManagerQuestion,
+  toManagerQuestion,
+} from "../../topics/pages/ContentV2QuizManager";
+import { v2DynamicQuestionEditRoute } from "../domain/v2-dynamic-question-route";
+import { confirmContentSafetyReview } from "../../content-safety/components/confirm-content-safety-review";
+
+type LoadedQuestion = {
+  stored: ContentV2Question;
+  quiz: ContentV2Quiz;
+  manifestPath: string;
+  questionNumber: number;
+  navigationItems: Array<{
+    value: string;
+    label: string;
+    description?: string;
+    reviewed: boolean;
+  }>;
+};
+
+type Props = {
+  locale: AppSettings["locale"];
+  route: string;
+  onNavigate(route: string): void;
+  onBackActionChange(action: (() => void) | null): void;
+};
+
+export function V2DynamicQuestionEditPage({
+  locale,
+  route,
+  onNavigate,
+  onBackActionChange,
+}: Props) {
+  const copy = (locale === "vi" ? vi : en).quizCompare;
+  const toast = ui.useToast();
+  const routeInfo = useMemo(() => v2DynamicQuestionEditRoute(route), [route]);
+  const [loaded, setLoaded] = useState<LoadedQuestion | null>(null);
+  const [draft, setDraft] = useState<ContestQuizQuestionRecord | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [loadingQuestion, setLoadingQuestion] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const reviewRoute = routeInfo
+    ? `/v2/topics/content/${encodeURIComponent(routeInfo.topicId)}/quizzes/${encodeURIComponent(routeInfo.quizId)}?tab=review${loaded ? `&question=${loaded.questionNumber}` : ""}`
+    : "/v2/topics/content";
+  useEffect(() => {
+    const back = () => onNavigate(reviewRoute);
+    onBackActionChange(back);
+    return () => onBackActionChange(null);
+  }, [onBackActionChange, onNavigate, reviewRoute]);
+
+  useEffect(() => {
+    if (!routeInfo) return;
+    let active = true;
+    setLoadingQuestion(true);
+    setError(null);
+    void window.getgo.loadContentV2Route(routeInfo.topicId).then(async (data) => {
+      const quizSummary = data.content.quizzes.find(
+        (item) => item.topicId === routeInfo.topicId && item.id === routeInfo.quizId,
+      );
+      const questionSummary = data.content.questions.find(
+        (item) => item.topicId === routeInfo.topicId
+          && item.quizId === routeInfo.quizId
+          && (item.id === routeInfo.question
+            || String(item.order + 1) === routeInfo.question),
+      );
+      if (!quizSummary || !questionSummary)
+        throw new Error(copy.dynamicPageLoadFailed);
+      const questionSummaries = data.content.questions
+        .filter((item) =>
+          item.topicId === routeInfo.topicId
+          && item.quizId === routeInfo.quizId
+          && item.type === "competition-question"
+        )
+        .sort((left, right) => left.order - right.order);
+      const [quiz, ...storedQuestions] = await Promise.all([
+        window.getgo.loadContentV2Quiz(routeInfo.topicId, routeInfo.quizId),
+        ...questionSummaries.map((item) => window.getgo.loadContentV2Question(
+          routeInfo.topicId, routeInfo.quizId, item.id,
+        )),
+      ]);
+      const stored = storedQuestions.find((item) => item.id === questionSummary.id);
+      if (!stored)
+        throw new Error(copy.dynamicPageLoadFailed);
+      if (stored.type !== "competition-question")
+        throw new Error(copy.dynamicPageLoadFailed);
+      const record = toManagerQuestion(stored) as ContestQuizQuestionRecord;
+      if (!active) return;
+      setLoaded({
+        stored,
+        quiz,
+        manifestPath: quizSummary.filePath,
+        questionNumber: Number(record.question_no),
+        navigationItems: questionSummaries.map((item, index) => {
+          const navigationQuestion = storedQuestions[index];
+          return {
+            value: item.id,
+            label: copy.questionLabel.replace("{number}", String(item.order + 1)),
+            description: item.category,
+            reviewed: navigationQuestion?.type === "competition-question"
+              && Boolean(navigationQuestion.reviewStages?.dynamic),
+          };
+        }),
+      });
+      setDraft(structuredClone(
+        record.advancedDynamic ? record : questionService.createDynamicDraft(record),
+      ));
+    }).catch(() => {
+      if (active) setError(copy.dynamicPageLoadFailed);
+    }).finally(() => {
+      if (active) setLoadingQuestion(false);
+    });
+    return () => { active = false; };
+  }, [copy.dynamicPageLoadFailed, routeInfo]);
+
+  const persistedRecord = loaded
+    ? toManagerQuestion(loaded.stored) as ContestQuizQuestionRecord
+    : null;
+  const initialDraft = persistedRecord
+    ? persistedRecord.advancedDynamic
+      ? persistedRecord
+      : questionService.createDynamicDraft(persistedRecord)
+    : null;
+  const dirty = Boolean(draft && initialDraft
+    && JSON.stringify(draft) !== JSON.stringify(initialDraft));
+
+  const persist = useCallback(async (dynamicReviewed: boolean, requireDirty: boolean) => {
+    if (!routeInfo || !loaded || !draft || requireDirty && !dirty || saving) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const reviewStages = {
+        static: Boolean(draft.reviewStages?.static),
+        dynamic: dynamicReviewed,
+      };
+      const candidate = withQuestionStatus({
+        ...draft,
+        reviewStages,
+      }, reviewStages.static && reviewStages.dynamic ? "verified" : "pending");
+      if (
+        reviewStages.static
+        && reviewStages.dynamic
+        && !(await confirmContentSafetyReview(window.getgo, candidate, locale))
+      ) return;
+      const stored = await saveContentV2ManagerQuestion(
+        routeInfo.topicId,
+        routeInfo.quizId,
+        loaded.stored,
+        candidate,
+      );
+      const saved = toManagerQuestion(stored) as ContestQuizQuestionRecord;
+      setLoaded((current) => current ? {
+        ...current,
+        stored,
+        navigationItems: current.navigationItems.map((item) =>
+          item.value === stored.id
+            ? { ...item, reviewed: Boolean(saved.reviewStages?.dynamic) }
+            : item,
+        ),
+      } : current);
+      setDraft(structuredClone(saved));
+      toast.show({
+        title: dynamicReviewed ? copy.reviewUpdated : copy.dynamicSaved,
+        description: dynamicReviewed
+          ? copy.dynamicVerifiedDescription.replace("{number}", String(saved.question_no))
+          : copy.dynamicSavedDescription.replace("{number}", String(saved.question_no)),
+        variant: "success",
+      });
+    } catch {
+      setError(copy.dynamicSaveFailed);
+      toast.show({ title: copy.dynamicSaveFailed, variant: "error" });
+    } finally {
+      setSaving(false);
+    }
+  }, [copy, dirty, draft, loaded, locale, routeInfo, saving, toast]);
+  const save = useCallback(
+    () => persist(false, true),
+    [persist],
+  );
+  ui.useSaveShortcut({ enabled: dirty && !saving, onSave: () => void save() });
+
+  if (!routeInfo || error && !loaded)
+    return <ui.ErrorFrame message={error ?? copy.dynamicPageLoadFailed} />;
+  if (!loaded || !draft)
+    return <ui.PageLoading label={copy.dynamicPageLoading} />;
+
+  const discard = () => setDraft(structuredClone(initialDraft!));
+  const dynamicReviewed = Boolean(draft.reviewStages?.dynamic);
+  const resetDynamicCode = () => {
+    if (!window.confirm(copy.resetDynamicCodeConfirmation)) return;
+    const { advancedDynamic: _advancedDynamic, ...staticRecord } = draft;
+    const reset = questionService.createDynamicDraft(
+      staticRecord as ContestQuizQuestionRecord,
+    );
+    setDraft(withQuestionStatus({
+      ...reset,
+      reviewStages: {
+        static: Boolean(reset.reviewStages?.static),
+        dynamic: false,
+      },
+    }, "pending"));
+  };
+  const navigateQuestion = (questionId: string) => {
+    if (!routeInfo || questionId === loaded.stored.id) return;
+    if (dirty && !window.confirm(copy.dynamicNavigateUnsaved)) return;
+    onNavigate(
+      `/v2/topics/content/${encodeURIComponent(routeInfo.topicId)}`
+      + `/quizzes/${encodeURIComponent(routeInfo.quizId)}`
+      + `/dynamic-questions/${encodeURIComponent(questionId)}/edit`,
+    );
+  };
+  const saveFeedback = async (
+    value: Omit<QuestionFeedback, "updatedAt"> | null,
+  ) => {
+    setDraft((current) => {
+      if (!current) return current;
+      if (!value) {
+        const next = { ...current };
+        delete next.feedback;
+        return next;
+      }
+      return {
+        ...current,
+        feedback: { ...value, updatedAt: new Date().toISOString() },
+      };
+    });
+  };
+
+  return <section className="question-detail-page v2-dynamic-question-edit-page">
+    <ui.PageHeader
+      className="quiz-compare-page-header"
+      title={copy.dynamicEditPageTitle}
+      description={copy.dynamicEditPageDescription.replace(
+        "{number}",
+        String(loaded.questionNumber),
+      )}
+      navigation={<ui.QuestionNavigator
+        value={loaded.stored.id}
+        items={loaded.navigationItems ?? []}
+        disabled={saving || loadingQuestion}
+        onValueChange={navigateQuestion}
+      />}
+      actions={<ui.ControlGroup>
+        <ui.Button
+          variant="outline"
+          color="danger"
+          icon={<RefreshCcw />}
+          disabled={saving || loadingQuestion}
+          title={copy.resetDynamicCodeDescription}
+          onClick={resetDynamicCode}
+        >{copy.resetCodeAction}</ui.Button>
+        <ui.Button
+          variant="outline"
+          color="neutral"
+          className={`dynamic-review-action${dynamicReviewed ? " is-reviewed" : ""}`}
+          icon={<Check />}
+          loading={saving}
+          disabled={saving}
+          title={dynamicReviewed ? copy.unverifyDynamicQuestion : copy.verifyDynamicQuestion}
+          onClick={() => void persist(!dynamicReviewed, false)}
+        >{dynamicReviewed ? copy.verifiedAction : copy.verifyAction}</ui.Button>
+        <ui.Button
+          variant="outline"
+          color="neutral"
+          icon={<RotateCcw />}
+          disabled={!dirty || saving}
+          title={copy.discardDynamicEdit}
+          onClick={discard}
+        >{copy.discardAction}</ui.Button>
+        <ui.Button
+          variant="solid"
+          color="primary"
+          icon={<Save />}
+          loading={saving}
+          disabled={!dirty || saving}
+          title={copy.saveDynamicEdit}
+          onClick={() => void save()}
+        >{copy.saveAction}</ui.Button>
+      </ui.ControlGroup>}
+    />
+    {error && <ui.ErrorFrame message={error} />}
+    <AdvancedQuestionEditor
+      layout="comparison"
+      record={draft}
+      path={`${loaded.manifestPath}/questions/${loaded.stored.id}`}
+      manifestPath={loaded.manifestPath}
+      context={{
+        topicId: routeInfo.topicId,
+        quizId: routeInfo.quizId,
+        title: loaded.quiz.title,
+        ...(loaded.quiz.type === "competition-paper"
+          ? {
+              year: loaded.quiz.year,
+              grade: loaded.quiz.grade,
+              round: loaded.quiz.round,
+            }
+          : {}),
+      }}
+      locale={locale}
+      quizSharedCode={loaded.quiz.sharedCode}
+      supportedLanguages={loaded.quiz.type === "competition-paper"
+        ? loaded.quiz.supportedLanguages
+        : ["en", "vi"]}
+      onChange={(next) => setDraft(withQuestionStatus({
+        ...next,
+        reviewStages: {
+          static: Boolean(next.reviewStages?.static),
+          dynamic: false,
+        },
+      }, "pending"))}
+      onSave={() => void save()}
+      onFeedbackSave={saveFeedback}
+    />
+  </section>;
+}

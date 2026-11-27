@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { AppSettings, ContestQuizQuestionRecord } from "../../../../shared/domain/models";
+import type { ContestQuizQuestionRecord } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
 import { questionService, type GeneratedQuestion } from "../../../quiz-editor/components/question-service";
 import { questionHasDynamicParams } from "../../../quiz-editor/domain/question-dynamics";
@@ -110,10 +110,7 @@ export function QuizCompareTab({
   copy,
   onToggleReviewed,
   onSaveStaticQuestion,
-  onSaveDynamicQuestion,
-  questionPathPrefix,
-  editorContext,
-  locale,
+  onEditDynamicQuestion,
   supportedLanguages,
 }: {
   manifestPath: string;
@@ -124,10 +121,7 @@ export function QuizCompareTab({
   copy: CompareCopy;
   onToggleReviewed: (record: ContestQuizQuestionRecord, stage: "static" | "dynamic", reviewed: boolean) => Promise<void>;
   onSaveStaticQuestion: (record: ContestQuizQuestionRecord) => Promise<void>;
-  onSaveDynamicQuestion: (record: ContestQuizQuestionRecord) => Promise<void>;
-  questionPathPrefix: string;
-  editorContext: Record<string, unknown>;
-  locale: AppSettings["locale"];
+  onEditDynamicQuestion(record: ContestQuizQuestionRecord): void;
   supportedLanguages: Array<"en" | "vi">;
 }) {
   const [previews, setPreviews] = useState<PreviewResult[] | null>(null);
@@ -307,10 +301,6 @@ export function QuizCompareTab({
             generated={activePreview.generated}
             generationError={activePreview.error}
             manifestPath={manifestPath}
-            questionPath={`${questionPathPrefix}/q${activePreview.record.question_no}`}
-            sharedCode={sharedCode}
-            editorContext={editorContext}
-            locale={locale}
             supportedLanguages={supportedLanguages}
             copy={copy}
             reviewPending={pendingReviewStage === "dynamic"}
@@ -318,7 +308,7 @@ export function QuizCompareTab({
             generationMode={pendingModes[String(activePreview.record.question_no)]}
             onToggleReviewed={() => void toggleReviewed("dynamic")}
             onGenerate={(mode) => void generatePreview(activePreview.record, mode)}
-            onSave={onSaveDynamicQuestion}
+            onEdit={() => onEditDynamicQuestion(activePreview.record)}
           />
         </div>
       )}

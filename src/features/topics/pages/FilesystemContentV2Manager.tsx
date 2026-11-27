@@ -13,6 +13,7 @@ type Props = {
   onOpenJobs(): void;
   onBackActionChange(action: (() => void) | null): void;
   onSpeechSettingsChange(language: SpeechLanguage, settings: SpeechLanguageSettings): Promise<void>;
+  version?: "v1" | "v2";
 };
 
 function managerData(data: Awaited<ReturnType<typeof window.getgo.loadContentV2Route>>): RepositoryViewData {
