@@ -33,3 +33,18 @@ test("native deployment UI exposes a dedicated connected-iPhone action", () => {
   assert.match(source, /copy\.usb/);
   assert.doesNotMatch(source, /onRun\("build", component\)/);
 });
+
+test("v2 native cards own the active job state without recent-job history", () => {
+  const source = readFileSync(new URL("../src/features/v2/pages/V2NativePage.tsx", import.meta.url), "utf8");
+  assert.match(source, /activeOnPage\?\.operation === "run-device"/);
+  assert.match(source, /className="v2-native-progress"/);
+  assert.match(source, /<progress max=/);
+  assert.doesNotMatch(source, /V2RecentJobs|Recent jobs/);
+});
+
+test("embedded data tables defer their outer border to the owning panel", () => {
+  const source = readFileSync(new URL("../src/shared/ui/DataTable.tsx", import.meta.url), "utf8");
+  const styles = readFileSync(new URL("../src/renderer/styles.css", import.meta.url), "utf8");
+  assert.match(source, /embedded \? "ui-data-table-embedded"/);
+  assert.match(styles, /\.ui-data-table\.ui-data-table-embedded\s*\{[^}]*border:\s*0;[^}]*border-radius:\s*0;/s);
+});

@@ -2,7 +2,7 @@ import { BriefcaseBusiness, Camera, Code2, CreditCard, FileDown, Images, KeyRoun
 import type { AppSettings } from "../../shared/domain/models";
 import type { SelectOption } from "../../shared/ui/Select";
 
-export type View = "topics" | "quizzes" | "feedbacks" | "jobs" | "development" | "deploy"
+export type View = "v2" | "v2-local" | "v2-web-deployment" | "v2-environment" | "v2-ios" | "v2-android" | "v2-configurations" | "v2-topics" | "topics" | "quizzes" | "feedbacks" | "jobs" | "development" | "deploy"
   | "amc-import" | "image-pdf" | "screenshots" | "designs" | "avatar-sets" | "payments" | "access" | "members" | "safe-words" | "settings" | "not-found";
 export type NavigableView = Exclude<View, "not-found">;
 type NavigationItem = { id: NavigableView; label: string; icon: LucideIcon };
@@ -37,8 +37,40 @@ export function deploymentTargetFromRoute(route: string): AppSettings["environme
   let pathname: string;
   try { pathname = new URL(route, "app://getgo").pathname; }
   catch { pathname = route.split("?")[0]; }
-  const target = pathname.match(/^\/deploy\/(staging|production)\/?$/)?.[1];
+  const environmentTarget = pathname.match(/^\/v2\/environments\/(development|production)\/?$/)?.[1];
+  if (environmentTarget === "development" || environmentTarget === "production") return environmentTarget;
+  const target = pathname.match(/^\/(?:v2\/)?deploy\/(staging|production)\/?$/)?.[1];
   return target && deploymentTargets.includes(target as (typeof deploymentTargets)[number])
     ? target as (typeof deploymentTargets)[number]
     : null;
+}
+
+export function versionCounterpartRoute(route: string): string {
+  const url = new URL(route, "app://getgo");
+  const suffix = `${url.search}${url.hash}`;
+  if (url.pathname === "/v2" || url.pathname === "/v2/") return `/development${suffix}`;
+  if (url.pathname === "/v2/local") return `/development${suffix}`;
+  if (url.pathname === "/v2/web/deployment") return `/deploy${suffix}`;
+  if (url.pathname === "/v2/configs") return `/settings${suffix}`;
+  if (url.pathname === "/v2/topics" || url.pathname === "/v2/topics/content") return `/topics${suffix}`;
+  if (url.pathname.startsWith("/v2/topics/content/")) return `/topics${url.pathname.slice("/v2/topics/content".length)}${suffix}`;
+  if (url.pathname === "/v2/topics/access") return `/topics${suffix}`;
+  if (url.pathname === "/v2/environments/development") return `/deploy/staging${suffix}`;
+  if (url.pathname === "/v2/environments/production") return `/deploy/production${suffix}`;
+  if (url.pathname === "/v2/ios" || url.pathname === "/v2/android") return `/development${suffix}`;
+  if (url.pathname.startsWith("/v2/")) {
+    const path = url.pathname.slice(3);
+    if (path === "/import/pdf") return `/amc-import${suffix}`;
+    if (path === "/import/images") return `/image-pdf${suffix}`;
+    return `${path}${suffix}`;
+  }
+  if (url.pathname === "/amc-import") return `/v2/import/pdf${suffix}`;
+  if (url.pathname === "/image-pdf") return `/v2/import/images${suffix}`;
+  if (url.pathname === "/settings") return `/v2/configs${suffix}`;
+  if (url.pathname === "/development") return `/v2/local${suffix}`;
+  if (url.pathname === "/deploy" || url.pathname.startsWith("/deploy/")) return `/v2/web/deployment${suffix}`;
+  if (url.pathname === "/topics" || url.pathname.startsWith("/topics/")) return `/v2/topics/content${url.pathname.slice("/topics".length)}${suffix}`;
+  if (["/development", "/deploy", "/topics", "/access", "/jobs"].some((path) => url.pathname === path || url.pathname.startsWith(`${path}/`)))
+    return `/v2${url.pathname}${suffix}`;
+  return `/v2${suffix}`;
 }

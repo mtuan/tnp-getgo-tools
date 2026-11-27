@@ -1,13 +1,18 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
-import { deploymentTargetFromRoute, deploymentTargets, otherToolsNavigation, primaryNavigation, settingsNavigation } from "../src/app/renderer/navigation";
+import { deploymentTargetFromRoute, deploymentTargets, otherToolsNavigation, primaryNavigation, settingsNavigation, versionCounterpartRoute } from "../src/app/renderer/navigation";
 
-test("sidebar exposes Development and Deploy as separate root pages", () => {
+test("v1 sidebar exposes Development and Deploy as separate root pages", () => {
   assert.deepEqual(deploymentTargets, ["staging", "production"]);
   assert.deepEqual(primaryNavigation.map((item) => item.id), ["development", "deploy", "jobs", "topics", "feedbacks", "payments"]);
   assert.equal(deploymentTargetFromRoute("/deploy/development"), null);
   assert.equal(deploymentTargetFromRoute("/deploy/staging?section=doctor"), "staging");
   assert.equal(deploymentTargetFromRoute("/deploy/production/"), "production");
+  assert.equal(deploymentTargetFromRoute("/v2/deploy/staging"), "staging");
+  assert.equal(deploymentTargetFromRoute("/v2/deploy/production/"), "production");
+  assert.equal(deploymentTargetFromRoute("/v2/environments/development"), "development");
+  assert.equal(deploymentTargetFromRoute("/v2/environments/production"), "production");
   assert.equal(deploymentTargetFromRoute("/deploy"), null);
   assert.equal(deploymentTargetFromRoute("/deploy/unknown"), null);
 });
@@ -24,4 +29,152 @@ test("sidebar groups secondary tools and keeps Settings last", () => {
   ]);
   assert.deepEqual(settingsNavigation.map((item) => item.id), ["settings"]);
   assert.equal(new Set([...primaryNavigation, ...otherToolsNavigation, ...settingsNavigation].map((item) => item.id)).size, 14);
+});
+
+test("route header switches between matching v1 and v2 pages", () => {
+  assert.equal(versionCounterpartRoute("/topics/math/quizzes/q1?tab=compare"), "/v2/topics/content/math/quizzes/q1?tab=compare");
+  assert.equal(versionCounterpartRoute("/v2/environments/development"), "/deploy/staging");
+  assert.equal(versionCounterpartRoute("/amc-import"), "/v2/import/pdf");
+  assert.equal(versionCounterpartRoute("/v2/import/images"), "/image-pdf");
+  assert.equal(versionCounterpartRoute("/deploy?tab=builds"), "/v2/web/deployment?tab=builds");
+  assert.equal(versionCounterpartRoute("/v2/web/deployment"), "/deploy");
+  assert.equal(versionCounterpartRoute("/settings"), "/v2/configs");
+  assert.equal(versionCounterpartRoute("/v2/configs"), "/settings");
+  assert.equal(versionCounterpartRoute("/topics/math/quizzes/q1"), "/v2/topics/content/math/quizzes/q1");
+  assert.equal(versionCounterpartRoute("/v2/topics/content/math"), "/topics/math");
+  assert.equal(versionCounterpartRoute("/v2/topics/access"), "/topics");
+});
+
+test("v2 topics owns its landing route and detailed workspace", () => {
+  const app = readFileSync(new URL("../src/app/renderer/App.tsx", import.meta.url), "utf8");
+  const sidebar = readFileSync(new URL("../src/app/renderer/SidebarNavigation.tsx", import.meta.url), "utf8");
+  const page = readFileSync(new URL("../src/features/v2/pages/V2TopicsPage.tsx", import.meta.url), "utf8");
+  assert.match(app, /pathname === "\/v2\/topics" \|\| pathname\.startsWith\("\/v2\/topics\/"\)/);
+  assert.match(app, /<V2TopicsPage locale=\{settings\.locale\} environment=\{settings\.environment\} onNavigate=\{goToRoute\}/);
+  assert.match(app, /view === "v2-topics" && v2TopicsWorkspace/);
+  assert.doesNotMatch(app, /url\.pathname\.startsWith\("\/v2\/topics"\).*environments\/development/);
+  assert.match(sidebar, /route: "\/v2\/topics\/content"/);
+  assert.match(sidebar, /route: "\/v2\/topics\/access"/);
+  assert.match(sidebar, /sidebar-platform-group sidebar-expandable-group/);
+  assert.match(sidebar, /\{!collapsed && <ChevronDown/);
+  assert.match(page, /loadContentV2Route/);
+  assert.match(page, /MarketplaceAccessManager/);
+  assert.match(page, /cachedContentV2Overview/);
+  const shared = readFileSync(new URL("../src/features/topics/pages/quiz-manager/shared.tsx", import.meta.url), "utf8");
+  const overview = readFileSync(new URL("../src/features/topics/pages/quiz-manager/QuizOverviewPage.tsx", import.meta.url), "utf8");
+  const styles = readFileSync(new URL("../src/renderer/styles.css", import.meta.url), "utf8");
+  assert.match(shared, /requestedQuizTab === "compare"[\s\S]*\? "review"/);
+  assert.match(overview, /id: "review" as const/);
+  assert.match(overview, /quiz\.type === "contest"[\s\S]*id: "review" as const/);
+  assert.match(overview, /hasSourcePdf=\{quiz\.hasSourcePdf\}/);
+  const review = readFileSync(new URL("../src/features/topics/pages/quiz-manager/QuizCompareTab.tsx", import.meta.url), "utf8");
+  const staticReview = readFileSync(new URL("../src/features/topics/pages/quiz-manager/QuizStaticReviewPanel.tsx", import.meta.url), "utf8");
+  assert.match(review, /panel-count-\$\{panelCount\}/);
+  assert.doesNotMatch(review, /ControlGroup|visiblePanels|togglePanel/);
+  assert.doesNotMatch(review, /ImagePlus|onImageClick=/);
+  assert.match(staticReview, /editor=\{draft \?/);
+  assert.match(staticReview, /StaticQuestionEditor/);
+  assert.match(staticReview, /presentation="drawer"/);
+  assert.match(staticReview, /discardInlineEdit/);
+  assert.match(staticReview, /saveInlineEdit/);
+  assert.match(staticReview, /onSetCorrectChoice/);
+  assert.match(staticReview, /onSetOtherChoice/);
+  assert.match(review, /heading=\{copy\.questionLabel/);
+  const enLocale = readFileSync(new URL("../src/shared/localization/en.json", import.meta.url), "utf8");
+  assert.doesNotMatch(enLocale, /"sourceQuestion": "1\./);
+  assert.match(styles, /\.quiz-review-panel > header\s*\{[^}]*height:\s*52px/s);
+  assert.match(styles, /\.question-preview\.is-density-compact \.question-preview-choices > \.is-correct\s*\{[^}]*background:\s*#ecfdf5/s);
+  assert.doesNotMatch(page, /V2ActionList|V2ActionRow/);
+  assert.doesNotMatch(page, /\/v2\/import\//);
+  assert.match(app, /legacyTopicsRouteFromV2/);
+  assert.match(app, /v2TopicsRouteFromLegacy/);
+  assert.match(app, /if \(nextRoute === currentRoute\)/);
+  assert.match(app, /setRouteRequest\(\(request\) => \(\{ route: nextRoute, key: request\.key \}\)\)/);
+});
+
+test("v2 adopts the reference shell without replacing the v1 header path", () => {
+  const app = readFileSync(new URL("../src/app/renderer/App.tsx", import.meta.url), "utf8");
+  const styles = readFileSync(new URL("../src/renderer/styles.css", import.meta.url), "utf8");
+  assert.match(app, /isV2Route \? "v2-app-shell"/);
+  assert.match(app, /isV2Route \? "v2-app-header" : settings\.environment === "production" \? "production-header"/);
+  assert.match(styles, /\.v2-app-shell\s*\{[^}]*grid-template-rows:\s*48px 68px minmax\(0, 1fr\)/s);
+  assert.match(styles, /\.v2-app-shell \.v2-app-header\s*\{[^}]*grid-column:\s*1 \/ -1/s);
+  assert.match(styles, /\.topbar\.production-header\s*\{/);
+  assert.match(app, /className="route-common-action route-version-switch-icon"/);
+  assert.match(app, /!isV2Route && <div className="top-actions">/);
+  assert.match(app, /!isV2Route && <div className="brand">/);
+  assert.match(app, /isV2Route \? "v2-sidebar" : ""/);
+  assert.match(styles, /\.v2-app-shell \.content\s*\{[^}]*padding:\s*18px var\(--page-content-inline-spacing\) 32px/s);
+  assert.match(styles, /\.v2-job-page > \.ui-page-header\s*\{\s*margin-bottom:\s*0;/s);
+  assert.match(app, /<div className="sidebar-footer">[\s\S]*className="ui-page-header-folder sidebar-toggle"/);
+  assert.doesNotMatch(styles, /\.sidebar-toggle[^}]*position:\s*absolute/s);
+});
+
+test("v2 configs uses the canonical compact configuration layout", () => {
+  const app = readFileSync(new URL("../src/app/renderer/App.tsx", import.meta.url), "utf8");
+  const sidebar = readFileSync(new URL("../src/app/renderer/SidebarNavigation.tsx", import.meta.url), "utf8");
+  const page = readFileSync(new URL("../src/features/v2/pages/V2ConfigurationsPage.tsx", import.meta.url), "utf8");
+  const shared = readFileSync(new URL("../src/shared/ui/ConfigurationList.tsx", import.meta.url), "utf8");
+  assert.match(sidebar, /route: "\/v2\/configs"/);
+  assert.match(app, /url\.pathname === "\/v2\/configurations"\) return `\/v2\/configs/);
+  assert.match(page, /<ui\.ConfigurationSections sections=\{sections\}/);
+  assert.doesNotMatch(page, /Active environment|firebaseEnvironment|SegmentedControl/);
+  assert.match(page, /getFirebaseCliAccess/);
+  assert.match(page, /openFirebaseCliLogin/);
+  assert.match(page, /\["development", "staging", "production"\]/);
+  assert.match(page, /applicationAccess/);
+  assert.match(page, /AccountSignOutButton/);
+  assert.doesNotMatch(page, /AccountMenu/);
+  for (const status of ["ready", "not-set", "warning", "error"]) assert.match(shared, new RegExp(`\\b${status.replace("-", "\\-")}\\b`));
+  assert.match(shared, /ui-configuration-item-icon-frame/);
+  assert.match(shared, /ui-configuration-item-meta/);
+  assert.match(shared, /ui-configuration-item-controls/);
+  assert.match(shared, /<AccordionSection/);
+  assert.match(shared, /expanded=\{!collapsed\.has\(section\.id\)\}/);
+  assert.match(shared, /item\.status !== "ready"/);
+  assert.match(shared, /ui-configuration-item-action/);
+  assert.match(page, /configured \? copy\.updateConfiguration : copy\.openPrivateConfiguration/);
+});
+
+test("Firebase deployment access stays separate from application authentication", () => {
+  const main = readFileSync(new URL("../src/features/deployment/main/firebase-cli-access.ts", import.meta.url), "utf8");
+  const preload = readFileSync(new URL("../src/preload/preload.cts", import.meta.url), "utf8");
+  assert.match(main, /firebase", "login:list", "--json"/);
+  assert.match(main, /firebase", "projects:list", "--json"/);
+  assert.match(main, /firebase login\$\{reauthenticate \? " --reauth" : ""\}/);
+  assert.match(main, /GETGO_FIREBASE_\$\{environment\.toUpperCase\(\)\}_PROJECT_ID/);
+  assert.match(preload, /firebase-cli:access/);
+  assert.match(preload, /firebase-cli:login/);
+});
+
+test("v2 Web deployment uses one flat environment list without nested panels", () => {
+  const page = readFileSync(new URL("../src/features/v2/pages/V2WebDeploymentPage.tsx", import.meta.url), "utf8");
+  const local = readFileSync(new URL("../src/features/v2/pages/V2LocalDevelopmentPage.tsx", import.meta.url), "utf8");
+  const environment = readFileSync(new URL("../src/features/v2/pages/V2EnvironmentPage.tsx", import.meta.url), "utf8");
+  const native = readFileSync(new URL("../src/features/v2/pages/V2NativePage.tsx", import.meta.url), "utf8");
+  const shared = readFileSync(new URL("../src/features/v2/components/V2ActionList.tsx", import.meta.url), "utf8");
+  const styles = readFileSync(new URL("../src/renderer/styles.css", import.meta.url), "utf8");
+  for (const source of [page, local, environment, native]) assert.match(source, /<V2ActionList>/);
+  assert.match(shared, /className=\{`v2-action-row/);
+  assert.match(shared, /className="v2-action-facts"/);
+  assert.doesNotMatch(page, /SummaryStrip|PanelBody|v2-job-grid/);
+  assert.doesNotMatch(local, /SummaryStrip|PanelBody/);
+  assert.doesNotMatch(environment, /SummaryStrip|PanelBody className="v2-deploy-panel"/);
+  assert.doesNotMatch(native, /v2-native-grid|PanelBody/);
+  assert.match(styles, /\.v2-action-row \+ \.v2-action-row\s*\{[^}]*border-top/s);
+  assert.match(styles, /\.v2-action-row\s*\{[^}]*align-items:\s*start;[^}]*padding:\s*16px 18px/s);
+  assert.doesNotMatch(styles.match(/\.v2-action-row\s*\{[^}]*\}/s)?.[0] ?? "", /min-height/);
+});
+
+test("Firebase sign-in uses the shared modal and identifies its target project", () => {
+  const dialog = readFileSync(new URL("../src/features/authentication/components/AuthDialog.tsx", import.meta.url), "utf8");
+  const styles = readFileSync(new URL("../src/renderer/styles.css", import.meta.url), "utf8");
+  assert.match(dialog, /<DialogFrame presentation="modal"/);
+  assert.match(dialog, /window\.getgo\.checkEnvironmentReadiness\(\)/);
+  assert.match(dialog, /Sign in · \$\{environmentLabel\} Firebase/);
+  assert.match(dialog, /target\?\.projectId/);
+  assert.match(dialog, /<ProviderIcon provider="google"/);
+  assert.match(dialog, /<ProviderIcon provider="apple"/);
+  assert.match(styles, /\.auth-providers button > \.ui-button-icon\s*\{[^}]*position:\s*absolute;[^}]*left:\s*12px/s);
+  assert.doesNotMatch(styles, /\.crud-dialog\.auth-dialog > header/);
 });

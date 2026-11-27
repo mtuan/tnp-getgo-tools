@@ -1,5 +1,5 @@
-import { useMemo, useState, type FormEvent } from "react"
-import { LogIn } from "lucide-react"
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react"
+import { Apple, LogIn } from "lucide-react"
 import type { AuthState } from "../../../shared/domain/models"
 import { DialogFrame } from "../../../shared/ui/DialogFrame"
 import { Button } from "../../../shared/ui/Button"
@@ -11,6 +11,15 @@ export function AuthDialog({ onClose, onSignedIn }: { onClose(): void; onSignedI
   const [busyAction, setBusyAction] = useState<"email" | "google" | "facebook" | "apple" | null>(null)
   const busy = busyAction !== null
   const [error, setError] = useState<string | null>(null)
+  const [target, setTarget] = useState<{ environment: "development" | "staging" | "production"; projectId: string | null } | null>(null)
+  useEffect(() => {
+    let active = true
+    void Promise.all([window.getgo.getSettings(), window.getgo.checkEnvironmentReadiness()])
+      .then(([settings, readiness]) => { if (active) setTarget({ environment: settings.environment, projectId: readiness.projectId }) })
+      .catch((cause) => { if (active) setError(cause instanceof Error ? cause.message : String(cause)) })
+    return () => { active = false }
+  }, [])
+  const environmentLabel = target?.environment === "production" ? "Production" : target?.environment === "staging" ? "Staging" : target ? "Development" : "Loading"
   const fields = useMemo<FormSchema[]>(() => [
     { type: "email", name: "email", label: "Email", required: true, autoComplete: "username", rules: { pattern: { value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/, message: "Enter a valid email address." } } },
     { type: "password", name: "password", label: "Password", required: true, autoComplete: "current-password" },
@@ -28,17 +37,23 @@ export function AuthDialog({ onClose, onSignedIn }: { onClose(): void; onSignedI
     try { onSignedIn(await window.getgo.signInWithProvider(provider)) }
     catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); setBusyAction(null) }
   }
-  return <DialogFrame presentation="modal" className="auth-dialog" hideFooter title="Sign in to GetGo" busy={busy} error={error} onClose={onClose} onSubmit={submit}>
-    <div className="auth-intro"><LogIn /><div><strong>Connect your Firebase account</strong><span>Use your GetGo admin account for AI assistance, Firestore status, and publishing.</span></div></div>
+  return <DialogFrame presentation="modal" className="auth-dialog" hideFooter title={`Sign in · ${environmentLabel} Firebase`} busy={busy} error={error} onClose={onClose} onSubmit={submit}>
+    <div className="auth-target"><LogIn /><div><span>Firebase project</span><strong>{environmentLabel}</strong>{target?.projectId && <code>{target.projectId}</code>}</div></div>
+    <p className="auth-purpose">Use an authorized GetGo admin account for AI assistance, Firestore status, and publishing in this project.</p>
     <div className="auth-divider"><span>Sign in with</span></div>
     <div className="auth-providers">
-      <Button icon={<i className="provider-google">G</i>} loading={busyAction === "google"} disabled={busy} onClick={() => void signInWithProvider("google")}>Continue with Google</Button>
-      <Button icon={<i className="provider-facebook">f</i>} loading={busyAction === "facebook"} disabled={busy} onClick={() => void signInWithProvider("facebook")}>Continue with Facebook</Button>
-      <Button icon={<i className="provider-apple">●</i>} loading={busyAction === "apple"} disabled={busy} onClick={() => void signInWithProvider("apple")}>Continue with Apple ID</Button>
+      <Button icon={<ProviderIcon provider="google" />} loading={busyAction === "google"} disabled={busy || !target} onClick={() => void signInWithProvider("google")}>Continue with Google</Button>
+      <Button icon={<ProviderIcon provider="facebook" />} loading={busyAction === "facebook"} disabled={busy || !target} onClick={() => void signInWithProvider("facebook")}>Continue with Facebook</Button>
+      <Button icon={<ProviderIcon provider="apple" />} loading={busyAction === "apple"} disabled={busy || !target} onClick={() => void signInWithProvider("apple")}>Continue with Apple ID</Button>
     </div>
     <div className="auth-divider"><span>or use email</span></div>
     <Form fields={fields} values={values} errors={fieldErrors} onChange={change} />
-    <Button icon={<LogIn />} loading={busyAction === "email"} variant="solid" type="submit" disabled={busy}>Sign in with email</Button>
+    <Button icon={<LogIn />} loading={busyAction === "email"} variant="solid" type="submit" disabled={busy || !target}>Sign in with email</Button>
     <p className="form-note">Your password is sent directly to Firebase Authentication and is never stored. The session token is encrypted using this device’s secure credential store.</p>
   </DialogFrame>
+}
+
+function ProviderIcon({ provider }: { provider: "google" | "facebook" | "apple" }): ReactNode {
+  if (provider === "apple") return <span className="provider-icon provider-apple"><Apple /></span>
+  return <span className={`provider-icon provider-${provider}`}>{provider === "google" ? "G" : "f"}</span>
 }

@@ -13,14 +13,15 @@ type PlanRow = {
   inheritedCount: number;
 };
 
-export function MarketplaceAccessManager({ topics, quizzes, locale, busy, error, onClose, onApply }: {
+export function MarketplaceAccessManager({ topics, quizzes, locale, busy, error, onClose, onApply, embedded = false }: {
   topics: ContentV2TopicSummary[];
   quizzes: ContentV2QuizSummary[];
   locale: "en" | "vi";
   busy: boolean;
   error: string | null;
-  onClose(): void;
+  onClose?(): void;
   onApply(): Promise<void>;
+  embedded?: boolean;
 }) {
   const copy = (locale === "vi" ? vi : en).marketplaceManager.accessManager;
   const rows: PlanRow[] = topics
@@ -47,6 +48,27 @@ export function MarketplaceAccessManager({ topics, quizzes, locale, busy, error,
     event.preventDefault();
     void onApply();
   };
+  const content = <>
+    <div className="marketplace-access-manager-copy">
+      <p>{copy.description.replace("{count}", String(rows.length))}</p>
+      <ul>
+        <li>{copy.premiumRule}</li>
+        <li>{copy.previewRule}</li>
+        <li>{copy.freeRule}</li>
+        <li>{copy.localOnly}</li>
+      </ul>
+    </div>
+    <ui.DataTable rows={rows} columns={columns} rowKey={row => row.topic.id} ariaLabel={copy.title} emptyText={copy.empty} />
+  </>;
+  if (embedded) return <ui.Panel title={copy.title} description={copy.description.replace("{count}", String(rows.length))}>
+    <ui.PanelBody className="marketplace-access-manager-embedded">
+      {error && <ui.ErrorFrame message={error} />}
+      {content}
+      <div className="marketplace-access-manager-actions">
+        <ui.Button variant="solid" color="primary" loading={busy} disabled={busy || rows.length === 0} onClick={() => void onApply()}>{copy.apply}</ui.Button>
+      </div>
+    </ui.PanelBody>
+  </ui.Panel>;
   return <ui.DialogFrame
     presentation="drawer"
     className="marketplace-access-manager"
@@ -57,24 +79,9 @@ export function MarketplaceAccessManager({ topics, quizzes, locale, busy, error,
     submitLabel={copy.apply}
     submitColor="primary"
     submitDisabled={rows.length === 0}
-    onClose={onClose}
+    onClose={onClose ?? (() => undefined)}
     onSubmit={submit}
   >
-    <div className="marketplace-access-manager-copy">
-      <p>{copy.description.replace("{count}", String(rows.length))}</p>
-      <ul>
-        <li>{copy.premiumRule}</li>
-        <li>{copy.previewRule}</li>
-        <li>{copy.freeRule}</li>
-        <li>{copy.localOnly}</li>
-      </ul>
-    </div>
-    <ui.DataTable
-      rows={rows}
-      columns={columns}
-      rowKey={row => row.topic.id}
-      ariaLabel={copy.title}
-      emptyText={copy.empty}
-    />
+    {content}
   </ui.DialogFrame>;
 }

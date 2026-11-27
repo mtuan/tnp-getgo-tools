@@ -1,5 +1,5 @@
-import { Component, useEffect, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
-import { Check } from "lucide-react";
+import { Component, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
+import { Asterisk, Check, CheckCircle2 } from "lucide-react";
 import {
   formatAuthoringChoice,
   type RuntimeQuestion,
@@ -9,20 +9,71 @@ import { MathText } from "./MathText";
 import { localizedPreviewText } from "./question-preview-language";
 import type { GenerationPerformance } from "../../features/quiz-editor/domain/generation-performance";
 import { parseImageAssetReference } from "../domain/image-asset-reference";
+import { ActionMenu } from "./ActionMenu";
 
 export type { RuntimeQuestion } from "../../features/quiz-editor/components/question-service";
 
 export const questionText = displayQuestionValue;
 
+export type QuestionPreviewEditor = {
+  labels: {
+    englishQuestion: string;
+    vietnameseQuestion: string;
+    englishExplanation: string;
+    vietnameseExplanation: string;
+    choiceLabel: string;
+    choiceActions: string;
+    setCorrectChoice: string;
+    setOtherChoice: string;
+    clearOtherChoice: string;
+    otherChoiceState: string;
+  };
+  onQuestionTextChange(language: "en" | "vi", value: string): void;
+  onExplanationChange(language: "en" | "vi", value: string): void;
+  onChoiceChange(label: string, value: string): void;
+  onSetCorrectChoice(label: string): void;
+  onSetOtherChoice(label: string | undefined): void;
+};
+
+function InlineEditableText({ value, label, className = "", onChange }: {
+  value: string;
+  label: string;
+  className?: string;
+  onChange(value: string): void;
+}) {
+  const element = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!element.current || document.activeElement === element.current) return;
+    if (element.current.innerText !== value) element.current.innerText = value;
+  }, [value]);
+  return <div
+    ref={element}
+    className={`question-preview-inline-editable ${className}`.trim()}
+    contentEditable
+    suppressContentEditableWarning
+    role="textbox"
+    aria-label={label}
+    aria-multiline="true"
+    data-placeholder={label}
+    onInput={(event) => onChange(event.currentTarget.innerText)}
+  />;
+}
+
 function LocalizedPreviewText({
   textEn,
   textVn,
   supportedLanguages,
+  editor,
 }: {
   textEn: unknown;
   textVn: unknown;
   supportedLanguages: Array<"en" | "vi">;
+  editor?: QuestionPreviewEditor;
 }) {
+  if (editor) return <>
+    {supportedLanguages.includes("en") && <InlineEditableText value={questionText(textEn)} label={editor.labels.englishQuestion} onChange={(value) => editor.onQuestionTextChange("en", value)} />}
+    {supportedLanguages.includes("vi") && <InlineEditableText className="question-preview-translation" value={questionText(textVn)} label={editor.labels.vietnameseQuestion} onChange={(value) => editor.onQuestionTextChange("vi", value)} />}
+  </>;
   const text = localizedPreviewText(textEn, textVn, supportedLanguages);
   if (!text.primary) return null;
   return (
@@ -204,6 +255,7 @@ function CorrectAnswerPreview({ value, unit }: { value: unknown; unit?: unknown 
 
 type QuestionPreviewProps = {
   question: RuntimeQuestion;
+  heading?: ReactNode;
   params?: Record<string, unknown>;
   generationPerformance?: GenerationPerformance;
   manifestPath: string;
@@ -212,6 +264,7 @@ type QuestionPreviewProps = {
   density?: "comfortable" | "compact";
   onImageClick?: (value: string) => void;
   imageActionLabel?: string;
+  editor?: QuestionPreviewEditor;
 };
 
 class QuestionPreviewErrorBoundary extends Component<{
@@ -249,6 +302,7 @@ class QuestionPreviewErrorBoundary extends Component<{
 
 function QuestionPreviewContent({
   question,
+  heading,
   params,
   generationPerformance,
   manifestPath,
@@ -257,6 +311,7 @@ function QuestionPreviewContent({
   density = "comfortable",
   onImageClick,
   imageActionLabel,
+  editor,
 }: QuestionPreviewProps) {
   const indexedPartText = (value: unknown, index: number) => {
     const text = questionText(value).replace(/^\s*(?:[a-z]|\d+)[.)]\s*/i, "");
@@ -278,12 +333,14 @@ function QuestionPreviewContent({
     (showEnglish && englishExplanation.trim().length > 0) ||
     (showVietnamese && vietnameseExplanation.trim().length > 0);
   return (
-    <div className={`question-preview is-choice-layout-${choiceLayout} is-density-${density}`}>
+    <div className={`question-preview is-choice-layout-${choiceLayout} is-density-${density}${editor ? " is-editing" : ""}`}>
       <div className="question-preview-content">
+        {heading && <div className="question-preview-heading">{heading}</div>}
         <LocalizedPreviewText
           textEn={question.text_en}
           textVn={question.text_vn}
           supportedLanguages={supportedLanguages}
+          editor={editor}
         />
         {question.image_datas?.map((image, index) => (
           <div
@@ -325,29 +382,37 @@ function QuestionPreviewContent({
           )} />
         ) : choices.length ? (
           <div className="question-preview-choices">
-            {choices.map(([label, value]) => (
+            {choices.map(([label, value]) => {
+              const otherChoice = label === question.answer.otherChoiceKey;
+              return (
               <div
-                className={correct.includes(label) ? "is-correct" : ""}
+                className={[correct.includes(label) ? "is-correct" : "", otherChoice ? "is-other-choice" : ""].filter(Boolean).join(" ")}
                 key={label}
               >
                 <b>{label}.</b>
-                <span>
-                  <PreviewValue
-                    manifestPath={manifestPath}
-                    value={label === question.answer.otherChoiceKey
-                      ? value
-                      : formatAuthoringChoice(question.answer, value)}
-                    alt={`Choice ${label}`}
-                    onImageClick={onImageClick}
-                    imageActionLabel={imageActionLabel}
-                  />
-                  {question.answer.unit &&
-                  label !== question.answer.otherChoiceKey
-                    ? ` ${question.answer.unit}`
-                    : ""}
-                </span>
+                <div className="question-preview-choice-value">{editor ? <InlineEditableText
+                  value={questionText(label === question.answer.otherChoiceKey ? value : formatAuthoringChoice(question.answer, value))}
+                  label={editor.labels.choiceLabel.replace("{label}", label)}
+                  onChange={(next) => editor.onChoiceChange(label, next)}
+                /> : <>
+                  <PreviewValue manifestPath={manifestPath} value={label === question.answer.otherChoiceKey ? value : formatAuthoringChoice(question.answer, value)} alt={`Choice ${label}`} onImageClick={onImageClick} imageActionLabel={imageActionLabel} />
+                  {question.answer.unit && label !== question.answer.otherChoiceKey ? ` ${question.answer.unit}` : ""}
+                </>}{editor && question.answer.unit && label !== question.answer.otherChoiceKey && <span className="question-preview-choice-unit"> {String(question.answer.unit)}</span>}</div>
+                {editor && otherChoice && <span className="question-preview-choice-other-state">{editor.labels.otherChoiceState}</span>}
+                {editor && <ActionMenu
+                  iconOnly
+                  variant="icon"
+                  color="neutral"
+                  label={editor.labels.choiceActions.replace("{label}", label)}
+                  buttonClassName="question-preview-choice-menu"
+                  items={[
+                    { id: "correct", label: editor.labels.setCorrectChoice, icon: CheckCircle2, trailingIcon: correct.includes(label) ? Check : undefined, onSelect: () => editor.onSetCorrectChoice(label) },
+                    { id: "other", label: otherChoice ? editor.labels.clearOtherChoice : editor.labels.setOtherChoice, icon: Asterisk, trailingIcon: otherChoice ? Check : undefined, onSelect: () => editor.onSetOtherChoice(otherChoice ? undefined : label) },
+                  ]}
+                />}
               </div>
-            ))}
+              );
+            })}
           </div>
         ) : (
           <CorrectAnswerPreview value={question.answer?.correct} unit={question.answer?.unit} />
@@ -355,19 +420,20 @@ function QuestionPreviewContent({
         {hasExplanation && (
           <section className="question-preview-explanation">
             <strong>Explanation</strong>
-            {showEnglish && englishExplanation.trim() && (
-              <div className="question-preview-explanation-text">
-                <MathText value={englishExplanation} markdown />
-              </div>
+            {showEnglish && englishExplanation.trim() && (editor
+              ? <InlineEditableText className="question-preview-explanation-text" value={englishExplanation} label={editor.labels.englishExplanation} onChange={(value) => editor.onExplanationChange("en", value)} />
+              : <div className="question-preview-explanation-text"><MathText value={englishExplanation} markdown /></div>
             )}
-            {showVietnamese && vietnameseExplanation.trim() && (
+            {showVietnamese && vietnameseExplanation.trim() && (editor
+              ? <InlineEditableText className={showEnglish && englishExplanation.trim() ? "question-preview-explanation-text question-preview-translation" : "question-preview-explanation-text"} value={vietnameseExplanation} label={editor.labels.vietnameseExplanation} onChange={(value) => editor.onExplanationChange("vi", value)} />
+              : (
               <div className={showEnglish && englishExplanation.trim()
                 ? "question-preview-explanation-text question-preview-translation"
                 : "question-preview-explanation-text"}
               >
                 <MathText value={vietnameseExplanation} markdown />
               </div>
-            )}
+              ))}
           </section>
         )}
       </div>
@@ -402,7 +468,7 @@ export function QuestionPreview(props: QuestionPreviewProps) {
   const supportedLanguages = props.supportedLanguages ?? ["en", "vi"];
   return (
     <QuestionPreviewErrorBoundary
-      key={`${String(props.question.question_no)}:${JSON.stringify(props.question.answer)}`}
+      key={String(props.question.question_no)}
       supportedLanguages={supportedLanguages}
     >
       <QuestionPreviewContent {...props} supportedLanguages={supportedLanguages} />

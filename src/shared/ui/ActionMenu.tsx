@@ -61,7 +61,7 @@ export function ActionMenu({
   return (
     <div className="ui-action-menu-trigger" ref={dropdown.ref}>
       {iconOnly ? (
-        <TableActionButton {...triggerProps} icon={<MoreHorizontal />} />
+        <TableActionButton {...triggerProps} variant={variant} icon={<MoreHorizontal />} />
       ) : (
         <Button {...triggerProps} variant={variant}>
           {label}

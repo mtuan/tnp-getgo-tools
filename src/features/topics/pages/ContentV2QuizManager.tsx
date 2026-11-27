@@ -182,6 +182,10 @@ function toManagerQuestion(question: ContentV2Question): QuizQuestionRecord {
   return {
     question_no: questionNumber(question.id, question.order),
     src: question.src,
+    reviewStages: question.reviewStages ?? {
+      static: question.status === "reviewed",
+      dynamic: question.status === "reviewed",
+    },
     category: question.category,
     text_en: question.text.en,
     text_vn: question.text.vi,
@@ -229,6 +233,7 @@ function fromManagerQuestion(
     ...stored,
     src: question.src?.trim() || undefined,
     status: reviewStatus(question),
+    reviewStages: (question as ContestQuizQuestionRecord).reviewStages,
     category: typeof question.category === "string" && question.category ? question.category : undefined,
     text: { en: (question.text_en ?? "") as string | string[], ...(question.text_vn ? { vi: question.text_vn as string | string[] } : {}) },
     assets: Array.isArray(question.image_datas) ? question.image_datas.filter((value): value is string => typeof value === "string" && value.startsWith("asset:")) : [],

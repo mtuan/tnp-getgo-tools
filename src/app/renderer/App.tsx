@@ -8,14 +8,18 @@ import {
 } from "react";
 import {
   AlertTriangle,
+  ArrowLeftRight,
   ArrowLeft,
+  Bell,
   Check,
   Copy,
   FolderOpen,
   LogIn,
+  Moon,
   PanelLeftClose,
   PanelLeftOpen,
   RefreshCw,
+  Sun,
 } from "lucide-react";
 import type {
   AppSettings,
@@ -33,12 +37,14 @@ import { Button } from "../../shared/ui/Button";
 import { DialogFrame } from "../../shared/ui/DialogFrame";
 import { PageLoading } from "../../shared/ui/PageLoading";
 import { Select } from "../../shared/ui/Select";
-import { deploymentTargetFromRoute, environmentOptions, type NavigableView, type View } from "./navigation";
+import { deploymentTargetFromRoute, environmentOptions, versionCounterpartRoute, type NavigableView, type View } from "./navigation";
 import { SidebarNavigation } from "./SidebarNavigation";
 import { useToast } from "../../shared/ui/Toast";
 import { StartupEnvironmentPage } from "../../features/settings/components/StartupEnvironmentPage";
 import { useStartupEnvironment } from "../../features/settings/components/useStartupEnvironment";
 import { SettingsPage } from "../../features/settings/components/SettingsPage";
+import en from "../../shared/localization/en.json";
+import vi from "../../shared/localization/vi.json";
 
 const rendererStartedAt = performance.now();
 const rendererStartupLog = (
@@ -71,6 +77,14 @@ const FilesystemLegacyManager = lazy(() =>
 const FilesystemContentV2Manager = lazy(() =>
   import("../../features/topics/pages/FilesystemContentV2Manager").then((module) => ({ default: module.FilesystemContentV2Manager })),
 );
+const V2DashboardPage = lazy(() => import("../../features/v2/pages/V2DashboardPage").then((module) => ({ default: module.V2DashboardPage })));
+const V2LocalDevelopmentPage = lazy(() => import("../../features/v2/pages/V2LocalDevelopmentPage").then((module) => ({ default: module.V2LocalDevelopmentPage })));
+const V2WebDeploymentPage = lazy(() => import("../../features/v2/pages/V2WebDeploymentPage").then((module) => ({ default: module.V2WebDeploymentPage })));
+const V2ConfigurationsPage = lazy(() => import("../../features/v2/pages/V2ConfigurationsPage").then((module) => ({ default: module.V2ConfigurationsPage })));
+const V2EnvironmentPage = lazy(() => import("../../features/v2/pages/V2EnvironmentPage").then((module) => ({ default: module.V2EnvironmentPage })));
+const V2NativePage = lazy(() => import("../../features/v2/pages/V2NativePage").then((module) => ({ default: module.V2NativePage })));
+const V2JobsPage = lazy(() => import("../../features/v2/pages/V2JobsPage").then((module) => ({ default: module.V2JobsPage })));
+const V2TopicsPage = lazy(() => import("../../features/v2/pages/V2TopicsPage").then((module) => ({ default: module.V2TopicsPage })));
 
 const lastRouteKey = "getgo-tools:last-route";
 const sidebarCollapsedKey = "getgo-tools:sidebar-collapsed";
@@ -96,6 +110,17 @@ function viewFromRoute(route: string): View {
   } catch {
     pathname = route.split("?")[0];
   }
+  if (pathname === "/v2" || pathname === "/v2/") return "v2";
+  if (pathname === "/v2/local") return "v2-local";
+  if (pathname === "/v2/web/deployment") return "v2-web-deployment";
+  if (pathname === "/v2/configs") return "v2-configurations";
+  if (pathname === "/v2/topics" || pathname.startsWith("/v2/topics/")) return "v2-topics";
+  if (/^\/v2\/environments\/(development|production)\/?$/.test(pathname)) return "v2-environment";
+  if (pathname === "/v2/ios") return "v2-ios";
+  if (pathname === "/v2/android") return "v2-android";
+  if (pathname.startsWith("/v2/")) pathname = pathname.slice(3);
+  if (pathname === "/import/pdf") pathname = "/amc-import";
+  if (pathname === "/import/images") pathname = "/image-pdf";
   if (pathname === "/deploy" || pathname.startsWith("/deploy/")) return "deploy";
   if (pathname === "/development") return "development";
   const staticView = [
@@ -144,12 +169,23 @@ function viewFromRoute(route: string): View {
     ? "quizzes"
     : "not-found";
 }
+const legacyRouteFromV2 = (route: string) => route.startsWith("/v2/") ? route.slice(3) : route;
+const v2RouteFromLegacy = (route: string) => route.startsWith("/v2/") ? route : `/v2${route.startsWith("/") ? route : `/${route}`}`;
+const legacyTopicsRouteFromV2 = (route: string) => route.replace(/^\/v2\/topics\/content(?=\/|\?|$)/, "/topics");
+const v2TopicsRouteFromLegacy = (route: string) => route.replace(/^\/topics(?=\/|\?|$)/, "/v2/topics/content");
 const normalizedRoute = (route: string) => {
   const value = route.trim();
   if (!value) return "/deploy";
   const normalized = value.startsWith("/") ? value : `/${value}`;
   try {
     const url = new URL(normalized, "app://getgo");
+    if (url.pathname === "/v2/topics" || url.pathname === "/v2/topics/") return `/v2/topics/content${url.search}`;
+    if (url.pathname.startsWith("/v2/topics/") && !url.pathname.startsWith("/v2/topics/content") && !url.pathname.startsWith("/v2/topics/access"))
+      return `/v2/topics/content${url.pathname.slice("/v2/topics".length)}${url.search}`;
+    if (url.pathname === "/v2/development") return `/v2/local${url.search}`;
+    if (url.pathname === "/v2/configurations") return `/v2/configs${url.search}`;
+    if (url.pathname === "/v2/deploy/staging" || url.pathname === "/v2/access") return `/v2/environments/development${url.search}`;
+    if (url.pathname === "/v2/deploy/production") return `/v2/environments/production${url.search}`;
     if (url.pathname.startsWith("/deploy/")) return "/deploy";
     if (url.pathname === "/payments" && url.searchParams.get("tab") === "access") return "/access";
   } catch { /* The route parser will handle malformed routes. */ }
@@ -186,12 +222,15 @@ export function App() {
   const startupEnvironment = useStartupEnvironment();
   const [savingAiProfile, setSavingAiProfile] = useState(false);
   const [restartingApp, setRestartingApp] = useState(false);
+  const [appearance, setAppearance] = useState<{ source: "system" | "light" | "dark"; dark: boolean } | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] =
     useState(readSidebarCollapsed);
   const [canNavigateBack, setCanNavigateBack] = useState(false);
   const environmentCheckId = useRef(0);
   const deploymentRouteSyncRef = useRef<string | null>(null);
   const quizBackAction = useRef<(() => void) | null>(null);
+  const routeHistory = useRef<string[]>([]);
+  const navigatingBack = useRef(false);
   useEffect(() => window.getgo.onContentSafetyWarning((warning) => {
     const matches = warning.findings.slice(0, 4).map(item => `“${item.term}” at ${item.path}`).join("; ");
     toast.show({
@@ -330,6 +369,7 @@ export function App() {
   }
   useEffect(() => {
     rendererStartupLog("App mounted");
+    void window.getgo.getAppearance().then(setAppearance);
   }, []);
   useEffect(() => {
     window.getgo.getSettings()
@@ -398,12 +438,26 @@ export function App() {
   }, []);
   const goToRoute = useCallback((route: string) => {
     const nextRoute = normalizedRoute(route);
+    if (nextRoute === currentRoute) {
+      setRouteDraft(nextRoute);
+      return;
+    }
+    if (nextRoute !== currentRoute && !navigatingBack.current) routeHistory.current.push(currentRoute);
+    navigatingBack.current = false;
     const nextView = viewFromRoute(nextRoute);
     if (nextView !== "quizzes") updateQuizBackAction(null);
     setView(nextView);
     setCurrentRoute(nextRoute);
-    setRouteRequest((request) => ({ route: nextRoute, key: request.key + 1 }));
-  }, [updateQuizBackAction]);
+    // Internal navigation updates the route without remounting the complete
+    // page. The key is reserved for the explicit Refresh route action.
+    setRouteRequest((request) => ({ route: nextRoute, key: request.key }));
+  }, [currentRoute, updateQuizBackAction]);
+  const goBack = useCallback(() => {
+    const previous = routeHistory.current.pop();
+    if (!previous) return;
+    navigatingBack.current = true;
+    goToRoute(previous);
+  }, [goToRoute]);
   useEffect(() => {
     const canonical = normalizedRoute(currentRoute);
     if (canonical !== currentRoute) goToRoute(canonical);
@@ -417,6 +471,10 @@ export function App() {
     }));
   }
   function navigate(view: NavigableView) {
+    if (view === "v2") {
+      goToRoute("/v2");
+      return;
+    }
     if (view === "development") {
       goToRoute("/development");
       if (settings.environment !== "development") void changeEnvironment("development");
@@ -430,6 +488,18 @@ export function App() {
   }
 
   const deploymentTarget = deploymentTargetFromRoute(currentRoute) ?? settings.environment;
+  const isV2Route = currentRoute === "/v2" || currentRoute.startsWith("/v2/");
+  const v2TopicsWorkspace = view === "v2-topics" && new URL(currentRoute, "app://getgo").pathname.startsWith("/v2/topics/content");
+  const v2NavigationCopy = settings.locale === "vi" ? vi.v2Dashboard : en.v2Dashboard;
+  const v2RouteTitle = view === "v2-local" ? `${v2NavigationCopy.web} / ${v2NavigationCopy.localWeb}`
+    : view === "v2-web-deployment" ? `${v2NavigationCopy.web} / ${v2NavigationCopy.deployment}`
+      : view === "v2-ios" ? v2NavigationCopy.ios
+        : view === "v2-android" ? v2NavigationCopy.android
+          : view === "v2-environment" ? `${v2NavigationCopy.firebase} / ${deploymentTarget === "production" ? v2NavigationCopy.production : v2NavigationCopy.development}`
+            : view === "v2-configurations" ? v2NavigationCopy.configurations
+              : view === "v2-topics" ? v2NavigationCopy.topics
+            : view === "jobs" ? v2NavigationCopy.jobs
+              : v2NavigationCopy.dashboard;
 
   useEffect(() => {
     const target = deploymentTargetFromRoute(currentRoute);
@@ -514,9 +584,28 @@ export function App() {
     />;
   return (
     <div
-      className={`app-shell ${sidebarCollapsed ? "sidebar-collapsed" : ""}`.trim()}
+      className={`app-shell ${isV2Route ? "v2-app-shell" : ""} ${sidebarCollapsed ? "sidebar-collapsed" : ""}`.trim()}
     >
       <div className="routebar">
+        {isV2Route && <Button
+          className="route-common-action"
+          variant="icon"
+          icon={<ArrowLeft size={17} />}
+          disabled={routeHistory.current.length === 0}
+          aria-label={settings.locale === "vi" ? "Quay lại" : "Go back"}
+          title={settings.locale === "vi" ? "Quay lại" : "Go back"}
+          onClick={goBack}
+        />}
+        {!isV2Route && <Button
+          className="route-version-switch"
+          variant="outline"
+          icon={<ArrowLeftRight size={15} />}
+          onClick={() => goToRoute(versionCounterpartRoute(currentRoute))}
+        >
+          {isV2Route
+            ? (settings.locale === "vi" ? vi.v2Dashboard.switchToV1 : en.v2Dashboard.switchToV1)
+            : (settings.locale === "vi" ? vi.v2Dashboard.switchToV2 : en.v2Dashboard.switchToV2)}
+        </Button>}
         <div className="route-address">
           <input
             className="route-value"
@@ -537,7 +626,7 @@ export function App() {
               }
             }}
           />
-          <div className="route-actions">
+          {!isV2Route && <div className="route-actions">
             <button
               type="button"
               onClick={refreshCurrentRoute}
@@ -554,19 +643,19 @@ export function App() {
             >
               {routeCopied ? <Check size={16} /> : <Copy size={16} />}
             </button>
-          </div>
+          </div>}
         </div>
+        {isV2Route && <>
+          <Button className="route-common-action" variant="icon" icon={routeCopied ? <Check size={17} /> : <Copy size={17} />} aria-label={routeCopied ? "Route copied" : "Copy route"} title={routeCopied ? "Copied" : "Copy route"} onClick={() => void copyCurrentRoute()} />
+          <Button className="route-common-action" variant="icon" icon={<RefreshCw size={17} />} aria-label="Refresh route" title="Refresh route" onClick={refreshCurrentRoute} />
+          <Button className="route-common-action" variant="icon" icon={<Bell size={17} />} aria-label={v2NavigationCopy.jobs} title={v2NavigationCopy.jobs} onClick={() => goToRoute("/v2/jobs")} />
+          <Button className="route-locale-toggle" variant="icon" aria-label={settings.locale === "vi" ? "Switch to English" : "Chuyển sang tiếng Việt"} title={settings.locale === "vi" ? "Switch to English" : "Chuyển sang tiếng Việt"} onClick={() => void changeLocale(settings.locale === "vi" ? "en" : "vi")}>{settings.locale.toUpperCase()}</Button>
+          <Button className="route-common-action" variant="icon" icon={appearance?.dark ? <Sun size={17} /> : <Moon size={17} />} aria-label={appearance?.dark ? "Use light appearance" : "Use dark appearance"} title={appearance?.dark ? "Use light appearance" : "Use dark appearance"} onClick={() => void window.getgo.setAppearance(appearance?.dark ? "light" : "dark").then(setAppearance)} />
+          <Button className="route-common-action route-version-switch-icon" variant="icon" icon={<ArrowLeftRight size={17} />} aria-label={v2NavigationCopy.switchToV1} title={v2NavigationCopy.switchToV1} onClick={() => goToRoute(versionCounterpartRoute(currentRoute))} />
+        </>}
       </div>
-      <aside className="sidebar">
-        <Button
-          className="ui-page-header-folder sidebar-toggle"
-          icon={sidebarCollapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
-          variant="icon"
-          aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-          title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-          onClick={() => setSidebarCollapsed((value) => !value)}
-        />
-        <div className="brand">
+      <aside className={`sidebar ${isV2Route ? "v2-sidebar" : ""}`.trim()}>
+        {!isV2Route && <div className="brand">
           <div className="brand-mark">
             <GetGoIcon size={38} />
           </div>
@@ -574,46 +663,66 @@ export function App() {
             <strong>GetGo</strong>
             <span>TOOLS</span>
           </div>
-        </div>
+        </div>}
         <SidebarNavigation
           locale={settings.locale}
           view={view}
           collapsed={sidebarCollapsed}
+          version={isV2Route ? "v2" : "v1"}
+          currentRoute={currentRoute}
           onExpandSidebar={() => setSidebarCollapsed(false)}
           onNavigate={navigate}
+          onNavigateRoute={goToRoute}
         />
         <div className="sidebar-footer">
-          <span className="sidebar-workspace">
-            <span className="status-dot" />
-            Local workspace
-          </span>
-          <strong>v0.1.0</strong>
+          <div className="sidebar-footer-info">
+            <span className="sidebar-workspace">
+              <span className="status-dot" />
+              Local workspace
+            </span>
+            <strong>{isV2Route ? "v2" : "v0.1.0"}</strong>
+          </div>
+          <Button
+            className="ui-page-header-folder sidebar-toggle"
+            icon={sidebarCollapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
+            variant="icon"
+            aria-label={sidebarCollapsed ? (settings.locale === "vi" ? "Mở rộng thanh bên" : "Expand sidebar") : (settings.locale === "vi" ? "Thu gọn thanh bên" : "Collapse sidebar")}
+            title={sidebarCollapsed ? (settings.locale === "vi" ? "Mở rộng thanh bên" : "Expand sidebar") : (settings.locale === "vi" ? "Thu gọn thanh bên" : "Collapse sidebar")}
+            onClick={() => setSidebarCollapsed((value) => !value)}
+          />
         </div>
       </aside>
       <main>
         <header
-          className={`topbar ${settings.environment === "production" ? "production-header" : ""}`}
+          className={`topbar ${isV2Route ? "v2-app-header" : settings.environment === "production" ? "production-header" : ""}`}
         >
-          <div className="topbar-leading">
-            {canNavigateBack && (
-              <Button
-                className="ui-page-header-folder topbar-back"
-                icon={<ArrowLeft />}
-                variant="icon"
-                aria-label="Go back"
-                title="Go back"
-                onClick={() => quizBackAction.current?.()}
-              />
-            )}
-            <button className="repository" onClick={choose}>
-              <span>Repository</span>
-              <strong>
-                {settings.repositoryPath?.split(/[\\/]/).pop() ??
-                  "Choose folder"}
-              </strong>
-            </button>
-          </div>
-          <div className="top-actions">
+          {isV2Route ? <div className="v2-app-location">
+            <span className="v2-app-location-label">{settings.locale === "vi" ? "Ứng dụng" : "Application"}</span>
+            <div className="v2-app-breadcrumbs" role="navigation" aria-label={settings.locale === "vi" ? "Đường dẫn ứng dụng" : "Application breadcrumb"}>
+              <button type="button" onClick={() => goToRoute("/v2")}>GetGo Tools</button>
+              <span aria-hidden="true">›</span>
+              <strong>{v2RouteTitle}</strong>
+            </div>
+          </div> : <div className="topbar-leading">
+              {canNavigateBack && (
+                <Button
+                  className="ui-page-header-folder topbar-back"
+                  icon={<ArrowLeft />}
+                  variant="icon"
+                  aria-label="Go back"
+                  title="Go back"
+                  onClick={() => quizBackAction.current?.()}
+                />
+              )}
+              <button className="repository" onClick={choose}>
+                <span>Repository</span>
+                <strong>
+                  {settings.repositoryPath?.split(/[\\/]/).pop() ??
+                    "Choose folder"}
+                </strong>
+              </button>
+            </div>}
+          {!isV2Route && <div className="top-actions">
             {environmentSwitcher("compact")}
             {auth.state.user ? (
               <AccountMenu user={auth.state.user} onSignOut={auth.signOut} />
@@ -623,7 +732,7 @@ export function App() {
                 Sign in
               </Button>
             )}
-          </div>
+          </div>}
         </header>
         <div className="content">
           <PageTransition
@@ -656,13 +765,79 @@ export function App() {
                 </Button>
               </section>
             )}
+            {view === "v2" && (
+              <Suspense fallback={<PageLoading label={settings.locale === "vi" ? "Đang tải trang" : "Loading page"} />}>
+                <V2DashboardPage locale={settings.locale} onNavigate={goToRoute} />
+              </Suspense>
+            )}
+            {view === "v2-local" && (
+              <Suspense fallback={<PageLoading label={settings.locale === "vi" ? "Đang tải trang" : "Loading page"} />}>
+                <V2LocalDevelopmentPage locale={settings.locale} />
+              </Suspense>
+            )}
+            {view === "v2-web-deployment" && (
+              <Suspense fallback={<PageLoading label={settings.locale === "vi" ? "Đang tải trang" : "Loading page"} />}>
+                <V2WebDeploymentPage locale={settings.locale} />
+              </Suspense>
+            )}
+            {view === "v2-configurations" && (
+              <Suspense fallback={<PageLoading label={settings.locale === "vi" ? "Đang tải trang" : "Loading page"} />}>
+                <V2ConfigurationsPage locale={settings.locale} settings={settings} readiness={environmentReadiness} user={auth.state.user} checkingEnvironment={checkingEnvironment} choosingRepository={choosingRepository} authLoading={auth.loading} onChooseRepository={() => void choose()} onSignIn={auth.requestLogin} onSignOut={auth.signOut} />
+              </Suspense>
+            )}
+            {view === "v2-topics" && !v2TopicsWorkspace && (
+              <Suspense fallback={<PageLoading label={settings.locale === "vi" ? "Đang tải trang" : "Loading page"} />}>
+                <V2TopicsPage locale={settings.locale} environment={settings.environment} onNavigate={goToRoute} />
+              </Suspense>
+            )}
+            {settings.repositoryPath && view === "v2-topics" && v2TopicsWorkspace && (
+              checkingEnvironment
+                ? <PageLoading label={settings.locale === "vi" ? "Đang tải chủ đề" : "Loading topics"} />
+                : <Suspense fallback={<PageLoading label={settings.locale === "vi" ? "Đang tải trang" : "Loading page"} />}>
+                  <FilesystemContentV2Manager
+                    key={settings.environment}
+                    locale={settings.locale}
+                    environment={settings.environment}
+                    speechSettings={settings.speech}
+                    initialRoute={legacyTopicsRouteFromV2(routeRequest.route)}
+                    onRouteChange={(route) => goToRoute(v2TopicsRouteFromLegacy(route))}
+                    onOpenJobs={() => goToRoute("/v2/jobs")}
+                    onBackActionChange={updateQuizBackAction}
+                    onSpeechSettingsChange={changeSpeechSettings}
+                  />
+                </Suspense>
+            )}
+            {settings.repositoryPath && view === "v2-environment" && (checkingEnvironment || settings.environment !== deploymentTarget) && (
+              <PageLoading label={(settings.locale === "vi" ? vi : en).v2Workflow.switchingEnvironment} />
+            )}
+            {settings.repositoryPath && view === "v2-environment" && !checkingEnvironment && settings.environment === deploymentTarget && (
+              <Suspense fallback={<PageLoading label={settings.locale === "vi" ? "Đang tải trang" : "Loading page"} />}>
+                <V2EnvironmentPage locale={settings.locale} target={deploymentTarget === "production" ? "production" : "development"} />
+              </Suspense>
+            )}
+            {view === "v2-ios" && (
+              <Suspense fallback={<PageLoading label={settings.locale === "vi" ? "Đang tải trang" : "Loading page"} />}>
+                <V2NativePage locale={settings.locale} platform="ios" />
+              </Suspense>
+            )}
+            {view === "v2-android" && (
+              <Suspense fallback={<PageLoading label={settings.locale === "vi" ? "Đang tải trang" : "Loading page"} />}>
+                <V2NativePage locale={settings.locale} platform="android" />
+              </Suspense>
+            )}
+            {isV2Route && view === "jobs" && (
+              <Suspense fallback={<PageLoading label={settings.locale === "vi" ? "Đang tải trang" : "Loading page"} />}>
+                <V2JobsPage locale={settings.locale} />
+              </Suspense>
+            )}
             {!settings.repositoryPath &&
             !loading &&
             view !== "not-found" &&
             view !== "image-pdf" &&
             view !== "amc-import" &&
             view !== "screenshots" && view !== "designs" &&
-            view !== "avatar-sets" && view !== "access" ? (
+            view !== "avatar-sets" && view !== "access" && view !== "v2" &&
+            (!isV2Route || view === "v2-environment") ? (
               <section className="welcome">
                 <div className="welcome-mark">
                   <GetGoIcon size={56} />
@@ -688,7 +863,7 @@ export function App() {
                   speechSettings={settings.speech}
                   initialRoute={routeRequest.route}
                   onRouteChange={setCurrentRoute}
-                  onOpenJobs={() => goToRoute("/jobs")}
+                  onOpenJobs={() => goToRoute(isV2Route ? "/v2/jobs" : "/jobs")}
                   onBackActionChange={updateQuizBackAction}
                   onSpeechSettingsChange={changeSpeechSettings}
                 />
@@ -703,9 +878,9 @@ export function App() {
                   locale={settings.locale}
                   environment={settings.environment}
                   speechSettings={settings.speech}
-                  initialRoute={routeRequest.route}
-                  onRouteChange={setCurrentRoute}
-                  onOpenJobs={() => goToRoute("/jobs")}
+                  initialRoute={legacyRouteFromV2(routeRequest.route)}
+                  onRouteChange={(route) => isV2Route ? goToRoute(v2RouteFromLegacy(route)) : setCurrentRoute(route)}
+                  onOpenJobs={() => goToRoute(isV2Route ? "/v2/jobs" : "/jobs")}
                   onBackActionChange={updateQuizBackAction}
                   onSpeechSettingsChange={changeSpeechSettings}
                 />
@@ -721,7 +896,7 @@ export function App() {
                 />
               </Suspense>
             )}
-            {settings.repositoryPath && view === "jobs" && (
+            {settings.repositoryPath && view === "jobs" && !isV2Route && (
               <Suspense fallback={<PageLoading label={settings.locale === "vi" ? "Đang tải trang" : "Loading page"} />}>
                 <JobsPage
                   locale={settings.locale}
@@ -729,20 +904,26 @@ export function App() {
                 />
               </Suspense>
             )}
-            {settings.repositoryPath && view === "deploy" && (
+            {settings.repositoryPath && view === "deploy" && !isV2Route && (
               <Suspense fallback={<PageLoading label={settings.locale === "vi" ? "Đang tải trang" : "Loading page"} />}>
-                <DeploymentPage
+                {!isV2Route ? <DeploymentPage
                   locale={settings.locale}
                   environment={deploymentTarget}
-                  onOpenJobs={() => goToRoute("/jobs")}
+                  onOpenJobs={() => goToRoute(isV2Route ? "/v2/jobs" : "/jobs")}
                   route={currentRoute}
                   onNavigate={setCurrentRoute}
-                />
+                /> : <DeploymentPage
+                  locale={settings.locale}
+                  environment={deploymentTarget}
+                  onOpenJobs={() => goToRoute(isV2Route ? "/v2/jobs" : "/jobs")}
+                  route={legacyRouteFromV2(currentRoute)}
+                  onNavigate={(route) => setCurrentRoute(v2RouteFromLegacy(route))}
+                />}
               </Suspense>
             )}
-            {settings.repositoryPath && view === "development" && (
+            {settings.repositoryPath && view === "development" && !isV2Route && (
               <Suspense fallback={<PageLoading label={settings.locale === "vi" ? "Đang tải trang" : "Loading page"} />}>
-                <DevelopmentDeploymentPage locale={settings.locale} environment="development" onOpenJobs={() => goToRoute("/jobs")} />
+                <DevelopmentDeploymentPage locale={settings.locale} environment="development" onOpenJobs={() => goToRoute(isV2Route ? "/v2/jobs" : "/jobs")} />
               </Suspense>
             )}
             {view === "image-pdf" && (
@@ -752,7 +933,7 @@ export function App() {
             )}
             {settings.repositoryPath && view === "amc-import" && (
               <Suspense fallback={<PageLoading label={settings.locale === "vi" ? "Đang tải trang" : "Loading page"} />}>
-                <AmcImportPage locale={settings.locale} onOpenQuiz={(route) => goToRoute(route)} />
+                <AmcImportPage locale={settings.locale} onOpenQuiz={(route) => goToRoute(isV2Route ? v2RouteFromLegacy(route) : route)} />
               </Suspense>
             )}
             {view === "screenshots" && (
@@ -769,7 +950,7 @@ export function App() {
             {settings.repositoryPath && view === "payments" && (
               <Suspense fallback={<PageLoading label={settings.locale === "vi" ? "Đang tải trang" : "Loading page"} />}><PaymentPackagesPage locale={settings.locale} environment={settings.environment} initialRoute={routeRequest.route} onRouteChange={setCurrentRoute} /></Suspense>
             )}
-            {view === "access" && (
+            {view === "access" && !isV2Route && (
               <Suspense fallback={<PageLoading label={settings.locale === "vi" ? "Đang tải trang" : "Loading page"} />}>
                 <AccessPolicyPage locale={settings.locale} />
               </Suspense>

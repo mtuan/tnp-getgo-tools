@@ -26,6 +26,8 @@ export interface DataTableProps<T> {
   defaultSort?: { key: string; direction?: "asc" | "desc" };
   sortLocale?: string;
   horizontalScroll?: boolean;
+  /** The owning panel provides the outer border, radius, and clipping. */
+  embedded?: boolean;
 }
 
 function columnClassName<T>(column: DataColumn<T>): string | undefined {
@@ -73,6 +75,7 @@ export function DataTable<T>({
   defaultSort,
   sortLocale,
   horizontalScroll = false,
+  embedded = false,
 }: DataTableProps<T>) {
   const [dragging, setDragging] = useState<number | null>(null);
   const [dragOver, setDragOver] = useState<number | null>(null);
@@ -104,7 +107,7 @@ export function DataTable<T>({
       .map((item) => item.row);
   }, [columns, onRowMove, rows, sort, sortLocale]);
   return (
-    <div className={`ui-data-table ${horizontalScroll ? "ui-data-table-horizontal" : ""}`}>
+    <div className={`ui-data-table ${horizontalScroll ? "ui-data-table-horizontal" : ""} ${embedded ? "ui-data-table-embedded" : ""}`.trim()}>
       <div className="ui-data-table-scroll">
         <table aria-label={ariaLabel}>
           <thead>

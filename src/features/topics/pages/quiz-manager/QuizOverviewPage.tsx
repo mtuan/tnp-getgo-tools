@@ -20,7 +20,7 @@ import { QuizCompareTab } from "./QuizCompareTab";
 import { isBulkCodexQuestionCandidate, wasGeneratedByCurrentCodexSkill } from "../../../ai/domain/bulk-question-generation";
 import { AiGeneratedIndicator } from "../../components/AiGeneratedIndicator";
 import { withQuestionStatus } from "../../../quiz-editor/domain/question-status";
-import { imageAssetPath } from "../../../../shared/domain/image-asset-reference";
+import { confirmContentSafetyReview } from "../../../content-safety/components/confirm-content-safety-review";
 
 type QuizOverviewContext = Record<string, any> & {
   questionRecords: import("../../../../shared/domain/models").QuizQuestionRecord[];
@@ -94,7 +94,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
     return (
       <section className="manager editor-page">
         <PageHeader
-          className={quizTab === "compare" ? "quiz-compare-page-header" : ""}
+          className={quizTab === "review" ? "quiz-compare-page-header" : ""}
           eyebrow="Quiz detail"
           breadcrumbs={[
             {
@@ -126,7 +126,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
               />
             </>
           }
-          navigation={quizTab === "compare" && questions.length > 0 ? (
+          navigation={quizTab === "review" && questions.length > 0 ? (
             <QuestionNavigator
               value={String(compareQuestionIndex)}
               items={questions.map((question, index) => ({
@@ -199,7 +199,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
                   }}
                 >
                   Delete quiz
-                </Button> : quizTab === "dictionary" || quizTab === "compare" ? null : questionOrder ? (
+                </Button> : quizTab === "dictionary" || quizTab === "review" ? null : questionOrder ? (
               <QuestionOrderActions
                 dirty={questionOrderDirty}
                 busy={Boolean(buttonAction)}
@@ -325,7 +325,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
         />
         <Tabs<QuizDetailTab>
           variant="underline"
-          className={`contest-detail-tabs${quizTab === "compare" ? " is-compare" : ""}`}
+          className={`contest-detail-tabs${quizTab === "review" ? " is-compare" : ""}`}
           ariaLabel="Quiz detail"
           value={quizTab}
           onChange={setQuizTab}
@@ -341,8 +341,8 @@ export function renderQuizOverview(context: QuizOverviewContext) {
                     label: "Alphabets",
                   }
                 : null,
-            quiz.type === "contest" && quiz.hasSourcePdf
-              ? { id: "compare" as const, label: compareCopy.tab }
+            quiz.type === "contest"
+              ? { id: "review" as const, label: compareCopy.tab }
               : null,
             { id: "info" as const, label: "Info" },
             quiz.relativePath.startsWith("content-v2/") &&
@@ -413,42 +413,75 @@ export function renderQuizOverview(context: QuizOverviewContext) {
             notify={(title, description, error) => toast.show({ title, description, ...(error ? { variant: "error" } : {}) })}
           />
         )}
-        {quizTab === "compare" && quiz.type === "contest" && quiz.hasSourcePdf && (
+        {quizTab === "review" && quiz.type === "contest" && (
           <QuizCompareTab
             manifestPath={quiz.manifestPath}
+            hasSourcePdf={quiz.hasSourcePdf}
             questions={questionRecords as ContestQuizQuestionRecord[]}
             activeQuestionNumber={questions[compareQuestionIndex]?.number}
             sharedCode={quiz.sharedCode}
+            supportedLanguages={quiz.supportedLanguages ?? ["en", "vi"]}
             copy={compareCopy}
-            onAddImages={async (record, references) => {
-              const additions = new Map(references.map((reference) => [imageAssetPath(reference), reference]));
-              const imageDatas = ((record.image_datas ?? []) as string[]).map((reference) => {
-                const replacement = additions.get(imageAssetPath(reference));
-                if (!replacement) return reference;
-                additions.delete(imageAssetPath(reference));
-                return replacement;
-              });
-              imageDatas.push(...additions.values());
-              const saved = await managerApi.saveQuizQuestion(
-                quiz.manifestPath,
-                withQuestionStatus({ ...record, image_datas: imageDatas }, "pending"),
+            onToggleReviewed={async (record, stage, reviewed) => {
+              const currentStages = record.reviewStages ?? {
+                static: record.status === "verified",
+                dynamic: record.status === "verified",
+              };
+              const reviewStages = { ...currentStages, [stage]: reviewed };
+              const nextRecord = withQuestionStatus(
+                { ...record, reviewStages },
+                reviewStages.static && reviewStages.dynamic ? "verified" : "pending",
               );
-              setQuestionRecords((current: ContestQuizQuestionRecord[]) =>
-                current.map((question) =>
-                  String(question.question_no) === String(saved.question_no)
-                    ? saved
-                    : question,
-                ),
-              );
+              if (
+                reviewStages.static
+                && reviewStages.dynamic
+                && !(await confirmContentSafetyReview(managerApi, nextRecord, locale))
+              ) return;
+              try {
+                const saved = await managerApi.saveQuizQuestion(quiz.manifestPath, nextRecord);
+                setQuestionRecords((current: ContestQuizQuestionRecord[]) =>
+                  current.map((question) =>
+                    String(question.question_no) === String(saved.question_no) ? saved : question,
+                  ),
+                );
+                toast.show({
+                  title: compareCopy.reviewUpdated,
+                  description: compareCopy.reviewUpdatedDescription
+                    .replace("{stage}", stage === "static" ? compareCopy.staticPanel.toLocaleLowerCase(locale) : compareCopy.dynamicPanel.toLocaleLowerCase(locale))
+                    .replace("{status}", reviewed ? compareCopy.reviewedState : compareCopy.notReviewedState),
+                });
+              } catch (cause) {
+                toast.show({
+                  title: compareCopy.reviewUpdateFailed,
+                  description: cause instanceof Error ? cause.message : String(cause),
+                  variant: "error",
+                });
+              }
             }}
-            onEditQuestion={(record) => {
-              const index = questions.findIndex(
-                (question) => String(question.number) === String(record.question_no),
-              );
-              if (index < 0) return;
-              setSelectedQuestion(index);
-              setQuestionDraftRecord(structuredClone(record));
-              setPendingQuestionNo(String(record.question_no));
+            onSaveStaticQuestion={async (record) => {
+              const nextRecord = withQuestionStatus({
+                ...record,
+                reviewStages: { static: false, dynamic: false },
+              }, "pending");
+              try {
+                const saved = await managerApi.saveQuizQuestion(quiz.manifestPath, nextRecord);
+                setQuestionRecords((current: ContestQuizQuestionRecord[]) =>
+                  current.map((question) =>
+                    String(question.question_no) === String(saved.question_no) ? saved : question,
+                  ),
+                );
+                toast.show({
+                  title: compareCopy.staticSaved,
+                  description: compareCopy.staticSavedDescription.replace("{number}", String(saved.question_no)),
+                });
+              } catch (cause) {
+                toast.show({
+                  title: compareCopy.staticSaveFailed,
+                  description: cause instanceof Error ? cause.message : String(cause),
+                  variant: "error",
+                });
+                throw cause;
+              }
             }}
           />
         )}

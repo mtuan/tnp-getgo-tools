@@ -15,6 +15,7 @@ import { AiMigrationJobManager } from "../../features/ai/main/ai-migration-jobs.
 import { PublishJobManager } from "../../features/jobs/main/publish-jobs.js";
 import { WebDeploymentJobManager } from "../../features/deployment/main/web-deployment-jobs.js";
 import { FullReleaseJobManager } from "../../features/deployment/main/full-release-jobs.js";
+import { firebaseCliAccess, openFirebaseCliLogin } from "../../features/deployment/main/firebase-cli-access.js";
 import { getGoAppRuntimeConfig, getGoDesignRuntimeConfig, LocalWebRuntimeManager } from "../../features/deployment/main/local-web-runtime.js";
 import { getGoAppNativeConfig, NativeDeploymentJobManager } from "../../features/deployment/main/native-deployment-jobs.js";
 import { registerBackgroundJobsIpc } from "../../features/jobs/main/background-jobs-ipc.js";
@@ -325,6 +326,12 @@ app.whenReady().then(async () => {
   // remaining feature handlers can finish registering while the loading page
   // is already visible.
   ipcMain.handle("settings:get", () => settings.read());
+  ipcMain.handle("appearance:get", () => ({ source: nativeTheme.themeSource, dark: nativeTheme.shouldUseDarkColors }));
+  ipcMain.handle("appearance:set", (_event, source: unknown) => {
+    if (source !== "system" && source !== "light" && source !== "dark") throw new Error("Invalid appearance.");
+    nativeTheme.themeSource = source;
+    return { source: nativeTheme.themeSource, dark: nativeTheme.shouldUseDarkColors };
+  });
   ipcMain.handle("startup-environment:check", (_event, mockIssues: unknown) => {
     const preview = !app.isPackaged && mockIssues === true;
     return preview
@@ -335,6 +342,8 @@ app.whenReady().then(async () => {
     await startupEnvironment.ensureConfigurationFile();
     shell.showItemInFolder(privateEnvironmentPath);
   });
+  ipcMain.handle("firebase-cli:access", () => firebaseCliAccess());
+  ipcMain.handle("firebase-cli:login", (_event, reauthenticate: unknown) => openFirebaseCliLogin(app.getAppPath(), reauthenticate === true));
   ipcMain.handle("startup-environment:resolve-repository", async (_event, checkId: unknown, preview: unknown) => {
     if (typeof checkId !== "string") throw new Error("Invalid repository check.");
     const repository = startupEnvironment.repository(checkId);

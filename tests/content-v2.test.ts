@@ -553,6 +553,7 @@ test("v2 publishing excludes editor feedback", () => {
     type: "competition-question",
     order: 0,
     status: "rejected",
+    reviewStages: { static: true, dynamic: false },
     text: { en: "Question" },
     assets: [],
     answer: { type: "input", correct: "1" },
@@ -563,6 +564,7 @@ test("v2 publishing excludes editor feedback", () => {
     },
   });
   assert.equal("status" in runtime, false);
+  assert.equal("reviewStages" in runtime, false);
   assert.equal("feedback" in runtime, false);
 });
 

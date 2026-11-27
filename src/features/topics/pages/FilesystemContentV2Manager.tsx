@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { AppSettings, RepositoryViewData, SpeechLanguage, SpeechLanguageSettings } from "../../../shared/domain/models";
 import { PageLoading } from "../../../shared/ui";
+import { cacheContentV2Route, cachedContentV2Route } from "../domain/content-v2-route-cache";
 import { ContentV2QuizManager } from "./ContentV2QuizManager";
 
 type Props = {
@@ -31,23 +32,28 @@ function topicIdFromRoute(route: string): string | undefined {
 }
 
 export function FilesystemContentV2Manager(props: Props) {
+  const initialTopicId = topicIdFromRoute(props.initialRoute);
   const [loaded, setLoaded] = useState<{
     environment: AppSettings["environment"];
     data: RepositoryViewData;
-  } | null>(null);
+  } | null>(() => {
+    const cached = cachedContentV2Route(props.environment, initialTopicId);
+    return cached ? { environment: props.environment, data: managerData(cached) } : null;
+  });
   const [error, setError] = useState<string | null>(null);
-  const initialTopicId = topicIdFromRoute(props.initialRoute);
   useEffect(() => {
     let active = true;
     setError(null);
-    setLoaded(null);
+    const cached = cachedContentV2Route(props.environment, initialTopicId);
+    setLoaded(cached ? { environment: props.environment, data: managerData(cached) } : null);
     // A detail route reads only its topic folder. Never load the repository
     // overview first: doing both creates avoidable work and delays two-quiz
     // topics behind hundreds of unrelated quiz manifests.
-    void window.getgo.loadContentV2Route(initialTopicId).then((loaded) => {
+    void window.getgo.loadContentV2Route(initialTopicId).then((next) => {
+      cacheContentV2Route(props.environment, next, initialTopicId);
       if (active) setLoaded({
         environment: props.environment,
-        data: managerData(loaded),
+        data: managerData(next),
       });
     }).catch((cause) => {
       if (active) setError(cause instanceof Error ? cause.message : String(cause));

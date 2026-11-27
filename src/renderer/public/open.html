@@ -18,7 +18,7 @@
     </main>
     <script>
       const route = new URLSearchParams(window.location.search).get("route") || "/dashboard";
-      const allowedRoute = /^\/(dashboard|feedbacks|jobs|deploy|image-pdf|screenshots|designs|avatar-sets|payments|payment-packages|safe-words|settings|topics|quizzes)(?:\/|$)/.test(route)
+      const allowedRoute = /^\/(v2|dashboard|feedbacks|jobs|deploy|image-pdf|screenshots|designs|avatar-sets|payments|payment-packages|safe-words|settings|topics|quizzes)(?:\/|$)/.test(route)
         ? route
         : "/dashboard";
       const target = `getgo-tools:///${allowedRoute.replace(/^\//, "")}`;

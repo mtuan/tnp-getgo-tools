@@ -1,27 +1,62 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { History, ImagePlus, Pencil, Zap } from "lucide-react";
+import { History, Zap } from "lucide-react";
 import type { ContestQuizQuestionRecord } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
 import { questionService, type GeneratedQuestion } from "../../../quiz-editor/components/question-service";
 import { questionHasDynamicParams } from "../../../quiz-editor/domain/question-dynamics";
-import { PdfExtractedImagePickerDialog, type PdfImagePickerCopy } from "./PdfExtractedImagePickerDialog";
+import { QuizReviewToggle } from "./QuizReviewToggle";
+import { QuizStaticReviewPanel } from "./QuizStaticReviewPanel";
 
 type CompareMode = "original" | "dynamic";
 type CompareCopy = {
   generateOriginal: string;
   generateQuestion: string;
   editQuestion: string;
-  addImage: string;
   questionLabel: string;
   pdfTitle: string;
   loading: string;
   empty: string;
   pdfUnavailable: string;
   questionFailed: string;
-  imagePicker: PdfImagePickerCopy;
+  sourceQuestion: string;
+  staticQuestion: string;
+  dynamicQuestion: string;
+  panelsLabel: string;
+  sourcePanel: string;
+  staticPanel: string;
+  dynamicPanel: string;
+  markStaticReviewed: string;
+  markStaticPending: string;
+  markDynamicReviewed: string;
+  markDynamicPending: string;
+  reviewUpdateFailed: string;
+  reviewUpdated: string;
+  reviewUpdatedDescription: string;
+  reviewedState: string;
+  notReviewedState: string;
+  discardInlineEdit: string;
+  saveInlineEdit: string;
+  advancedEdit: string;
+  advancedEditTitle: string;
+  cancelEdit: string;
+  englishQuestion: string;
+  vietnameseQuestion: string;
+  englishExplanation: string;
+  vietnameseExplanation: string;
+  correctAnswer: string;
+  choiceLabel: string;
+  choiceActions: string;
+  setCorrectChoice: string;
+  setOtherChoice: string;
+  clearOtherChoice: string;
+  otherChoiceState: string;
+  staticSaved: string;
+  staticSavedDescription: string;
+  staticSaveFailed: string;
 };
 type PreviewResult = {
   record: ContestQuizQuestionRecord;
+  staticGenerated: GeneratedQuestion;
   generated?: GeneratedQuestion;
   error?: string;
 };
@@ -58,63 +93,48 @@ async function generateQuestion(
 
 export function QuizCompareTab({
   manifestPath,
+  hasSourcePdf,
   questions,
   activeQuestionNumber,
   sharedCode = "",
   copy,
-  onEditQuestion,
-  onAddImages,
+  onToggleReviewed,
+  onSaveStaticQuestion,
+  supportedLanguages,
 }: {
   manifestPath: string;
+  hasSourcePdf: boolean;
   questions: ContestQuizQuestionRecord[];
   activeQuestionNumber?: string;
   sharedCode?: string;
   copy: CompareCopy;
-  onEditQuestion: (record: ContestQuizQuestionRecord) => void;
-  onAddImages: (record: ContestQuizQuestionRecord, references: string[]) => Promise<void>;
+  onToggleReviewed: (record: ContestQuizQuestionRecord, stage: "static" | "dynamic", reviewed: boolean) => Promise<void>;
+  onSaveStaticQuestion: (record: ContestQuizQuestionRecord) => Promise<void>;
+  supportedLanguages: Array<"en" | "vi">;
 }) {
   const [previews, setPreviews] = useState<PreviewResult[] | null>(null);
   const [pendingModes, setPendingModes] = useState<Record<string, CompareMode | undefined>>({});
+  const [pendingReviewStage, setPendingReviewStage] = useState<"static" | "dynamic" | null>(null);
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [pdfError, setPdfError] = useState<string | null>(null);
-  const [imageTarget, setImageTarget] = useState<
-    | { kind: "replace"; reference: string }
-    | { kind: "add"; record: ContestQuizQuestionRecord }
-    | null
-  >(null);
   const generationVersions = useRef(new Map<string, number>());
   const previewsRef = useRef<PreviewResult[] | null>(null);
   const inputRecordsRef = useRef(new Map<string, ContestQuizQuestionRecord>());
   const inputSharedCodeRef = useRef(sharedCode);
-  const questionScrollRegion = useRef<HTMLDivElement>(null);
-  const questionElements = useRef(new Map<string, HTMLElement>());
   const sortedQuestions = useMemo(
     () => [...questions].sort((left, right) => Number(left.question_no) - Number(right.question_no)),
     [questions],
   );
-  const previewsReady = previews !== null;
-
   useEffect(() => {
     previewsRef.current = previews;
   }, [previews]);
 
   useEffect(() => {
-    if (!activeQuestionNumber) return;
-    const frame = window.requestAnimationFrame(() => {
-      const region = questionScrollRegion.current;
-      const question = questionElements.current.get(activeQuestionNumber);
-      if (!region || !question) return;
-      const regionBounds = region.getBoundingClientRect();
-      const questionBounds = question.getBoundingClientRect();
-      region.scrollTo({
-        behavior: "smooth",
-        top: region.scrollTop + questionBounds.top - regionBounds.top,
-      });
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [activeQuestionNumber, previewsReady]);
-
-  useEffect(() => {
+    if (!hasSourcePdf) {
+      setPdfUrl(null);
+      setPdfError(null);
+      return;
+    }
     let active = true;
     let objectUrl: string | null = null;
     setPdfUrl(null);
@@ -132,7 +152,34 @@ export function QuizCompareTab({
       active = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [manifestPath]);
+  }, [hasSourcePdf, manifestPath]);
+
+  const activeRecord = sortedQuestions.find(
+    (record) => String(record.question_no) === activeQuestionNumber,
+  ) ?? sortedQuestions[0];
+  const activeSource = activeRecord?.source && typeof activeRecord.source === "object" && !Array.isArray(activeRecord.source)
+    ? activeRecord.source as { url?: unknown }
+    : null;
+  const sourceUrl = typeof activeSource?.url === "string"
+    ? activeSource.url
+    : typeof activeRecord?.src === "string"
+      ? activeRecord.src
+      : null;
+  const sourceAvailable = hasSourcePdf || Boolean(sourceUrl);
+  const panelCount = sourceAvailable ? 3 : 2;
+  const activePreview = previews?.find(
+    (preview) => String(preview.record.question_no) === String(activeRecord?.question_no),
+  ) ?? previews?.[0];
+  const toggleReviewed = async (stage: "static" | "dynamic") => {
+    if (!activePreview || pendingReviewStage) return;
+    const reviewed = Boolean(activePreview.record.reviewStages?.[stage]);
+    setPendingReviewStage(stage);
+    try {
+      await onToggleReviewed(activePreview.record, stage, !reviewed);
+    } finally {
+      setPendingReviewStage(null);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -156,9 +203,17 @@ export function QuizCompareTab({
         return { ...existing, record };
       generationVersions.current.set(key, (generationVersions.current.get(key) ?? 0) + 1);
       try {
-        return { record, generated: await generateQuestion(record, sortedQuestions, sharedCode, "original") };
+        return {
+          record,
+          staticGenerated: questionService.loadStatic(record),
+          generated: await generateQuestion(record, sortedQuestions, sharedCode, "original"),
+        };
       } catch (cause) {
-        return { record, error: cause instanceof Error ? cause.message : String(cause) };
+        return {
+          record,
+          staticGenerated: questionService.loadStatic(record),
+          error: cause instanceof Error ? cause.message : String(cause),
+        };
       }
     })).then((result) => {
       if (!active) return;
@@ -178,14 +233,14 @@ export function QuizCompareTab({
       if (generationVersions.current.get(questionKey) !== generationVersion) return;
       setPreviews((current) => current?.map((preview) =>
         String(preview.record.question_no) === questionKey
-          ? { record: preview.record, generated }
+          ? { ...preview, generated, error: undefined }
           : preview,
       ) ?? current);
     } catch (cause) {
       if (generationVersions.current.get(questionKey) !== generationVersion) return;
       setPreviews((current) => current?.map((preview) =>
         String(preview.record.question_no) === questionKey
-          ? { record: preview.record, error: cause instanceof Error ? cause.message : String(cause) }
+          ? { ...preview, error: cause instanceof Error ? cause.message : String(cause) }
           : preview,
       ) ?? current);
     } finally {
@@ -196,114 +251,59 @@ export function QuizCompareTab({
   };
 
   return (
-    <div className="quiz-compare-workspace">
-      <section className="quiz-compare-column quiz-compare-questions">
-        <div className="quiz-compare-scroll-region" ref={questionScrollRegion}>
-          {!previews ? (
-            <ui.PageLoading label={copy.loading} className="quiz-compare-loading" />
-          ) : previews.length === 0 ? (
-            <ui.PanelBody><p className="quiz-compare-empty">{copy.empty}</p></ui.PanelBody>
-          ) : (
-            <div className="quiz-compare-question-list">
-              {previews.map((preview) => (
-                <article
-                  className={`quiz-compare-question${String(preview.record.question_no) === activeQuestionNumber ? " is-selected" : ""}`}
-                  key={String(preview.record.question_no)}
-                  ref={(element) => {
-                    const key = String(preview.record.question_no);
-                    if (element) questionElements.current.set(key, element);
-                    else questionElements.current.delete(key);
-                  }}
-                >
-                  <header className="quiz-compare-question-header">
-                    <span className="quiz-compare-question-title">
-                      {copy.questionLabel.replace("{number}", String(preview.record.question_no))}
-                    </span>
-                    <span className="question-preview-actions">
-                      <ui.Button
-                        variant="icon"
-                        color="primary"
-                        title={copy.addImage}
-                        aria-label={copy.addImage}
-                        icon={<ImagePlus size={16} />}
-                        onClick={() => setImageTarget({
-                          kind: "add",
-                          record: preview.record,
-                        })}
-                      />
-                      <ui.Button
-                        variant="icon"
-                        color="primary"
-                        title={copy.editQuestion}
-                        aria-label={copy.editQuestion}
-                        icon={<Pencil size={16} />}
-                        onClick={() => onEditQuestion(preview.record)}
-                      />
-                      <ui.Button
-                        variant="icon"
-                        title={copy.generateOriginal}
-                        aria-label={copy.generateOriginal}
-                        icon={<History size={16} />}
-                        loading={pendingModes[String(preview.record.question_no)] === "original"}
-                        disabled={Boolean(pendingModes[String(preview.record.question_no)])}
-                        onClick={() => void generatePreview(preview.record, "original")}
-                      />
-                      <ui.Button
-                        variant="icon"
-                        title={copy.generateQuestion}
-                        aria-label={copy.generateQuestion}
-                        icon={<Zap size={16} />}
-                        loading={pendingModes[String(preview.record.question_no)] === "dynamic"}
-                        disabled={Boolean(pendingModes[String(preview.record.question_no)])}
-                        onClick={() => void generatePreview(preview.record, "dynamic")}
-                      />
-                    </span>
-                  </header>
-                  {preview.error || !preview.generated ? (
-                    <ui.ErrorFrame message={`${copy.questionFailed} ${preview.error ?? ""}`.trim()} />
-                  ) : (
-                    <ui.QuestionPreview
-                      question={preview.generated.question}
-                      params={preview.generated.params}
-                      manifestPath={manifestPath}
-                      choiceLayout="horizontal"
-                      density="compact"
-                      onImageClick={(reference) => setImageTarget({
-                        kind: "replace",
-                        reference,
-                      })}
-                      imageActionLabel={copy.imagePicker.title}
-                    />
-                  )}
-                </article>
-              ))}
+    <div className="quiz-review-workspace">
+      {!previews ? (
+        <ui.PageLoading label={copy.loading} className="quiz-compare-loading" />
+      ) : !activePreview ? (
+        <ui.PanelBody><p className="quiz-compare-empty">{copy.empty}</p></ui.PanelBody>
+      ) : (
+        <div className={`quiz-review-panels panel-count-${panelCount}`}>
+          {sourceAvailable && <section className="quiz-review-panel">
+            <header><h2>{copy.sourceQuestion}</h2></header>
+            <div className="quiz-review-panel-content quiz-compare-pdf-region">
+              {hasSourcePdf && pdfError ? (
+                <ui.PanelBody><ui.ErrorFrame message={`${copy.pdfUnavailable} ${pdfError}`} /></ui.PanelBody>
+              ) : hasSourcePdf && pdfUrl ? (
+                <iframe src={pdfUrl} title={copy.pdfTitle} />
+              ) : sourceUrl ? (
+                <webview key={sourceUrl} src={sourceUrl} partition="persist:getgo-topic-review" />
+              ) : (
+                <ui.PageLoading label={copy.loading} className="quiz-compare-loading" />
+              )}
             </div>
-          )}
+          </section>}
+          <QuizStaticReviewPanel
+            record={activePreview.record}
+            preview={activePreview.staticGenerated}
+            manifestPath={manifestPath}
+            supportedLanguages={supportedLanguages}
+            copy={copy}
+            reviewPending={pendingReviewStage === "static"}
+            reviewDisabled={pendingReviewStage !== null}
+            onToggleReviewed={() => void toggleReviewed("static")}
+            onSave={onSaveStaticQuestion}
+          />
+          <section className="quiz-review-panel">
+            <header>
+              <h2>{copy.dynamicQuestion}</h2>
+              <span className="question-preview-actions">
+                <QuizReviewToggle
+                  reviewed={Boolean(activePreview.record.reviewStages?.dynamic)}
+                  pending={pendingReviewStage === "dynamic"}
+                  disabled={pendingReviewStage !== null}
+                  reviewedLabel={copy.markDynamicReviewed}
+                  pendingLabel={copy.markDynamicPending}
+                  onToggle={() => void toggleReviewed("dynamic")}
+                />
+                <ui.Button variant="icon" title={copy.generateOriginal} aria-label={copy.generateOriginal} icon={<History size={16} />} loading={pendingModes[String(activePreview.record.question_no)] === "original"} disabled={Boolean(pendingModes[String(activePreview.record.question_no)])} onClick={() => void generatePreview(activePreview.record, "original")} />
+                <ui.Button variant="icon" title={copy.generateQuestion} aria-label={copy.generateQuestion} icon={<Zap size={16} />} loading={pendingModes[String(activePreview.record.question_no)] === "dynamic"} disabled={Boolean(pendingModes[String(activePreview.record.question_no)])} onClick={() => void generatePreview(activePreview.record, "dynamic")} />
+              </span>
+            </header>
+            <div className="quiz-review-panel-content">
+              {activePreview.error || !activePreview.generated ? <ui.ErrorFrame message={`${copy.questionFailed} ${activePreview.error ?? ""}`.trim()} /> : <ui.QuestionPreview heading={copy.questionLabel.replace("{number}", String(activePreview.record.question_no))} question={activePreview.generated.question} params={activePreview.generated.params} manifestPath={manifestPath} supportedLanguages={supportedLanguages} choiceLayout="horizontal" density="compact" />}
+            </div>
+          </section>
         </div>
-      </section>
-      <section className="quiz-compare-column quiz-compare-pdf">
-        <div className="quiz-compare-pdf-region">
-          {pdfError ? (
-            <ui.PanelBody><ui.ErrorFrame message={`${copy.pdfUnavailable} ${pdfError}`} /></ui.PanelBody>
-          ) : pdfUrl ? (
-            <iframe src={pdfUrl} title={copy.pdfTitle} />
-          ) : (
-            <ui.PageLoading label={copy.loading} className="quiz-compare-loading" />
-          )}
-        </div>
-      </section>
-      {imageTarget && (
-        <PdfExtractedImagePickerDialog
-          manifestPath={manifestPath}
-          targetReference={imageTarget.kind === "replace"
-            ? imageTarget.reference
-            : undefined}
-          addImages={imageTarget.kind === "add"
-            ? (references) => onAddImages(imageTarget.record, references)
-            : undefined}
-          copy={copy.imagePicker}
-          onClose={() => setImageTarget(null)}
-        />
       )}
     </div>
   );

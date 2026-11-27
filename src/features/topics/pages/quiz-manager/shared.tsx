@@ -139,7 +139,7 @@ export type ManagerPage =
   | { kind: "contest"; contest: string }
   | { kind: "quiz"; quiz: QuizSummary };
 export type QuizDetailTab =
-  "questions" | "compare" | "alphabets" | "dictionary" | "info" | "code";
+  "questions" | "review" | "alphabets" | "dictionary" | "info" | "code";
 export type ContestDetailTab =
   "info" | "quizzes" | "reviews" | "dictionaries" | "assets";
 
@@ -347,7 +347,9 @@ export function restoredPage(
         : "info";
   const requestedQuizTab = isQuestionRoute ? null : url.searchParams.get("tab");
   let quizTab: QuizDetailTab =
-    requestedQuizTab === "info" || requestedQuizTab === "code" || requestedQuizTab === "compare"
+    requestedQuizTab === "compare"
+      ? "review"
+      : requestedQuizTab === "info" || requestedQuizTab === "code" || requestedQuizTab === "review"
       ? requestedQuizTab
       : "questions";
   const contest = snapshot.contests.find(
@@ -380,9 +382,9 @@ export function restoredPage(
       alphabetTab,
       quizTab,
     };
-  if (quizTab !== "info" && quizTab !== "code" && quizTab !== "compare")
+  if (quizTab !== "info" && quizTab !== "code" && quizTab !== "review")
     quizTab = quiz.type === "alphabet" ? "alphabets" : "questions";
-  if (quizTab === "compare" && (quiz.type !== "contest" || !quiz.hasSourcePdf))
+  if (quizTab === "review" && quiz.type !== "contest")
     quizTab = "questions";
   const requestedQuestionNo = isQuestionRoute ? parts[questionIndex] : null;
   const v2Question = requestedQuestionNo

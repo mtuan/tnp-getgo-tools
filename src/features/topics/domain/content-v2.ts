@@ -410,6 +410,10 @@ const questionBase = {
 export const competitionQuestionV2Schema = z.object({
   ...questionBase,
   type: z.literal("competition-question"),
+  reviewStages: z.object({
+    static: z.boolean(),
+    dynamic: z.boolean(),
+  }).optional(),
   category: z.string().optional(),
   text: z.object({
     en: z.union([z.string(), z.array(z.string())]),
@@ -649,11 +653,13 @@ export function sanitizeContentV2Question(
 ): Record<string, unknown> {
   const {
     status: _status,
+    reviewStages: _reviewStages,
     feedback: _feedback,
     sourceContent: _sourceContent,
     ...runtime
   } = contentV2QuestionSchema.parse(record) as ContentV2Question & {
     feedback?: unknown;
+    reviewStages?: unknown;
   };
   return sanitizeVietnamesePronunciationQuestion(runtime);
 }

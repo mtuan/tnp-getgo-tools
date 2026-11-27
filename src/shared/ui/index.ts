@@ -5,6 +5,7 @@ export * from "./Button";
 export * from "./Checkbox";
 export * from "./ControlGroup";
 export * from "./ConfirmPopover";
+export * from "./ConfigurationList";
 export * from "./Input";
 export * from "./MultiSelect";
 export * from "./MultiTagEditor";

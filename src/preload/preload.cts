@@ -49,6 +49,8 @@ const api: DesktopApi = {
   showScreenshotProjectFolder: (projectId) => ipcRenderer.invoke("screenshots:projects:show", projectId) as Promise<void>,
   updatePageBreakdown: (projectId, input) => ipcRenderer.invoke("screenshots:breakdown:update", projectId, input),
   restartApp: () => ipcRenderer.invoke("app:restart") as Promise<void>,
+  getAppearance: () => ipcRenderer.invoke("appearance:get"),
+  setAppearance: (source) => ipcRenderer.invoke("appearance:set", source),
   checkStartupEnvironment: (mockIssues) => ipcRenderer.invoke("startup-environment:check", mockIssues),
   openEnvironmentConfiguration: () => ipcRenderer.invoke("startup-environment:open-configuration") as Promise<void>,
   resolveStartupRepository: (checkId, preview) => ipcRenderer.invoke("startup-environment:resolve-repository", checkId, preview),
@@ -200,6 +202,8 @@ const api: DesktopApi = {
       settings,
     ) as Promise<AppSettings>,
   checkEnvironmentReadiness: () => ipcRenderer.invoke("environment:readiness"),
+  getFirebaseCliAccess: () => ipcRenderer.invoke("firebase-cli:access"),
+  openFirebaseCliLogin: (reauthenticate) => ipcRenderer.invoke("firebase-cli:login", reauthenticate),
   publishQuiz: (contestId, quizId) =>
     ipcRenderer.invoke("publishing:quiz", contestId, quizId),
   publishContentV2Topic: (topicId) =>

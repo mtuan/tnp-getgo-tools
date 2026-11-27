@@ -284,6 +284,10 @@ export interface QuestionRecordBase extends Record<string, unknown> {
 
 export interface ContestQuizQuestionRecord extends QuestionRecordBase {
   type?: "question";
+  reviewStages?: {
+    static: boolean;
+    dynamic: boolean;
+  };
   category?: string;
   text_en?: unknown;
   text_vn?: unknown;
@@ -941,8 +945,24 @@ export interface SafeWordSyncStatus {
   sourcePath: string;
   sharedPath: string;
 }
+export interface FirebaseCliProjectAccess {
+  environment: "development" | "staging" | "production";
+  projectId: string | null;
+  accessible: boolean;
+}
+
+export interface FirebaseCliAccessSnapshot {
+  installed: boolean;
+  authenticated: boolean;
+  accountEmail: string | null;
+  error: string | null;
+  projects: FirebaseCliProjectAccess[];
+}
+
 export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDesktopApi, ScreenshotManagerDesktopApi, DesignProjectsDesktopApi, AmcImportDesktopApi {
   restartApp(): Promise<void>;
+  getAppearance(): Promise<{ source: "system" | "light" | "dark"; dark: boolean }>;
+  setAppearance(source: "system" | "light" | "dark"): Promise<{ source: "system" | "light" | "dark"; dark: boolean }>;
   onOpenRoute(listener: (route: string) => void): () => void;
   browseImagePdfInputs(mode: "files" | "folder"): Promise<ImagePdfSelection | null>;
   loadImagePdfInputs(paths: string[]): Promise<ImagePdfSelection>;
@@ -1041,6 +1061,8 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
     settings: SpeechLanguageSettings,
   ): Promise<AppSettings>;
   checkEnvironmentReadiness(): Promise<EnvironmentReadiness>;
+  getFirebaseCliAccess(): Promise<FirebaseCliAccessSnapshot>;
+  openFirebaseCliLogin(reauthenticate?: boolean): Promise<void>;
   publishQuiz(contestId: string, quizId: string): Promise<PublishResult>;
   publishContentV2Topic(topicId: string): Promise<ContentV2PublishResult>;
   syncMarketplaceTopicReviews(topicId: string): Promise<{ topicId: string; reviewCount: number }>;
