@@ -14,6 +14,7 @@ import type {
   DynamicQuestionProposalResult,
 } from "../../../shared/domain/models";
 import { withQuestionStatus } from "../../../features/quiz-editor/domain/question-status";
+import { formatQuestionCode } from "../../../features/quiz-editor/domain/question-dynamics";
 import type { RuntimeQuestion } from "../../../shared/ui/QuestionPreview";
 import { useToast } from "../../../shared/ui/Toast";
 import * as ui from "../../../shared/ui";
@@ -263,7 +264,7 @@ export function DynamicQuestionAi({
       }
     }
     if (version !== requestVersion.current) return;
-    onApply(candidate);
+    onApply(await formatQuestionCode(candidate) as ContestQuizQuestionRecord);
   }
   async function submit(event?: FormEvent) {
     event?.preventDefault();
@@ -377,7 +378,7 @@ export function DynamicQuestionAi({
             `AI fix changed protected question content (${contentChanges.join(", ")}). Nothing was applied.`,
           );
         }
-        onApply(candidate);
+        onApply(await formatQuestionCode(candidate) as ContestQuizQuestionRecord);
         toast.show({
           title: "AI fix applied",
           description: result.summary.warnings[0] ?? result.explanation,
@@ -408,9 +409,9 @@ export function DynamicQuestionAi({
       if (version === requestVersion.current) setBusy(false);
     }
   }
-  function applyRejectedFix() {
+  async function applyRejectedFix() {
     if (!rejectedFix) return;
-    onApply(rejectedFix.candidate);
+    onApply(await formatQuestionCode(rejectedFix.candidate) as ContestQuizQuestionRecord);
     setRejectedFix(null);
     setInstructions("");
     toast.show({
@@ -569,7 +570,7 @@ export function DynamicQuestionAi({
             <ui.Button
               icon={<Check size={15} />}
               variant="solid"
-              onClick={applyRejectedFix}
+              onClick={() => void applyRejectedFix()}
             >
               {previewCopy.apply}
             </ui.Button>

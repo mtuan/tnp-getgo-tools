@@ -90,7 +90,9 @@ test("v2 topics owns its landing route and detailed workspace", () => {
   const quizPage = readFileSync(new URL("../src/features/topics/pages/quiz-manager/QuizPage.tsx", import.meta.url), "utf8");
   const editorTabs = readFileSync(new URL("../src/features/quiz-editor/components/QuestionEditorTabs.tsx", import.meta.url), "utf8");
   const advancedEditor = readFileSync(new URL("../src/features/quiz-editor/components/AdvancedQuestionEditor.tsx", import.meta.url), "utf8");
+  const dynamicQuestionAi = readFileSync(new URL("../src/features/quiz-editor/components/DynamicQuestionAi.tsx", import.meta.url), "utf8");
   const dynamicEditPage = readFileSync(new URL("../src/features/v2/pages/V2DynamicQuestionEditPage.tsx", import.meta.url), "utf8");
+  const contentV2Manager = readFileSync(new URL("../src/features/topics/pages/ContentV2QuizManager.tsx", import.meta.url), "utf8");
   assert.match(review, /panel-count-\$\{panelCount\}/);
   assert.doesNotMatch(review, /ControlGroup|visiblePanels|togglePanel/);
   assert.doesNotMatch(review, /ImagePlus|onImageClick=/);
@@ -129,8 +131,8 @@ test("v2 topics owns its landing route and detailed workspace", () => {
   assert.match(quizPage, /renderQuizOverview\(\{[\s\S]*setPendingQuestionNo,/);
   assert.match(quizPage, /renderQuizOverview\(\{[\s\S]*setQuestionEditorTab,/);
   assert.match(editorTabs, /<AdvancedQuestionEditor[\s\S]*layout="comparison"/);
-  assert.match(advancedEditor, /compareCopy\.dynamicPreview/);
-  assert.match(advancedEditor, /compareCopy\.originalStaticQuestion/);
+  assert.match(advancedEditor, /compareCopy\.dynamicPanel/);
+  assert.match(advancedEditor, /compareCopy\.staticPanel/);
   assert.doesNotMatch(advancedEditor, /layout === "comparison" && <header className="advanced-question-column-header"/);
   assert.match(advancedEditor, /actionsAlwaysVisible=\{layout !== "comparison"\}/);
   assert.match(advancedEditor, /actions=\{layout !== "comparison" \? \(/);
@@ -147,6 +149,28 @@ test("v2 topics owns its landing route and detailed workspace", () => {
   assert.match(manager, /searchParams\.get\("question"\)/);
   assert.match(manager, /\?tab=\$\{page\.quiz\.type === "alphabet" \? alphabetEditorTab : questionEditorTab\}/);
   assert.match(dynamicEditPage, /<AdvancedQuestionEditor[\s\S]*layout="comparison"/);
+  assert.match(dynamicEditPage, /key=\{loaded\.stored\.id\}/);
+  assert.match(advancedEditor, /generation !== previewGenerationRef\.current/);
+  assert.match(
+    readFileSync(new URL("../src/features/quiz-editor/components/QuizCodeEditor.tsx", import.meta.url), "utf8"),
+    /const userQbAccess = \/\\bQB\\s\*\\\.\//,
+  );
+  assert.match(dynamicEditPage, /setOriginalPreviewRevision\(\(current\) => current \+ 1\)/);
+  assert.match(dynamicEditPage, /originalPreviewRevision=\{originalPreviewRevision\}/);
+  assert.match(dynamicEditPage, /onPreviewImageClick=\{setPreviewImageReference\}/);
+  assert.match(dynamicEditPage, /<PdfExtractedImagePickerDialog/);
+  assert.match(dynamicEditPage, /replaceDynamicQuestionAssetReference/);
+  assert.match(dynamicEditPage, /setDraft\(await formatQuestionCode\(resetDraft\)/);
+  assert.match(dynamicEditPage, /codeRevision=\{originalPreviewRevision\}/);
+  assert.match(advancedEditor, /<DynamicQuestionAi[\s\S]*onApply=/);
+  assert.match(
+    advancedEditor,
+    /const applyAiChanges = \(next:[\s\S]*latestRecordRef\.current = next;[\s\S]*onChange\(next\);[\s\S]*generate\(true\)/,
+  );
+  assert.match(dynamicQuestionAi, /onApply\(await formatQuestionCode\(candidate\)/);
+  assert.match(dynamicQuestionAi, /onApply\(await formatQuestionCode\(rejectedFix\.candidate\)/);
+  assert.match(contentV2Manager, /const formattedQuestion = await formatQuestionCode\(question\)/);
+  assert.match(contentV2Manager, /fromManagerQuestion\(stored, formattedQuestion, compiledJs\)/);
   assert.doesNotMatch(dynamicEditPage, /QuestionEditorTabs|questionEditorTab/);
   assert.match(app, /v2DynamicQuestionEdit[\s\S]*<V2DynamicQuestionEditPage/);
   assert.match(manager, /&question=\$\{encodeURIComponent\(String\(reviewQuestion\)\)\}/);

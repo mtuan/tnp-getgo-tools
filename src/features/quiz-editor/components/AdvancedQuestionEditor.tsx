@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, History, RotateCcw, Zap } from "lucide-react";
+import { Check, Copy, History, ImagePlus, RotateCcw, X, Zap } from "lucide-react";
 import { QuizTsService } from "@tnp/getgo-logics/authoring";
 import type {
   AppSettings,
@@ -33,12 +33,13 @@ import {
   type GenerationPerformance,
 } from "../domain/generation-performance";
 import { includeOriginalParameterSignatures } from "../domain/generator-signatures";
-import { questionService } from "./question-service";
+import { formatAuthoringChoice, questionService } from "./question-service";
 import { QuestionFeedback } from "./QuestionFeedback";
 import * as ui from "../../../shared/ui";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
 import { editorModelUri } from "../domain/editor-model-uri";
+import { questionContentMatches } from "../domain/question-comparison";
 
 type AdvancedDynamic = NonNullable<ContestQuizQuestionRecord["advancedDynamic"]>;
 
@@ -154,7 +155,11 @@ export function AdvancedQuestionEditor({
   onChange,
   onSave,
   onFeedbackSave,
+  onPreviewImageClick,
+  onAddQuestionImages,
   layout = "default",
+  originalPreviewRevision = 0,
+  codeRevision = 0,
 }: {
   record: ContestQuizQuestionRecord;
   path: string;
@@ -165,8 +170,12 @@ export function AdvancedQuestionEditor({
   supportedLanguages: Array<"en" | "vi">;
   onChange(record: ContestQuizQuestionRecord): void;
   onSave(): void;
-  onFeedbackSave(value: Omit<Feedback, "updatedAt"> | null): Promise<void>;
+  onFeedbackSave?(value: Omit<Feedback, "updatedAt"> | null): Promise<void>;
+  onPreviewImageClick?(reference: string): void;
+  onAddQuestionImages?(): void;
   layout?: "default" | "comparison";
+  originalPreviewRevision?: number;
+  codeRevision?: number;
 }) {
   const compareCopy = (locale === "vi" ? vi : en).quizCompare;
   const [errors, setErrors] = useState<GenerationErrorDetail[]>([]);
@@ -180,12 +189,20 @@ export function AdvancedQuestionEditor({
   }));
   const [previewPerformance, setPreviewPerformance] =
     useState<GenerationPerformance>();
+  const [previewMode, setPreviewMode] = useState<"original" | "random" | null>(null);
   const generatedQuestionRef = useRef<string | number | null>(null);
+  const previewGenerationRef = useRef(0);
+  const originalPreviewRevisionRef = useRef(originalPreviewRevision);
   const latestRecordRef = useRef(record);
   const pendingDynamicChangeRef = useRef(false);
   const editedSignatureSourcesRef = useRef(new Set<"params" | "origin">());
+  const codeRevisionRef = useRef(codeRevision);
   const latestRecord = latestRecordRef.current;
-  if (String(latestRecord.question_no) !== String(record.question_no)) {
+  if (
+    codeRevisionRef.current !== codeRevision
+    || String(latestRecord.question_no) !== String(record.question_no)
+  ) {
+    codeRevisionRef.current = codeRevision;
     latestRecordRef.current = record;
     pendingDynamicChangeRef.current = false;
     editedSignatureSourcesRef.current.clear();
@@ -204,26 +221,6 @@ export function AdvancedQuestionEditor({
   const [expandedCodePanels, setExpandedCodePanels] = useState<Set<string>>(
     () => new Set(["params", "question", "explanation", "origin"]),
   );
-  useEffect(() => {
-    console.info("[GetGo Tools][Question editor][bound draft]", {
-      questionNo: String(record.question_no),
-      path,
-      generatorLengths: {
-        params: record.advancedDynamic?.paramsGeneratorTs.length ?? 0,
-        question: record.advancedDynamic?.questionGeneratorTs.length ?? 0,
-        explanation: record.advancedDynamic?.explanationGeneratorTs.length ?? 0,
-        origin: record.advancedDynamic?.originParamsTs.length ?? 0,
-      },
-    });
-  }, [path, record.question_no]);
-  useEffect(() => {
-    console.info("[GetGo Tools][Question preview][committed]", {
-      questionNo: String(preview.question.question_no),
-      textEn: preview.question.text_en,
-      answer: preview.question.answer,
-      params: preview.params,
-    });
-  }, [preview]);
   const updateField = (
     key:
       | "paramsGeneratorTs"
@@ -253,34 +250,11 @@ export function AdvancedQuestionEditor({
   const synchronizeDependentSignatures = (trigger = "unknown") => {
     const latest = latestRecordRef.current;
     if (String(latest.question_no) !== String(record.question_no)) {
-      console.info("[GetGo Tools][Question signatures][skipped]", {
-        trigger,
-        reason: "question-changed",
-        latestQuestionNo: String(latest.question_no),
-        renderedQuestionNo: String(record.question_no),
-      });
       return;
     }
     if (!latest.advancedDynamic) {
-      console.info("[GetGo Tools][Question signatures][skipped]", {
-        trigger,
-        reason: "no-dynamic-code",
-        questionNo: String(latest.question_no),
-      });
       return;
     }
-    const beforeQuestionSignature = latest.advancedDynamic.questionGeneratorTs
-      .split("\n", 1)[0];
-    const beforeExplanationSignature = latest.advancedDynamic.explanationGeneratorTs
-      .split("\n", 1)[0];
-    console.info("[GetGo Tools][Question signatures][sync started]", {
-      trigger,
-      questionNo: String(latest.question_no),
-      paramsLength: latest.advancedDynamic.paramsGeneratorTs.length,
-      paramsPreview: latest.advancedDynamic.paramsGeneratorTs.slice(0, 240),
-      beforeQuestionSignature,
-      beforeExplanationSignature,
-    });
     try {
       const synchronized = synchronizeGeneratorFields(latest.advancedDynamic);
       for (const failure of synchronized.failures) {
@@ -296,13 +270,6 @@ export function AdvancedQuestionEditor({
         questionGeneratorTs === latest.advancedDynamic.questionGeneratorTs &&
         explanationGeneratorTs === latest.advancedDynamic.explanationGeneratorTs
       ) {
-        console.info("[GetGo Tools][Question signatures][unchanged]", {
-          trigger,
-          questionNo: String(latest.question_no),
-          beforeQuestionSignature,
-          beforeExplanationSignature,
-          failedFields: synchronized.failures.map((failure) => failure.field),
-        });
         return;
       }
       const next = {
@@ -315,12 +282,6 @@ export function AdvancedQuestionEditor({
       };
       latestRecordRef.current = next;
       pendingDynamicChangeRef.current = true;
-      console.info("[GetGo Tools][Question signatures][updated]", {
-        trigger,
-        questionNo: String(latest.question_no),
-        afterQuestionSignature: questionGeneratorTs.split("\n", 1)[0],
-        afterExplanationSignature: explanationGeneratorTs.split("\n", 1)[0],
-      });
       onChange(next);
     } catch (cause) {
       console.warn("[GetGo Tools][Question signatures][failed]", {
@@ -332,36 +293,26 @@ export function AdvancedQuestionEditor({
     }
   };
   const generate = async (original = false) => {
+    const generation = ++previewGenerationRef.current;
     const startedAt = performance.now();
+    setPreviewMode(null);
     try {
-      console.info("[GetGo Tools][Question preview][generation requested]", {
-        mode: original ? "original" : "random",
-        questionNo: String(latestRecordRef.current.question_no),
-        currentPreview: {
-          textEn: preview.question.text_en,
-          answer: preview.question.answer,
-          params: preview.params,
-        },
-      });
       const generated = await questionService.generateDynamic(
         latestRecordRef.current,
         original,
         quizSharedCode,
       );
-      console.info("[GetGo Tools][Question preview][generation returned]", {
-        mode: original ? "original" : "random",
-        questionNo: String(generated.question.question_no),
-        generatedQuestion: generated.question,
-        generatedParams: generated.params ?? {},
-      });
+      if (generation !== previewGenerationRef.current) return;
       setPreview({
         question: generated.question,
         params: generated.params ?? {},
       });
+      setPreviewMode(original ? "original" : "random");
       setPreviewPerformance(generationPerformance(performance.now() - startedAt));
       setErrors([]);
       setErrorSourceKey(null);
     } catch (cause) {
+      if (generation !== previewGenerationRef.current) return;
       console.error("[GetGo Tools][Question preview][generation failed]", {
         mode: original ? "original" : "random",
         questionNo: String(latestRecordRef.current.question_no),
@@ -384,12 +335,20 @@ export function AdvancedQuestionEditor({
       setErrorSourceKey(generatorSourceKey(latestRecordRef.current));
     }
   };
+  useEffect(() => () => {
+    previewGenerationRef.current += 1;
+  }, []);
   useEffect(() => {
     const generationKey = `${layout}:${String(record.question_no)}`;
     if (generatedQuestionRef.current === generationKey) return;
     generatedQuestionRef.current = generationKey;
     void generate(layout === "comparison");
   }, [layout, record.question_no]);
+  useEffect(() => {
+    if (originalPreviewRevisionRef.current === originalPreviewRevision) return;
+    originalPreviewRevisionRef.current = originalPreviewRevision;
+    void generate(true);
+  }, [originalPreviewRevision]);
   const panelCopy = {
     params: {
       title: "Parameters generator",
@@ -416,6 +375,10 @@ export function AdvancedQuestionEditor({
   const editorDynamic = latestRecordRef.current.advancedDynamic;
   const currentGeneratorSourceKey = generatorSourceKey(latestRecordRef.current);
   const currentErrors = errorSourceKey === currentGeneratorSourceKey ? errors : [];
+  const staticQuestion = questionService.loadStatic(record).question;
+  const originalContentMatches = previewMode === "original"
+    ? questionContentMatches(preview.question, staticQuestion, formatAuthoringChoice)
+    : null;
   const editorFields = (
     [
       ["origin", "originParamsTs"],
@@ -520,6 +483,12 @@ export function AdvancedQuestionEditor({
         : undefined,
     };
   });
+  const applyAiChanges = (next: ContestQuizQuestionRecord) => {
+    latestRecordRef.current = next;
+    pendingDynamicChangeRef.current = true;
+    onChange(next);
+    void generate(true);
+  };
   const aiGenerator = (
     <DynamicQuestionAi
       record={record}
@@ -532,7 +501,7 @@ export function AdvancedQuestionEditor({
         text(preview.question.explanation?.en).trim() ||
           text(preview.question.explanation?.vi).trim(),
       )}
-      onApply={onChange}
+      onApply={applyAiChanges}
       onHistoryOpen={() => setAiHistoryOpen(true)}
     />
   );
@@ -558,14 +527,6 @@ export function AdvancedQuestionEditor({
                     aria-label={`Repair ${panelCopy[field.id].title} code`}
                     icon={<RotateCcw size={16} />}
                     onClick={() => {
-                        console.info("[GetGo Tools][Question editor][repair leaked envelope]", {
-                          questionNo: String(latestRecordRef.current.question_no),
-                          field: field.key,
-                          beforeLength: latestRecordRef.current.advancedDynamic?.[field.key].length ?? 0,
-                          afterLength: field.repairedValue.length,
-                          beforePreview: latestRecordRef.current.advancedDynamic?.[field.key].slice(0, 240),
-                          afterPreview: field.repairedValue.slice(0, 240),
-                        });
                         updateField(field.key, field.repairedValue);
                         setEditorRepairRevision((current) => current + 1);
                         toast.show({
@@ -610,7 +571,7 @@ export function AdvancedQuestionEditor({
             >
               <div className="question-code-workspace">
                 <QuizCodeEditor
-                  key={`${path}.${field.id}.${editorRepairRevision}`}
+                  key={`${path}.${field.id}.${editorRepairRevision}.${codeRevision}`}
                   value={field.value}
                   path={`${path}.${field.id}.ts`}
                   autoHeight
@@ -661,13 +622,44 @@ export function AdvancedQuestionEditor({
         <div className="advanced-question-sidebar">
           <Panel
             className="question-preview-panel"
-            title={layout === "comparison" ? compareCopy.dynamicPreview : `Question ${preview.question.question_no}`}
+            title={layout === "comparison" ? compareCopy.dynamicPanel : `Question ${preview.question.question_no}`}
             meta={
               <span className="question-preview-actions">
-                <QuestionFeedback
-                  feedback={record.feedback}
-                  onSave={onFeedbackSave}
-                />
+                {layout === "comparison" && originalContentMatches !== null && (
+                  <ui.StatusBadge
+                    className="question-match-indicator"
+                    tone={originalContentMatches ? "success" : "warning"}
+                    title={originalContentMatches
+                      ? compareCopy.originalContentMatchedDescription
+                      : compareCopy.originalContentDifferentDescription}
+                    ariaLabel={originalContentMatches
+                      ? compareCopy.originalContentMatchedDescription
+                      : compareCopy.originalContentDifferentDescription}
+                  >
+                    {originalContentMatches
+                      ? <Check size={14} aria-hidden="true" />
+                      : <X size={14} aria-hidden="true" />}
+                    <span className="sr-only">
+                      {originalContentMatches
+                        ? compareCopy.originalContentMatched
+                        : compareCopy.originalContentDifferent}
+                    </span>
+                  </ui.StatusBadge>
+                )}
+                {onAddQuestionImages ? (
+                  <Button
+                    variant="icon"
+                    title={compareCopy.addImage}
+                    aria-label={compareCopy.addImage}
+                    icon={<ImagePlus size={16} />}
+                    onClick={onAddQuestionImages}
+                  />
+                ) : onFeedbackSave ? (
+                  <QuestionFeedback
+                    feedback={record.feedback}
+                    onSave={onFeedbackSave}
+                  />
+                ) : null}
                 <Button
                   variant="icon"
                   title="Regenerate question"
@@ -690,6 +682,8 @@ export function AdvancedQuestionEditor({
               params={preview.params}
               generationPerformance={previewPerformance}
               manifestPath={manifestPath}
+              onImageClick={onPreviewImageClick}
+              imageActionLabel={onPreviewImageClick ? compareCopy.chooseExtractedImage : undefined}
             />
             {currentErrors.length > 0 && (
               <div className="question-editor-errors">
@@ -708,9 +702,9 @@ export function AdvancedQuestionEditor({
           </Panel>
         </div>
         {layout === "comparison" && <div className="advanced-question-static-sidebar">
-          <Panel className="question-preview-panel" title={compareCopy.originalStaticQuestion}>
+          <Panel className="question-preview-panel" title={compareCopy.staticPanel}>
             <QuestionPreview
-              question={questionService.loadStatic(record).question}
+              question={staticQuestion}
               manifestPath={manifestPath}
               supportedLanguages={supportedLanguages}
             />

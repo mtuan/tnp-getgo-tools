@@ -259,7 +259,7 @@ test("converts raw questions, extracts inline images, and then prefers q files",
   assert.equal(converted[0].authoringMode, "advanced-dynamic");
   assert.match(
     converted[0].advancedDynamic?.questionGeneratorTs ?? "",
-    /QB\.answer\.choice/,
+    /QB\.answer\.fixedChoice/,
   );
   await fs.access(path.join(directory, "assets", "question-1.png"));
   await fs.access(path.join(directory, "assets", "question-1-A.jpg"));
@@ -329,7 +329,7 @@ test("converts raw questions, extracts inline images, and then prefers q files",
   assert.match(reset.advancedDynamic?.paramsGeneratorTs ?? "", /return \{\}/);
   assert.match(
     reset.advancedDynamic?.questionGeneratorTs ?? "",
-    /QB\.answer\.choice/,
+    /QB\.answer\.fixedChoice/,
   );
 
   const reloadedReset = await loadQuizQuestions(manifestPath);
@@ -418,6 +418,48 @@ export default { questions: [
   assert.equal(reset.aiResponse, undefined);
   assert.match(reset.advancedDynamic?.paramsGeneratorTs ?? "", /return \{\}/);
   assert.match(reset.advancedDynamic?.questionGeneratorTs ?? "", /QB\.answer\.input\(['"]4['"]\)/);
+});
+
+test("reset preserves a catch-all choice as otherChoice", async () => {
+  const directory = await fs.mkdtemp(
+    path.join(os.tmpdir(), "getgo-reset-other-choice-"),
+  );
+  const manifestPath = path.join(directory, "manifest.json");
+  await fs.writeFile(manifestPath, "{}");
+  await fs.writeFile(
+    path.join(directory, "raw.json"),
+    JSON.stringify({
+      questions: [
+        {
+          question_no: 7,
+          text_en: "Which figure is correct?",
+          answer: {
+            type: "choice",
+            correct: "B",
+            choices: {
+              A: "one",
+              B: "two",
+              C: "three",
+              D: "four",
+              F: "None of the above",
+            },
+            otherChoiceKey: "F",
+          },
+        },
+      ],
+    }),
+  );
+
+  const [created] = await loadQuizQuestions(manifestPath);
+  const reset = await resetQuizQuestion(manifestPath, {
+    ...created,
+    text_en: "Edited",
+  });
+  const source = reset.advancedDynamic?.questionGeneratorTs ?? "";
+
+  assert.match(source, /QB\.answer\.fixedChoice/);
+  assert.match(source, /otherChoice: ['"]None of the above['"]/);
+  assert.doesNotMatch(source, /\.\.\.QB\.answer|otherChoiceKey:/);
 });
 
 test("recovers incomplete raw.ts origin fixtures from the matching raw.json question", async () => {

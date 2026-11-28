@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  questionContentMatches,
+  type ComparableQuestion,
+} from "../src/features/quiz-editor/domain/question-comparison";
+
+const baseQuestion: ComparableQuestion = {
+  text_en: "Find the answer.\n",
+  text_vn: "Tìm đáp án.",
+  image_datas: ["asset:question-17.png?width=100&height=80"],
+  answer: {
+    type: "text_choice",
+    correct: "B",
+    choices: { A: 1, B: 2, C: "None of the above" },
+    otherChoiceKey: "C",
+  },
+};
+
+const identity = (_answer: object, value: unknown) => value;
+
+test("question comparison matches equivalent rendered content", () => {
+  const staticQuestion: ComparableQuestion = {
+    ...baseQuestion,
+    text_en: "Find the answer.",
+    image_datas: ["asset:question-17.png?width=200&height=160"],
+    explanation: { en: "A static explanation." },
+    answer: { ...baseQuestion.answer, type: "choice" },
+  };
+  const dynamicQuestion: ComparableQuestion = {
+    ...baseQuestion,
+    explanation: { en: "A different generated explanation." },
+    answer: { ...baseQuestion.answer, fixed: true },
+  };
+  assert.equal(questionContentMatches(dynamicQuestion, staticQuestion, identity), true);
+});
+
+test("question comparison detects changed question content", () => {
+  const changed: ComparableQuestion = {
+    ...baseQuestion,
+    answer: {
+      ...baseQuestion.answer,
+      choices: { ...baseQuestion.answer.choices, B: 3 },
+    },
+  };
+  assert.equal(questionContentMatches(changed, baseQuestion, identity), false);
+});
+
+test("question comparison applies the displayed choice formatter", () => {
+  const dynamicQuestion: ComparableQuestion = {
+    ...baseQuestion,
+    answer: { ...baseQuestion.answer, choices: { A: 1, B: 2, C: "None of the above" } },
+  };
+  const staticQuestion: ComparableQuestion = {
+    ...baseQuestion,
+    answer: { ...baseQuestion.answer, choices: { A: "$1", B: "$2", C: "None of the above" } },
+  };
+  const currency = (answer: object, value: unknown) =>
+    answer === dynamicQuestion.answer && typeof value === "number" ? `$${value}` : value;
+  assert.equal(questionContentMatches(dynamicQuestion, staticQuestion, currency), true);
+});

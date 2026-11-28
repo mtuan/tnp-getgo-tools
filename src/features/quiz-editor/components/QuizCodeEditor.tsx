@@ -90,25 +90,17 @@ async function probeQuizBuilderIntellisense(
 ): Promise<void> {
   ensureQuizBuilderExtraLibs()
   const source = model.getValue()
-  const userQbOffset = source.slice(userSourceOffset).search(/\bQB\b/)
-  const qbOffset = userQbOffset >= 0
-    ? userSourceOffset + userQbOffset
-    : source.search(/\bQB\b/)
+  const userQbAccess = /\bQB\s*\./.exec(source.slice(userSourceOffset))
+  // The hidden editor envelope always declares `const QB`. Editors whose
+  // visible source does not access QB have nothing meaningful to probe; asking
+  // for completions at the declaration produces an empty result by design.
+  if (!userQbAccess) return
+  const qbOffset = userSourceOffset + userQbAccess.index
+  const completionOffset = qbOffset + userQbAccess[0].length
   const registered = monacoTypeScript.typescriptDefaults.getExtraLibs()
   const missingQuizBuilderLibraries = quizBuilderLibraries()
     .filter(library => registered[library.filePath]?.content !== library.content)
     .map(library => library.filePath)
-
-  if (qbOffset < 0) {
-    console.warn("[GetGo Tools][Monaco QB IntelliSense][QB absent]", {
-      editorPath,
-      model: model.uri.toString(),
-      trigger,
-      registeredLibraryCount: quizBuilderLibraries().length,
-      missingQuizBuilderLibraries,
-    })
-    return
-  }
 
   try {
     const factory = await monacoTypeScript.getTypeScriptWorker()
@@ -119,7 +111,7 @@ async function probeQuizBuilderIntellisense(
     )
     const completions = await worker.getCompletionsAtPosition(
       model.uri.toString(),
-      qbOffset + 3,
+      completionOffset,
     )
     const diagnostics = await worker.getSemanticDiagnostics(model.uri.toString())
     const resolvedType = displayPartsText(quickInfo?.displayParts)
@@ -143,8 +135,6 @@ async function probeQuizBuilderIntellisense(
     }
     if (!quickInfo || payload.resolvesToAny || members.length === 0)
       console.error("[GetGo Tools][Monaco QB IntelliSense][failed]", payload)
-    else
-      console.info("[GetGo Tools][Monaco QB IntelliSense][working]", payload)
   } catch (cause) {
     console.error("[GetGo Tools][Monaco QB IntelliSense][probe error]", {
       editorPath,
@@ -164,14 +154,12 @@ async function probeQsExtraLib(editorPath: string, extraLib: EditorExtraLib): Pr
     const factory = await monacoTypeScript.getTypeScriptWorker()
     const worker = await factory(probeUri)
     const completions = await worker.getCompletionsAtPosition(probeUri.toString(), 3)
-    console.info("[GetGo Tools][Monaco QS probe]", {
-      editorPath,
-      extraLibPath: extraLib.filePath,
-      libraryRegistered: Boolean(
-        monacoTypeScript.typescriptDefaults.getExtraLibs()[extraLib.filePath],
-      ),
-      members: completions?.entries.map((entry: { name: string }) => entry.name) ?? [],
-    })
+    if (!completions?.entries.length)
+      console.error("[GetGo Tools][Monaco QS probe][failed]", {
+        editorPath,
+        extraLibPath: extraLib.filePath,
+        cause: "No QS completions were returned.",
+      })
   } catch (cause) {
     console.error("[GetGo Tools][Monaco QS probe][failed]", {
       editorPath,
@@ -208,25 +196,12 @@ function retainEditorExtraLib(extraLib: EditorExtraLib): () => void {
       ),
     }
     editorExtraLibs.set(extraLib.filePath, entry)
-    console.info("[GetGo Tools][Monaco extra lib][registered]", {
-      filePath: extraLib.filePath,
-      contentLength: extraLib.content.length,
-      definesQS: /\bconst\s+QS\b/.test(extraLib.content),
-    })
   }
   entry.refs += 1
-  console.info("[GetGo Tools][Monaco extra lib][retained]", {
-    filePath: extraLib.filePath,
-    refs: entry.refs,
-  })
   const retained = entry
   return () => {
     if (editorExtraLibs.get(extraLib.filePath) !== retained) return
     retained.refs -= 1
-    console.info("[GetGo Tools][Monaco extra lib][released]", {
-      filePath: extraLib.filePath,
-      refs: retained.refs,
-    })
     if (retained.refs > 0) return
     retained.disposable.dispose()
     editorExtraLibs.delete(extraLib.filePath)
@@ -336,12 +311,7 @@ export function QuizCodeEditor({ value, path, onChange, onSave, autoHeight = fal
   const beforeMount = useCallback(() => {
     configureMonaco()
     ensureExtraLib()
-    console.info("[GetGo Tools][Monaco editor][before mount]", {
-      path,
-      requestedExtraLib: extraLib?.filePath ?? null,
-      registeredExtraLibs: Object.keys(monacoTypeScript.typescriptDefaults.getExtraLibs()),
-    })
-  }, [ensureExtraLib, extraLib?.filePath, path])
+  }, [ensureExtraLib])
   useEffect(() => {
     ensureExtraLib()
     if (extraLib?.content.trim()) void probeQsExtraLib(path, extraLib)
@@ -390,15 +360,6 @@ export function QuizCodeEditor({ value, path, onChange, onSave, autoHeight = fal
     const mountedModel = editor.getModel()
     const existingValue = mountedModel?.getValue() ?? ""
     const replacedOnMount = Boolean(mountedModel && existingValue !== modelValue)
-    console.info("[GetGo Tools][Monaco model][mount]", {
-      path,
-      model: mountedModel?.uri.toString() ?? null,
-      incomingLength: modelValue.length,
-      existingLength: existingValue.length,
-      incomingPreview: modelValue.slice(0, 120),
-      existingPreview: existingValue.slice(0, 120),
-      replacedOnMount,
-    })
     if (mountedModel && replacedOnMount) {
       applyingExternalValueRef.current = true
       try {
@@ -448,20 +409,12 @@ export function QuizCodeEditor({ value, path, onChange, onSave, autoHeight = fal
     // Monaco instances. Widget blur can remain false while Monaco transfers its
     // global editor focus, leaving dependent code signatures stale.
     editor.onDidBlurEditorText(() => {
-      console.info("[GetGo Tools][Monaco focus][blur]", {
-        path,
-        valueLength: editor.getModel()?.getValueLength() ?? 0,
-      })
       blurRef.current?.()
     })
     editor.onDidFocusEditorText(() => {
       // Monaco may recreate its TypeScript worker after model or tab changes.
       // Reassert the canonical declaration files before serving completions.
       ensureQuizBuilderExtraLibs()
-      console.info("[GetGo Tools][Monaco focus][focus]", {
-        path,
-        valueLength: editor.getModel()?.getValueLength() ?? 0,
-      })
       const model = editor.getModel()
       if (model && language === "typescript")
         void probeQuizBuilderIntellisense(
@@ -549,14 +502,6 @@ export function QuizCodeEditor({ value, path, onChange, onSave, autoHeight = fal
       pendingLocalValueRef.current === null
       || editorModelHasExtraEnvelopes(currentValue, modelValue)
     ) {
-      console.info("[GetGo Tools][Monaco model][prop sync]", {
-        path,
-        model: model.uri.toString(),
-        incomingLength: modelValue.length,
-        existingLength: currentValue.length,
-        incomingPreview: modelValue.slice(0, 120),
-        existingPreview: currentValue.slice(0, 120),
-      })
       const selectionOffsets = editor.getSelections()?.map(selection => ({
         start: model.getOffsetAt(selection.getStartPosition()),
         end: model.getOffsetAt(selection.getEndPosition()),

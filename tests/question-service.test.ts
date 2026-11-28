@@ -188,7 +188,7 @@ test("question service opens a static question as an editable dynamic draft", ()
   assert.equal(draft.authoringMode, "advanced-dynamic")
   assert.match(draft.advancedDynamic?.paramsGeneratorTs ?? "", /return \{\}/)
   assert.match(draft.advancedDynamic?.questionGeneratorTs ?? "", /\(\{\}\) =>/)
-  assert.match(draft.advancedDynamic?.questionGeneratorTs ?? "", /QB\.answer\.choice\("correct", \[/)
+  assert.match(draft.advancedDynamic?.questionGeneratorTs ?? "", /QB\.answer\.fixedChoice\("A", \{/)
   assert.match(draft.advancedDynamic?.explanationGeneratorTs ?? "", /return \{ en: "", vi: "" \}/)
 })
 
@@ -263,6 +263,12 @@ test("dynamic callback formatting never exposes Prettier's ASI guard", async () 
   const formatted = await formatDynamicCodeExpression("({ answer }) => { return { answer } }")
   assert.equal(formatted.startsWith(";"), false)
   assert.match(formatted, /^\(\{ answer \}\) => \{\n/)
+
+  const generated = await formatDynamicCodeExpression(
+    "// @generated-by getgo-convert-static-quiz@1\n;() => { return {} }",
+  )
+  assert.doesNotMatch(generated, /\n\s*;\(\) =>/)
+  assert.match(generated, /^\/\/ @generated-by getgo-convert-static-quiz@1\n\(\) => \{/)
 })
 
 test("Monaco IntelliSense envelopes never leak into persisted generator code", () => {

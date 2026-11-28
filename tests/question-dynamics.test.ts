@@ -1,11 +1,44 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import {
+  decodeUnicodeEscapesInCode,
   dynamicEditorModelEnvelope,
   formattedQuestionForCodeOnlyChange,
+  normalizeDynamicCodeUnicodeEscapes,
   questionHasDynamicParams,
 } from "../src/features/quiz-editor/domain/question-dynamics.js"
 import type { QuizQuestionRecord } from "../src/shared/domain/models.js"
+
+test("decodes persisted Unicode escapes when dynamic code is opened", () => {
+  assert.equal(
+    decodeUnicodeEscapesInCode("'T\\u1EA5t c\\u1EA3 c\\u00E1c h\\u00ECnh tr\\u00EAn'"),
+    "'Tất cả các hình trên'",
+  )
+  assert.equal(
+    decodeUnicodeEscapesInCode(String.raw`'literal \\u1EA5t'`),
+    String.raw`'literal \\u1EA5t'`,
+  )
+  assert.equal(
+    decodeUnicodeEscapesInCode(String.raw`'emoji \u{1F642}'`),
+    "'emoji 🙂'",
+  )
+})
+
+test("normalizes every editable dynamic code field", () => {
+  const normalized = normalizeDynamicCodeUnicodeEscapes({
+    paramsGeneratorTs: String.raw`() => ({ label: 'T\u1EA5t' })`,
+    questionGeneratorTs: String.raw`() => ({ text_vn: 'H\u00ECnh' })`,
+    originParamsTs: String.raw`{ label: 'C\u00E1c' }`,
+    explanationGeneratorTs: String.raw`() => ({ vi: 'Tr\u00EAn' })`,
+    compiledJs: "unchanged",
+  })
+
+  assert.match(normalized.paramsGeneratorTs, /Tất/)
+  assert.match(normalized.questionGeneratorTs, /Hình/)
+  assert.match(normalized.originParamsTs, /Các/)
+  assert.match(normalized.explanationGeneratorTs ?? "", /Trên/)
+  assert.equal(normalized.compiledJs, "unchanged")
+})
 
 test("identifies only parameter generators with named return values as dynamic", () => {
   assert.equal(questionHasDynamicParams({ paramsGeneratorTs: "() => ({})" }), false)

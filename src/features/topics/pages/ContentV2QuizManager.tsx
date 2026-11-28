@@ -15,6 +15,10 @@ import type {
 } from "../../../shared/domain/models";
 import { QuizManager, type QuizManagerApi } from "./QuizManager";
 import { questionService } from "../../quiz-editor/components/question-service";
+import {
+  formatQuestionCode,
+  normalizeDynamicCodeUnicodeEscapes,
+} from "../../quiz-editor/domain/question-dynamics";
 import { currentQuizBuilderApiVersion } from "../../../shared/domain/models";
 import { codexQuestionGeneratorMarker } from "../../ai/domain/bulk-question-generation";
 
@@ -199,7 +203,10 @@ export function toManagerQuestion(question: ContentV2Question): QuizQuestionReco
     ...(question.authoringMode === "reference" && question.reference
       ? { authoringMode: "reference", reference: question.reference }
       : question.dynamic
-        ? { authoringMode: "advanced-dynamic", advancedDynamic: question.dynamic }
+        ? {
+            authoringMode: "advanced-dynamic",
+            advancedDynamic: normalizeDynamicCodeUnicodeEscapes(question.dynamic),
+          }
         : {}),
     ...(question.status === "reviewed" ? { status: "verified" } : question.status === "rejected" ? { status: "rejected" } : {}),
   };
@@ -267,8 +274,9 @@ export async function saveContentV2ManagerQuestion(
   stored: ContentV2Question,
   question: QuizQuestionRecord,
 ): Promise<ContentV2Question> {
-  const dynamic = question.authoringMode !== "reference"
-    ? question.advancedDynamic
+  const formattedQuestion = await formatQuestionCode(question);
+  const dynamic = formattedQuestion.authoringMode !== "reference"
+    ? formattedQuestion.advancedDynamic
     : undefined;
   const dynamicSourceChanged = Boolean(
     dynamic && stored.type === "competition-question" && (
@@ -286,13 +294,13 @@ export async function saveContentV2ManagerQuestion(
   const compiledJs = dynamic
     ? dynamicCompilationRequired
       ? await questionService.compileDynamicDraft(
-          question as ContestQuizQuestionRecord,
+          formattedQuestion as ContestQuizQuestionRecord,
         )
       : stored.type === "competition-question"
         ? stored.dynamic?.compiledJs
         : undefined
     : undefined;
-  const next = fromManagerQuestion(stored, question, compiledJs);
+  const next = fromManagerQuestion(stored, formattedQuestion, compiledJs);
   return window.getgo.saveContentV2Question(topicId, quizId, next);
 }
 

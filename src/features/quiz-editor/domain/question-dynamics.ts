@@ -7,9 +7,59 @@ export const DEFAULT_EXPLANATION_GENERATOR_TS = `({}) => {
   return { en: "", vi: "" }
 }`
 
+/**
+ * Make JSON-escaped Unicode readable when persisted generator source is opened
+ * in the editor. Only actual JavaScript Unicode escapes are decoded; escaped
+ * backslashes such as `\\u1234` remain literal source text.
+ */
+export function decodeUnicodeEscapesInCode(value: string): string {
+  return value.replace(
+    /(\\+)u(?:\{([\da-fA-F]{1,6})\}|([\da-fA-F]{4}))/g,
+    (match, slashes: string, braced: string | undefined, fixed: string | undefined) => {
+      if (slashes.length % 2 === 0) return match
+      const codePoint = Number.parseInt(braced ?? fixed ?? "", 16)
+      if (!Number.isFinite(codePoint) || codePoint > 0x10ffff) return match
+      const decoded = braced
+        ? String.fromCodePoint(codePoint)
+        : String.fromCharCode(codePoint)
+      return `${slashes.slice(0, -1)}${decoded}`
+    },
+  )
+}
+
+export function normalizeDynamicCodeUnicodeEscapes<
+  T extends {
+    paramsGeneratorTs: string
+    questionGeneratorTs: string
+    originParamsTs: string
+    explanationGeneratorTs?: string
+  },
+>(dynamic: T): T {
+  return {
+    ...dynamic,
+    paramsGeneratorTs: decodeUnicodeEscapesInCode(dynamic.paramsGeneratorTs),
+    questionGeneratorTs: decodeUnicodeEscapesInCode(dynamic.questionGeneratorTs),
+    originParamsTs: decodeUnicodeEscapesInCode(dynamic.originParamsTs),
+    ...(dynamic.explanationGeneratorTs === undefined
+      ? {}
+      : {
+          explanationGeneratorTs: decodeUnicodeEscapesInCode(
+            dynamic.explanationGeneratorTs,
+          ),
+        }),
+  }
+}
+
+function removeCallbackAsiGuard(value: string): string {
+  return value.replace(/^;\s*/, "").replace(
+    /^((?:(?:\s*\/\/[^\n]*(?:\n|$))|(?:\s*\/\*[\s\S]*?\*\/\s*))*)\s*;(?=\s*(?:(?:async\s+)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>|(?:async\s+)?function\b))/,
+    "$1",
+  )
+}
+
 /** Format an editable callback/expression without Prettier's ASI guard prefix. */
 export async function formatDynamicCodeExpression(value: string): Promise<string> {
-  return (await QuizTsService.formatSnippet(value)).replace(/^;\s*/, "")
+  return removeCallbackAsiGuard(await QuizTsService.formatSnippet(value))
 }
 
 /** Browser-safe formatting for every persisted dynamic question code field. */
@@ -25,9 +75,9 @@ export async function formatQuestionCode(
     try {
       const callbackExpression = /^\s*(?:(?:async\s+)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>|(?:async\s+)?function\b)/.test(value)
       const wrapObjectExpression = objectExpression && !callbackExpression
-      const formatted = (await QuizTsService.formatSnippet(
+      const formatted = removeCallbackAsiGuard((await QuizTsService.formatSnippet(
         wrapObjectExpression ? `(${value})` : value,
-      )).trim().replace(/^;\s*/, "")
+      )).trim())
       return wrapObjectExpression
         ? formatted.replace(/^\(\s*/, "").replace(/\s*\)$/, "")
         : formatted
