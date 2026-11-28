@@ -193,6 +193,16 @@ const normalizedRoute = (route: string) => {
   } catch { /* The route parser will handle malformed routes. */ }
   return normalized;
 };
+const isCanonicalV2QuestionDetailRedirect = (from: string, to: string) => {
+  try {
+    const fromPath = new URL(from, "app://getgo").pathname.replace(/\/$/, "");
+    const toPath = new URL(to, "app://getgo").pathname.replace(/\/$/, "");
+    return /^\/v2\/topics\/content\/[^/]+\/quizzes\/[^/]+\/questions\/[^/]+$/.test(fromPath)
+      && toPath === `${fromPath}/review`;
+  } catch {
+    return false;
+  }
+};
 export function App() {
   const toast = useToast();
   const auth = useAuth();
@@ -445,7 +455,11 @@ export function App() {
       setRouteDraft(nextRoute);
       return;
     }
-    if (nextRoute !== currentRoute && !navigatingBack.current) routeHistory.current.push(currentRoute);
+    if (
+      nextRoute !== currentRoute
+      && !navigatingBack.current
+      && !isCanonicalV2QuestionDetailRedirect(currentRoute, nextRoute)
+    ) routeHistory.current.push(currentRoute);
     navigatingBack.current = false;
     const nextView = viewFromRoute(nextRoute);
     if (nextView !== "quizzes") updateQuizBackAction(null);

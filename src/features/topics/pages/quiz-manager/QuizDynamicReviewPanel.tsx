@@ -2,6 +2,8 @@ import { History, Pencil, Zap } from "lucide-react";
 import type { ContestQuizQuestionRecord } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
 import type { GeneratedQuestion } from "../../../quiz-editor/components/question-service";
+import type { QuestionContentMatchResult } from "../../../quiz-editor/domain/question-comparison";
+import { QuestionMatchIndicator } from "../../../quiz-editor/components/QuestionMatchIndicator";
 import { QuizReviewToggle } from "./QuizReviewToggle";
 
 type Copy = {
@@ -16,11 +18,20 @@ type Copy = {
   generateQuestion: string;
   markDynamicReviewed: string;
   markDynamicPending: string;
+  originalContentMatched: string;
+  originalContentPartiallyMatched: string;
+  originalContentDifferent: string;
+  originalContentMatchedDescription: string;
+  originalContentPartiallyMatchedDescription: string;
+  originalContentDifferentDescription: string;
+  englishLanguage: string;
+  vietnameseLanguage: string;
 };
 
 export function QuizDynamicReviewPanel({
   record,
   generated,
+  matchResult,
   generationError,
   manifestPath,
   supportedLanguages,
@@ -34,6 +45,7 @@ export function QuizDynamicReviewPanel({
 }: {
   record: ContestQuizQuestionRecord;
   generated?: GeneratedQuestion;
+  matchResult: QuestionContentMatchResult | null;
   generationError?: string;
   manifestPath: string;
   supportedLanguages: Array<"en" | "vi">;
@@ -47,7 +59,10 @@ export function QuizDynamicReviewPanel({
 }) {
   return <section className="quiz-review-panel">
     <header>
-      <h2>{copy.dynamicQuestion}</h2>
+      <h2 className="question-match-title">
+        <span>{copy.dynamicQuestion}</span>
+        <QuestionMatchIndicator result={matchResult} copy={copy} />
+      </h2>
       <span className="question-preview-actions">
         <QuizReviewToggle reviewed={Boolean(record.reviewStages?.dynamic)} pending={reviewPending} disabled={reviewDisabled} reviewedLabel={copy.markDynamicReviewed} pendingLabel={copy.markDynamicPending} onToggle={onToggleReviewed} />
         <ui.Button variant="icon" color="primary" title={copy.editQuestion} aria-label={copy.editQuestion} icon={<Pencil size={16} />} onClick={onEdit} />

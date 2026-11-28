@@ -405,10 +405,19 @@ export function renderQuizPage(context: QuizPageContext) {
       setQuestionRecords(nextRecords);
       onSnapshotChange(result.snapshot);
       const index = nextRecords.length - 1;
-      setSelectedQuestion(index);
-      setQuestionDraftRecord(structuredClone(result.question));
-      setPendingQuestionNo(String(result.question.question_no));
-      setQuestionEditorTab("static");
+      if (version === "v2" && quiz.type === "contest") {
+        setCompareQuestionIndex(index);
+        setStandaloneReview(true);
+        setQuizTab("review");
+        setSelectedQuestion(null);
+        setQuestionDraftRecord(null);
+        setPendingQuestionNo(null);
+      } else {
+        setSelectedQuestion(index);
+        setQuestionDraftRecord(structuredClone(result.question));
+        setPendingQuestionNo(String(result.question.question_no));
+        setQuestionEditorTab("static");
+      }
       setSourceError(null);
       window.scrollTo({ top: 0, behavior: "smooth" });
       toast.show({

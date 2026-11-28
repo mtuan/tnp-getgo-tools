@@ -1,0 +1,48 @@
+import { Check, X } from "lucide-react";
+import * as ui from "../../../shared/ui";
+import type { QuestionContentMatchResult } from "../domain/question-comparison";
+
+type MatchCopy = {
+  originalContentMatched: string;
+  originalContentPartiallyMatched: string;
+  originalContentDifferent: string;
+  originalContentMatchedDescription: string;
+  originalContentPartiallyMatchedDescription: string;
+  originalContentDifferentDescription: string;
+  englishLanguage: string;
+  vietnameseLanguage: string;
+};
+
+export function QuestionMatchIndicator({ result, copy }: {
+  result: QuestionContentMatchResult | null;
+  copy: MatchCopy;
+}) {
+  if (!result) return null;
+  const state = result.english && result.vietnamese
+    ? "full"
+    : result.english || result.vietnamese
+      ? "partial"
+      : "none";
+  const language = result.english ? copy.englishLanguage : copy.vietnameseLanguage;
+  const description = state === "full"
+    ? copy.originalContentMatchedDescription
+    : state === "partial"
+      ? copy.originalContentPartiallyMatchedDescription.replace("{language}", language)
+      : copy.originalContentDifferentDescription;
+  const label = state === "full"
+    ? copy.originalContentMatched
+    : state === "partial"
+      ? copy.originalContentPartiallyMatched
+      : copy.originalContentDifferent;
+  return <ui.StatusBadge
+    className="question-match-indicator"
+    tone={state === "full" ? "success" : "warning"}
+    title={description}
+    ariaLabel={description}
+  >
+    {state === "none"
+      ? <X size={14} aria-hidden="true" />
+      : <Check size={14} aria-hidden="true" />}
+    <span className="sr-only">{label}</span>
+  </ui.StatusBadge>;
+}

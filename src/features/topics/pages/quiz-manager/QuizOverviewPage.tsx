@@ -84,6 +84,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
   } = context;
   const marketplaceCopy = (locale === "vi" ? vi : en).marketplaceManager;
   const compareCopy = (locale === "vi" ? vi : en).quizCompare;
+  const contentCopy = (locale === "vi" ? vi : en).contentV2;
   const bulkAiCopy = (locale === "vi" ? vi : en).quizBulkAi;
   const contentQuiz = snapshot.contentV2.quizzes.find(
     (item: { topicId: string; id: string }) =>
@@ -105,7 +106,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
       <section className="manager editor-page">
         <PageHeader
           className={quizTab === "review" ? "quiz-compare-page-header" : ""}
-          eyebrow={standaloneReview ? "Question review" : "Quiz detail"}
+          eyebrow={standaloneReview ? contentCopy.questionDetail : "Quiz detail"}
           breadcrumbs={[
             {
               label: routeMode === "topics" ? "Topics" : "Contests",

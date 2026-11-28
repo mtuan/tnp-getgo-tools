@@ -53,6 +53,7 @@ export function V2DynamicQuestionEditPage({
   onBackActionChange,
 }: Props) {
   const copy = (locale === "vi" ? vi : en).quizCompare;
+  const contentCopy = (locale === "vi" ? vi : en).contentV2;
   const toast = ui.useToast();
   const routeInfo = useMemo(() => v2DynamicQuestionEditRoute(route), [route]);
   const [loaded, setLoaded] = useState<LoadedQuestion | null>(null);
@@ -65,7 +66,9 @@ export function V2DynamicQuestionEditPage({
   const [addImagesOpen, setAddImagesOpen] = useState(false);
 
   const reviewRoute = routeInfo
-    ? `/v2/topics/content/${encodeURIComponent(routeInfo.topicId)}/quizzes/${encodeURIComponent(routeInfo.quizId)}?tab=review${loaded ? `&question=${loaded.questionNumber}` : ""}`
+    ? `/v2/topics/content/${encodeURIComponent(routeInfo.topicId)}/quizzes/${encodeURIComponent(routeInfo.quizId)}${loaded
+      ? `/questions/${encodeURIComponent(String(loaded.questionNumber))}/review`
+      : "?tab=questions"}`
     : "/v2/topics/content";
   useEffect(() => {
     const back = () => onNavigate(reviewRoute);
@@ -115,7 +118,9 @@ export function V2DynamicQuestionEditPage({
       const record = toManagerQuestion(stored) as ContestQuizQuestionRecord;
       if (!active) return;
       const topicRoute = `/v2/topics/content/${encodeURIComponent(routeInfo.topicId)}`;
-      const loadedReviewRoute = `${topicRoute}/quizzes/${encodeURIComponent(routeInfo.quizId)}?tab=review&question=${Number(record.question_no)}`;
+      const quizQuestionsRoute = `${topicRoute}/quizzes/${encodeURIComponent(routeInfo.quizId)}?tab=questions`;
+      const questionDetailRoute = `${topicRoute}/quizzes/${encodeURIComponent(routeInfo.quizId)}`
+        + `/questions/${encodeURIComponent(String(record.question_no))}/review`;
       const breadcrumbs: ui.BreadcrumbItem[] = [
         {
           label: (locale === "vi" ? vi : en).v2Dashboard.topics,
@@ -129,7 +134,11 @@ export function V2DynamicQuestionEditPage({
         },
         {
           label: quiz.title,
-          onClick: () => onNavigate(loadedReviewRoute),
+          onClick: () => onNavigate(quizQuestionsRoute),
+        },
+        {
+          label: copy.questionLabel.replace("{number}", String(record.question_no)),
+          onClick: () => onNavigate(questionDetailRoute),
         },
       ];
       setLoaded({
@@ -311,13 +320,14 @@ export function V2DynamicQuestionEditPage({
   return <section className="question-detail-page v2-dynamic-question-edit-page">
     <ui.PageHeader
       className="quiz-compare-page-header"
+      eyebrow={contentCopy.questionDetail}
       breadcrumbs={loaded.breadcrumbs}
-      title={copy.dynamicEditPageTitle}
+      title={copy.dynamicPanel}
       description={copy.dynamicEditPageDescription.replace(
         "{number}",
         String(loaded.questionNumber),
       )}
-      actions={<ui.ControlGroup>
+      actions={
         <ui.Button
           variant="outline"
           color="neutral"
@@ -328,13 +338,15 @@ export function V2DynamicQuestionEditPage({
           title={dynamicReviewed ? copy.unverifyDynamicQuestion : copy.verifyDynamicQuestion}
           onClick={() => void persist(!dynamicReviewed, false)}
         >{dynamicReviewed ? copy.verifiedAction : copy.verifyAction}</ui.Button>
+      }
+      navigation={
         <ui.QuestionNavigator
           value={loaded.stored.id}
           items={loaded.navigationItems ?? []}
           disabled={saving || loadingQuestion}
           onValueChange={navigateQuestion}
         />
-      </ui.ControlGroup>}
+      }
     />
     {error && <ui.ErrorFrame message={error} />}
     <AdvancedQuestionEditor

@@ -296,6 +296,7 @@ export function restoredPage(
   snapshot: RepositoryViewData,
   route?: string,
   routeMode: "legacy" | "topics" = "legacy",
+  version: "v1" | "v2" = "v1",
 ): {
   page: ManagerPage;
   questionNo: string | null;
@@ -409,17 +410,25 @@ export function restoredPage(
           item.id === requestedQuestionNo,
       )
     : null;
+  // The V2 contest question detail is the three-panel review route. The old
+  // tabbed question editor URL remains a V1/non-contest compatibility path.
+  const canonicalV2QuestionDetail = version === "v2"
+    && quiz.type === "contest"
+    && isQuestionRoute;
+  const questionDetailNumber = v2Question
+    ? String(v2Question.order + 1)
+    : requestedQuestionNo;
   return {
     page: { kind: "quiz", quiz },
-    questionNo: isStandaloneReview
+    questionNo: isStandaloneReview || canonicalV2QuestionDetail
       ? null
-      : v2Question ? String(v2Question.order + 1) : requestedQuestionNo,
+      : questionDetailNumber,
     questionTab,
     alphabetTab,
-    quizTab,
-    reviewQuestionNo: isStandaloneReview
-      ? (v2Question ? String(v2Question.order + 1) : requestedQuestionNo)
+    quizTab: canonicalV2QuestionDetail ? "review" : quizTab,
+    reviewQuestionNo: isStandaloneReview || canonicalV2QuestionDetail
+      ? questionDetailNumber
       : quizTab === "review" ? url.searchParams.get("question") : null,
-    standaloneReview: isStandaloneReview,
+    standaloneReview: isStandaloneReview || canonicalV2QuestionDetail,
   };
 }

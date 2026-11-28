@@ -1333,7 +1333,7 @@ main {
 }
 .ui-page-header {
   display: flex;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 24px;
   min-width: 0;
@@ -1412,8 +1412,10 @@ main {
   line-height: 1.45;
 }
 .ui-page-header-controls {
-  display: grid;
-  justify-items: end;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  flex-wrap: nowrap;
   gap: 8px;
   flex: 0 0 auto;
 }
@@ -4815,15 +4817,6 @@ tbody tr:hover {
 .editor-page:has(.quiz-review-workspace) > .ui-page-header,
 .editor-page:has(.quiz-review-workspace) > .contest-detail-tabs {
   flex: 0 0 auto;
-}
-.quiz-compare-page-header {
-  align-items: flex-start;
-}
-.quiz-compare-page-header .ui-page-header-controls {
-  display: flex;
-  align-items: flex-start;
-  align-self: flex-start;
-  flex-wrap: nowrap;
 }
 .quiz-review-workspace {
   display: grid;
@@ -8805,10 +8798,16 @@ button.danger svg {
   min-height: 52px;
   padding: 0 14px;
 }
-.advanced-question-layout.is-comparison-layout .question-match-indicator {
+.question-match-indicator {
   width: 24px;
   min-height: 24px;
   padding: 0;
+}
+.question-match-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 .advanced-question-sidebar {
   position: sticky;

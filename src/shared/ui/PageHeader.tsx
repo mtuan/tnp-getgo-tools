@@ -29,7 +29,7 @@ export function PageHeader({ eyebrow, title, breadcrumbs, description, leading, 
         {description && <p>{description}</p>}
       </div>
     </div>
-    {(navigation || actions) && <div className="ui-page-header-controls">{navigation && <div className="ui-page-header-navigation">{navigation}</div>}{actions && <div className="ui-page-header-actions">{actions}</div>}</div>}
+    {(navigation || actions) && <div className="ui-page-header-controls">{actions && <div className="ui-page-header-actions">{actions}</div>}{navigation && <div className="ui-page-header-navigation">{navigation}</div>}</div>}
   </header>
   if (!routeHeader.enabled) return header
   return routeHeader.target ? createPortal(header, routeHeader.target) : null

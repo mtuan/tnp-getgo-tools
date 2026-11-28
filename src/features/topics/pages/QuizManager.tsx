@@ -62,7 +62,7 @@ export function QuizManager({
   const marketplaceCopy = (locale === "vi" ? vi : en).marketplaceManager;
   const quizPublishCopy = (locale === "vi" ? vi : en).quizPublish;
   const [restored] = useState(() =>
-    restoredPage(snapshot, initialRoute, routeMode),
+    restoredPage(snapshot, initialRoute, routeMode, version),
   );
   const rootRoute = routeMode === "topics" ? "/topics" : "/quizzes/contests";
   const contestRoute = (contestId: string) =>

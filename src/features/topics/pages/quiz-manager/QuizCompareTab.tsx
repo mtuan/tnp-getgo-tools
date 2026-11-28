@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ContestQuizQuestionRecord } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
-import { questionService, type GeneratedQuestion } from "../../../quiz-editor/components/question-service";
+import { formatAuthoringChoice, questionService, type GeneratedQuestion } from "../../../quiz-editor/components/question-service";
 import { questionHasDynamicParams } from "../../../quiz-editor/domain/question-dynamics";
+import { questionContentMatchResult } from "../../../quiz-editor/domain/question-comparison";
 import { QuizStaticReviewPanel } from "./QuizStaticReviewPanel";
 import { QuizDynamicReviewPanel } from "./QuizDynamicReviewPanel";
 
@@ -20,6 +21,14 @@ export type CompareCopy = {
   sourceQuestion: string;
   staticQuestion: string;
   dynamicQuestion: string;
+  originalContentMatched: string;
+  originalContentPartiallyMatched: string;
+  originalContentDifferent: string;
+  originalContentMatchedDescription: string;
+  originalContentPartiallyMatchedDescription: string;
+  originalContentDifferentDescription: string;
+  englishLanguage: string;
+  vietnameseLanguage: string;
   panelsLabel: string;
   sourcePanel: string;
   staticPanel: string;
@@ -68,6 +77,7 @@ type PreviewResult = {
   record: ContestQuizQuestionRecord;
   staticGenerated: GeneratedQuestion;
   generated?: GeneratedQuestion;
+  generatedMode?: CompareMode;
   error?: string;
 };
 
@@ -219,6 +229,7 @@ export function QuizCompareTab({
           record,
           staticGenerated: questionService.loadStatic(record),
           generated: await generateQuestion(record, sortedQuestions, sharedCode, "original"),
+          generatedMode: "original",
         };
       } catch (cause) {
         return {
@@ -245,7 +256,7 @@ export function QuizCompareTab({
       if (generationVersions.current.get(questionKey) !== generationVersion) return;
       setPreviews((current) => current?.map((preview) =>
         String(preview.record.question_no) === questionKey
-          ? { ...preview, generated, error: undefined }
+          ? { ...preview, generated, generatedMode: mode, error: undefined }
           : preview,
       ) ?? current);
     } catch (cause) {
@@ -299,6 +310,13 @@ export function QuizCompareTab({
           <QuizDynamicReviewPanel
             record={activePreview.record}
             generated={activePreview.generated}
+            matchResult={activePreview.generated && activePreview.generatedMode === "original" && !activePreview.error
+              ? questionContentMatchResult(
+                  activePreview.generated.question,
+                  activePreview.staticGenerated.question,
+                  formatAuthoringChoice,
+                )
+              : null}
             generationError={activePreview.error}
             manifestPath={manifestPath}
             supportedLanguages={supportedLanguages}

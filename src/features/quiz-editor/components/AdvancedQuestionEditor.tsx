@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Check, Copy, History, ImagePlus, RotateCcw, X, Zap } from "lucide-react";
+import { Check, Copy, History, ImagePlus, RotateCcw, Zap } from "lucide-react";
 import { QuizTsService } from "@tnp/getgo-logics/authoring";
 import type {
   AppSettings,
@@ -40,6 +40,7 @@ import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
 import { editorModelUri } from "../domain/editor-model-uri";
 import { questionContentMatchResult } from "../domain/question-comparison";
+import { QuestionMatchIndicator } from "./QuestionMatchIndicator";
 
 type AdvancedDynamic = NonNullable<ContestQuizQuestionRecord["advancedDynamic"]>;
 
@@ -385,16 +386,6 @@ export function AdvancedQuestionEditor({
   const originalContentMatch = previewMode === "original"
     ? questionContentMatchResult(preview.question, staticQuestion, formatAuthoringChoice)
     : null;
-  const originalContentMatchState = originalContentMatch === null
-    ? null
-    : originalContentMatch.english && originalContentMatch.vietnamese
-      ? "full"
-      : originalContentMatch.english || originalContentMatch.vietnamese
-        ? "partial"
-        : "none";
-  const partialMatchLanguage = originalContentMatch?.english
-    ? compareCopy.englishLanguage
-    : compareCopy.vietnameseLanguage;
   const editorFields = (
     [
       ["origin", "originParamsTs"],
@@ -641,36 +632,17 @@ export function AdvancedQuestionEditor({
         <div className="advanced-question-sidebar">
           <Panel
             className="question-preview-panel"
-            title={layout === "comparison" ? compareCopy.dynamicPanel : `Question ${preview.question.question_no}`}
+            title={layout === "comparison"
+              ? <span className="question-match-title">
+                  <span>{compareCopy.dynamicPanel}</span>
+                  <QuestionMatchIndicator
+                    result={originalContentMatch}
+                    copy={compareCopy}
+                  />
+                </span>
+              : `Question ${preview.question.question_no}`}
             meta={
               <span className="question-preview-actions">
-                {layout === "comparison" && originalContentMatchState !== null && (
-                  <ui.StatusBadge
-                    className="question-match-indicator"
-                    tone={originalContentMatchState === "full" ? "success" : "warning"}
-                    title={originalContentMatchState === "full"
-                      ? compareCopy.originalContentMatchedDescription
-                      : originalContentMatchState === "partial"
-                        ? compareCopy.originalContentPartiallyMatchedDescription.replace("{language}", partialMatchLanguage)
-                        : compareCopy.originalContentDifferentDescription}
-                    ariaLabel={originalContentMatchState === "full"
-                      ? compareCopy.originalContentMatchedDescription
-                      : originalContentMatchState === "partial"
-                        ? compareCopy.originalContentPartiallyMatchedDescription.replace("{language}", partialMatchLanguage)
-                        : compareCopy.originalContentDifferentDescription}
-                  >
-                    {originalContentMatchState !== "none"
-                      ? <Check size={14} aria-hidden="true" />
-                      : <X size={14} aria-hidden="true" />}
-                    <span className="sr-only">
-                      {originalContentMatchState === "full"
-                        ? compareCopy.originalContentMatched
-                        : originalContentMatchState === "partial"
-                          ? compareCopy.originalContentPartiallyMatched
-                          : compareCopy.originalContentDifferent}
-                    </span>
-                  </ui.StatusBadge>
-                )}
                 {onAddQuestionImages ? (
                   <Button
                     variant="icon"
