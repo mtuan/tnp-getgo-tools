@@ -13,7 +13,7 @@ import vi from "../../../../shared/localization/vi.json";
 import { quizTypeLabel, topicTypeLabel } from "./contentTypeLabel";
 import { MarketplaceAccessBadge } from "../../components/MarketplaceAccessBadge";
 import { marketplaceContentAccess } from "../../domain/marketplace-content-access";
-import { AiGeneratedIndicator } from "../../components/AiGeneratedIndicator";
+import { QuizTitleIndicators } from "../../components/QuizTitleIndicators";
 import { aiGeneratedQuizKeys } from "../../domain/ai-generation-status";
 import {
   orderByRecent,
@@ -287,9 +287,11 @@ isContest,
                         description={row.quiz.id}
                         kind="quiz"
                         dynamic={row.quiz.dynamic}
-                        indicator={aiQuizKeys.has(`${row.quiz.contest}/${row.quiz.id}`)
-                          ? <AiGeneratedIndicator locale={locale} kind="quiz" />
-                          : undefined}
+                        indicator={<QuizTitleIndicators
+                          aiGenerated={aiQuizKeys.has(`${row.quiz.contest}/${row.quiz.id}`)}
+                          deprecated={row.quiz.deprecated}
+                          locale={locale}
+                        />}
                       />}
                 />
               );

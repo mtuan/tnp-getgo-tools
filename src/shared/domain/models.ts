@@ -78,6 +78,7 @@ export interface QuizSummary {
   questionCount: number | null;
   reviewedQuestionCount: number;
   dynamic?: boolean;
+  deprecated?: boolean;
   migrationErrorCount: number;
   aiMigrationJob?: QuizAiMigrationJob | null;
   quizBuilderApiVersion: number | null;
@@ -176,6 +177,7 @@ export interface ContentV2QuizSummary {
   questionCount: number;
   reviewedQuestionCount: number;
   dynamic: boolean;
+  deprecated?: boolean;
   grade?: string;
   round?: string;
   year?: string;

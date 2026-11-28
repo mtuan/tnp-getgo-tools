@@ -23,12 +23,14 @@ import {
   replaceDynamicQuestionAssetReference,
 } from "../../quiz-editor/domain/dynamic-question-assets";
 import { PdfExtractedImagePickerDialog } from "../../topics/pages/quiz-manager/PdfExtractedImagePickerDialog";
+import { localizedText } from "../../../shared/domain/localized-text";
 
 type LoadedQuestion = {
   stored: ContentV2Question;
   quiz: ContentV2Quiz;
   manifestPath: string;
   questionNumber: number;
+  breadcrumbs: ui.BreadcrumbItem[];
   navigationItems: Array<{
     value: string;
     label: string;
@@ -70,7 +72,6 @@ export function V2DynamicQuestionEditPage({
     onBackActionChange(back);
     return () => onBackActionChange(null);
   }, [onBackActionChange, onNavigate, reviewRoute]);
-
   useEffect(() => {
     if (!routeInfo) return;
     let active = true;
@@ -79,6 +80,9 @@ export function V2DynamicQuestionEditPage({
     setPreviewImageReference(null);
     setAddImagesOpen(false);
     void window.getgo.loadContentV2Route(routeInfo.topicId).then(async (data) => {
+      const topicSummary = data.content.topics.find(
+        (item) => item.id === routeInfo.topicId,
+      );
       const quizSummary = data.content.quizzes.find(
         (item) => item.topicId === routeInfo.topicId && item.id === routeInfo.quizId,
       );
@@ -110,11 +114,30 @@ export function V2DynamicQuestionEditPage({
         throw new Error(copy.dynamicPageLoadFailed);
       const record = toManagerQuestion(stored) as ContestQuizQuestionRecord;
       if (!active) return;
+      const topicRoute = `/v2/topics/content/${encodeURIComponent(routeInfo.topicId)}`;
+      const loadedReviewRoute = `${topicRoute}/quizzes/${encodeURIComponent(routeInfo.quizId)}?tab=review&question=${Number(record.question_no)}`;
+      const breadcrumbs: ui.BreadcrumbItem[] = [
+        {
+          label: (locale === "vi" ? vi : en).v2Dashboard.topics,
+          onClick: () => onNavigate("/v2/topics/content"),
+        },
+        {
+          label: topicSummary
+            ? localizedText(topicSummary.localizedTitle ?? topicSummary.title, locale)
+            : routeInfo.topicId,
+          onClick: () => onNavigate(topicRoute),
+        },
+        {
+          label: quiz.title,
+          onClick: () => onNavigate(loadedReviewRoute),
+        },
+      ];
       setLoaded({
         stored,
         quiz,
         manifestPath: quizSummary.filePath,
         questionNumber: Number(record.question_no),
+        breadcrumbs,
         navigationItems: questionSummaries.map((item, index) => {
           const navigationQuestion = storedQuestions[index];
           return {
@@ -135,7 +158,7 @@ export function V2DynamicQuestionEditPage({
       if (active) setLoadingQuestion(false);
     });
     return () => { active = false; };
-  }, [copy.dynamicPageLoadFailed, routeInfo]);
+  }, [copy.dynamicPageLoadFailed, copy.questionLabel, locale, onNavigate, routeInfo]);
 
   const persistedRecord = loaded
     ? toManagerQuestion(loaded.stored) as ContestQuizQuestionRecord
@@ -183,6 +206,8 @@ export function V2DynamicQuestionEditPage({
         ),
       } : current);
       setDraft(structuredClone(saved));
+      if (requireDirty)
+        setOriginalPreviewRevision((current) => current + 1);
       toast.show({
         title: dynamicReviewed ? copy.reviewUpdated : copy.dynamicSaved,
         description: dynamicReviewed
@@ -286,26 +311,13 @@ export function V2DynamicQuestionEditPage({
   return <section className="question-detail-page v2-dynamic-question-edit-page">
     <ui.PageHeader
       className="quiz-compare-page-header"
+      breadcrumbs={loaded.breadcrumbs}
       title={copy.dynamicEditPageTitle}
       description={copy.dynamicEditPageDescription.replace(
         "{number}",
         String(loaded.questionNumber),
       )}
-      navigation={<ui.QuestionNavigator
-        value={loaded.stored.id}
-        items={loaded.navigationItems ?? []}
-        disabled={saving || loadingQuestion}
-        onValueChange={navigateQuestion}
-      />}
       actions={<ui.ControlGroup>
-        <ui.Button
-          variant="outline"
-          color="danger"
-          icon={<RefreshCcw />}
-          disabled={saving || loadingQuestion}
-          title={copy.resetDynamicCodeDescription}
-          onClick={() => void resetDynamicCode()}
-        >{copy.resetCodeAction}</ui.Button>
         <ui.Button
           variant="outline"
           color="neutral"
@@ -316,6 +328,30 @@ export function V2DynamicQuestionEditPage({
           title={dynamicReviewed ? copy.unverifyDynamicQuestion : copy.verifyDynamicQuestion}
           onClick={() => void persist(!dynamicReviewed, false)}
         >{dynamicReviewed ? copy.verifiedAction : copy.verifyAction}</ui.Button>
+        <ui.QuestionNavigator
+          value={loaded.stored.id}
+          items={loaded.navigationItems ?? []}
+          disabled={saving || loadingQuestion}
+          onValueChange={navigateQuestion}
+        />
+      </ui.ControlGroup>}
+    />
+    {error && <ui.ErrorFrame message={error} />}
+    <AdvancedQuestionEditor
+      key={loaded.stored.id}
+      layout="comparison"
+      originalPreviewRevision={originalPreviewRevision}
+      codeRevision={originalPreviewRevision}
+      aiPromptless
+      aiLeadingActions={<ui.Button
+        variant="outline"
+        color="danger"
+        icon={<RefreshCcw />}
+        disabled={saving || loadingQuestion}
+        title={copy.resetDynamicCodeDescription}
+        onClick={() => void resetDynamicCode()}
+      >{copy.resetCodeAction}</ui.Button>}
+      aiTrailingActions={<>
         <ui.Button
           variant="outline"
           color="neutral"
@@ -333,14 +369,7 @@ export function V2DynamicQuestionEditPage({
           title={copy.saveDynamicEdit}
           onClick={() => void save()}
         >{copy.saveAction}</ui.Button>
-      </ui.ControlGroup>}
-    />
-    {error && <ui.ErrorFrame message={error} />}
-    <AdvancedQuestionEditor
-      key={loaded.stored.id}
-      layout="comparison"
-      originalPreviewRevision={originalPreviewRevision}
-      codeRevision={originalPreviewRevision}
+      </>}
       record={draft}
       path={`${loaded.manifestPath}/questions/${loaded.stored.id}`}
       manifestPath={loaded.manifestPath}

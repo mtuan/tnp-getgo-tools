@@ -211,6 +211,7 @@ export function sanitizeMarketplaceQuiz(
 ): Record<string, unknown> {
   const {
     sharedCode: _sharedCode,
+    deprecated: _deprecated,
     publishedHash: _publishedHash,
     publishedAt: _publishedAt,
     status: _status,
@@ -341,6 +342,7 @@ const baseQuiz = {
   description: z.string().default(""),
   topicId: idSchema,
   sharedCode: z.string().default(""),
+  deprecated: z.boolean().optional(),
 };
 
 export const defaultQuizSpeechSettings = {
@@ -640,7 +642,11 @@ export function sanitizeContentV2Topic(
 export function sanitizeContentV2Quiz(
   record: ContentV2Quiz,
 ): Record<string, unknown> {
-  const { marketplace, ...runtime } = withoutAuthoringMetadata(contentV2QuizSchema.parse(record));
+  const {
+    marketplace,
+    deprecated: _deprecated,
+    ...runtime
+  } = withoutAuthoringMetadata(contentV2QuizSchema.parse(record));
   const normalizedMarketplace = enabledMarketplaceMetadata(marketplace);
   return {
     ...runtime,

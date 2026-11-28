@@ -41,8 +41,7 @@ function normalizedValue(value: unknown): unknown {
         .map(([key, child]) => [key, normalizedValue(child)]),
     );
   }
-  if (typeof value === "string") return normalizedText(value);
-  return value ?? null;
+  return normalizedText(value);
 }
 
 function comparableAnswer(
@@ -50,6 +49,10 @@ function comparableAnswer(
   formatChoice: ChoiceFormatter,
 ): Record<string, unknown> {
   const answer = question.answer;
+  const type = staticAnswerType(
+    answer.type,
+    Boolean(answer.choices && Object.keys(answer.choices).length),
+  );
   const choices = answer.choices
     ? Object.fromEntries(
         Object.entries(answer.choices).map(([label, value]) => [
@@ -61,18 +64,13 @@ function comparableAnswer(
       )
     : undefined;
   return {
-    type: staticAnswerType(answer.type, Boolean(choices && Object.keys(choices).length)),
+    type,
     correct: normalizedValue(answer.correct),
     ...(choices ? { choices } : {}),
     ...(answer.otherChoiceKey ? { otherChoiceKey: answer.otherChoiceKey } : {}),
-    ...(answer.inputType ? { inputType: answer.inputType } : {}),
-    ...(answer.solutionRequired !== undefined
-      ? { solutionRequired: answer.solutionRequired }
+    ...(type === "multiple_answer"
+      ? { separator: answer.separator || ";" }
       : {}),
-    ...(answer.orderRequired !== undefined
-      ? { orderRequired: answer.orderRequired }
-      : {}),
-    ...(answer.separator ? { separator: answer.separator } : {}),
     ...(answer.unit ? { unit: normalizedText(answer.unit) } : {}),
     ...(answer.inputs ? { inputs: normalizedValue(answer.inputs) } : {}),
   };
@@ -84,12 +82,35 @@ export function questionContentMatches(
   staticQuestion: ComparableQuestion,
   formatChoice: ChoiceFormatter,
 ): boolean {
-  const comparable = (question: ComparableQuestion) => ({
-    textEn: normalizedText(question.text_en),
-    textVi: normalizedText(question.text_vn),
+  const result = questionContentMatchResult(
+    dynamicQuestion,
+    staticQuestion,
+    formatChoice,
+  );
+  return result.english && result.vietnamese;
+}
+
+export interface QuestionContentMatchResult {
+  english: boolean;
+  vietnamese: boolean;
+}
+
+/** Compares each localized question while requiring the shared media and answer to match. */
+export function questionContentMatchResult(
+  dynamicQuestion: ComparableQuestion,
+  staticQuestion: ComparableQuestion,
+  formatChoice: ChoiceFormatter,
+): QuestionContentMatchResult {
+  const common = (question: ComparableQuestion) => ({
     images: (question.image_datas ?? []).map(normalizedAsset),
     answer: comparableAnswer(question, formatChoice),
   });
-  return JSON.stringify(comparable(dynamicQuestion))
-    === JSON.stringify(comparable(staticQuestion));
+  const commonMatches = JSON.stringify(common(dynamicQuestion))
+    === JSON.stringify(common(staticQuestion));
+  return {
+    english: commonMatches
+      && normalizedText(dynamicQuestion.text_en) === normalizedText(staticQuestion.text_en),
+    vietnamese: commonMatches
+      && normalizedText(dynamicQuestion.text_vn) === normalizedText(staticQuestion.text_vn),
+  };
 }

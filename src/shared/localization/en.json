@@ -161,9 +161,13 @@
     "dynamicPreview": "Dynamic question preview",
     "originalStaticQuestion": "Original static question",
     "originalContentMatched": "Matched",
+    "originalContentPartiallyMatched": "Partially matched",
     "originalContentDifferent": "Not matched",
     "originalContentMatchedDescription": "The dynamic question generated with original parameters matches the static question.",
+    "originalContentPartiallyMatchedDescription": "The dynamic question matches the static question in {language}, including its images and answer.",
     "originalContentDifferentDescription": "The dynamic question generated with original parameters does not match the static question.",
+    "englishLanguage": "English",
+    "vietnameseLanguage": "Vietnamese",
     "panelsLabel": "Review panels",
     "sourcePanel": "Source",
     "staticPanel": "Static",
@@ -183,7 +187,7 @@
     "pendingAction": "Pending",
     "discardAction": "Discard",
     "saveAction": "Save",
-    "resetCodeAction": "Reset code",
+    "resetCodeAction": "Reset",
     "resetDynamicCodeDescription": "Replace dynamic code with the initial non-AI starter generated from the static question",
     "resetDynamicCodeConfirmation": "Reset all dynamic code to the initial starter generated from the static question? Your current dynamic-code changes will be discarded.",
     "reviewUpdateFailed": "The review status could not be updated.",
@@ -258,6 +262,9 @@
   "aiGenerated": {
     "questionTitle": "Generated with the current AI skill",
     "quizTitle": "Contains questions generated with the current AI skill"
+  },
+  "quizState": {
+    "deprecated": "Deprecated"
   },
   "aiFixPreview": {
     "title": "Question content changed",

@@ -157,6 +157,7 @@ export function adaptContentV2Snapshot(snapshot: RepositoryViewData): Repository
     questionCount: questions.length,
     reviewedQuestionCount: questions.filter((question) => question.status === "reviewed").length,
     dynamic: quiz.dynamic,
+    deprecated: quiz.deprecated,
     migrationErrorCount: 0,
     quizBuilderApiVersion: currentQuizBuilderApiVersion,
     modifiedAt: snapshot.loadedAt,

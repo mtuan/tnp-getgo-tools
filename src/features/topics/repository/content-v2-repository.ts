@@ -391,6 +391,7 @@ export async function loadContentV2WorkspaceFromFiles(
           item.record.type === "competition-question"
           && (item.record.authoringMode === "advanced-dynamic" || Boolean(item.record.dynamic)),
         ),
+        deprecated: quiz.deprecated === true,
         ...(quiz.type === "competition-paper"
           ? { grade: quiz.grade, round: quiz.round, year: quiz.year, supportedLanguages: quiz.supportedLanguages }
           : { language: quiz.language, supportedLanguages: [quiz.language] }),

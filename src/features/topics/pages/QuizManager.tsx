@@ -139,6 +139,7 @@ export function QuizManager({
     }
   });
   const [quizTab, setQuizTab] = useState<QuizDetailTab>(restored.quizTab);
+  const [standaloneReview, setStandaloneReview] = useState(restored.standaloneReview);
   const [selectedQuestion, setSelectedQuestion] = useState<number | null>(null);
   const [compareQuestionIndex, setCompareQuestionIndex] = useState(0);
   const compareQuizKey = page.kind === "quiz" ? page.quiz.key : null;
@@ -501,7 +502,11 @@ export function QuizManager({
         ? questionRecords[compareQuestionIndex]?.question_no
         : undefined;
       onRouteChange(
-        `${quizRoute(page.quiz.contest, page.quiz.id)}${pendingQuestionNo ? `/questions/${encodeURIComponent(pendingQuestionNo)}?tab=${page.quiz.type === "alphabet" ? alphabetEditorTab : questionEditorTab}` : `?tab=${quizTab}${reviewQuestion !== undefined ? `&question=${encodeURIComponent(String(reviewQuestion))}` : ""}`}`,
+        `${quizRoute(page.quiz.contest, page.quiz.id)}${standaloneReview && reviewQuestion !== undefined
+          ? `/questions/${encodeURIComponent(String(reviewQuestion))}/review`
+          : pendingQuestionNo
+            ? `/questions/${encodeURIComponent(pendingQuestionNo)}?tab=${page.quiz.type === "alphabet" ? alphabetEditorTab : questionEditorTab}`
+            : `?tab=${quizTab}${reviewQuestion !== undefined ? `&question=${encodeURIComponent(String(reviewQuestion))}` : ""}`}`,
       );
     }
   }, [
@@ -514,6 +519,7 @@ export function QuizManager({
     contestTab,
     compareQuestionIndex,
     questionRecords,
+    standaloneReview,
   ]);
 
   useEffect(() => {
@@ -597,6 +603,11 @@ export function QuizManager({
     setQuestionDraftRecord(null);
   }, []);
 
+  const backFromStandaloneReview = useCallback(() => {
+    setStandaloneReview(false);
+    setQuizTab("questions");
+  }, []);
+
   const openQuiz = useCallback((quiz: QuizSummary) => {
     setSharedCodeDrawerOpen(false);
     setSelectedQuestion(null);
@@ -607,6 +618,7 @@ export function QuizManager({
     setQuestionRecords([]);
     setSourceError(null);
     setQuizTab(quiz.type === "alphabet" ? "alphabets" : "questions");
+    setStandaloneReview(false);
     setPage({ kind: "quiz", quiz });
   }, []);
   const goBack = useCallback(() => {
@@ -621,17 +633,21 @@ export function QuizManager({
     const action =
       page.kind === "contests"
         ? null
+        : page.kind === "quiz" && standaloneReview
+          ? backFromStandaloneReview
         : page.kind === "quiz" && selectedQuestion !== null
           ? backToQuestions
           : goBack;
     onBackActionChange(action);
     return () => onBackActionChange(null);
   }, [
+    backFromStandaloneReview,
     backToQuestions,
     goBack,
     onBackActionChange,
     page.kind,
     selectedQuestion,
+    standaloneReview,
   ]);
 
   const { runButtonAction, migrateLegacyQuizzes, migrateAllLegacyQuizzes } =
@@ -685,6 +701,7 @@ export function QuizManager({
       savingVerification,
       selectedQuestion,
       sharedCodeDrawerOpen,
+      standaloneReview,
       setAlphabetEditorTab,
       setCompareQuestionIndex,
       setPage,
@@ -701,6 +718,7 @@ export function QuizManager({
       setSavingVerification,
       setSelectedQuestion,
       setSharedCodeDrawerOpen,
+      setStandaloneReview,
       setSourceError,
       snapshot,
       sourceError,

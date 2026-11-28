@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, Copy, History, ImagePlus, RotateCcw, X, Zap } from "lucide-react";
 import { QuizTsService } from "@tnp/getgo-logics/authoring";
 import type {
@@ -39,7 +39,7 @@ import * as ui from "../../../shared/ui";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
 import { editorModelUri } from "../domain/editor-model-uri";
-import { questionContentMatches } from "../domain/question-comparison";
+import { questionContentMatchResult } from "../domain/question-comparison";
 
 type AdvancedDynamic = NonNullable<ContestQuizQuestionRecord["advancedDynamic"]>;
 
@@ -160,6 +160,9 @@ export function AdvancedQuestionEditor({
   layout = "default",
   originalPreviewRevision = 0,
   codeRevision = 0,
+  aiPromptless = false,
+  aiLeadingActions,
+  aiTrailingActions,
 }: {
   record: ContestQuizQuestionRecord;
   path: string;
@@ -176,6 +179,9 @@ export function AdvancedQuestionEditor({
   layout?: "default" | "comparison";
   originalPreviewRevision?: number;
   codeRevision?: number;
+  aiPromptless?: boolean;
+  aiLeadingActions?: ReactNode;
+  aiTrailingActions?: ReactNode;
 }) {
   const compareCopy = (locale === "vi" ? vi : en).quizCompare;
   const [errors, setErrors] = useState<GenerationErrorDetail[]>([]);
@@ -376,9 +382,19 @@ export function AdvancedQuestionEditor({
   const currentGeneratorSourceKey = generatorSourceKey(latestRecordRef.current);
   const currentErrors = errorSourceKey === currentGeneratorSourceKey ? errors : [];
   const staticQuestion = questionService.loadStatic(record).question;
-  const originalContentMatches = previewMode === "original"
-    ? questionContentMatches(preview.question, staticQuestion, formatAuthoringChoice)
+  const originalContentMatch = previewMode === "original"
+    ? questionContentMatchResult(preview.question, staticQuestion, formatAuthoringChoice)
     : null;
+  const originalContentMatchState = originalContentMatch === null
+    ? null
+    : originalContentMatch.english && originalContentMatch.vietnamese
+      ? "full"
+      : originalContentMatch.english || originalContentMatch.vietnamese
+        ? "partial"
+        : "none";
+  const partialMatchLanguage = originalContentMatch?.english
+    ? compareCopy.englishLanguage
+    : compareCopy.vietnameseLanguage;
   const editorFields = (
     [
       ["origin", "originParamsTs"],
@@ -503,6 +519,9 @@ export function AdvancedQuestionEditor({
       )}
       onApply={applyAiChanges}
       onHistoryOpen={() => setAiHistoryOpen(true)}
+      promptless={aiPromptless}
+      leadingActions={aiLeadingActions}
+      trailingActions={aiTrailingActions}
     />
   );
   return (
@@ -625,24 +644,30 @@ export function AdvancedQuestionEditor({
             title={layout === "comparison" ? compareCopy.dynamicPanel : `Question ${preview.question.question_no}`}
             meta={
               <span className="question-preview-actions">
-                {layout === "comparison" && originalContentMatches !== null && (
+                {layout === "comparison" && originalContentMatchState !== null && (
                   <ui.StatusBadge
                     className="question-match-indicator"
-                    tone={originalContentMatches ? "success" : "warning"}
-                    title={originalContentMatches
+                    tone={originalContentMatchState === "full" ? "success" : "warning"}
+                    title={originalContentMatchState === "full"
                       ? compareCopy.originalContentMatchedDescription
-                      : compareCopy.originalContentDifferentDescription}
-                    ariaLabel={originalContentMatches
+                      : originalContentMatchState === "partial"
+                        ? compareCopy.originalContentPartiallyMatchedDescription.replace("{language}", partialMatchLanguage)
+                        : compareCopy.originalContentDifferentDescription}
+                    ariaLabel={originalContentMatchState === "full"
                       ? compareCopy.originalContentMatchedDescription
-                      : compareCopy.originalContentDifferentDescription}
+                      : originalContentMatchState === "partial"
+                        ? compareCopy.originalContentPartiallyMatchedDescription.replace("{language}", partialMatchLanguage)
+                        : compareCopy.originalContentDifferentDescription}
                   >
-                    {originalContentMatches
+                    {originalContentMatchState !== "none"
                       ? <Check size={14} aria-hidden="true" />
                       : <X size={14} aria-hidden="true" />}
                     <span className="sr-only">
-                      {originalContentMatches
+                      {originalContentMatchState === "full"
                         ? compareCopy.originalContentMatched
-                        : compareCopy.originalContentDifferent}
+                        : originalContentMatchState === "partial"
+                          ? compareCopy.originalContentPartiallyMatched
+                          : compareCopy.originalContentDifferent}
                     </span>
                   </ui.StatusBadge>
                 )}

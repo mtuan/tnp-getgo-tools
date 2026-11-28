@@ -303,6 +303,7 @@ export function restoredPage(
   alphabetTab: AlphabetEditorTab;
   quizTab: QuizDetailTab;
   reviewQuestionNo: string | null;
+  standaloneReview: boolean;
 } {
   const rootRoute = routeMode === "topics" ? "/topics" : "/quizzes/contests";
   if (!route || (route !== rootRoute && !route.startsWith(`${rootRoute}/`)))
@@ -313,6 +314,7 @@ export function restoredPage(
       alphabetTab: "info",
       quizTab: "questions",
       reviewQuestionNo: null,
+      standaloneReview: false,
     };
   let url: URL;
   try {
@@ -337,6 +339,7 @@ export function restoredPage(
   const questionIndex = contestIndex + 4;
   const isQuestionRoute =
     parts[questionMarkerIndex] === "questions" && Boolean(parts[questionIndex]);
+  const isStandaloneReview = isQuestionRoute && parts[questionIndex + 1] === "review";
   const requestedQuestionTab = url.searchParams.get("tab");
   const questionTab: QuestionEditorTab = requestedQuestionTab === "dynamic"
     || requestedQuestionTab === "reference"
@@ -348,7 +351,9 @@ export function restoredPage(
       : url.searchParams.get("tab") === "resources"
         ? "resources"
         : "info";
-  const requestedQuizTab = isQuestionRoute ? null : url.searchParams.get("tab");
+  const requestedQuizTab = isStandaloneReview
+    ? "review"
+    : isQuestionRoute ? null : url.searchParams.get("tab");
   let quizTab: QuizDetailTab =
     requestedQuizTab === "compare"
       ? "review"
@@ -366,6 +371,7 @@ export function restoredPage(
       alphabetTab,
       quizTab,
       reviewQuestionNo: null,
+      standaloneReview: false,
     };
   if (parts[quizMarkerIndex] !== "quizzes" || !parts[quizIndex])
     return {
@@ -375,6 +381,7 @@ export function restoredPage(
       alphabetTab,
       quizTab,
       reviewQuestionNo: null,
+      standaloneReview: false,
     };
   const quiz = snapshot.quizzes.find(
     (item) => item.contest === contest.id && item.id === parts[quizIndex],
@@ -387,6 +394,7 @@ export function restoredPage(
       alphabetTab,
       quizTab,
       reviewQuestionNo: null,
+      standaloneReview: false,
     };
   if (quizTab !== "info" && quizTab !== "code" && quizTab !== "review")
     quizTab = quiz.type === "alphabet" ? "alphabets" : "questions";
@@ -403,10 +411,15 @@ export function restoredPage(
     : null;
   return {
     page: { kind: "quiz", quiz },
-    questionNo: v2Question ? String(v2Question.order + 1) : requestedQuestionNo,
+    questionNo: isStandaloneReview
+      ? null
+      : v2Question ? String(v2Question.order + 1) : requestedQuestionNo,
     questionTab,
     alphabetTab,
     quizTab,
-    reviewQuestionNo: quizTab === "review" ? url.searchParams.get("question") : null,
+    reviewQuestionNo: isStandaloneReview
+      ? (v2Question ? String(v2Question.order + 1) : requestedQuestionNo)
+      : quizTab === "review" ? url.searchParams.get("question") : null,
+    standaloneReview: isStandaloneReview,
   };
 }

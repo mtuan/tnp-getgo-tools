@@ -7,6 +7,7 @@ import {
   assertContentV2Relationship,
   automaticMarketplaceTopicTags,
   contentV2QuizPublishContractVersion,
+  contentV2QuizSchema,
   contentV2TopicPublishContractVersion,
   contentV2QuestionSchema,
   contentSourceFromExplanation,
@@ -422,6 +423,23 @@ test("disabled marketplace feature flags do not change published hashes", () => 
       marketplace: { featured: false, preview: false, experimental: false },
     })),
   );
+});
+
+test("deprecated quiz state remains authoring-only", () => {
+  const quiz = contentV2QuizSchema.parse({
+    schemaVersion: 2,
+    id: "sample-quiz",
+    topicId: "sample-topic",
+    type: "competition-paper",
+    title: "Sample quiz",
+    grade: "1",
+    round: "main",
+    year: "2026",
+    deprecated: true,
+  });
+
+  assert.equal(quiz.deprecated, true);
+  assert.equal("deprecated" in sanitizeContentV2Quiz(quiz), false);
 });
 
 test("a target-aware filesystem snapshot has an empty plan after every local hash is recorded", async () => {

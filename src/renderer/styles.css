@@ -3219,8 +3219,9 @@ main {
   cursor: default;
 }
 .v2-app-shell {
+  --topbar-height: 112px;
   grid-template-columns: 208px minmax(0, 1fr);
-  grid-template-rows: var(--routebar-height) 68px minmax(0, 1fr);
+  grid-template-rows: var(--routebar-height) var(--topbar-height) minmax(0, 1fr);
   height: 100vh;
   min-height: 0;
   padding-top: 0;
@@ -3280,11 +3281,33 @@ main {
   grid-column: 1 / -1;
   grid-row: 2;
   z-index: 5;
-  height: 68px;
+  height: var(--topbar-height);
   padding: 10px 22px;
   border-bottom: 1px solid #e2e8f0;
   background: #ffffff;
   backdrop-filter: none;
+}
+.v2-route-header-slot {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+}
+.v2-route-header-slot:empty {
+  display: none;
+}
+.v2-app-header:has(.v2-route-header-slot:not(:empty)) .v2-app-location {
+  display: none;
+}
+.v2-app-header .ui-route-header {
+  width: 100%;
+  align-items: flex-start;
+  margin: 0;
+}
+.v2-app-header .ui-route-header .ui-page-header-controls {
+  align-self: flex-start;
+}
+.v2-app-header .ui-route-header .manager-breadcrumbs {
+  max-width: min(70vw, 1080px);
 }
 .v2-app-shell .content {
   grid-column: 2;
@@ -3344,6 +3367,9 @@ main {
   color: #0f172a;
   font-weight: inherit;
   text-overflow: ellipsis;
+}
+.v2-app-breadcrumb-item {
+  display: contents;
 }
 .v2-repository-control.ui-button {
   max-width: 260px;
@@ -8714,6 +8740,22 @@ button.danger svg {
 .advanced-question-layout.is-comparison-layout .advanced-question-editor-panel {
   align-self: start;
 }
+.advanced-question-layout.is-comparison-layout .ai-generator-panel {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+.advanced-question-layout.is-comparison-layout .ai-generator-form {
+  padding: 0;
+  background: transparent;
+}
+.advanced-question-layout.is-comparison-layout .ai-fix-rejected-preview {
+  margin-top: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
 .advanced-question-layout.is-comparison-layout .advanced-question-editor-panel.open .ui-accordion-region {
   display: block;
   visibility: visible;
@@ -10629,6 +10671,15 @@ button.danger svg {
   display: flex;
   align-items: flex-start;
   gap: 10px;
+}
+.ai-generator-action-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.ai-generator-action-group.is-trailing {
+  margin-left: auto;
 }
 .ai-generator-form textarea {
   display: block;

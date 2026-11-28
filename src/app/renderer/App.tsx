@@ -36,6 +36,7 @@ import { PageTransition } from "../../shared/components/PageTransition";
 import { Button } from "../../shared/ui/Button";
 import { DialogFrame } from "../../shared/ui/DialogFrame";
 import { PageLoading } from "../../shared/ui/PageLoading";
+import { RouteHeaderPortalProvider } from "../../shared/ui/RouteHeaderPortal";
 import { Select } from "../../shared/ui/Select";
 import { deploymentTargetFromRoute, environmentOptions, versionCounterpartRoute, type NavigableView, type View } from "./navigation";
 import { SidebarNavigation } from "./SidebarNavigation";
@@ -217,6 +218,7 @@ export function App() {
     key: 0,
   });
   const [routeCopied, setRouteCopied] = useState(false);
+  const [routeHeaderTarget, setRouteHeaderTarget] = useState<HTMLDivElement | null>(null);
   const [environmentReadiness, setEnvironmentReadiness] =
     useState<EnvironmentReadiness | null>(null);
   const [checkingEnvironment, setCheckingEnvironment] = useState(false);
@@ -587,6 +589,12 @@ export function App() {
       onRestart={() => void restartApp()}
     />;
   return (
+    <RouteHeaderPortalProvider
+      enabled={isV2Route}
+      target={routeHeaderTarget}
+      rootLabel="GetGo Tools"
+      onRootClick={() => goToRoute("/v2")}
+    >
     <div
       className={`app-shell ${isV2Route ? "v2-app-shell" : ""} ${sidebarCollapsed ? "sidebar-collapsed" : ""}`.trim()}
     >
@@ -595,10 +603,13 @@ export function App() {
           className="route-common-action"
           variant="icon"
           icon={<ArrowLeft size={17} />}
-          disabled={routeHistory.current.length === 0}
+          disabled={routeHistory.current.length === 0 && !canNavigateBack}
           aria-label={settings.locale === "vi" ? "Quay lại" : "Go back"}
           title={settings.locale === "vi" ? "Quay lại" : "Go back"}
-          onClick={goBack}
+          onClick={() => {
+            if (quizBackAction.current) quizBackAction.current();
+            else goBack();
+          }}
         />}
         {!isV2Route && <Button
           className="route-version-switch"
@@ -700,14 +711,18 @@ export function App() {
         <header
           className={`topbar ${isV2Route ? "v2-app-header" : settings.environment === "production" ? "production-header" : ""}`}
         >
-          {isV2Route ? <div className="v2-app-location">
+          {isV2Route ? <>
+            <div className="v2-route-header-slot" ref={setRouteHeaderTarget} />
+            <div className="v2-app-location">
             <span className="v2-app-location-label">{settings.locale === "vi" ? "Ứng dụng" : "Application"}</span>
             <div className="v2-app-breadcrumbs" role="navigation" aria-label={settings.locale === "vi" ? "Đường dẫn ứng dụng" : "Application breadcrumb"}>
               <button type="button" onClick={() => goToRoute("/v2")}>GetGo Tools</button>
-              <span aria-hidden="true">›</span>
-              <strong>{v2RouteTitle}</strong>
+              {[{ label: v2RouteTitle }].map((item, index, items) => <span className="v2-app-breadcrumb-item" key={`${item.label}-${index}`}>
+                <span aria-hidden="true">›</span>
+                <strong aria-current={index === items.length - 1 ? "page" : undefined}>{item.label}</strong>
+              </span>)}
             </div>
-          </div> : <div className="topbar-leading">
+          </div></> : <div className="topbar-leading">
               {canNavigateBack && (
                 <Button
                   className="ui-page-header-folder topbar-back"
@@ -1039,5 +1054,6 @@ export function App() {
         </div>
       )}
     </div>
+    </RouteHeaderPortalProvider>
   );
 }

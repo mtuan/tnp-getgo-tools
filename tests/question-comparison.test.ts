@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  questionContentMatchResult,
   questionContentMatches,
   type ComparableQuestion,
 } from "../src/features/quiz-editor/domain/question-comparison";
@@ -46,6 +47,32 @@ test("question comparison detects changed question content", () => {
   assert.equal(questionContentMatches(changed, baseQuestion, identity), false);
 });
 
+test("question comparison reports a partial localized match", () => {
+  const englishOnly = {
+    ...baseQuestion,
+    text_vn: "Một câu hỏi khác.",
+  };
+  assert.deepEqual(
+    questionContentMatchResult(englishOnly, baseQuestion, identity),
+    { english: true, vietnamese: false },
+  );
+  assert.equal(questionContentMatches(englishOnly, baseQuestion, identity), false);
+});
+
+test("localized matches require the shared answer and media to match", () => {
+  const changedAnswer = {
+    ...baseQuestion,
+    answer: {
+      ...baseQuestion.answer,
+      correct: "A",
+    },
+  };
+  assert.deepEqual(
+    questionContentMatchResult(changedAnswer, baseQuestion, identity),
+    { english: false, vietnamese: false },
+  );
+});
+
 test("question comparison applies the displayed choice formatter", () => {
   const dynamicQuestion: ComparableQuestion = {
     ...baseQuestion,
@@ -58,4 +85,24 @@ test("question comparison applies the displayed choice formatter", () => {
   const currency = (answer: object, value: unknown) =>
     answer === dynamicQuestion.answer && typeof value === "number" ? `$${value}` : value;
   assert.equal(questionContentMatches(dynamicQuestion, staticQuestion, currency), true);
+});
+
+test("question comparison treats rendered numeric and text answers as equal", () => {
+  const dynamicQuestion: ComparableQuestion = {
+    ...baseQuestion,
+    answer: {
+      type: "numeric",
+      correct: 225,
+      inputType: "number",
+      solutionRequired: true,
+    },
+  };
+  const staticQuestion: ComparableQuestion = {
+    ...baseQuestion,
+    answer: {
+      type: "input",
+      correct: "225",
+    },
+  };
+  assert.equal(questionContentMatches(dynamicQuestion, staticQuestion, identity), true);
 });

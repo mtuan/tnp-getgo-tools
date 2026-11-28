@@ -160,9 +160,13 @@
     "dynamicPreview": "Xem trước câu hỏi động",
     "originalStaticQuestion": "Câu hỏi tĩnh gốc",
     "originalContentMatched": "Khớp",
+    "originalContentPartiallyMatched": "Khớp một phần",
     "originalContentDifferent": "Không khớp",
     "originalContentMatchedDescription": "Câu hỏi động được tạo bằng tham số gốc khớp với câu hỏi tĩnh.",
+    "originalContentPartiallyMatchedDescription": "Câu hỏi động khớp với câu hỏi tĩnh ở bản {language}, bao gồm hình ảnh và đáp án.",
     "originalContentDifferentDescription": "Câu hỏi động được tạo bằng tham số gốc không khớp với câu hỏi tĩnh.",
+    "englishLanguage": "tiếng Anh",
+    "vietnameseLanguage": "tiếng Việt",
     "panelsLabel": "Các khung duyệt",
     "sourcePanel": "Nguồn",
     "staticPanel": "Tĩnh",
@@ -182,7 +186,7 @@
     "pendingAction": "Chờ duyệt",
     "discardAction": "Hủy",
     "saveAction": "Lưu",
-    "resetCodeAction": "Đặt lại mã",
+    "resetCodeAction": "Đặt lại",
     "resetDynamicCodeDescription": "Thay mã động bằng mã khởi tạo không dùng AI từ câu hỏi tĩnh",
     "resetDynamicCodeConfirmation": "Đặt lại toàn bộ mã động về mã khởi tạo từ câu hỏi tĩnh? Các thay đổi mã động hiện tại sẽ bị hủy.",
     "reviewUpdateFailed": "Không thể cập nhật trạng thái duyệt.",
@@ -257,6 +261,9 @@
   "aiGenerated": {
     "questionTitle": "Được tạo bằng kỹ năng AI hiện tại",
     "quizTitle": "Có câu hỏi được tạo bằng kỹ năng AI hiện tại"
+  },
+  "quizState": {
+    "deprecated": "Không dùng nữa"
   },
   "aiFixPreview": {
     "title": "Nội dung câu hỏi đã thay đổi",

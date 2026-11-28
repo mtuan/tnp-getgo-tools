@@ -111,10 +111,18 @@ test("v2 topics owns its landing route and detailed workspace", () => {
   assert.match(overview, /setQuestionEditorTab\("dynamic"\);[\s\S]*setPendingQuestionNo\(String\(record\.question_no\)\)/);
   assert.match(dynamicEditPage, /copy\.verifyDynamicQuestion/);
   assert.match(dynamicEditPage, /persist\(!dynamicReviewed, false\)/);
+  assert.match(dynamicEditPage, /setDraft\(structuredClone\(saved\)\);[\s\S]*if \(requireDirty\)[\s\S]*setOriginalPreviewRevision\(\(current\) => current \+ 1\)/);
   assert.match(dynamicEditPage, /dynamic: false,[\s\S]*"pending"/);
-  assert.match(dynamicEditPage, /navigation=\{<ui\.QuestionNavigator/);
+  assert.doesNotMatch(dynamicEditPage, /navigation=\{<ui\.QuestionNavigator/);
+  assert.match(
+    dynamicEditPage,
+    /persist\(!dynamicReviewed, false\)[\s\S]*<ui\.QuestionNavigator/,
+  );
   assert.match(dynamicEditPage, /items=\{loaded\.navigationItems \?\? \[\]\}/);
   assert.match(dynamicEditPage, /dynamic-questions\/\$\{encodeURIComponent\(questionId\)\}\/edit/);
+  assert.match(dynamicEditPage, /const breadcrumbs: ui\.BreadcrumbItem\[\] = \[/);
+  assert.match(dynamicEditPage, /breadcrumbs=\{loaded\.breadcrumbs\}/);
+  assert.match(dynamicEditPage, /localizedText\(topicSummary\.localizedTitle \?\? topicSummary\.title, locale\)/);
   assert.match(dynamicEditPage, /dirty && !window\.confirm\(copy\.dynamicNavigateUnsaved\)/);
   assert.doesNotMatch(dynamicEditPage, /setLoaded\(null\)/);
   assert.doesNotMatch(dynamicEditPage, /setDraft\(null\)/);
@@ -128,6 +136,13 @@ test("v2 topics owns its landing route and detailed workspace", () => {
   assert.match(dynamicEditPage, /const \{ advancedDynamic: _advancedDynamic, \.\.\.staticRecord \} = draft/);
   assert.match(dynamicEditPage, /questionService\.createDynamicDraft\([\s\S]*staticRecord as ContestQuizQuestionRecord/);
   assert.match(dynamicEditPage, />\{copy\.resetCodeAction\}<\/ui\.Button>/);
+  assert.match(dynamicEditPage, /aiPromptless/);
+  assert.match(
+    dynamicEditPage,
+    /aiLeadingActions=\{<ui\.Button[\s\S]*copy\.resetCodeAction[\s\S]*aiTrailingActions=\{<>[\s\S]*copy\.discardAction[\s\S]*copy\.saveAction/,
+  );
+  assert.match(dynamicQuestionAi, /\{!promptless && <textarea/);
+  assert.match(dynamicQuestionAi, /const regenerationIntent = promptless \|\|/);
   assert.match(quizPage, /renderQuizOverview\(\{[\s\S]*setPendingQuestionNo,/);
   assert.match(quizPage, /renderQuizOverview\(\{[\s\S]*setQuestionEditorTab,/);
   assert.match(editorTabs, /<AdvancedQuestionEditor[\s\S]*layout="comparison"/);
@@ -173,10 +188,18 @@ test("v2 topics owns its landing route and detailed workspace", () => {
   assert.match(contentV2Manager, /fromManagerQuestion\(stored, formattedQuestion, compiledJs\)/);
   assert.doesNotMatch(dynamicEditPage, /QuestionEditorTabs|questionEditorTab/);
   assert.match(app, /v2DynamicQuestionEdit[\s\S]*<V2DynamicQuestionEditPage/);
+  assert.match(app, /<RouteHeaderPortalProvider[\s\S]*enabled=\{isV2Route\}/);
+  assert.match(app, /<div className="v2-route-header-slot" ref=\{setRouteHeaderTarget\} \/>/);
+  assert.match(app, /disabled=\{routeHistory\.current\.length === 0 && !canNavigateBack\}/);
+  assert.match(app, /if \(quizBackAction\.current\) quizBackAction\.current\(\);[\s\S]*else goBack\(\)/);
   assert.match(manager, /&question=\$\{encodeURIComponent\(String\(reviewQuestion\)\)\}/);
+  assert.match(manager, /\/questions\/\$\{encodeURIComponent\(String\(reviewQuestion\)\)\}\/review/);
+  assert.match(overview, /setStandaloneReview\(true\)[\s\S]*setQuizTab\("review"\)/);
+  assert.match(overview, /!standaloneReview && <Tabs<QuizDetailTab>/);
   assert.match(manager, /quizTab === "review" && restored\.reviewQuestionNo && !questionRecords\.length/);
   assert.match(manager, /setCompareQuestionIndex\(reviewIndex\)[\s\S]*setQuestionRecords\(records\)/);
-  assert.match(shared, /reviewQuestionNo: quizTab === "review" \? url\.searchParams\.get\("question"\) : null/);
+  assert.match(shared, /: quizTab === "review" \? url\.searchParams\.get\("question"\) : null/);
+  assert.match(shared, /const isStandaloneReview = isQuestionRoute && parts\[questionIndex \+ 1\] === "review"/);
   assert.match(dynamicReview, /heading=\{copy\.questionLabel/);
   const enLocale = readFileSync(new URL("../src/shared/localization/en.json", import.meta.url), "utf8");
   assert.doesNotMatch(enLocale, /"sourceQuestion": "1\./);
@@ -209,8 +232,9 @@ test("v2 adopts the reference shell without replacing the v1 header path", () =>
   const styles = readFileSync(new URL("../src/renderer/styles.css", import.meta.url), "utf8");
   assert.match(app, /isV2Route \? "v2-app-shell"/);
   assert.match(app, /isV2Route \? "v2-app-header" : settings\.environment === "production" \? "production-header"/);
-  assert.match(styles, /\.v2-app-shell\s*\{[^}]*grid-template-rows:\s*var\(--routebar-height\) 68px minmax\(0, 1fr\)/s);
+  assert.match(styles, /\.v2-app-shell\s*\{[^}]*--topbar-height:\s*112px[^}]*grid-template-rows:\s*var\(--routebar-height\) var\(--topbar-height\) minmax\(0, 1fr\)/s);
   assert.match(styles, /\.v2-app-shell \.v2-app-header\s*\{[^}]*grid-column:\s*1 \/ -1/s);
+  assert.match(app, /<div className="v2-route-header-slot" ref=\{setRouteHeaderTarget\} \/>/);
   assert.match(styles, /\.topbar\.production-header\s*\{/);
   assert.match(app, /className="route-common-action route-version-switch-icon"/);
   assert.match(app, /!isV2Route && <div className="top-actions">/);

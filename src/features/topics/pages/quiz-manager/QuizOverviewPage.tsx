@@ -32,7 +32,7 @@ type QuizOverviewContext = Record<string, any> & {
   alphabetColumns: DataColumn<QuestionListItem>[];
   setPendingQuestionNo: Dispatch<SetStateAction<string | null>>;
   setQuestionEditorTab: Dispatch<SetStateAction<QuestionEditorTab>>;
-  setSelectedQuestion: Dispatch<SetStateAction<number>>;
+  setSelectedQuestion: Dispatch<SetStateAction<number | null>>;
   version: "v1" | "v2";
 };
 
@@ -73,8 +73,10 @@ export function renderQuizOverview(context: QuizOverviewContext) {
     setQuestionRecords,
     setQuizTab,
     setSelectedQuestion,
+    setStandaloneReview,
     sourceError,
     sourceLoading,
+    standaloneReview,
     snapshot,
     toast,
     verifiedCount,
@@ -103,7 +105,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
       <section className="manager editor-page">
         <PageHeader
           className={quizTab === "review" ? "quiz-compare-page-header" : ""}
-          eyebrow="Quiz detail"
+          eyebrow={standaloneReview ? "Question review" : "Quiz detail"}
           breadcrumbs={[
             {
               label: routeMode === "topics" ? "Topics" : "Contests",
@@ -113,9 +115,20 @@ export function renderQuizOverview(context: QuizOverviewContext) {
               label: quizContest?.title ?? quiz.contest.toUpperCase(),
               onClick: goBack,
             },
+            ...(standaloneReview ? [{
+              label: quiz.title,
+              onClick: () => {
+                setStandaloneReview(false);
+                setQuizTab("questions");
+              },
+            }] : []),
           ]}
-          title={quiz.title}
-          description={`${quiz.id} · ${[quiz.grade && `Grade ${quiz.grade}`, quiz.round, quiz.year].filter(Boolean).join(" · ")}`}
+          title={standaloneReview
+            ? compareCopy.questionLabel.replace("{number}", questions[compareQuestionIndex]?.number ?? String(compareQuestionIndex + 1))
+            : quiz.title}
+          description={standaloneReview
+            ? quiz.title
+            : `${quiz.id} · ${[quiz.grade && `Grade ${quiz.grade}`, quiz.round, quiz.year].filter(Boolean).join(" · ")}`}
           titleAction={
             <>
               {aiGeneratedCount > 0 && <AiGeneratedIndicator locale={locale} kind="quiz" />}
@@ -151,7 +164,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
               onValueChange={(value) => setCompareQuestionIndex(Number(value))}
             />
           ) : undefined}
-          actions={
+          actions={standaloneReview ? undefined :
             <>
               {contentQuiz && (
                   <MarketplaceStateCell
@@ -331,12 +344,15 @@ export function renderQuizOverview(context: QuizOverviewContext) {
             </>
           }
         />
-        <Tabs<QuizDetailTab>
+        {!standaloneReview && <Tabs<QuizDetailTab>
           variant="underline"
           className={`contest-detail-tabs${quizTab === "review" ? " is-compare" : ""}`}
           ariaLabel="Quiz detail"
           value={quizTab}
-          onChange={setQuizTab}
+          onChange={(tab) => {
+            setStandaloneReview(false);
+            setQuizTab(tab);
+          }}
           items={[
             quiz.type === "contest" || quiz.type === "pronunciation"
               ? {
@@ -358,7 +374,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
               ? { id: "code" as const, label: "Code" }
               : null,
           ].filter((item): item is Exclude<typeof item, null> => Boolean(item))}
-        />
+        />}
         {quizTab === "info" && quizContest && (
           <AccordionGroup defaultExpanded="general">
             <QuizCrudDialog
@@ -536,9 +552,18 @@ export function renderQuizOverview(context: QuizOverviewContext) {
                       const index = questions.findIndex(
                         (question) => question.number === item.number,
                       );
-                      setSelectedQuestion(index);
-                      setQuestionDraftRecord(structuredClone(item.record));
-                      setPendingQuestionNo(item.number);
+                      if (version === "v2" && quiz.type === "contest") {
+                        setCompareQuestionIndex(index);
+                        setStandaloneReview(true);
+                        setQuizTab("review");
+                        setSelectedQuestion(null);
+                        setQuestionDraftRecord(null);
+                        setPendingQuestionNo(null);
+                      } else {
+                        setSelectedQuestion(index);
+                        setQuestionDraftRecord(structuredClone(item.record));
+                        setPendingQuestionNo(item.number);
+                      }
                     }
               }
               onRowMove={questionOrder ? moveOrderedQuestionTo : undefined}

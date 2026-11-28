@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Check, History, Sparkles, Wrench, X } from "lucide-react";
 import {
   QuizTsService,
@@ -20,6 +20,10 @@ import { useToast } from "../../../shared/ui/Toast";
 import * as ui from "../../../shared/ui";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
+import {
+  requiresDynamicFixInstructions,
+  shouldRegenerateDynamicQuestion,
+} from "../domain/dynamic-ai-intent";
 
 const sourceKeys = [
   "paramsGeneratorTs",
@@ -91,10 +95,6 @@ const changedProtectedFields = (
   );
 const displayProtectedValue = (value: unknown) =>
   value === undefined ? "—" : JSON.stringify(value, null, 2);
-const requestsRegeneration = (instructions: string) =>
-  /^\s*(?:please\s+)?(?:regenerate\b|generate\s+(?:it\s+)?again\b|recreate\b|start\s+(?:over|again)\b|tạo\s+lại\b|tạo\s+mới\b)/i.test(
-    instructions,
-  );
 class ProtectedQuestionConflict extends Error {}
 const proposalSummary = (
   proposal: Partial<DynamicQuestionProposalResult["proposal"]>,
@@ -122,6 +122,9 @@ export function DynamicQuestionAi({
   onApply,
   onHistoryOpen,
   withinForm = false,
+  promptless = false,
+  leadingActions,
+  trailingActions,
 }: {
   record: ContestQuizQuestionRecord;
   context: Record<string, unknown>;
@@ -133,6 +136,9 @@ export function DynamicQuestionAi({
   onApply(record: ContestQuizQuestionRecord): void;
   onHistoryOpen(): void;
   withinForm?: boolean;
+  promptless?: boolean;
+  leadingActions?: ReactNode;
+  trailingActions?: ReactNode;
 }) {
   const toast = useToast();
   const previewCopy = (locale === "vi" ? vi : en).aiFixPreview;
@@ -145,6 +151,7 @@ export function DynamicQuestionAi({
       : "generate";
   const [instructions, setInstructions] = useState("");
   const [busy, setBusy] = useState(false);
+  const [commandHeld, setCommandHeld] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [rejectedFix, setRejectedFix] = useState<{
     question: RuntimeQuestion;
@@ -153,8 +160,11 @@ export function DynamicQuestionAi({
     generated: Record<string, unknown>;
     candidate: ContestQuizQuestionRecord;
   } | null>(null);
-  const regenerationIntent =
-    mode === "fix" && requestsRegeneration(instructions);
+  const regenerationIntent = promptless || shouldRegenerateDynamicQuestion(
+    mode,
+    instructions,
+    commandHeld,
+  );
   const instructionsRef = useRef<HTMLTextAreaElement>(null);
   const requestVersion = useRef(0);
   useEffect(
@@ -163,6 +173,18 @@ export function DynamicQuestionAi({
     },
     [],
   );
+  useEffect(() => {
+    const updateModifier = (event: KeyboardEvent) => setCommandHeld(event.metaKey);
+    const clearModifier = () => setCommandHeld(false);
+    window.addEventListener("keydown", updateModifier);
+    window.addEventListener("keyup", updateModifier);
+    window.addEventListener("blur", clearModifier);
+    return () => {
+      window.removeEventListener("keydown", updateModifier);
+      window.removeEventListener("keyup", updateModifier);
+      window.removeEventListener("blur", clearModifier);
+    };
+  }, []);
   useEffect(() => {
     if (!busy) {
       setElapsed(0);
@@ -269,7 +291,7 @@ export function DynamicQuestionAi({
   async function submit(event?: FormEvent) {
     event?.preventDefault();
     if (busy) return;
-    if (mode === "fix" && !instructions.trim()) {
+    if (requiresDynamicFixInstructions(mode, instructions, regenerationIntent)) {
       toast.show({
         title: "Fix instructions required",
         description: "Describe what the AI should repair.",
@@ -466,48 +488,56 @@ export function DynamicQuestionAi({
         ) : (
           <>
             <div className="ai-generator-input-row">
-              <textarea
-                ref={instructionsRef}
-                aria-label="AI instructions"
-                autoFocus={mode === "fix"}
-                rows={1}
-                value={instructions}
-                placeholder={
-                  mode === "generate"
-                    ? "Describe the dynamic question you want…"
-                    : "Describe what the AI should fix…"
-                }
-                onChange={(event) => setInstructions(event.target.value)}
-              />
-              <ui.Button
-                icon={
-                  mode === "generate" ? (
-                    <Sparkles size={15} />
-                  ) : (
-                    <Wrench size={15} />
-                  )
-                }
-                type={withinForm ? "button" : "submit"}
-                variant="solid"
-                onClick={withinForm ? () => void submit() : undefined}
-              >
-                {mode === "generate"
-                  ? "Generate"
-                  : regenerationIntent
-                    ? "Regenerate"
-                    : "Fix code"}
-              </ui.Button>
-              {record.aiResponse && (
+              {!promptless && <textarea
+                  ref={instructionsRef}
+                  aria-label="AI instructions"
+                  autoFocus={mode === "fix"}
+                  rows={1}
+                  value={instructions}
+                  placeholder={
+                    mode === "generate"
+                      ? "Describe the dynamic question you want…"
+                      : "Describe what the AI should fix…"
+                  }
+                  onChange={(event) => setInstructions(event.target.value)}
+                />}
+              <span className="ai-generator-action-group">
+                {leadingActions}
                 <ui.Button
-                  className="ai-history-button"
-                  variant="icon"
-                  title="AI generation history"
-                  aria-label="Open AI generation history"
-                  onClick={onHistoryOpen}
+                  icon={
+                    mode === "generate" || regenerationIntent ? (
+                      <Sparkles size={15} />
+                    ) : (
+                      <Wrench size={15} />
+                    )
+                  }
+                  type={withinForm ? "button" : "submit"}
+                  variant="solid"
+                  onClick={withinForm ? () => void submit() : undefined}
                 >
-                  <History size={16} />
+                  {promptless
+                    ? "Generate"
+                    : mode === "generate"
+                      ? "Generate"
+                      : regenerationIntent
+                        ? "Regenerate"
+                        : "Fix code"}
                 </ui.Button>
-              )}
+                {record.aiResponse && (
+                  <ui.Button
+                    className="ai-history-button"
+                    variant="icon"
+                    title="AI generation history"
+                    aria-label="Open AI generation history"
+                    onClick={onHistoryOpen}
+                  >
+                    <History size={16} />
+                  </ui.Button>
+                )}
+              </span>
+              {trailingActions && <span className="ai-generator-action-group is-trailing">
+                {trailingActions}
+              </span>}
             </div>
             {mode === "fix" && diagnostics.length > 0 && (
               <span className="ai-generator-diagnostics">

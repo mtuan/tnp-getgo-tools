@@ -13,7 +13,7 @@ import vi from "../../../../shared/localization/vi.json";
 import { quizTypeLabel, topicTypeLabel } from "./contentTypeLabel";
 import { MarketplaceAccessBadge } from "../../components/MarketplaceAccessBadge";
 import { marketplaceContentAccess } from "../../domain/marketplace-content-access";
-import { AiGeneratedIndicator } from "../../components/AiGeneratedIndicator";
+import { QuizTitleIndicators } from "../../components/QuizTitleIndicators";
 import { aiGeneratedQuizKeys } from "../../domain/ai-generation-status";
 
 type ContestWithQuizzes = ContestSummary & { quizzes: QuizSummary[] };
@@ -141,9 +141,11 @@ export function renderManagerList(context: ManagerListContext) {
                                   <QuizTitle
                                     title={quiz.title}
                                     dynamic={contentQuiz?.dynamic}
-                                    indicator={aiQuizKeys.has(`${quiz.contest}/${quiz.id}`)
-                                      ? <AiGeneratedIndicator locale={locale} kind="quiz" />
-                                      : undefined}
+                                    indicator={<QuizTitleIndicators
+                                      aiGenerated={aiQuizKeys.has(`${quiz.contest}/${quiz.id}`)}
+                                      deprecated={quiz.deprecated}
+                                      locale={locale}
+                                    />}
                                   />
                                   <span>{quiz.id}</span>
                                 </div>
@@ -235,9 +237,11 @@ export function renderManagerList(context: ManagerListContext) {
                                     <QuizTitle
                                       title={quiz.title}
                                       dynamic={quiz.dynamic}
-                                      indicator={aiQuizKeys.has(`${quiz.contest}/${quiz.id}`)
-                                        ? <AiGeneratedIndicator locale={locale} kind="quiz" />
-                                        : undefined}
+                                      indicator={<QuizTitleIndicators
+                                        aiGenerated={aiQuizKeys.has(`${quiz.contest}/${quiz.id}`)}
+                                        deprecated={quiz.deprecated}
+                                        locale={locale}
+                                      />}
                                     />
                                     <span>{quiz.id}</span>
                                   </div>
