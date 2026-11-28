@@ -122,6 +122,7 @@ test("v2 topics owns its landing route and detailed workspace", () => {
   const review = readFileSync(new URL("../src/features/topics/pages/quiz-manager/QuizCompareTab.tsx", import.meta.url), "utf8");
   const staticReview = readFileSync(new URL("../src/features/topics/pages/quiz-manager/QuizStaticReviewPanel.tsx", import.meta.url), "utf8");
   const dynamicReview = readFileSync(new URL("../src/features/topics/pages/quiz-manager/QuizDynamicReviewPanel.tsx", import.meta.url), "utf8");
+  const inlinePreview = readFileSync(new URL("../src/features/topics/pages/quiz-manager/QuestionInlinePreviewEditor.tsx", import.meta.url), "utf8");
   const manager = readFileSync(new URL("../src/features/topics/pages/QuizManager.tsx", import.meta.url), "utf8");
   const quizPage = readFileSync(new URL("../src/features/topics/pages/quiz-manager/QuizPage.tsx", import.meta.url), "utf8");
   const editorTabs = readFileSync(new URL("../src/features/quiz-editor/components/QuestionEditorTabs.tsx", import.meta.url), "utf8");
@@ -132,16 +133,19 @@ test("v2 topics owns its landing route and detailed workspace", () => {
   assert.match(review, /panel-count-\$\{panelCount\}/);
   assert.doesNotMatch(review, /ControlGroup|visiblePanels|togglePanel/);
   assert.doesNotMatch(review, /ImagePlus|onImageClick=/);
-  assert.match(staticReview, /editor=\{draft \?/);
+  assert.match(staticReview, /<QuestionInlinePreviewEditor/);
+  assert.match(inlinePreview, /editor=\{\{/);
   assert.match(staticReview, /StaticQuestionEditor/);
   assert.match(staticReview, /presentation="drawer"/);
   assert.match(staticReview, /discardInlineEdit/);
   assert.match(staticReview, /saveInlineEdit/);
-  assert.match(staticReview, /onSetCorrectChoice/);
-  assert.match(staticReview, /onSetOtherChoice/);
+  assert.match(inlinePreview, /onSetCorrectChoice/);
+  assert.match(inlinePreview, /onSetOtherChoice/);
   assert.match(dynamicReview, /icon=\{<Pencil size=\{16\} \/>\}/);
-  assert.match(dynamicReview, /onClick=\{onEdit\}/);
-  assert.match(dynamicReview, /<QuestionMatchIndicator result=\{matchResult\} copy=\{copy\} \/>/);
+  assert.match(dynamicReview, /onClick=\{beginInlineEdit\}/);
+  assert.match(dynamicReview, /<QuestionInlinePreviewEditor/);
+  assert.match(dynamicReview, /<QuestionMatchIndicator[\s\S]*result=\{matchResult\}[\s\S]*onClick=/);
+  assert.match(dynamicReview, /<QuestionMatchDetailsDialog/);
   assert.match(
     dynamicReview,
     /question-match-title[\s\S]*copy\.dynamicQuestion[\s\S]*QuestionMatchIndicator[\s\S]*question-preview-actions/,

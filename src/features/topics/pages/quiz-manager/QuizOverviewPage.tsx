@@ -23,6 +23,7 @@ import { AiGeneratedIndicator } from "../../components/AiGeneratedIndicator";
 import { withQuestionStatus } from "../../../quiz-editor/domain/question-status";
 import { confirmContentSafetyReview } from "../../../content-safety/components/confirm-content-safety-review";
 import type { QuestionEditorTab } from "../../../quiz-editor/components/QuestionEditorTabs";
+import { createQuizReviewSaveActions } from "./quiz-review-save-actions";
 
 type QuizOverviewContext = Record<string, any> & {
   questionRecords: import("../../../../shared/domain/models").QuizQuestionRecord[];
@@ -102,6 +103,16 @@ export function renderQuizOverview(context: QuizOverviewContext) {
     Math.max(Number(requestedCompareQuestionIndex) || 0, 0),
     Math.max(questions.length - 1, 0),
   );
+  const reviewSaveActions = createQuizReviewSaveActions({
+    manifestPath: quiz.manifestPath,
+    copy: compareCopy,
+    toast,
+    saveQuestion: (path, record) => managerApi.saveQuizQuestion(path, record),
+    reconcile: (saved) => setQuestionRecords((current: ContestQuizQuestionRecord[]) =>
+      current.map((question) =>
+        String(question.question_no) === String(saved.question_no) ? saved : question,
+      )),
+  });
     return (
       <section className="manager editor-page">
         <PageHeader
@@ -483,31 +494,8 @@ export function renderQuizOverview(context: QuizOverviewContext) {
                 });
               }
             }}
-            onSaveStaticQuestion={async (record) => {
-              const nextRecord = withQuestionStatus({
-                ...record,
-                reviewStages: { static: false, dynamic: false },
-              }, "pending");
-              try {
-                const saved = await managerApi.saveQuizQuestion(quiz.manifestPath, nextRecord);
-                setQuestionRecords((current: ContestQuizQuestionRecord[]) =>
-                  current.map((question) =>
-                    String(question.question_no) === String(saved.question_no) ? saved : question,
-                  ),
-                );
-                toast.show({
-                  title: compareCopy.staticSaved,
-                  description: compareCopy.staticSavedDescription.replace("{number}", String(saved.question_no)),
-                });
-              } catch (cause) {
-                toast.show({
-                  title: compareCopy.staticSaveFailed,
-                  description: cause instanceof Error ? cause.message : String(cause),
-                  variant: "error",
-                });
-                throw cause;
-              }
-            }}
+            onSaveStaticQuestion={reviewSaveActions.saveStatic}
+            onSaveDynamicQuestion={reviewSaveActions.saveDynamic}
             onEditDynamicQuestion={(record) => {
               if (version === "v2") {
                 onRouteChange(

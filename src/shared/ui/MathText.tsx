@@ -1,4 +1,4 @@
-import { cloneElement, isValidElement, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { cloneElement, Fragment, isValidElement, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import katex from "katex";
 import "katex/dist/katex.min.css";
 import ReactMarkdown from "react-markdown";
@@ -11,6 +11,7 @@ export type MathTextProps = {
   markdown?: boolean;
   nowrap?: boolean;
   autoSize?: boolean;
+  spacedLines?: boolean;
 };
 
 type MathPresentationProps = Pick<MathTextProps, "nowrap" | "autoSize">;
@@ -20,13 +21,20 @@ function MarkdownChildren({
   protectedMath,
   nowrap,
   autoSize,
-}: { children: ReactNode; protectedMath: ProtectedMarkdownMath } & MathPresentationProps) {
+  spacedLines,
+}: { children: ReactNode; protectedMath: ProtectedMarkdownMath; spacedLines?: boolean } & MathPresentationProps) {
   if (typeof children === "string") {
     const markerPattern = /(GETGOMATHPLACEHOLDER\d+TOKEN)/g;
     return <>{children.split(markerPattern).filter(Boolean).map((part, index) => {
       const formula = protectedMath.formulas.get(part);
       const value = formula ? `#math:${JSON.stringify(formula)}#` : part;
-      return <MathText autoSize={autoSize} key={index} markdown={false} nowrap={nowrap} value={value} />;
+      if (formula || !spacedLines || !part.includes("\n"))
+        return <MathText autoSize={autoSize} key={index} markdown={false} nowrap={nowrap} value={value} />;
+      const lines = part.split("\n");
+      return <Fragment key={index}>{lines.map((line, lineIndex) => <Fragment key={lineIndex}>
+        {line && <MathText autoSize={autoSize} markdown={false} nowrap={nowrap} value={line} />}
+        {lineIndex < lines.length - 1 && <><br /><span aria-hidden="true" className="getgo-line-gap" /></>}
+      </Fragment>)}</Fragment>;
     })}</>;
   }
   if (Array.isArray(children)) {
@@ -36,13 +44,13 @@ function MarkdownChildren({
       const normalizedChild = followsMarkdownBreak && typeof child === "string"
         ? child.replace(/^\r?\n/, "")
         : child;
-      return <MarkdownChildren autoSize={autoSize} key={index} nowrap={nowrap} protectedMath={protectedMath}>{normalizedChild}</MarkdownChildren>;
+      return <MarkdownChildren autoSize={autoSize} key={index} nowrap={nowrap} protectedMath={protectedMath} spacedLines={spacedLines}>{normalizedChild}</MarkdownChildren>;
     })}</>;
   }
   if (isValidElement<{ children?: ReactNode }>(children)) {
     if (children.type === "code" || children.type === "pre" || children.props.children === undefined) return children;
     return cloneElement(children, undefined,
-      <MarkdownChildren autoSize={autoSize} nowrap={nowrap} protectedMath={protectedMath}>
+      <MarkdownChildren autoSize={autoSize} nowrap={nowrap} protectedMath={protectedMath} spacedLines={spacedLines}>
         {children.props.children}
       </MarkdownChildren>);
   }
@@ -59,13 +67,13 @@ function logMathRender(source: string, markdown: boolean, mathTokens: number) {
   else console.info("[GetGo Tools][MathText] Rendering math tokens", details);
 }
 
-function MarkdownContent({ value, nowrap, autoSize }: { value: string } & MathPresentationProps) {
+function MarkdownContent({ value, nowrap, autoSize, spacedLines }: { value: string; spacedLines?: boolean } & MathPresentationProps) {
   const protectedMath = protectMarkdownMath(value);
   logMathRender(value, true, protectedMath.formulas.size);
   return <div className="getgo-markdown">
     <ReactMarkdown components={{
-      p: ({ children, ...props }) => <p {...props}><MarkdownChildren autoSize={autoSize} nowrap={nowrap} protectedMath={protectedMath}>{children}</MarkdownChildren></p>,
-      li: ({ children, ...props }) => <li {...props}><MarkdownChildren autoSize={autoSize} nowrap={nowrap} protectedMath={protectedMath}>{children}</MarkdownChildren></li>,
+      p: ({ children, ...props }) => <p {...props}><MarkdownChildren autoSize={autoSize} nowrap={nowrap} protectedMath={protectedMath} spacedLines={spacedLines}>{children}</MarkdownChildren></p>,
+      li: ({ children, ...props }) => <li {...props}><MarkdownChildren autoSize={autoSize} nowrap={nowrap} protectedMath={protectedMath} spacedLines={spacedLines}>{children}</MarkdownChildren></li>,
     }}>{protectedMath.markdown}</ReactMarkdown>
   </div>;
 }
@@ -124,6 +132,7 @@ export function MathText({
   markdown = false,
   nowrap = false,
   autoSize = false,
+  spacedLines = false,
 }: MathTextProps) {
   const source = String(value ?? "");
   // Markdown must own the complete document. Splitting it around inline math
@@ -131,16 +140,16 @@ export function MathText({
   // onto new lines. MarkdownChildren delegates each text node back here with
   // markdown disabled, where raw/canonical math is rendered inline.
   if (markdown && !source.includes("#md:"))
-    return <MarkdownContent autoSize={autoSize} nowrap={nowrap} value={source} />;
+    return <MarkdownContent autoSize={autoSize} nowrap={nowrap} spacedLines={spacedLines} value={source} />;
   const segments = parseMathText(value);
   logMathRender(source, markdown, segments.filter(segment => segment.type === "math").length);
   return <>{segments.map((segment, index) => {
     if (segment.type === "text") {
-      if (markdown) return <MarkdownContent autoSize={autoSize} key={`markdown-text-${index}`} nowrap={nowrap} value={segment.value} />;
+      if (markdown) return <MarkdownContent autoSize={autoSize} key={`markdown-text-${index}`} nowrap={nowrap} spacedLines={spacedLines} value={segment.value} />;
       return <span className="getgo-text-preserve-lines" key={`text-${index}`}>{segment.value}</span>;
     }
     if (segment.type === "markdown") {
-      return <MarkdownContent autoSize={autoSize} key={`markdown-${index}`} nowrap={nowrap} value={segment.value.markdown} />;
+      return <MarkdownContent autoSize={autoSize} key={`markdown-${index}`} nowrap={nowrap} spacedLines={spacedLines} value={segment.value.markdown} />;
     }
     const style: CSSProperties = {
       ...(segment.value.inline ? {} : { display: "block" }),

@@ -10,6 +10,7 @@ import { localizedPreviewText } from "./question-preview-language";
 import type { GenerationPerformance } from "../../features/quiz-editor/domain/generation-performance";
 import { parseImageAssetReference } from "../domain/image-asset-reference";
 import { ActionMenu } from "./ActionMenu";
+import { imageAnswerPreviewValue } from "../../features/quiz-editor/domain/question-image-answer";
 
 export type { RuntimeQuestion } from "../../features/quiz-editor/components/question-service";
 
@@ -44,23 +45,42 @@ export type QuestionPreviewEditor = {
   onDeleteQuestionImage(index: number): void;
   onAddExtractedQuestionImage?(): void;
   onUploadNewQuestionImage(): void;
+  canEditChoice?(label: string, value: unknown): boolean;
+  allowChoiceStateChanges?: boolean;
+  allowImageCollectionChanges?: boolean;
 };
 
-function InlineEditableText({ value, label, className = "", onChange }: {
+function setInlineEditableValue(element: HTMLDivElement, value: string, spacedLines: boolean) {
+  if (!spacedLines || !value.includes("\n")) {
+    element.innerText = value;
+    return;
+  }
+  const [firstLine, ...remainingLines] = value.split("\n");
+  element.replaceChildren(document.createTextNode(firstLine ?? ""));
+  remainingLines.forEach((line) => {
+    const lineElement = document.createElement("div");
+    if (line) lineElement.textContent = line;
+    else lineElement.append(document.createElement("br"));
+    element.append(lineElement);
+  });
+}
+
+function InlineEditableText({ value, label, className = "", spacedLines = false, onChange }: {
   value: string;
   label: string;
   className?: string;
+  spacedLines?: boolean;
   onChange(value: string): void;
 }) {
   const element = useRef<HTMLDivElement>(null);
   const preserveSelectionOnMouseUp = useRef(false);
   useLayoutEffect(() => {
     if (!element.current || document.activeElement === element.current) return;
-    if (element.current.innerText !== value) element.current.innerText = value;
-  }, [value]);
+    if (element.current.innerText !== value) setInlineEditableValue(element.current, value, spacedLines);
+  }, [spacedLines, value]);
   return <div
     ref={element}
-    className={`question-preview-inline-editable ${className}`.trim()}
+    className={`question-preview-inline-editable${spacedLines ? " is-spaced-lines" : ""} ${className}`.trim()}
     contentEditable
     suppressContentEditableWarning
     role="textbox"
@@ -100,17 +120,17 @@ function LocalizedPreviewText({
   editor?: QuestionPreviewEditor;
 }) {
   if (editor) return <>
-    {supportedLanguages.includes("en") && <InlineEditableText value={questionText(textEn)} label={editor.labels.englishQuestion} onChange={(value) => editor.onQuestionTextChange("en", value)} />}
-    {supportedLanguages.includes("vi") && <InlineEditableText className="question-preview-translation" value={questionText(textVn)} label={editor.labels.vietnameseQuestion} onChange={(value) => editor.onQuestionTextChange("vi", value)} />}
+    {supportedLanguages.includes("en") && <InlineEditableText spacedLines value={questionText(textEn)} label={editor.labels.englishQuestion} onChange={(value) => editor.onQuestionTextChange("en", value)} />}
+    {supportedLanguages.includes("vi") && <InlineEditableText spacedLines className="question-preview-translation" value={questionText(textVn)} label={editor.labels.vietnameseQuestion} onChange={(value) => editor.onQuestionTextChange("vi", value)} />}
   </>;
   const text = localizedPreviewText(textEn, textVn, supportedLanguages);
   if (!text.primary) return null;
   return (
     <>
-      <div><MathText value={text.primary} markdown /></div>
+      <div><MathText value={text.primary} markdown spacedLines /></div>
       {text.secondary && (
         <div className="question-preview-translation">
-          <MathText value={text.secondary} markdown />
+          <MathText value={text.secondary} markdown spacedLines />
         </div>
       )}
     </>
@@ -271,12 +291,21 @@ function PreviewValue({
   return <MathText value={questionText(value)} markdown />;
 }
 
-function CorrectAnswerPreview({ value, unit }: { value: unknown; unit?: unknown }) {
+function CorrectAnswerPreview({ value, unit, answerType, manifestPath }: {
+  value: unknown;
+  unit?: unknown;
+  answerType?: unknown;
+  manifestPath: string;
+}) {
+  const imageValue = imageAnswerPreviewValue(answerType, value);
   return (
-    <div className="question-preview-correct-answer">
-      <span>
-        Correct answer: <strong>{questionText(value)}{unit ? ` ${String(unit)}` : ""}</strong>
-      </span>
+    <div className={`question-preview-correct-answer${imageValue ? " is-image-answer" : ""}`}>
+      <div className="question-preview-correct-answer-content">
+        <span>Correct answer:</span>
+        {imageValue
+          ? <PreviewValue manifestPath={manifestPath} value={imageValue} alt="Correct answer" />
+          : <strong>{questionText(value)}{unit ? ` ${String(unit)}` : ""}</strong>}
+      </div>
       <Check size={16} strokeWidth={2.5} aria-hidden="true" />
     </div>
   );
@@ -395,12 +424,12 @@ function QuestionPreviewContent({
                   items={[
                     ...(editor.onChooseExtractedQuestionImage ? [{ id: "extracted-image", label: editor.labels.chooseExtractedImage, icon: Images, onSelect: () => editor.onChooseExtractedQuestionImage?.(index) }] : []),
                     { id: "upload-image", label: editor.labels.uploadImage, icon: Upload, onSelect: () => editor.onUploadQuestionImage(index) },
-                    { id: "delete-image", label: editor.labels.deleteImage, icon: Trash2, color: "danger", onSelect: () => editor.onDeleteQuestionImage(index) } as const,
+                    ...(editor.allowImageCollectionChanges === false ? [] : [{ id: "delete-image", label: editor.labels.deleteImage, icon: Trash2, color: "danger", onSelect: () => editor.onDeleteQuestionImage(index) } as const]),
                   ]}
                 />}
               </div>
             ))}
-            {editor && <ActionMenu
+            {editor && editor.allowImageCollectionChanges !== false && <ActionMenu
               iconOnly
               variant="icon"
               color="primary"
@@ -428,12 +457,13 @@ function QuestionPreviewContent({
                     ? part.correct.map(String).join(typeof part.separator === "string" ? ` ${part.separator} ` : "; ")
                     : part.correct ?? correct[index] ?? ""}
                   unit={part.unit}
+                  manifestPath={manifestPath}
                 />
               </section>
             ))}
           </div>
         ) : isMultipleAnswer ? (
-          <CorrectAnswerPreview value={correct.join(
+          <CorrectAnswerPreview manifestPath={manifestPath} value={correct.join(
             typeof question.answer.separator === "string" && question.answer.separator
               ? ` ${question.answer.separator} `
               : "; ",
@@ -443,21 +473,23 @@ function QuestionPreviewContent({
             {choices.map(([label, value]) => {
               const otherChoice = label === question.answer.otherChoiceKey;
               const imageChoice = typeof value === "string" && (value.startsWith("asset:") || value.startsWith("data:image/"));
+              const editableChoice = Boolean(editor && !imageChoice && (editor.canEditChoice?.(label, value) ?? true));
+              const showChoiceMenu = Boolean(editor && (imageChoice || editor.allowChoiceStateChanges !== false));
               return (
               <div
                 className={[correct.includes(label) ? "is-correct" : "", otherChoice ? "is-other-choice" : ""].filter(Boolean).join(" ")}
                 key={label}
               >
                 <b>{label}.</b>
-                <div className="question-preview-choice-value">{editor && !imageChoice ? <InlineEditableText
+                <div className="question-preview-choice-value">{editableChoice ? <InlineEditableText
                   value={questionText(label === question.answer.otherChoiceKey ? value : formatAuthoringChoice(question.answer, value))}
-                  label={editor.labels.choiceLabel.replace("{label}", label)}
-                  onChange={(next) => editor.onChoiceChange(label, next)}
+                  label={editor!.labels.choiceLabel.replace("{label}", label)}
+                  onChange={(next) => editor!.onChoiceChange(label, next)}
                 /> : <>
                   <PreviewValue manifestPath={manifestPath} value={label === question.answer.otherChoiceKey ? value : formatAuthoringChoice(question.answer, value)} alt={`Choice ${label}`} onImageClick={onImageClick} imageActionLabel={imageActionLabel} />
                   {question.answer.unit && label !== question.answer.otherChoiceKey ? ` ${question.answer.unit}` : ""}
                 </>}{editor && question.answer.unit && label !== question.answer.otherChoiceKey && <span className="question-preview-choice-unit"> {String(question.answer.unit)}</span>}</div>
-                {editor && <ActionMenu
+                {showChoiceMenu && editor && <ActionMenu
                   iconOnly
                   variant="icon"
                   color="neutral"
@@ -467,8 +499,10 @@ function QuestionPreviewContent({
                   items={[
                     ...(imageChoice && editor.onChooseExtractedImage ? [{ id: "extracted-image", label: editor.labels.chooseExtractedImage, icon: Images, onSelect: () => editor.onChooseExtractedImage?.(label) }] : []),
                     ...(imageChoice ? [{ id: "upload-image", label: editor.labels.uploadImage, icon: Upload, onSelect: () => editor.onUploadImage(label) }] : []),
-                    { id: "correct", label: editor.labels.setCorrectChoice, icon: CheckCircle2, trailingIcon: correct.includes(label) ? Check : undefined, onSelect: () => editor.onSetCorrectChoice(label) },
-                    { id: "other", label: otherChoice ? editor.labels.clearOtherChoice : editor.labels.setOtherChoice, icon: Asterisk, trailingIcon: otherChoice ? Check : undefined, onSelect: () => editor.onSetOtherChoice(otherChoice ? undefined : label) },
+                    ...(editor.allowChoiceStateChanges === false ? [] : [
+                      { id: "correct", label: editor.labels.setCorrectChoice, icon: CheckCircle2, trailingIcon: correct.includes(label) ? Check : undefined, onSelect: () => editor.onSetCorrectChoice(label) },
+                      { id: "other", label: otherChoice ? editor.labels.clearOtherChoice : editor.labels.setOtherChoice, icon: Asterisk, trailingIcon: otherChoice ? Check : undefined, onSelect: () => editor.onSetOtherChoice(otherChoice ? undefined : label) },
+                    ]),
                   ]}
                 />}
               </div>
@@ -476,7 +510,12 @@ function QuestionPreviewContent({
             })}
           </div>
         ) : (
-          <CorrectAnswerPreview value={question.answer?.correct} unit={question.answer?.unit} />
+          <CorrectAnswerPreview
+            value={question.answer?.correct}
+            unit={question.answer?.unit}
+            answerType={question.answer?.type}
+            manifestPath={manifestPath}
+          />
         )}
         {hasExplanation && (
           <section className="question-preview-explanation">

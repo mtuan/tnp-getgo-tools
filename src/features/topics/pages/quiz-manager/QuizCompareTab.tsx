@@ -27,6 +27,23 @@ export type CompareCopy = {
   originalContentMatchedDescription: string;
   originalContentPartiallyMatchedDescription: string;
   originalContentDifferentDescription: string;
+  comparisonDetailsTitle: string;
+  comparisonDetailsDescription: string;
+  comparisonDynamicValue: string;
+  comparisonStaticValue: string;
+  comparisonNoDifferences: string;
+  comparisonEnglishText: string;
+  comparisonVietnameseText: string;
+  comparisonImages: string;
+  comparisonAnswerType: string;
+  comparisonCorrectAnswer: string;
+  comparisonOtherChoice: string;
+  comparisonChoice: string;
+  comparisonAnswerField: string;
+  comparisonEmptyValue: string;
+  comparisonDynamicOnly: string;
+  comparisonStaticOnly: string;
+  comparisonWhitespaceHint: string;
   englishLanguage: string;
   vietnameseLanguage: string;
   panelsLabel: string;
@@ -120,6 +137,7 @@ export function QuizCompareTab({
   copy,
   onToggleReviewed,
   onSaveStaticQuestion,
+  onSaveDynamicQuestion,
   onEditDynamicQuestion,
   supportedLanguages,
 }: {
@@ -131,6 +149,7 @@ export function QuizCompareTab({
   copy: CompareCopy;
   onToggleReviewed: (record: ContestQuizQuestionRecord, stage: "static" | "dynamic", reviewed: boolean) => Promise<void>;
   onSaveStaticQuestion: (record: ContestQuizQuestionRecord) => Promise<void>;
+  onSaveDynamicQuestion: (record: ContestQuizQuestionRecord, original: GeneratedQuestion, edited: ContestQuizQuestionRecord) => Promise<void>;
   onEditDynamicQuestion(record: ContestQuizQuestionRecord): void;
   supportedLanguages: Array<"en" | "vi">;
 }) {
@@ -310,6 +329,7 @@ export function QuizCompareTab({
           <QuizDynamicReviewPanel
             record={activePreview.record}
             generated={activePreview.generated}
+            staticQuestion={activePreview.staticGenerated.question}
             matchResult={activePreview.generated && activePreview.generatedMode === "original" && !activePreview.error
               ? questionContentMatchResult(
                   activePreview.generated.question,
@@ -319,6 +339,7 @@ export function QuizCompareTab({
               : null}
             generationError={activePreview.error}
             manifestPath={manifestPath}
+            hasSourcePdf={hasSourcePdf}
             supportedLanguages={supportedLanguages}
             copy={copy}
             reviewPending={pendingReviewStage === "dynamic"}
@@ -327,6 +348,7 @@ export function QuizCompareTab({
             onToggleReviewed={() => void toggleReviewed("dynamic")}
             onGenerate={(mode) => void generatePreview(activePreview.record, mode)}
             onEdit={() => onEditDynamicQuestion(activePreview.record)}
+            onSaveInline={(edited, original) => onSaveDynamicQuestion(activePreview.record, original, edited)}
           />
         </div>
       )}

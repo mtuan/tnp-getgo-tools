@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  questionContentDifferences,
   questionContentMatchResult,
   questionContentMatches,
   type ComparableQuestion,
@@ -36,6 +37,22 @@ test("question comparison matches equivalent rendered content", () => {
   assert.equal(questionContentMatches(dynamicQuestion, staticQuestion, identity), true);
 });
 
+test("question comparison ignores trailing spaces before line breaks", () => {
+  const dynamicQuestion: ComparableQuestion = {
+    ...baseQuestion,
+    text_en: "First line.\nSecond line.",
+  };
+  const staticQuestion: ComparableQuestion = {
+    ...baseQuestion,
+    text_en: "First line.  \nSecond line. \t\n",
+  };
+  assert.equal(questionContentMatches(dynamicQuestion, staticQuestion, identity), true);
+  assert.deepEqual(
+    questionContentDifferences(dynamicQuestion, staticQuestion, identity),
+    [],
+  );
+});
+
 test("question comparison detects changed question content", () => {
   const changed: ComparableQuestion = {
     ...baseQuestion,
@@ -45,6 +62,36 @@ test("question comparison detects changed question content", () => {
     },
   };
   assert.equal(questionContentMatches(changed, baseQuestion, identity), false);
+});
+
+test("question comparison reports exact rendered field differences", () => {
+  const changed: ComparableQuestion = {
+    ...baseQuestion,
+    text_en: "A different question.",
+    image_datas: ["asset:replacement.png?width=200"],
+    answer: {
+      ...baseQuestion.answer,
+      correct: "A",
+      choices: { ...baseQuestion.answer.choices, B: 3 },
+    },
+  };
+  assert.deepEqual(
+    questionContentDifferences(changed, baseQuestion, identity),
+    [
+      { path: "answer.choices.B", dynamicValue: "3", staticValue: "2" },
+      { path: "answer.correct", dynamicValue: "A", staticValue: "B" },
+      {
+        path: "images",
+        dynamicValue: ["asset:replacement.png"],
+        staticValue: ["asset:question-17.png"],
+      },
+      {
+        path: "text_en",
+        dynamicValue: "A different question.",
+        staticValue: "Find the answer.",
+      },
+    ],
+  );
 });
 
 test("question comparison reports a partial localized match", () => {

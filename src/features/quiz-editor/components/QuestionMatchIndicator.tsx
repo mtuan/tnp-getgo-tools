@@ -2,7 +2,7 @@ import { Check, X } from "lucide-react";
 import * as ui from "../../../shared/ui";
 import type { QuestionContentMatchResult } from "../domain/question-comparison";
 
-type MatchCopy = {
+export type MatchCopy = {
   originalContentMatched: string;
   originalContentPartiallyMatched: string;
   originalContentDifferent: string;
@@ -13,9 +13,10 @@ type MatchCopy = {
   vietnameseLanguage: string;
 };
 
-export function QuestionMatchIndicator({ result, copy }: {
+export function QuestionMatchIndicator({ result, copy, onClick }: {
   result: QuestionContentMatchResult | null;
   copy: MatchCopy;
+  onClick?(): void;
 }) {
   if (!result) return null;
   const state = result.english && result.vietnamese
@@ -39,6 +40,7 @@ export function QuestionMatchIndicator({ result, copy }: {
     tone={state === "full" ? "success" : "warning"}
     title={description}
     ariaLabel={description}
+    onClick={onClick}
   >
     {state === "none"
       ? <X size={14} aria-hidden="true" />
