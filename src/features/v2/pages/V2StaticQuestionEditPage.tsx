@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, RotateCcw, Save } from "lucide-react";
-import type { AppSettings, ContestQuizQuestionRecord } from "../../../shared/domain/models";
+import type { AppSettings, ContestQuizQuestionRecord, DynamicQuestionAiJob, DynamicQuestionAiJobInput, StaticQuestionAnswerResult } from "../../../shared/domain/models";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
 import * as ui from "../../../shared/ui";
 import { confirmContentSafetyReview } from "../../content-safety/components/confirm-content-safety-review";
+import { DynamicQuestionAiProcessing, QuestionAiResultDialog, useAiCommandModifier } from "../../quiz-editor/components/QuestionAiControls";
+import { PromptlessDynamicAiAction } from "../../quiz-editor/components/PromptlessDynamicAiAction";
+import { applyAiAnswer } from "../../quiz-editor/domain/apply-ai-answer";
 import { StaticQuestionComparisonEditor } from "../../quiz-editor/components/StaticQuestionComparisonEditor";
 import { questionService, type GeneratedQuestion } from "../../quiz-editor/components/question-service";
 import { withQuestionStatus } from "../../quiz-editor/domain/question-status";
@@ -23,7 +26,8 @@ export function V2StaticQuestionEditPage({ locale, route, onNavigate, onBackActi
   const copy = (locale === "vi" ? vi : en).quizCompare;
   const contentCopy = (locale === "vi" ? vi : en).contentV2;
   const toast = ui.useToast();
-  const routeInfo = useMemo(() => v2StaticQuestionEditRoute(route), [route]);
+  const pathname = new URL(route, "app://getgo").pathname;
+  const routeInfo = useMemo(() => v2StaticQuestionEditRoute(pathname), [pathname]);
   const contentBase = routeInfo?.dataset === "v3" ? "/v2/topics/content-v3" : "/v2/topics/content";
   const [loaded, setLoaded] = useState<LoadedV2QuestionEdit | null>(null);
   const [draft, setDraft] = useState<ContestQuizQuestionRecord | null>(null);
@@ -31,6 +35,19 @@ export function V2StaticQuestionEditPage({ locale, route, onNavigate, onBackActi
   const [dynamicError, setDynamicError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [loadingQuestion, setLoadingQuestion] = useState(false);
+  const [instructions, setInstructions] = useState("");
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiJob, setAiJob] = useState<{ route: string; id: string } | null>(null);
+  const [commandHeld] = useAiCommandModifier();
+  const [lastAiResult, setLastAiResult] = useState<DynamicQuestionAiJob | null>(null);
+  const [lastResultOpen, setLastResultOpen] = useState(false);
+  const [activeJob, setActiveJob] = useState<DynamicQuestionAiJob | null>(null);
+  const [elapsed, setElapsed] = useState(0);
+  const [regenerating, setRegenerating] = useState(false);
+  const [aiDraftJobId, setAiDraftJobId] = useState<string | null>(null);
+  const activeAiRoute = useRef("");
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
   const [error, setError] = useState<string | null>(null);
 
   const reviewRoute = routeInfo
@@ -84,6 +101,109 @@ export function V2StaticQuestionEditPage({ locale, route, onNavigate, onBackActi
     return () => { active = false; };
   }, [copy.questionFailed, copy.questionLabel, copy.staticPageLoadFailed, locale, onNavigate, routeInfo]);
 
+  const aiRoute = loaded && routeInfo &&
+    (loaded.stored.id === routeInfo.question || String(loaded.questionNumber) === routeInfo.question)
+    ? `${reviewRoute}/static` : "";
+  activeAiRoute.current = aiRoute;
+  const requestedJobId = useMemo(() => new URL(route, "app://getgo").searchParams.get("aiJob"), [route]);
+  useEffect(() => {
+    setInstructions("");
+    setAiDraftJobId(null);
+    setAiBusy(false);
+    setLastAiResult(null);
+    setLastResultOpen(false);
+    setActiveJob(null);
+  }, [aiRoute]);
+
+  useEffect(() => {
+    if (!aiRoute) return;
+    let active = true;
+    let timer: number | undefined;
+    const refresh = async (id?: string) => {
+      timer = undefined;
+      try {
+        const jobs = id ? [] : (await window.getgo.getDynamicQuestionAiJobs()).jobs.filter(item =>
+          item.input.route === aiRoute && item.operation === "revise-static");
+        const job = id ? await window.getgo.getDynamicQuestionAiJob(id)
+          : jobs.find(item => ["queued", "running", "paused"].includes(item.status))
+            ?? jobs.find(item => item.draftStatus === "pending") ?? jobs[0];
+        if (!active) return;
+        if (!job || job.input.route !== aiRoute || job.operation !== "revise-static") {
+          if (id) throw new Error(copy.aiResultLoadFailed);
+          return;
+        }
+        if (["queued", "running", "paused"].includes(job.status)) {
+          setAiBusy(true);
+          setActiveJob(job);
+          setRegenerating(Boolean(job.input.regenerateStatic));
+          timer = window.setTimeout(() => void refresh(job.id), 750);
+          return;
+        }
+        setLastAiResult(jobs[0] ?? job);
+        if (job.status === "failed") {
+          if (id) throw new Error(job.error ?? copy.aiAttemptFailed);
+          return;
+        }
+        if (job.status !== "completed" || !job.result) return;
+        if (job.draftStatus !== "pending" || !draftRef.current) return;
+        const result = job.result as StaticQuestionAnswerResult;
+        const submitted = job.input.question as ContestQuizQuestionRecord;
+        const next = applyAiAnswer({
+          ...draftRef.current, answer: submitted.answer, image_datas: submitted.image_datas,
+          explanation: submitted.explanation,
+        }, result);
+        setDraft(withQuestionStatus({
+          ...next,
+          reviewStages: { static: false, dynamic: Boolean(next.reviewStages?.dynamic) },
+        }, "pending"));
+        setAiDraftJobId(job.id);
+        toast.show({ title: copy.aiProposalLoaded, description: copy.aiDraftResultDescription });
+      } catch (cause) {
+        if (active) toast.show({ title: copy.aiResultLoadFailed, variant: "error",
+          description: cause instanceof Error ? cause.message : String(cause) });
+      } finally {
+        if (active && timer === undefined) {
+          setAiBusy(false);
+          setActiveJob(null);
+        }
+      }
+    };
+    // Poll only while a request is active or when opening its result.
+    void refresh(aiJob?.route === aiRoute ? aiJob.id : requestedJobId ?? undefined);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [aiJob, aiRoute, requestedJobId, copy, toast]);
+
+  useEffect(() => {
+    if (!aiBusy) {
+      setElapsed(0);
+      return;
+    }
+    const startedAt = activeJob ? Date.parse(activeJob.startedAt ?? activeJob.createdAt) : Date.now();
+    const update = () => setElapsed(Math.max(0, Math.floor((Date.now() - startedAt) / 1000)));
+    update();
+    const timer = window.setInterval(update, 250);
+    return () => window.clearInterval(timer);
+  }, [aiBusy, activeJob?.startedAt, activeJob?.createdAt]);
+
+  const requestAi = async (regenerateStatic: boolean, retry?: DynamicQuestionAiJobInput) => {
+    if (!aiRoute || !routeInfo || !loaded || !draft || saving || aiBusy) return;
+    setAiBusy(true);
+    setRegenerating(regenerateStatic);
+    try {
+      const job = await window.getgo.startDynamicQuestionAiJob(retry ?? {
+        operation: "revise-static", regenerateStatic, question: draft, instructions: instructions.trim(),
+        route: aiRoute, manifestPath: loaded.manifestPath,
+        context: { topicId: routeInfo.topicId, quizId: routeInfo.quizId, title: loaded.quiz.title },
+      });
+      if (activeAiRoute.current === aiRoute) setAiJob({ route: aiRoute, id: job.id });
+    } catch (cause) {
+      if (activeAiRoute.current !== aiRoute) return;
+      setAiBusy(false);
+      toast.show({ title: copy.aiResultLoadFailed, variant: "error",
+        description: cause instanceof Error ? cause.message : String(cause) });
+    }
+  };
+
   const persistedRecord = loaded
     ? toManagerQuestion(loaded.stored) as ContestQuizQuestionRecord
     : null;
@@ -91,7 +211,7 @@ export function V2StaticQuestionEditPage({ locale, route, onNavigate, onBackActi
     && JSON.stringify(draft) !== JSON.stringify(persistedRecord));
 
   const persist = useCallback(async (staticReviewed: boolean, requireDirty: boolean) => {
-    if (!routeInfo || !loaded || !draft || requireDirty && !dirty || saving) return;
+    if (!routeInfo || !loaded || !draft || requireDirty && !dirty || saving || aiBusy) return;
     setSaving(true);
     setError(null);
     try {
@@ -120,6 +240,10 @@ export function V2StaticQuestionEditPage({ locale, route, onNavigate, onBackActi
           : item),
       } : current);
       setDraft(structuredClone(saved));
+      if (aiDraftJobId) {
+        await window.getgo.resolveDynamicQuestionAiJobDraft(aiDraftJobId, "saved");
+        setAiDraftJobId(null);
+      }
       toast.show({
         title: staticReviewed ? copy.reviewUpdated : copy.staticSaved,
         description: staticReviewed
@@ -133,15 +257,21 @@ export function V2StaticQuestionEditPage({ locale, route, onNavigate, onBackActi
     } finally {
       setSaving(false);
     }
-  }, [copy, dirty, draft, loaded, locale, routeInfo, saving, toast]);
+  }, [aiBusy, aiDraftJobId, copy, dirty, draft, loaded, locale, routeInfo, saving, toast]);
   const save = useCallback(() => persist(false, true), [persist]);
-  ui.useSaveShortcut({ enabled: dirty && !saving, onSave: () => void save() });
+  ui.useSaveShortcut({ enabled: dirty && !saving && !aiBusy, onSave: () => void save() });
 
   if (!routeInfo || error && !loaded)
     return <ui.ErrorFrame message={error ?? copy.staticPageLoadFailed} />;
   if (!loaded || !draft)
     return <ui.PageLoading label={copy.staticPageLoading} />;
 
+  const cancelAi = () => {
+    const jobId = activeJob?.id ?? (aiJob?.route === aiRoute ? aiJob.id : undefined);
+    if (jobId) void window.getgo.cancelBackgroundJob(jobId).catch(cause => {
+      toast.show({ title: copy.aiResultLoadFailed, variant: "error", description: String(cause) });
+    });
+  };
   const staticReviewed = Boolean(draft.reviewStages?.static);
   const navigateQuestion = (questionId: string) => {
     if (questionId === loaded.stored.id) return;
@@ -165,7 +295,7 @@ export function V2StaticQuestionEditPage({ locale, route, onNavigate, onBackActi
           className={`dynamic-review-action${staticReviewed ? " is-reviewed" : ""}`}
           icon={<Check />}
           loading={saving}
-          disabled={saving}
+          disabled={saving || aiBusy}
           title={staticReviewed ? copy.unverifyStaticQuestion : copy.verifyStaticQuestion}
           onClick={() => void persist(!staticReviewed, false)}
         >{staticReviewed ? copy.verifiedAction : copy.verifyAction}</ui.Button>}
@@ -186,26 +316,55 @@ export function V2StaticQuestionEditPage({ locale, route, onNavigate, onBackActi
         ? loaded.quiz.supportedLanguages
         : ["en", "vi"]}
       locale={locale}
-      actions={<>
-        <ui.Button
-          variant="outline"
-          color="neutral"
-          icon={<RotateCcw />}
-          disabled={!dirty || saving}
-          title={copy.discardStaticEdit}
-          onClick={() => setDraft(structuredClone(persistedRecord!))}
-        >{copy.discardAction}</ui.Button>
-        <ui.Button
-          variant="solid"
-          color="primary"
-          icon={<Save />}
-          loading={saving}
-          disabled={!dirty || saving}
-          title={copy.saveStaticEdit}
-          onClick={() => void save()}
-        >{copy.saveAction}</ui.Button>
-      </>}
-      onChange={(next) => setDraft(withQuestionStatus({
+      actions={<ui.Panel className={`ai-generator-panel ai-generator-compact${aiBusy ? " is-processing" : ""}`}>
+        <div className="ai-generator-form">
+          {aiBusy ? <DynamicQuestionAiProcessing
+            label={regenerating ? copy.aiStaticRegenerating : copy.aiStaticFixing}
+            elapsed={elapsed} cancelLabel={copy.aiCancel}
+            onCancel={activeJob || aiJob?.route === aiRoute ? cancelAi : undefined} />
+            : <div className="ai-generator-input-row">
+              <span className="ai-generator-action-group">
+                <PromptlessDynamicAiAction locale={locale} staticQuestion disabled={saving || loadingQuestion}
+                  commandHeld={commandHeld} instructions={instructions} onInstructionsChange={setInstructions}
+                  onFix={() => void requestAi(false)} onRegenerate={() => void requestAi(true)}
+                  hasLastResult={Boolean(lastAiResult)} onLastResult={() => setLastResultOpen(true)} />
+              </span>
+              <span className="ai-generator-action-group is-trailing">
+                <ui.Button
+                  variant="outline"
+                  color="neutral"
+                  icon={<RotateCcw />}
+                  disabled={(!dirty && !aiDraftJobId) || saving || aiBusy}
+                  title={copy.discardStaticEdit}
+                  onClick={() => {
+                    void (async () => {
+                      try {
+                        if (aiDraftJobId) await window.getgo.resolveDynamicQuestionAiJobDraft(aiDraftJobId, "discarded");
+                        if (activeAiRoute.current !== aiRoute) return;
+                        setAiDraftJobId(null);
+                        setDraft(structuredClone(persistedRecord!));
+                      } catch (cause) {
+                        toast.show({ title: copy.aiResultLoadFailed, variant: "error",
+                          description: cause instanceof Error ? cause.message : String(cause) });
+                      }
+                    })();
+                  }}
+                >{copy.discardAction}</ui.Button>
+                <ui.Button
+                  variant="solid"
+                  color="primary"
+                  icon={<Save />}
+                  loading={saving}
+                  disabled={!dirty || saving || aiBusy}
+                  title={copy.saveStaticEdit}
+                  onClick={() => void save()}
+                >{copy.saveAction}</ui.Button>
+              </span>
+            </div>}
+        </div>
+      </ui.Panel>}
+      editingDisabled={aiBusy}
+      onChange={(next) => !aiBusy && setDraft(withQuestionStatus({
         ...next,
         reviewStages: {
           static: false,
@@ -213,5 +372,34 @@ export function V2StaticQuestionEditPage({ locale, route, onNavigate, onBackActi
         },
       }, "pending"))}
     />
+    {lastResultOpen && lastAiResult && <QuestionAiResultDialog
+      locale={locale}
+      operation={lastAiResult.input.regenerateStatic ? copy.aiRequestRegenerate : copy.aiStaticFixAction}
+      startedAt={lastAiResult.startedAt ?? lastAiResult.createdAt}
+      durationMs={Math.max(0, Date.parse(lastAiResult.finishedAt ?? lastAiResult.createdAt)
+        - Date.parse(lastAiResult.startedAt ?? lastAiResult.createdAt))}
+      instructions={lastAiResult.input.instructions}
+      summary={lastAiResult.status === "failed" ? copy.aiAttemptFailed
+        : lastAiResult.status === "cancelled" ? (locale === "vi" ? vi : en).jobs.statuses.cancelled
+        : lastAiResult.draftStatus === "pending" ? copy.aiDraftResultDescription : copy.aiProposalLoaded}
+      error={lastAiResult.error}
+      onClose={() => setLastResultOpen(false)}
+      onRetry={lastAiResult.status === "failed" || lastAiResult.status === "cancelled" ? () => {
+        setLastResultOpen(false);
+        setInstructions(lastAiResult.input.instructions);
+        void requestAi(Boolean(lastAiResult.input.regenerateStatic), lastAiResult.input);
+      } : undefined}
+    >
+      {lastAiResult.status === "completed" && lastAiResult.result && <ui.QuestionPreview
+        question={questionService.loadStatic(applyAiAnswer(
+          lastAiResult.input.question as ContestQuizQuestionRecord,
+          lastAiResult.result as StaticQuestionAnswerResult,
+        )).question}
+        manifestPath={loaded.manifestPath}
+        supportedLanguages={loaded.quiz.type === "competition-paper" ? loaded.quiz.supportedLanguages : ["en", "vi"]}
+        locale={locale}
+        density="compact"
+      />}
+    </QuestionAiResultDialog>}
   </section>;
 }

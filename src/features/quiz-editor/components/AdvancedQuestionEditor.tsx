@@ -702,6 +702,8 @@ export function AdvancedQuestionEditor({
               </span>
             }
           >
+            {record.dynamicValidation?.status === "error" &&
+              <ui.ErrorFrame message={record.dynamicValidation.diagnostics.join("\n")} />}
             <QuestionPreview
               question={preview.question}
               params={preview.params}

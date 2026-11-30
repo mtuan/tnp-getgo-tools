@@ -285,7 +285,10 @@ export interface QuestionRecordBase extends Record<string, unknown> {
   feedback?: QuestionFeedback;
 }
 
+export type DynamicValidationResult = { status: "passed" } | { status: "error"; diagnostics: string[] };
+export type DynamicValidationInput = { record: ContestQuizQuestionRecord; quizSharedCode: string };
 export interface ContestQuizQuestionRecord extends QuestionRecordBase {
+  dynamicValidation?: DynamicValidationResult;
   type?: "question";
   reviewStages?: {
     static: boolean;
@@ -640,8 +643,9 @@ export interface AiMigrationJobsSnapshot {
   jobs: AiMigrationJob[];
 }
 
-export type DynamicQuestionAiJobOperation = "generate" | "regenerate" | "fix" | "answer" | "pdf-reimport" | "content-v3-migration";
+export type DynamicQuestionAiJobOperation = "generate" | "regenerate" | "fix" | "answer" | "revise-static" | "pdf-reimport" | "content-v3-migration";
 export interface StaticQuestionAnswerResult {
+  revision?: { textEn: string; textVi: string; unit: string; choices: Array<{ key: string; value: string }> };
   correctChoice: string;
   correctValue: string;
   explanation: {
@@ -656,6 +660,7 @@ export interface DynamicQuestionAiJobInput {
   currentSummary?: GetGoDynamicQuestionSummary;
   context: Record<string, unknown>;
   diagnostics?: string[];
+  regenerateStatic?: boolean;
   instructions: string;
   route: string;
   manifestPath?: string;
@@ -735,6 +740,7 @@ export interface LocalWebRuntimeSnapshot {
 }
 export type LocalWebProtocol = "http" | "https";
 export interface DeploymentJobReportStep {
+  resultRoute?: string;
   topicTitle?: import("./localized-text.js").LocalizedText;
   id: string;
   label: string;
@@ -1234,6 +1240,7 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   }): Promise<AiMigrationJob>;
   getAiMigrationJobs(): Promise<AiMigrationJobsSnapshot>;
   startDynamicQuestionAiJob(input: DynamicQuestionAiJobInput): Promise<DynamicQuestionAiJob>;
+  onDynamicValidation(handler: (input: DynamicValidationInput) => Promise<DynamicValidationResult>): void;
   getDynamicQuestionAiJobs(): Promise<DynamicQuestionAiJobsSnapshot>;
   getDynamicQuestionAiJob(jobId: string): Promise<DynamicQuestionAiJob | null>;
   resolveDynamicQuestionAiJobDraft(jobId: string, resolution: "saved" | "discarded"): Promise<DynamicQuestionAiJob | null>;

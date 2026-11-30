@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { History, Pencil, RefreshCcw, RefreshCw, Save, SlidersHorizontal, Sparkles, X, Zap } from "lucide-react";
 import type { ContestQuizQuestionRecord } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
-import { DynamicQuestionAi, DynamicQuestionAiProcessing } from "../../../quiz-editor/components/DynamicQuestionAi";
+import { DynamicQuestionAiProcessing } from "../../../quiz-editor/components/QuestionAiControls";
+import { DynamicQuestionAi } from "../../../quiz-editor/components/DynamicQuestionAi";
 import { formatAuthoringChoice, questionService, type GeneratedQuestion, type RuntimeQuestion } from "../../../quiz-editor/components/question-service";
 import { questionContentMatchResult, type QuestionContentMatchResult } from "../../../quiz-editor/domain/question-comparison";
 import { formatQuestionCode } from "../../../quiz-editor/domain/question-dynamics";
@@ -188,6 +189,7 @@ export function QuizDynamicReviewPanel({ locale, record, generated, staticQuesti
     }
   };
   const displayed = draftPreview ?? generated;
+  const validation = !codeDraft && record.dynamicValidation?.status === "error" ? record.dynamicValidation : undefined;
   const displayedMatch = draftPreview && draftPreviewMode === "original"
     ? questionContentMatchResult(draftPreview.question, staticQuestion, formatAuthoringChoice)
     : draftPreview ? null : matchResult;
@@ -315,11 +317,12 @@ export function QuizDynamicReviewPanel({ locale, record, generated, staticQuesti
     </header>
     <div className={`quiz-review-panel-content${busyMode === "ai" && !codeDraft ? " is-ai-loading" : ""}`}>
       {error && <ui.ErrorFrame message={error} />}
+      {validation && <ui.ErrorFrame message={validation.diagnostics.join("\n")} />}
       {inlineDraft ? <QuestionInlinePreviewEditor draft={inlineDraft} setDraft={setInlineDraft} manifestPath={manifestPath} hasSourcePdf={hasSourcePdf} supportedLanguages={supportedLanguages} locale={locale} copy={copy} preserveDynamicLogic />
         : busyMode === "ai" && !codeDraft ? <div className="quiz-review-ai-processing"><DynamicQuestionAiProcessing label="Regenerating question code…" elapsed={aiElapsed} /></div>
         : codeDraft && !draftPreview && busyMode ? <ui.PageLoading label={busyMode === "dynamic" ? copy.generateQuestion : copy.generateOriginal} />
         : error && !displayed ? null
-        : (generationError && !codeDraft) || !displayed ? <ui.ErrorFrame message={`${copy.questionFailed} ${generationError ?? ""}`.trim()} />
+        : (generationError && !codeDraft) || !displayed ? validation ? null : <ui.ErrorFrame message={`${copy.questionFailed} ${generationError ?? ""}`.trim()} />
         : <ui.QuestionPreview heading={copy.questionLabel.replace("{number}", String(record.question_no))} question={displayed.question} params={displayed.params} manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale} choiceLayout="horizontal" density="compact" />}
     </div>
     {comparisonOpen && displayed && <QuestionMatchDetailsDialog dynamicQuestion={displayed.question} staticQuestion={staticQuestion} copy={copy} onClose={() => setComparisonOpen(false)} />}

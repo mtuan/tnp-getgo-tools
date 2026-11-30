@@ -12,6 +12,7 @@ import { registerSettingsIpc } from "../../features/settings/main/settings-ipc.j
 import { FirebaseAuthService } from "../../features/authentication/main/firebase-auth.js";
 import { LocalAiService } from "../../features/ai/main/local-ai.js";
 import { AiMigrationJobManager } from "../../features/ai/main/ai-migration-jobs.js";
+import { createDynamicPreviewValidator } from "../../features/ai/main/dynamic-preview-validation.js";
 import { DynamicQuestionAiJobManager } from "../../features/ai/main/dynamic-question-ai-jobs.js";
 import { PublishJobManager } from "../../features/jobs/main/publish-jobs.js";
 import { WebDeploymentJobManager } from "../../features/deployment/main/web-deployment-jobs.js";
@@ -413,7 +414,7 @@ app.whenReady().then(async () => {
     model: process.env.GETGO_AI_OPENAI_MODEL,
     workspacePath: app.getAppPath(),
     profile: initialSettings.aiProfile,
-  }, repositoryRoot);
+  }, repositoryRoot, createDynamicPreviewValidator(ipcMain, () => mainWindow?.webContents));
   const publishJobs = new PublishJobManager(app.getPath("userData"));
   const webDeploymentJobs = new WebDeploymentJobManager(
     app.getPath("userData"),

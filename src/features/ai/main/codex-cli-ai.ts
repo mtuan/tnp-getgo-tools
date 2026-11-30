@@ -99,7 +99,7 @@ async function inSharedSession<T>(
 }
 
 function quizContextKey(request: GetGoStructuredAiRequest): string | null {
-  if (/^getgo-(static-answer|pdf-reimport|qb-v3-batch)/.test(request.promptCacheKey)) return null;
+  if (/^getgo-(static-(answer|revision)|pdf-reimport|qb-v3-batch)/.test(request.promptCacheKey)) return null;
   const payload = request.payload as Record<string, unknown>;
   const context = payload.context;
   if (!context || typeof context !== "object" || Array.isArray(context)) return null;
@@ -147,7 +147,8 @@ export class CodexCliAiProvider {
       : undefined;
     if (contextKey && sharedSession && !sessionId) sharedSessions.delete(contextKey);
     const isFix = request.promptCacheKey.startsWith("getgo-qb-fix");
-    const isStaticAnswer = request.promptCacheKey.startsWith("getgo-static-answer");
+    const isStaticRevision = request.promptCacheKey.startsWith("getgo-static-revision");
+    const isStaticAnswer = isStaticRevision || request.promptCacheKey.startsWith("getgo-static-answer");
     const payloadContext = (request.payload as Record<string, unknown>).context;
     const rawImagePaths = payloadContext && typeof payloadContext === "object" && !Array.isArray(payloadContext)
       ? (payloadContext as Record<string, unknown>).imagePaths
@@ -158,7 +159,9 @@ export class CodexCliAiProvider {
     const initialPrompt = [
       ...(isStaticAnswer ? [] : ["$getgo-convert-static-quiz"]),
       ...(isStaticAnswer ? [
-        "Solve this selected static quiz question. Use the attached image files as primary question evidence when present.",
+        isStaticRevision
+          ? "Revise this selected static quiz question according to the administrator instructions. Use the attached image files as source evidence."
+          : "Solve this selected static quiz question. Use the attached image files as primary question evidence when present.",
         "Return only the answer proposal required by the output schema. Do not edit any repository file.",
       ] : [
       "This is a shared, quiz-scoped dynamic-question authoring session. Keep the inspected repository conventions and quiz context available for later selected questions in this same session.",

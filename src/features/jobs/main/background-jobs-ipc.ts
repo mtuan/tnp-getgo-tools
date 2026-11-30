@@ -39,7 +39,7 @@ export function registerBackgroundJobsIpc(
     const questionJobs = questionAi.jobs.map((job) => ({
       id: job.id,
       kind: "ai-question" as const,
-      name: job.operation === "content-v3-migration" ? "Migrate content to v3" : job.operation === "pdf-reimport" ? "Reimport source PDF" : job.operation === "answer"
+      name: job.operation === "content-v3-migration" ? "Migrate content to v3" : job.operation === "pdf-reimport" ? "Reimport source PDF" : job.operation === "revise-static" ? "Revise static question" : job.operation === "answer"
         ? "Answer static question"
         : `${job.operation === "fix" ? "Fix" : job.operation === "regenerate" ? "Regenerate" : "Generate"} dynamic question`,
       description: job.operation === "content-v3-migration" ? String(job.input.context.title ?? "All topics") : job.operation === "pdf-reimport"

@@ -92,17 +92,18 @@ Use the narrowest existing helper that owns the mathematical or language concept
 - Do not copy legacy inconsistencies such as loose equality, redundant or unsupported language fields, unnecessary `let`, empty explanations, misspellings, or manual formatting when a current helper exists.
 - Do not generalize from a single example when a closer structural match exists elsewhere in the topic.
 
-## Validate before completing
+## Validate after generating the quiz
 
-For every converted record:
+Run a separate validation pass after generating the requested dynamic code. Use the same QuizBuilder runtime, quiz shared code, and preview comparison as GetGo Tools. For every converted record:
 
 1. Parse it with the current content-v2 schema.
 2. Compile its source through the same builder used by GetGo Tools.
-3. Generate from its origin parameters and compare the localized question, choices, correct answer, and explanation with the original static record. Confirm every language in `quiz.json.supportedLanguages` has non-empty question and explanation content, and no unsupported locale is emitted by the generators.
+3. Generate from its origin parameters and require an exact or partial preview match. Accept formatting-only differences or a match in one available source language when the rendered answer, choices, and image references match. Confirm every language in `quiz.json.supportedLanguages` has non-empty question and explanation content, and no unsupported locale is emitted by the generators.
 4. Reject generated or persisted question content containing empty optional placeholders, including empty `image_datas`, unsupported empty locale keys, and empty optional explanation values.
 5. Generate at least 30 randomized samples. Assert that each sample renders, has a valid answer, obeys all arithmetic and range constraints, and has non-empty, mathematically consistent question and worked-explanation content in every supported language.
-6. Run the relevant repository typecheck or targeted test when implementation code changed. Do not run a build unless the user explicitly requested that build.
-7. If the runtime boundary changed, follow the repository restart rules and confirm startup. Data-only question changes do not require an application restart unless the active runtime caches those records.
+6. If validation fails, give AI the current source and the diagnostics for one focused repair, then rerun the original and randomized checks. Keep the repaired source only if it passes. Persist unresolved diagnostics as `dynamicValidation: { status: "error", diagnostics: [...] }`, preserving the static question and any original dynamic source for review. Mark successful checks with `dynamicValidation: { status: "passed" }`.
+7. Run the relevant repository typecheck or targeted test when implementation code changed. Do not run a build unless the user explicitly requested that build.
+8. If the runtime boundary changed, follow the repository restart rules and confirm startup. Data-only question changes do not require an application restart unless the active runtime caches those records.
 
 ## Preserve review boundaries
 

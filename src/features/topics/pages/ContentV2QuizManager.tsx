@@ -192,6 +192,7 @@ export function toManagerQuestion(question: ContentV2Question): QuizQuestionReco
     },
     category: question.category,
     aiInstruction: question.aiInstruction,
+    dynamicValidation: question.dynamicValidation,
     text_en: question.text.en,
     text_vn: question.text.vi,
     image_datas: question.assets,
@@ -306,6 +307,12 @@ export async function saveContentV2ManagerQuestion(
         : undefined
     : undefined;
   const next = fromManagerQuestion(stored, formattedQuestion, compiledJs);
+  if (next.type === "competition-question" && stored.type === "competition-question"
+    && (dynamicSourceChanged || Boolean(stored.dynamic) !== Boolean(next.dynamic)
+      || (stored.dynamicValidation?.status === "passed"
+        && JSON.stringify([next.text, next.answer, next.assets]) !== JSON.stringify([stored.text, stored.answer, stored.assets])))) {
+    delete next.dynamicValidation;
+  }
   return window.getgo.saveContentV2Question(topicId, quizId, next, dataset);
 }
 

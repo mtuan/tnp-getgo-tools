@@ -466,6 +466,10 @@ export const competitionQuestionV2Schema = z.object({
       quizBuilderApiVersion: z.number().int().positive().optional(),
     })
     .optional(),
+  dynamicValidation: z.discriminatedUnion("status", [
+    z.object({ status: z.literal("passed") }),
+    z.object({ status: z.literal("error"), diagnostics: z.array(z.string()).min(1) }),
+  ]).optional(),
   authoringMode: z.enum(["advanced-dynamic", "reference"]).optional(),
   reference: z.object({ questionNo: z.number().int().positive() }).optional(),
 });
@@ -678,10 +682,12 @@ export function sanitizeContentV2Question(
     reviewStages: _reviewStages,
     feedback: _feedback,
     aiInstruction: _aiInstruction,
+    dynamicValidation: _dynamicValidation,
     sourceContent: _sourceContent,
     ...runtime
   } = contentV2QuestionSchema.parse(record) as ContentV2Question & {
     aiInstruction?: unknown;
+    dynamicValidation?: unknown;
     feedback?: unknown;
     reviewStages?: unknown;
   };

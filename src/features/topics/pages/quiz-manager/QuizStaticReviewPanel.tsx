@@ -3,6 +3,7 @@ import { Pencil, RefreshCw, Save, SlidersHorizontal, Sparkles, X } from "lucide-
 import type { ContestQuizQuestionRecord, DynamicQuestionAiJob, StaticQuestionAnswerResult } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
 import type { GeneratedQuestion } from "../../../quiz-editor/components/question-service";
+import { applyAiAnswer } from "../../../quiz-editor/domain/apply-ai-answer";
 import { QuizReviewToggle } from "./QuizReviewToggle";
 import { QuestionInlinePreviewEditor, type InlineQuestionEditorCopy } from "./QuestionInlinePreviewEditor";
 import { reflectDynamicIntoExistingStaticFields } from "../../../quiz-editor/domain/reflect-dynamic-static-fields";
@@ -19,37 +20,6 @@ type StaticReviewCopy = InlineQuestionEditorCopy & {
   reflectDynamicQuestion: string;
   aiAnswer: string;
 };
-
-function applyAiAnswer(record: ContestQuizQuestionRecord, result: StaticQuestionAnswerResult): ContestQuizQuestionRecord {
-  const answer = record.answer && typeof record.answer === "object" && !Array.isArray(record.answer)
-    ? record.answer as Record<string, unknown>
-    : null;
-  if (!answer) throw new Error("This question does not have an editable answer field.");
-  const choices = answer.choices && typeof answer.choices === "object" && !Array.isArray(answer.choices)
-    ? answer.choices as Record<string, unknown>
-    : null;
-  let correct: unknown;
-  if (choices) {
-    if (!result.correctChoice || !Object.hasOwn(choices, result.correctChoice))
-      throw new Error(`AI returned choice “${result.correctChoice || result.correctValue}”, which is not one of the existing choices.`);
-    correct = result.correctChoice;
-  } else {
-    const current = answer.correct;
-    correct = typeof current === "number" && result.correctValue.trim() !== ""
-      ? Number(result.correctValue)
-      : result.correctValue;
-    if (typeof current === "number" && !Number.isFinite(correct))
-      throw new Error(`AI returned “${result.correctValue}”, which is not a valid number.`);
-  }
-  const currentExplanation = record.explanation && typeof record.explanation === "object" && !Array.isArray(record.explanation)
-    ? record.explanation as Record<string, unknown>
-    : {};
-  return {
-    ...record,
-    answer: { ...answer, correct },
-    explanation: { ...currentExplanation, en: result.explanation.en, vi: result.explanation.vi },
-  };
-}
 
 async function waitForAiAnswer(jobId: string): Promise<DynamicQuestionAiJob> {
   for (;;) {

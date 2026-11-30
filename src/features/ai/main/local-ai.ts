@@ -243,24 +243,43 @@ export class LocalAiService {
   }
 }
 
-type StaticAnswerInput = { question: QuizQuestionRecord; context?: Record<string, unknown>; imagePaths?: string[] }
+type StaticAnswerInput = { question: QuizQuestionRecord; context?: Record<string, unknown>; imagePaths?: string[]; revisionInstruction?: string }
 
 export async function solveStaticQuestion(codex: CodexCliAiProvider, input: StaticAnswerInput): Promise<StaticQuestionAnswerResult> {
+    const revise = input.revisionInstruction !== undefined
     const response = await codex.generate({
-      promptCacheKey: "getgo-static-answer-v1",
-      systemPrompt: `Solve the supplied quiz question accurately. Inspect every attached image because it may contain essential question data. Return the correct existing choice key when the question has choices; otherwise return the exact answer value. Write a concise, self-contained explanation in both English and Vietnamese. Do not change the wording or choices and do not return Markdown.`,
+      promptCacheKey: revise ? "getgo-static-revision-v1" : "getgo-static-answer-v1",
+      systemPrompt: revise
+        ? "Revise the static quiz question following the administrator instructions. Preserve the problem and all source values unless a correction is requested or needed to make the question accurate. Inspect attached images. Return complete English and Vietnamese wording, the correct answer, and bilingual explanations. For a free-response question, return the answer value without its unit, and supply the unit separately (or empty if none). For choices, return only changed text or numeric choices as key/value pairs, with values represented as strings. Preserve existing choice keys, choice value types, image choices, and figure references. Use the revised choices to determine the correct key. Keep unaffected wording when a specific fix is requested."
+        : `Solve the supplied quiz question accurately. Inspect every attached image because it may contain essential question data. Return the correct existing choice key when the question has choices; otherwise return the exact answer value. Write a concise, self-contained explanation in both English and Vietnamese. Do not change the wording or choices and do not return Markdown.`,
       payload: {
-        task: "answer-static-question",
+        task: revise ? "revise-static-question" : "answer-static-question",
         currentDate: new Date().toISOString().slice(0, 10),
-        administratorInstructions: "Solve the question and provide bilingual explanations.",
-        question: toAiQuestion(input.question),
+        administratorInstructions: input.revisionInstruction?.trim() || (revise
+          ? "Regenerate the wording and bilingual solution from the supplied question and images. Correct any errors."
+          : "Solve the question and provide bilingual explanations."),
+        question: { ...toAiQuestion(input.question), ...(revise ? { explanation: input.question.explanation } : {}) },
         context: { ...(input.context ?? {}), imagePaths: input.imagePaths ?? [] },
       },
       outputSchema: {
         type: "object",
         additionalProperties: false,
-        required: ["correctChoice", "correctValue", "explanation"],
+        required: ["correctChoice", "correctValue", "explanation", ...(revise ? ["revision"] : [])],
         properties: {
+          ...(revise ? { revision: {
+            type: "object", additionalProperties: false, required: ["textEn", "textVi", "unit", "choices"],
+            properties: {
+              textEn: { type: "string" },
+              textVi: { type: "string" },
+              unit: { type: "string" },
+              choices: {
+                type: "array", items: {
+                  type: "object", additionalProperties: false, required: ["key", "value"],
+                  properties: { key: { type: "string" }, value: { type: "string" } },
+                },
+              },
+            },
+          } } : {}),
           correctChoice: { type: "string", description: "Existing choice key, or an empty string for a non-choice answer." },
           correctValue: { type: "string", description: "The solved answer value as plain text." },
           explanation: {
@@ -278,7 +297,13 @@ export async function solveStaticQuestion(codex: CodexCliAiProvider, input: Stat
       || !explanation || typeof explanation.en !== "string" || typeof explanation.vi !== "string"
       || !explanation.en.trim() || !explanation.vi.trim())
       throw new Error("AI returned an incomplete answer proposal.")
+    const revision = value.revision
+    if (revise && (!revision || typeof revision.textEn !== "string" || !revision.textEn.trim()
+      || typeof revision.textVi !== "string" || !revision.textVi.trim() || typeof revision.unit !== "string" || !Array.isArray(revision.choices)
+      || revision.choices.some(choice => !choice || typeof choice.key !== "string" || typeof choice.value !== "string" || !choice.value.trim())))
+      throw new Error("AI returned an incomplete static question revision.")
     return {
+      ...(revise ? { revision } : {}),
       correctChoice: value.correctChoice.trim(),
       correctValue: value.correctValue.trim(),
       explanation: { en: explanation.en.trim(), vi: explanation.vi.trim() },

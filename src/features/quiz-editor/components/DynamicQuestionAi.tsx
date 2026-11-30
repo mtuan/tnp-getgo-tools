@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Check, History, RefreshCcw, Sparkles, Wrench, X } from "lucide-react";
+import { Check, History, Sparkles, Wrench, X } from "lucide-react";
 import {
   QuizTsService,
   createDynamicQuestionBuildService,
@@ -38,6 +38,7 @@ import {
   requiresDynamicFixInstructions,
   shouldRegenerateDynamicQuestion,
 } from "../domain/dynamic-ai-intent";
+import { DynamicQuestionAiProcessing, QuestionAiResultDialog, useAiCommandModifier } from "./QuestionAiControls";
 import { PromptlessDynamicAiAction } from "./PromptlessDynamicAiAction";
 const sourceKeys = [
   "paramsGeneratorTs", "questionGeneratorTs", "explanationGeneratorTs", "originParamsTs",
@@ -56,24 +57,6 @@ const builder = createDynamicQuestionBuildService({
   deserialize: (value) => QuizValueSerializer.deserialize(value),
   hash: sha256,
 });
-const elapsedLabel = (seconds: number) =>
-  `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
-export function DynamicQuestionAiProcessing({
-  label,
-  elapsed,
-  onCancel,
-}: {
-  label: string;
-  elapsed: number;
-  onCancel?(): void;
-}) {
-  return <div className="ai-generator-processing">
-    <span className="mini-spinner" />
-    <strong>{label}</strong>
-    <time>{elapsedLabel(elapsed)}</time>
-    {onCancel && <ui.Button color="danger" onClick={onCancel}>Cancel</ui.Button>}
-  </div>;
-}
 const hasExplanationContent = (value: unknown): boolean => {
   if (typeof value === "string") return value.trim().length > 0;
   if (Array.isArray(value)) return value.some(hasExplanationContent);
@@ -204,7 +187,7 @@ export function DynamicQuestionAi({
       : "generate";
   const [instructions, setInstructions] = useState("");
   const [busy, setBusy] = useState(false);
-  const [commandHeld, setCommandHeld] = useState(false);
+  const [commandHeld, setCommandHeld] = useAiCommandModifier();
   const [elapsed, setElapsed] = useState(0);
   const attemptStorageKey = lastAiAttemptStorageKey(context, record.question_no);
   const [lastAttemptError, setLastAttemptError] = useState<LastAiAttemptError | null>(
@@ -290,18 +273,6 @@ export function DynamicQuestionAi({
       setBusy(false);
     });
   }, [route]);
-  useEffect(() => {
-    const updateModifier = (event: KeyboardEvent) => setCommandHeld(event.metaKey);
-    const clearModifier = () => setCommandHeld(false);
-    window.addEventListener("keydown", updateModifier);
-    window.addEventListener("keyup", updateModifier);
-    window.addEventListener("blur", clearModifier);
-    return () => {
-      window.removeEventListener("keydown", updateModifier);
-      window.removeEventListener("keyup", updateModifier);
-      window.removeEventListener("blur", clearModifier);
-    };
-  }, []);
   useEffect(() => {
     if (!busy) {
       setElapsed(0);
@@ -816,62 +787,11 @@ export function DynamicQuestionAi({
         </section>
       )}
       {lastAttemptErrorOpen && lastAttemptError && (
-        <ui.DialogFrame
-          title={editorCopy.lastAiResult}
-          presentation="modal"
-          busy={false}
-          error={null}
-          footer={<>
-            <ui.Button
-              variant="outline"
-              color="neutral"
-              onClick={() => setLastAttemptErrorOpen(false)}
-            >
-              {editorCopy.aiCloseResult}
-            </ui.Button>
-            <ui.Button
-              icon={<RefreshCcw size={16} />}
-              variant="solid"
-              onClick={retryLastAttempt}
-            >
-              {editorCopy.retryAiRequest}
-            </ui.Button>
-          </>}
-          onClose={() => setLastAttemptErrorOpen(false)}
-          onSubmit={(event) => event.preventDefault()}
-        >
-          <div className="ai-last-attempt-error">
-            <section className="ai-last-attempt-summary">
-              <strong>{editorCopy.aiAttemptFailed}</strong>
-              <dl>
-                <div>
-                  <dt>{editorCopy.aiRequestType}</dt>
-                  <dd>{lastAttemptOperationLabel}</dd>
-                </div>
-                <div>
-                  <dt>{editorCopy.aiAttemptedAt}</dt>
-                  <dd>{new Intl.DateTimeFormat(
-                    locale === "vi" ? "vi-VN" : "en-US",
-                    { dateStyle: "medium", timeStyle: "medium" },
-                  ).format(new Date(lastAttemptError.request.startedAt))}</dd>
-                </div>
-                <div>
-                  <dt>{editorCopy.aiProcessingTime}</dt>
-                  <dd>{(lastAttemptError.request.durationMs / 1000).toFixed(1)}s</dd>
-                </div>
-              </dl>
-            </section>
-            <section className="ai-last-attempt-instructions">
-              <strong>{editorCopy.aiRequestComment}</strong>
-              <pre>{lastAttemptError.request.instructions || editorCopy.aiRequestNoComment}</pre>
-            </section>
-            <ui.ErrorFrame message={lastAttemptError.message} />
-            <details>
-              <summary>{editorCopy.aiErrorDetails}</summary>
-              <pre>{lastAttemptError.detail}</pre>
-            </details>
-          </div>
-        </ui.DialogFrame>
+        <QuestionAiResultDialog locale={locale} operation={lastAttemptOperationLabel}
+          startedAt={lastAttemptError.request.startedAt} durationMs={lastAttemptError.request.durationMs}
+          instructions={lastAttemptError.request.instructions} summary={editorCopy.aiAttemptFailed}
+          error={lastAttemptError.message} detail={lastAttemptError.detail}
+          onClose={() => setLastAttemptErrorOpen(false)} onRetry={retryLastAttempt} />
       )}
     </ui.Panel>
   );

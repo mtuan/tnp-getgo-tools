@@ -8,6 +8,11 @@ import vi from "../../../shared/localization/vi.json";
 import { JobStatusBadge, JobTaskStatusBadge } from "../components/JobStatusBadge";
 import { activeJob, jobDuration, relativeJobTime } from "../components/job-format";
 
+function taskProgress(task: NonNullable<BackgroundJob["report"]>["steps"][number]) {
+  if (task.status === "completed") return 1;
+  if (task.total && task.completed !== undefined) return Math.min(1, Math.max(0, task.completed / task.total));
+}
+
 export function JobDetailPage({ id, locale, onNavigate, routeBase = "/jobs" }: {
   id: string;
   locale: AppSettings["locale"];
@@ -27,28 +32,48 @@ export function JobDetailPage({ id, locale, onNavigate, routeBase = "/jobs" }: {
   if (job === undefined) return <ui.PageLoading label={copy.loadingJob} />;
   if (job === null) return <ui.ErrorFrame message={copy.notFound} />;
   const act = async (action: "cancel" | "retry") => { setBusy(true); try { const next = action === "cancel" ? await window.getgo.cancelBackgroundJob(job.id) : await window.getgo.retryBackgroundJob(job.id); setJob(next.jobs.find(item => item.id === id) ?? job); } finally { setBusy(false); } };
-  const tasks = job.report?.steps ?? [];
+  const migration = job.aiOperation === "content-v3-migration";
+  const tasks = (job.report?.steps ?? []).filter(task => !migration || task.status !== "skipped" ||
+    !task.details.some(detail => ["Deprecated quiz.", "No source PDF.", "Already migrated to content-v3."].includes(detail)));
+  const percentFormatter = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 });
+  const percent = (fraction: number) => percentFormatter.format(Math.floor(fraction * 100 + 1e-9) / 100);
+  const migrationTasks = tasks.filter(task => task.status !== "skipped");
+  const overall = migration && migrationTasks.length
+    ? migrationTasks.reduce((sum, task) => sum + (taskProgress(task) ?? 0), 0) / migrationTasks.length
+    : undefined;
   const logs = job.logs ?? [];
   const logText = logs.map(entry => `[${entry.timestamp}] ${entry.message}`).join("\n");
   return <section className="job-detail-page">
     <ui.PageHeader eyebrow={copy.eyebrow} title={job.name} breadcrumbs={[{ label: copy.title, onClick: () => onNavigate(routeBase) }]} description={`${job.kind} · ${job.id}`} actions={<ui.ControlGroup>{activeJob(job) && <ui.Button color="danger" icon={<Square />} loading={busy} onClick={() => void act("cancel")}>{copy.cancel}</ui.Button>}{job.retryable && <ui.Button color="primary" icon={<RotateCcw />} loading={busy} onClick={() => void act("retry")}>{copy.retry}</ui.Button>}{job.route && <ui.Button variant="solid" color="primary" icon={<ArrowUpRight />} onClick={() => onNavigate(job.route!)}>{copy.viewResult}</ui.Button>}</ui.ControlGroup>} />
-    <ui.AccordionSection preferenceKey="job-detail:overview" title={copy.overview} expanded><dl className="job-detail-summary"><div><dt>{copy.status}</dt><dd><JobStatusBadge locale={locale} status={job.status} /></dd></div><div><dt>{copy.started}</dt><dd>{relativeJobTime(job.startedAt ?? job.createdAt, locale)}</dd></div><div><dt>{copy.time}</dt><dd>{jobDuration(job)}</dd></div><div><dt>{copy.description}</dt><dd>{job.description}</dd></div></dl></ui.AccordionSection>
+    <ui.AccordionSection preferenceKey="job-detail:overview" title={copy.overview} expanded><dl className="job-detail-summary"><div><dt>{copy.status}</dt><dd><JobStatusBadge locale={locale} status={job.status} /></dd></div><div><dt>{copy.started}</dt><dd>{relativeJobTime(job.startedAt ?? job.createdAt, locale)}</dd></div><div><dt>{copy.time}</dt><dd>{jobDuration(job)}</dd></div><div><dt>{copy.description}</dt><dd>{job.description}</dd></div>{overall !== undefined && <div><dt>{copy.progress}</dt><dd>{percent(overall)}</dd></div>}</dl></ui.AccordionSection>
     {tasks.length > 0 && <ui.AccordionSection preferenceKey="job-detail:tasks" title={copy.tasks} expanded>
-      <ul className="job-detail-tasks">{tasks.map(task => <li key={task.id}>
-        <div>
-          <strong title={task.label}>{task.topicTitle
-            ? `${localizedText(task.topicTitle, locale)} / ${task.id.split("/").at(-1)}`
-            : task.label}</strong>
+      <ul className="job-detail-tasks">{tasks.map(task => {
+        const label = task.topicTitle
+          ? `${localizedText(task.topicTitle, locale)} / ${task.id.split("/").at(-1)}`
+          : task.label;
+        const detail = task.details.at(-1);
+        const progress = taskProgress(task);
+        const resultRoute = task.resultRoute ?? (migration && task.status === "completed" && /^[a-z][a-z0-9_-]*\/[a-z][a-z0-9_-]*$/.test(task.id)
+          ? `/v2/topics/content-v3/${task.id.replace("/", "/quizzes/")}?tab=questions`
+          : undefined);
+        return <li key={task.id}>
+          <div className="job-detail-task-description">
+            <strong title={label}>{label}</strong>
+            {detail && <small title={detail}>{detail}</small>}
+          </div>
           <ui.ControlGroup>
             {task.startedAt && (task.status === "running" || task.finishedAt) &&
               <small aria-label={copy.time}>{jobDuration({ createdAt: task.startedAt, finishedAt: task.finishedAt })}</small>}
+            {progress !== undefined && <small aria-label={`${copy.progress} ${percent(progress)}`}>{percent(progress)}</small>}
             <JobTaskStatusBadge status={task.status} locale={locale} />
+            {resultRoute && <ui.Button variant="icon" icon={<ArrowUpRight size={16} />}
+              title={copy.viewResult} aria-label={`${copy.viewResult} · ${label}`}
+              onClick={() => onNavigate(resultRoute)} />}
           </ui.ControlGroup>
-        </div>
-        <progress aria-label={task.label} max={task.total || 100}
-          value={task.status === "completed" ? task.total || 100 : task.status === "running" && !task.total ? undefined : task.completed ?? 0} />
-        {task.details.at(-1) && <small>{task.details.at(-1)}</small>}
-      </li>)}</ul>
+          {task.status === "running" && <progress aria-label={label}
+            max={1} value={progress} />}
+        </li>;
+      })}</ul>
     </ui.AccordionSection>}
     <ui.AccordionSection preferenceKey="job-detail:logs" title={copy.logs} expanded={false} actions={<ui.Button icon={<Copy />} disabled={!logText} onClick={() => void window.getgo.copyText(logText)}>{copy.copyLogs}</ui.Button>}><pre className="job-detail-logs">{logText || copy.noLogs}</pre></ui.AccordionSection>
   </section>;

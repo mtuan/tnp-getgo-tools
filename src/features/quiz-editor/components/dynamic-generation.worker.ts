@@ -1,4 +1,5 @@
-import { questionService } from "./question-service";
+import { questionContentDifferences, questionContentMatchResult } from "../domain/question-comparison";
+import { formatAuthoringChoice, questionService } from "./question-service";
 import type {
   DynamicGenerationWorkerRequest,
   DynamicGenerationWorkerResponse,
@@ -12,6 +13,18 @@ self.onmessage = async (event: MessageEvent<DynamicGenerationWorkerRequest>) => 
       event.data.original,
       event.data.quizSharedCode,
     );
+    if (event.data.validate && !generated.question?.answer?.type)
+      throw new Error("Generated question has no answer type.");
+    if (event.data.validate && event.data.original) {
+      const original = questionService.loadStatic(event.data.record).question;
+      const match = questionContentMatchResult(generated.question, original, formatAuthoringChoice);
+      if (!match.english && !match.vietnamese && !match.presentationOnly) {
+        const differences = questionContentDifferences(generated.question, original, formatAuthoringChoice)
+          .slice(0, 8).map(({ path, dynamicValue, staticValue }) =>
+            `${path}: expected ${String(JSON.stringify(staticValue)).slice(0, 400)}, got ${String(JSON.stringify(dynamicValue)).slice(0, 400)}`);
+        throw new Error(`Original parameters did not reproduce the static question. ${differences.join("\n")}`);
+      }
+    }
     response = { id: event.data.id, ok: true, generated };
   } catch (cause) {
     const error = cause instanceof Error ? cause : new Error(String(cause));

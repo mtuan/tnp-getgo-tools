@@ -53,7 +53,7 @@ export function registerAiIpc(ipcMain: IpcMain, localAi: LocalAiService, jobs: A
   ipcMain.handle("ai:question-job:start", (_event, input: unknown) => {
     if (!input || typeof input !== "object") throw new Error("Invalid dynamic question AI job.");
     const value = input as Record<string, unknown>;
-    if (!(["generate", "regenerate", "fix", "answer", "pdf-reimport", "content-v3-migration"] as unknown[]).includes(value.operation))
+    if (!(["generate", "regenerate", "fix", "answer", "revise-static", "pdf-reimport", "content-v3-migration"] as unknown[]).includes(value.operation))
       throw new Error("Invalid dynamic question AI operation.");
     if (!value.question || typeof value.question !== "object" || Array.isArray(value.question))
       throw new Error("A local question record is required.");
@@ -62,12 +62,16 @@ export function registerAiIpc(ipcMain: IpcMain, localAi: LocalAiService, jobs: A
     if (typeof value.instructions !== "string") throw new Error("AI instructions must be text.");
     if (typeof value.route !== "string" || !value.route.startsWith("/v2/")
       || (value.operation === "content-v3-migration"
-        ? !/^\/v2\/topics\/content(?:\/[a-z][a-z0-9_-]*)?$/.test(value.route)
+        ? value.route !== "/v2/topics/content?scope=filtered" && !/^\/v2\/topics\/content(?:\/[a-z][a-z0-9_-]*)?$/.test(value.route)
         : value.operation === "pdf-reimport"
         ? !/^\/v2\/topics\/content\/[a-z0-9_-]+\/quizzes\/[a-z0-9_-]+$/.test(value.route)
+        : value.operation === "revise-static"
+        ? !/^\/v2\/topics\/content(?:-v3)?\/[^/?#]+\/quizzes\/[^/?#]+\/[^/?#]+\/static$/.test(value.route)
         : value.operation === "answer" ? value.route.endsWith("/dynamic") : !value.route.endsWith("/dynamic")))
-      throw new Error(value.operation === "answer" ? "A canonical question review route is required." : "A canonical dynamic-question route is required.");
-    if ((value.operation === "answer" || value.operation === "pdf-reimport") && typeof value.manifestPath !== "string")
+      throw new Error(value.operation === "revise-static" ? "A canonical static-question route is required." : value.operation === "answer" ? "A canonical question review route is required." : "A canonical dynamic-question route is required.");
+    if (value.operation === "revise-static" && value.regenerateStatic !== undefined && typeof value.regenerateStatic !== "boolean")
+      throw new Error("Invalid static question revision mode.");
+    if ((value.operation === "answer" || value.operation === "revise-static" || value.operation === "pdf-reimport") && typeof value.manifestPath !== "string")
       throw new Error("The quiz manifest path is required to answer a static question.");
     if (value.operation === "fix" && (!value.currentSummary || typeof value.currentSummary !== "object" || Array.isArray(value.currentSummary)))
       throw new Error("The current dynamic-question summary is required for a fix.");

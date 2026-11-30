@@ -2,6 +2,7 @@
   "contentV3Migration": {
     "workspaceUnavailable": "V3 requires a restart of GetGo Tools. If a migration is running, let it finish first.",
     "all": "Migrate all topics to v3",
+    "filtered": "Migrate filtered topics to v3",
     "topic": "Migrate this topic to v3",
     "queued": "V3 migration queued. Follow progress in Jobs."
   },
@@ -64,7 +65,7 @@
     "iosSimulatorDescription": "Run the iOS app in Apple Simulator.", "androidSimulatorDescription": "Run the Android app in an emulator.", "connectedDeviceDescription": "Build, install, and launch on a connected device.",
     "runSimulator": "Run simulator", "runDevice": "Run on device", "testFlight": "Deploy to TestFlight", "internalTesting": "Deploy to Internal testing", "running": "Running", "otherNativeRunning": "Another native job is running. These actions will unlock when it finishes.",
     "testFlightDescription": "Create and upload the production iOS test build to App Store Connect.", "internalTestingDescription": "Create and upload the production Android test build to Google Play Internal testing.", "storeBuildNote": "Uses the production environment and store signing configuration.",
-    "jobsTitle": "v2 jobs", "jobsDescription": "Monitor and control local, environment, topic, iOS, and Android work from one job queue.", "target": "Target", "refresh": "Refresh", "cancelJob": "Cancel job", "retryJob": "Retry job", "deleteJob": "Delete job", "viewResult": "View result", "aiQuestionJob": "{operation} question", "aiQuestionJobDescription": "Question {number} · {quiz}", "aiFixOperation": "Fix dynamic", "aiRegenerateOperation": "Regenerate dynamic", "aiGenerateOperation": "Generate dynamic", "aiAnswerOperation": "Answer static",
+    "jobsTitle": "v2 jobs", "jobsDescription": "Monitor and control local, environment, topic, iOS, and Android work from one job queue.", "target": "Target", "refresh": "Refresh", "cancelJob": "Cancel job", "retryJob": "Retry job", "deleteJob": "Delete job", "viewResult": "View result", "aiQuestionJob": "{operation} question", "aiQuestionJobDescription": "Question {number} · {quiz}", "aiFixOperation": "Fix dynamic", "aiRegenerateOperation": "Regenerate dynamic", "aiGenerateOperation": "Generate dynamic", "aiReviseStaticOperation": "Revise static", "aiAnswerOperation": "Answer static",
     "productionDeployConfirm": "Deploy {job} to production? This changes the live environment.", "productionTopicConfirm": "Deploy this topic and its reviewed quizzes to production Firebase?", "storeDeployConfirm": "Start the production-signed upload to {destination}?"
   },
   "accessPolicy": {
@@ -236,6 +237,11 @@
     "staticNavigateUnsaved": "Discard unsaved changes and open another question?",
     "dynamicEditPageTitle": "Dynamic",
     "aiAction": "AI",
+    "aiStaticFixing": "Fixing static question…",
+    "aiStaticRegenerating": "Regenerating static question…",
+    "aiStaticInstructions": "What should the AI change?",
+    "aiStaticPlaceholder": "Describe the changes to the static question…",
+    "aiStaticFixAction": "Fix question",
     "aiFixTitle": "Fix AI code",
     "aiFixInstructions": "What should the AI fix?",
     "aiFixPlaceholder": "Describe the code change…",

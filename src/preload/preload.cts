@@ -328,6 +328,15 @@ const api: DesktopApi = {
     ipcRenderer.invoke("ai-migration:topics:start", input),
   getAiMigrationJobs: () => ipcRenderer.invoke("ai-migration:list"),
   startDynamicQuestionAiJob: (input) => ipcRenderer.invoke("ai:question-job:start", input),
+  onDynamicValidation: (handler: (input: import("../shared/domain/models.js").DynamicValidationInput) =>
+    Promise<import("../shared/domain/models.js").DynamicValidationResult>) => {
+    ipcRenderer.on("ai:validate-dynamic-preview", (_event, id, input) => {
+      void Promise.resolve().then(() => handler(input)).then(
+        result => ipcRenderer.send("ai:dynamic-preview-validation-result", id, result),
+        error => ipcRenderer.send("ai:dynamic-preview-validation-result", id, null, String(error)),
+      );
+    });
+  },
   getDynamicQuestionAiJobs: () => ipcRenderer.invoke("ai:question-job:list"),
   getDynamicQuestionAiJob: (jobId) => ipcRenderer.invoke("ai:question-job:get", jobId),
   resolveDynamicQuestionAiJobDraft: (jobId, resolution) =>

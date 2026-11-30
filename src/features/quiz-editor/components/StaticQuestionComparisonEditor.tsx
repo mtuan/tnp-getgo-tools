@@ -17,6 +17,7 @@ export function StaticQuestionComparisonEditor({
   supportedLanguages,
   locale,
   actions,
+  editingDisabled,
   onChange,
 }: {
   record: ContestQuizQuestionRecord;
@@ -26,6 +27,7 @@ export function StaticQuestionComparisonEditor({
   supportedLanguages: Array<"en" | "vi">;
   locale: AppSettings["locale"];
   actions?: ReactNode;
+  editingDisabled?: boolean;
   onChange(record: ContestQuizQuestionRecord): void;
 }) {
   const copy = (locale === "vi" ? vi : en).quizCompare;
@@ -51,15 +53,17 @@ export function StaticQuestionComparisonEditor({
     <div className="advanced-question-layout is-comparison-layout static-question-comparison-layout">
       <div className="advanced-question-editors">
         {actions && <div className="static-question-editor-actions">{actions}</div>}
-        <StaticQuestionEditor
-          record={record}
-          manifestPath={manifestPath}
-          supportedLanguages={supportedLanguages}
-          showPreview={false}
-          locale={locale}
-          onChange={onChange}
-          onFeedbackSave={updateFeedback}
-        />
+        <div inert={editingDisabled} style={{ display: "contents" }}>
+          <StaticQuestionEditor
+            record={record}
+            manifestPath={manifestPath}
+            supportedLanguages={supportedLanguages}
+            showPreview={false}
+            locale={locale}
+            onChange={onChange}
+            onFeedbackSave={updateFeedback}
+          />
+        </div>
       </div>
       <div className="advanced-question-sidebar">
         <ui.Panel className="question-preview-panel" title={copy.staticPanel}>

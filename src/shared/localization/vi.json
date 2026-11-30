@@ -2,6 +2,7 @@
   "contentV3Migration": {
     "workspaceUnavailable": "Cần khởi động lại GetGo Tools để mở V3. Nếu đang chuyển dữ liệu, hãy chờ tác vụ hoàn tất.",
     "all": "Chuyển tất cả chủ đề sang v3",
+    "filtered": "Chuyển chủ đề đã lọc sang v3",
     "topic": "Chuyển chủ đề này sang v3",
     "queued": "Đã xếp hàng chuyển sang v3. Theo dõi trong mục Công việc."
   },
@@ -63,7 +64,7 @@
     "iosSimulatorDescription": "Chạy ứng dụng iOS trong Apple Simulator.", "androidSimulatorDescription": "Chạy ứng dụng Android trong trình giả lập.", "connectedDeviceDescription": "Build, cài đặt và chạy trên thiết bị kết nối.",
     "runSimulator": "Chạy trình mô phỏng", "runDevice": "Chạy trên thiết bị", "testFlight": "Triển khai lên TestFlight", "internalTesting": "Triển khai lên Internal testing", "running": "Đang chạy", "otherNativeRunning": "Một công việc native khác đang chạy. Các thao tác sẽ mở lại khi công việc hoàn tất.",
     "testFlightDescription": "Tạo và tải bản iOS production để kiểm thử lên App Store Connect.", "internalTestingDescription": "Tạo và tải bản Android production để kiểm thử lên Google Play Internal testing.", "storeBuildNote": "Sử dụng môi trường production và cấu hình ký của store.",
-    "jobsTitle": "Công việc v2", "jobsDescription": "Theo dõi và điều khiển công việc cục bộ, môi trường, chủ đề, iOS và Android trong một hàng đợi.", "target": "Đích", "refresh": "Làm mới", "cancelJob": "Hủy công việc", "retryJob": "Thử lại", "deleteJob": "Xóa công việc", "viewResult": "Xem kết quả", "aiQuestionJob": "{operation} câu hỏi", "aiQuestionJobDescription": "Câu hỏi {number} · {quiz}", "aiFixOperation": "Sửa động", "aiRegenerateOperation": "Tạo lại động", "aiGenerateOperation": "Tạo động", "aiAnswerOperation": "Trả lời tĩnh",
+    "jobsTitle": "Công việc v2", "jobsDescription": "Theo dõi và điều khiển công việc cục bộ, môi trường, chủ đề, iOS và Android trong một hàng đợi.", "target": "Đích", "refresh": "Làm mới", "cancelJob": "Hủy công việc", "retryJob": "Thử lại", "deleteJob": "Xóa công việc", "viewResult": "Xem kết quả", "aiQuestionJob": "{operation} câu hỏi", "aiQuestionJobDescription": "Câu hỏi {number} · {quiz}", "aiFixOperation": "Sửa động", "aiRegenerateOperation": "Tạo lại động", "aiGenerateOperation": "Tạo động", "aiReviseStaticOperation": "Chỉnh sửa câu hỏi tĩnh", "aiAnswerOperation": "Trả lời tĩnh",
     "productionDeployConfirm": "Triển khai {job} lên production? Thao tác này thay đổi môi trường đang hoạt động.", "productionTopicConfirm": "Triển khai chủ đề này và các bài học đã duyệt lên Firebase production?", "storeDeployConfirm": "Bắt đầu tải bản ký production lên {destination}?"
   },
   "accessPolicy": {
@@ -235,6 +236,11 @@
     "staticNavigateUnsaved": "Bỏ các thay đổi chưa lưu và mở câu hỏi khác?",
     "dynamicEditPageTitle": "Động",
     "aiAction": "AI",
+    "aiStaticFixing": "Đang sửa câu hỏi tĩnh…",
+    "aiStaticRegenerating": "Đang tạo lại câu hỏi tĩnh…",
+    "aiStaticInstructions": "AI cần thay đổi gì?",
+    "aiStaticPlaceholder": "Mô tả thay đổi cho câu hỏi tĩnh…",
+    "aiStaticFixAction": "Sửa câu hỏi",
     "aiFixTitle": "Sửa mã AI",
     "aiFixInstructions": "AI cần sửa gì?",
     "aiFixPlaceholder": "Mô tả thay đổi cần sửa…",

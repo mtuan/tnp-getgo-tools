@@ -4,6 +4,7 @@ import type { GeneratedQuestion } from "./question-service";
 export type DynamicGenerationInput = {
   record: ContestQuizQuestionRecord;
   original: boolean;
+  validate?: boolean;
   quizSharedCode: string;
 };
 

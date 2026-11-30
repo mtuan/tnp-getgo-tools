@@ -290,19 +290,27 @@ export function ManagerHeaderControls(context: Context) {
   };
   if (!topicMode) return null;
   const migrationCopy = (locale === "vi" ? vi : en).contentV3Migration;
-  const migrateToV3 = (topicId?: string) => void runButtonAction("migrate-to-v3", async () => {
+  const filteredTopicIds = !isContest && hasTopicFilters
+    ? (context.visibleContests as Array<{ id: string }>).map(topic => topic.id)
+    : undefined;
+  const migrateToV3 = (topicId?: string, topicIds?: string[]) => void runButtonAction("migrate-to-v3", async () => {
     await window.getgo.startDynamicQuestionAiJob({
       operation: "content-v3-migration",
-      route: topicId ? `/v2/topics/content/${topicId}` : "/v2/topics/content",
+      route: topicId ? `/v2/topics/content/${topicId}` : topicIds ? "/v2/topics/content?scope=filtered" : "/v2/topics/content",
       question: { question_no: "" },
-      context: { title: topicId ? selectedContest?.title ?? topicId : migrationCopy.all },
+      context: {
+        title: topicId ? selectedContest?.title ?? topicId : topicIds ? migrationCopy.filtered : migrationCopy.all,
+        ...(topicIds ? { topicIds } : {}),
+      },
       instructions: "",
     });
     toast.show({ title: migrationCopy.queued });
   });
   const items: ui.ActionMenuItem[] = [
     ...(context.version === "v2" ? [
-      { id: "migrate-all-v3", label: migrationCopy.all, icon: RefreshCw, onSelect: () => migrateToV3() },
+      { id: "migrate-all-v3", label: filteredTopicIds ? migrationCopy.filtered : migrationCopy.all,
+        icon: RefreshCw, disabled: filteredTopicIds?.length === 0,
+        onSelect: () => migrateToV3(undefined, filteredTopicIds) },
       ...(selectedTopic ? [{ id: "migrate-topic-v3", label: migrationCopy.topic, icon: RefreshCw, onSelect: () => migrateToV3(selectedTopic.id) }] : []),
     ] : []),
     ...(selectedTopic?.src ? [{ id: "view-source", label: "View source", icon: ExternalLink, onSelect: () => void runButtonAction("view-source", () => window.getgo.openContentSource(selectedTopic.src!, selectedTopic.filePath)) }] : []),

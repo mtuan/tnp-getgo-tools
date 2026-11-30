@@ -18,8 +18,10 @@ export type PromptlessDynamicAiCopy = {
 };
 
 export function PromptlessDynamicAiAction({ locale, commandHeld, instructions,
-  onInstructionsChange, onFix, onRegenerate, hasLastResult, onLastResult }: {
+  onInstructionsChange, onFix, onRegenerate, hasLastResult, onLastResult, staticQuestion = false, disabled = false }: {
   locale: AppSettings["locale"];
+  staticQuestion?: boolean;
+  disabled?: boolean;
   commandHeld: boolean;
   instructions: string;
   onInstructionsChange(value: string): void;
@@ -31,17 +33,17 @@ export function PromptlessDynamicAiAction({ locale, commandHeld, instructions,
   const localized = (locale === "vi" ? vi : en).quizCompare;
   const copy: PromptlessDynamicAiCopy = {
     action: localized.aiAction,
-    fixTitle: localized.aiFixTitle,
-    fixInstructions: localized.aiFixInstructions,
-    fixPlaceholder: localized.aiFixPlaceholder,
-    fixAction: localized.aiFixAction,
+    fixTitle: staticQuestion ? localized.aiStaticInstructions : localized.aiFixTitle,
+    fixInstructions: staticQuestion ? localized.aiStaticInstructions : localized.aiFixInstructions,
+    fixPlaceholder: staticQuestion ? localized.aiStaticPlaceholder : localized.aiFixPlaceholder,
+    fixAction: staticQuestion ? localized.aiStaticFixAction : localized.aiFixAction,
     regenerateAction: localized.aiRegenerateAction,
     regenerateHint: localized.aiRegenerateHint,
     cancel: localized.aiCancel,
     lastResult: localized.lastAiResult,
   };
   return <ui.Popover label={copy.fixTitle} className="dynamic-ai-action-popover" width={380}
-    trigger={(props) => <ui.Button {...props} icon={<Sparkles size={15} />} type="button" variant="solid"
+    trigger={(props) => <ui.Button {...props} icon={<Sparkles size={15} />} type="button" variant="solid" disabled={disabled}
       onClick={(event) => {
         if (event.metaKey || commandHeld) onRegenerate();
         else props.onClick();

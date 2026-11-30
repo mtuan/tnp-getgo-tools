@@ -2,18 +2,23 @@ import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import type {
+  ContestQuizQuestionRecord,
+  StaticQuestionAnswerResult,
   DynamicQuestionAiJob,
   DynamicQuestionAiJobInput,
   DynamicQuestionAiJobsSnapshot,
 } from "../../../shared/domain/models.js";
+import { applyAiAnswer } from "../../quiz-editor/domain/apply-ai-answer.js";
 import { LocalAiService, type LocalAiConfiguration } from "./local-ai.js";
 import { CodexCliAiProvider } from "./codex-cli-ai.js";
 import { reimportPdfQuiz } from "./pdf-quiz-reimport.js";
+import type { DynamicPreviewValidator } from "./dynamic-preview-validation.js";
 import { hydrateV3MigrationTopicTitles, migrateContentV3 } from "./content-v3-migration.js";
 import { pdfImportSteps, trackPdfImport } from "./pdf-import-progress.js";
 import { imageAssetPath } from "../../../shared/domain/image-asset-reference.js";
-import { contentTopicsRoot } from "../../topics/repository/content-source.js";
-import { markContentV2QuizDeprecated } from "../../topics/repository/content-v2-repository.js";
+import { v2StaticQuestionEditRoute } from "../../v2/domain/v2-static-question-route.js";
+import { contentTopicsRoot, withContentDataset } from "../../topics/repository/content-source.js";
+import { contentTopicDirectory, markContentV2QuizDeprecated } from "../../topics/repository/content-v2-repository.js";
 import { resolveQuizSourcePdfPath } from "../../topics/main/pdf-source-extraction.js";
 
 type StoredState = { jobs: DynamicQuestionAiJob[] };
@@ -29,6 +34,7 @@ export class DynamicQuestionAiJobManager {
     private readonly userDataPath: string,
     private readonly configuration: LocalAiConfiguration,
     private readonly repositoryRoot?: () => Promise<string>,
+    private readonly validatePreview?: DynamicPreviewValidator,
   ) {}
 
   private get filePath() {
@@ -112,11 +118,19 @@ export class DynamicQuestionAiJobManager {
   }
 
   private async enqueue(input: DynamicQuestionAiJobInput) {
+    if (input.operation === "content-v3-migration" && (input.context.topicIds !== undefined || input.route.endsWith("?scope=filtered"))) {
+      const ids = input.context.topicIds;
+      if (input.route !== "/v2/topics/content?scope=filtered" || !Array.isArray(ids) || !ids.length
+        || !ids.every(id => typeof id === "string" && /^[a-z][a-z0-9_-]*$/.test(id)))
+        throw new Error("Select at least one valid topic for v3 migration.");
+      input = { ...input, context: { ...input.context, topicIds: [...new Set(ids)].sort() } };
+    }
     await this.ensureLoaded();
     const active = this.jobs.find((job) =>
       ["queued", "running", "paused"].includes(job.status)
       && job.input.route === input.route
-      && (input.operation !== "content-v3-migration" || job.operation === input.operation)
+      && (input.operation !== "content-v3-migration" || (job.operation === input.operation
+        && JSON.stringify(job.input.context.topicIds) === JSON.stringify(input.context.topicIds)))
     );
     if (active) return structuredClone(active);
     const job: DynamicQuestionAiJob = {
@@ -193,9 +207,11 @@ export class DynamicQuestionAiJobManager {
     try {
       const input = job.input;
       if (input.operation === "content-v3-migration") {
-        const match = /^\/v2\/topics\/content(?:\/([a-z][a-z0-9_-]*))?$/.exec(input.route);
+        const match = /^\/v2\/topics\/content(?:\/([a-z][a-z0-9_-]*)|\?scope=filtered)?$/.exec(input.route);
         if (!match || !this.repositoryRoot) throw new Error("The source topic route is invalid.");
-        await migrateContentV3(await this.repositoryRoot(), match[1], job, codex, () => this.persist());
+        const selected = input.context.topicIds as string[] | undefined;
+        if (!this.validatePreview) throw new Error("Dynamic question preview validation is unavailable.");
+        await migrateContentV3(await this.repositoryRoot(), match[1] ? [match[1]] : selected, job, codex, this.validatePreview, () => this.persist());
         if (job.status === "running") job.status = "completed";
         return;
       }
@@ -206,11 +222,16 @@ export class DynamicQuestionAiJobManager {
         job.status = "completed";
         return;
       }
-      job.result = input.operation === "answer"
+      job.result = input.operation === "answer" || input.operation === "revise-static"
         ? await service.answerStaticQuestion({
             question: input.question,
             context: input.context,
             imagePaths: await this.resolveQuestionImages(input),
+            revisionInstruction: input.operation === "revise-static"
+              ? input.regenerateStatic
+                ? ["Regenerate the wording and bilingual solution from the supplied question and images. Correct any errors.", input.instructions].filter(Boolean).join("\n\n")
+                : input.instructions
+              : undefined,
           })
         : input.operation === "fix"
         ? await service.fixDynamicQuestion({
@@ -228,6 +249,8 @@ export class DynamicQuestionAiJobManager {
             instructions: input.instructions || undefined,
             provider: "codex-cli",
           });
+      if (input.operation === "revise-static")
+        applyAiAnswer(input.question as ContestQuizQuestionRecord, job.result as StaticQuestionAnswerResult);
       if (job.status === "running") {
         job.status = "completed";
         for (const previous of this.jobs) {
@@ -256,10 +279,25 @@ export class DynamicQuestionAiJobManager {
     const references = Array.isArray(input.question.image_datas)
       ? input.question.image_datas.filter((value): value is string => typeof value === "string" && value.startsWith("asset:"))
       : [];
-    const quizDirectory = path.dirname(input.manifestPath);
+    if (input.operation === "revise-static") {
+      const answer = input.question.answer as { choices?: Record<string, unknown> } | undefined;
+      for (const value of Object.values(answer?.choices ?? {})) {
+        if (typeof value === "string" && value.startsWith("asset:")) references.push(value);
+      }
+    }
+    let quizDirectory = path.dirname(input.manifestPath);
+    if (input.operation === "revise-static") {
+      const route = v2StaticQuestionEditRoute(input.route);
+      if (!route || !this.repositoryRoot || !/^[a-z][a-z0-9_-]*$/.test(route.quizId))
+        throw new Error("The static question quiz is unavailable.");
+      const root = await this.repositoryRoot();
+      quizDirectory = await withContentDataset(root, route.dataset, async () =>
+        path.join(contentTopicDirectory(root, route.topicId), "quizzes", route.quizId));
+      await fs.access(path.join(quizDirectory, "quiz.json"));
+    }
     const topicDirectory = path.resolve(quizDirectory, "../..");
     const resolved: string[] = [];
-    for (const reference of references) {
+    for (const reference of new Set(references)) {
       const relativePath = imageAssetPath(reference);
       if (!relativePath || path.isAbsolute(relativePath) || relativePath.split(/[\\/]/).includes(".."))
         throw new Error(`Invalid question image reference: ${reference}`);

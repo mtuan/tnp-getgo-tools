@@ -4,9 +4,11 @@ import type { DynamicQuestionAiJob } from "../../../shared/domain/models.js";
 import { contentTopicsRoot, getGoContentSource } from "../../topics/repository/content-source.js";
 import { resolveContentV2QuizSourcePdf } from "../../topics/repository/content-v2-repository.js";
 import { createJobTask, finishJobTask, startJobTask } from "../../jobs/main/job-task-tracker.js";
+import type { DynamicPreviewValidator } from "./dynamic-preview-validation.js";
 import type { CodexCliAiProvider } from "./codex-cli-ai.js";
+import { pdfImportSteps } from "./pdf-import-progress.js";
 import { reimportPdfQuiz } from "./pdf-quiz-reimport.js";
-import { generateV3DynamicQuestions, hasCompleteV3DynamicQuestions } from "./content-v3-dynamic.js";
+import { generateV3DynamicQuestions, hasCompleteV3DynamicQuestions, validateV3DynamicQuestions } from "./content-v3-dynamic.js";
 import type { LocalizedText } from "../../../shared/domain/localized-text.js";
 
 function topicDisplayTitle(value: unknown): LocalizedText | undefined {
@@ -37,7 +39,7 @@ async function folders(directory: string) {
     .map(entry => entry.name).sort();
 }
 
-async function groupedTopicDirectory(root: string, topic: string, contestId: unknown) {
+async function groupedTopicDirectory(root: string, topic: string, contestId: unknown, moveLegacy = false) {
   const family = typeof contestId === "string" && /^[a-z][a-z0-9_-]*$/i.test(contestId)
     ? contestId : topic.split("-")[0];
   const familyFolder = family.toUpperCase();
@@ -57,6 +59,7 @@ async function groupedTopicDirectory(root: string, topic: string, contestId: unk
   if (existing.length > 1)
     throw new Error(`Multiple v3 folders exist for ${topic}. Resolve the duplicate before migrating.`);
   const [previous] = existing;
+  if (!moveLegacy) return previous ?? destination;
   if (previous && previous !== destination) {
     await fs.mkdir(group, { recursive: true });
     await fs.rename(previous, destination);
@@ -65,21 +68,26 @@ async function groupedTopicDirectory(root: string, topic: string, contestId: unk
 }
 
 export async function migrateContentV3(
-  root: string, topicId: string | undefined, job: DynamicQuestionAiJob,
-  codex: CodexCliAiProvider, persist: () => Promise<void>,
+  root: string, topicIds: string[] | undefined, job: DynamicQuestionAiJob,
+  codex: CodexCliAiProvider, validatePreview: DynamicPreviewValidator, persist: () => Promise<void>,
 ) {
   if (getGoContentSource() !== "content-v2")
     throw new Error("V3 migration requires content-v2 as the configured source.");
   const sourceRoot = contentTopicsRoot(root);
   const destinationRoot = path.join(root, "content-v3");
   const cancelled = () => job.status !== "running";
-  job.logs = [];
+  const completedTasks = (job.steps ?? []).filter(task => task.status === "completed");
+  job.steps = completedTasks;
+  job.logs ??= [];
   const log = (message: string, stream: "system" | "stderr" = "system") =>
     job.logs!.push({ timestamp: new Date().toISOString(), stream, message });
   log("Scanning topics and quizzes for source PDFs.");
   await persist();
   const entries = [];
-  for (const topic of topicId ? [topicId] : await folders(sourceRoot)) {
+  const completedIds = new Set(completedTasks.map(task => task.id));
+  let failed = 0;
+  for (const topic of topicIds ?? await folders(sourceRoot)) {
+    if (cancelled()) return;
     const directory = path.join(sourceRoot, topic);
     const metadata = JSON.parse(await fs.readFile(path.join(directory, "topic.json"), "utf8")) as { deprecated?: boolean; title?: unknown; contestId?: unknown };
     if (metadata.deprecated === true) {
@@ -91,18 +99,51 @@ export async function migrateContentV3(
       throw error;
     });
     const topicTitle = topicDisplayTitle(metadata.title);
-    entries.push(...quizzes.map(quiz => ({
-      topic, quiz, directory, contestId: metadata.contestId,
-      task: { ...createJobTask(`${topic}/${quiz}`, `${topic} / ${quiz}`), topicTitle },
-    })));
+    let scanDestination: string | undefined;
+    for (const quiz of quizzes) {
+      if (cancelled()) return;
+      const key = `${topic}/${quiz}`;
+      if (completedIds.has(key)) continue;
+      const manifest = path.join(directory, "quizzes", quiz, "quiz.json");
+      try {
+        const quizMetadata = JSON.parse(await fs.readFile(manifest, "utf8")) as { deprecated?: boolean };
+        if (quizMetadata.deprecated === true) {
+          log(`${key}: skipped deprecated quiz.`);
+          continue;
+        }
+        if (!await resolveContentV2QuizSourcePdf(root, topic, quiz)) {
+          log(`${key}: skipped because no source PDF was found.`);
+          continue;
+        }
+        scanDestination ??= await groupedTopicDirectory(destinationRoot, topic, metadata.contestId);
+        const destination = path.join(scanDestination, "quizzes", quiz);
+        const existing = await fs.stat(path.join(destination, "quiz.json")).then(() => true, error => {
+          if (error.code === "ENOENT") return false;
+          throw error;
+        });
+        if (existing && await hasCompleteV3DynamicQuestions(destination)) {
+          log(`${key}: skipped because the V3 quiz already has validated dynamic code.`);
+          continue;
+        }
+        entries.push({
+          topic, quiz, directory, manifest, existing, contestId: metadata.contestId,
+          task: { ...createJobTask(key, `${topic} / ${quiz}`), topicTitle },
+        });
+      } catch (error) {
+        failed++;
+        log(`${key}: eligibility check failed. ${error instanceof Error ? error.message : String(error)}`, "stderr");
+      }
+    }
+    await persist();
   }
-  job.steps = entries.map(entry => entry.task);
-  log(`Found ${entries.length} quizzes to check.`);
+  job.steps = [...completedTasks, ...entries.map(entry => entry.task)];
+  log(`Found ${entries.length} quizzes to migrate.`);
   await persist();
-  let failed = 0;
+  const staticPhases = pdfImportSteps();
+  const phaseCount = staticPhases.length + 2;
   const copiedTopics = new Set<string>();
   const destinations = new Map<string, string>();
-  for (const { topic, quiz, directory, contestId, task } of entries) {
+  for (const { topic, quiz, directory, manifest, existing, contestId, task } of entries) {
     if (cancelled()) {
       if (task.status === "pending") finishJobTask(task, "skipped", ["Migration cancelled."]);
       continue;
@@ -114,31 +155,20 @@ export async function migrateContentV3(
       await persist();
     };
     try {
-      const manifest = path.join(directory, "quizzes", quiz, "quiz.json");
-      const metadata = JSON.parse(await fs.readFile(manifest, "utf8")) as { deprecated?: boolean };
-      if (metadata.deprecated === true) {
-        finishJobTask(task, "skipped", ["Deprecated quiz."]);
-        await note("Skipped deprecated quiz.");
-        continue;
-      }
-      if (!await resolveContentV2QuizSourcePdf(root, topic, quiz)) {
-        finishJobTask(task, "skipped", ["No source PDF."]);
-        await note("Skipped because no source PDF was found.");
-        continue;
-      }
       let topicDestination = destinations.get(topic);
       if (!topicDestination) {
-        topicDestination = await groupedTopicDirectory(destinationRoot, topic, contestId);
+        topicDestination = await groupedTopicDirectory(destinationRoot, topic, contestId, true);
         destinations.set(topic, topicDestination);
       }
       const destination = path.join(topicDestination, "quizzes", quiz);
-      const existing = await fs.access(path.join(destination, "quiz.json")).then(() => true, () => false);
-      if (existing && await hasCompleteV3DynamicQuestions(destination)) {
-        finishJobTask(task, "skipped", ["Already migrated to content-v3."]);
-        await note("Skipped: static questions and compiled dynamic code already exist in v3.");
-        continue;
-      }
       startJobTask(task);
+      task.total = 100;
+      task.completed = 0;
+      let phaseIndex = 0;
+      const updateProgress = (phase: number, fraction = 0) => {
+        const percent = (phase + Math.min(1, Math.max(0, fraction))) * 100 / phaseCount;
+        task.completed = Math.max(task.completed ?? 0, Math.min(99, percent));
+      };
       await note(existing ? "Using existing v3 quiz to fill missing dynamic code." : "Starting fresh PDF import.");
       await fs.mkdir(path.dirname(destination), { recursive: true });
       if (!copiedTopics.has(topic)) {
@@ -152,13 +182,19 @@ export async function migrateContentV3(
         copiedTopics.add(topic);
       }
       if (!existing) await reimportPdfQuiz(root, manifest, job.id, codex, cancelled, {
-        start: phase => note(`Starting ${phase}.`),
+        start: phase => {
+          phaseIndex = staticPhases.findIndex(step => step.id === phase);
+          updateProgress(phaseIndex);
+          return note(`Starting ${phase}.`);
+        },
         update: (message, completed, total) => {
-          task.completed = completed;
-          task.total = total;
+          if (completed !== undefined && total) updateProgress(phaseIndex, completed / total);
           return note(message);
         },
-        done: note,
+        done: message => {
+          updateProgress(phaseIndex + 1);
+          return note(message);
+        },
         activity: message => {
           log(`${key}: ${message}`);
           void persist().catch(error => console.error("Could not persist v3 migration activity", error));
@@ -169,12 +205,10 @@ export async function migrateContentV3(
         finishJobTask(task, "cancelled", task.details);
         continue;
       }
-      task.completed = undefined;
-      task.total = undefined;
+      updateProgress(staticPhases.length);
       await note("Static phase complete. Starting dynamic generation in batches of up to five questions.");
-      const failures = await generateV3DynamicQuestions(destination, codex, cancelled, (message, completed, total) => {
-        task.completed = completed;
-        task.total = total;
+      await generateV3DynamicQuestions(destination, codex, cancelled, (message, completed, total) => {
+        if (completed !== undefined && total) updateProgress(staticPhases.length, completed / total);
         return note(message);
       }, message => {
         if (cancelled()) return;
@@ -185,7 +219,20 @@ export async function migrateContentV3(
         finishJobTask(task, "cancelled", task.details);
         continue;
       }
-      if (failures) throw new Error(`Dynamic code is missing for ${failures} questions. Retry to fill the gaps.`);
+      const validationPhase = staticPhases.length + 1;
+      updateProgress(validationPhase);
+      await note("Dynamic generation complete. Testing original and random parameters.");
+      const failures = await validateV3DynamicQuestions(destination, codex, validatePreview, cancelled, (message, completed, total) => {
+        if (total) updateProgress(validationPhase, completed / total);
+        return note(message);
+      });
+      if (cancelled()) {
+        finishJobTask(task, "cancelled", task.details);
+        continue;
+      }
+      task.resultRoute = `/v2/topics/content-v3/${topic}/quizzes/${quiz}?tab=questions`;
+      if (failures) throw new Error(`${failures} dynamic questions need review. Open the V3 quiz to see the saved validation errors.`);
+      task.completed = task.total;
       finishJobTask(task, "completed", task.details);
       await note(`Saved to ${path.relative(root, destination)}.`);
     } catch (error) {
@@ -196,5 +243,5 @@ export async function migrateContentV3(
       await persist();
     }
   }
-  if (failed) throw new Error(`${failed} quizzes failed. See the individual task logs. Successful imports are available in content-v3.`);
+  if (failed) throw new Error(`${failed} quizzes failed. See the job logs for details. Successful imports are available in content-v3.`);
 }

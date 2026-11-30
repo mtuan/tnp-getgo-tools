@@ -4,7 +4,8 @@ import { currentQuizBuilderApiVersion, type ContestQuizQuestionRecord } from "..
 import { competitionQuestionV2Schema, contentV2QuizSchema } from "../../topics/domain/content-v2.js";
 import { codexQuestionGeneratorMarker } from "../domain/bulk-question-generation.js";
 import { compileDynamicQuestion } from "./dynamic-question-compiler.js";
-import { buildDynamicQuestionAiRequest, validateDynamicQuestionProposal } from "@tnp/getgo-logics/authoring";
+import { buildDynamicQuestionAiRequest, GetGoDynamicQuestionAiService, validateDynamicQuestionProposal } from "@tnp/getgo-logics/authoring";
+import type { DynamicPreviewValidator } from "./dynamic-preview-validation.js";
 import type { CodexCliAiProvider } from "./codex-cli-ai.js";
 import { sanitizeQuestionForAi } from "../domain/ai-question-sanitizer.js";
 
@@ -21,7 +22,7 @@ export async function hasCompleteV3DynamicQuestions(directory: string) {
     const question = competitionQuestionV2Schema.parse(
       JSON.parse(await fs.readFile(path.join(directory, "questions", name), "utf8")),
     );
-    if (!question.dynamic?.compiledJs?.trim()) return false;
+    if (!question.dynamic?.compiledJs?.trim() || question.dynamicValidation?.status !== "passed") return false;
   }
   return true;
 }
@@ -86,6 +87,7 @@ export async function generateV3DynamicQuestions(
     if (cancelled()) break;
     const index = start + offset;
     const id = question.id;
+    let source = question.dynamic;
     try {
       if (question.dynamic?.compiledJs?.trim()) {
         await update(`Kept existing dynamic code for ${id}.`, index + 1, files.length);
@@ -100,24 +102,134 @@ export async function generateV3DynamicQuestions(
         paramsGeneratorTs: paramsGeneratorTs.includes(codexQuestionGeneratorMarker) ? paramsGeneratorTs : `${codexQuestionGeneratorMarker}\n${paramsGeneratorTs}`,
         questionGeneratorTs, originParamsTs, explanationGeneratorTs,
       };
+      source = code;
       const compiledJs = await compileDynamicQuestion({ ...record, advancedDynamic: code });
       if (cancelled()) break;
       const next = {
         ...raw, authoringMode: "advanced-dynamic",
         dynamic: { ...code, compiledJs, quizBuilderApiVersion: currentQuizBuilderApiVersion },
       };
-      competitionQuestionV2Schema.parse(next);
-      await fs.writeFile(file + ".tmp", JSON.stringify(next, null, 2) + "\n");
-      await fs.rename(file + ".tmp", file);
+      await writeQuestion(file, next);
       await update(`Saved compiled dynamic code for ${id}.`, index + 1, files.length);
     } catch (error) {
       if (cancelled()) break;
       failures++;
-      await update(`Review ${id}: dynamic generation failed. Static question retained. ${error instanceof Error ? error.message : String(error)}`, index + 1, files.length);
+      const message = errorMessage(error);
+      await writeQuestion(file, { ...raw, ...unreviewedDynamic(question),
+        ...(source ? { dynamic: source, authoringMode: "advanced-dynamic" } : {}),
+        dynamicValidation: { status: "error", diagnostics: [`Generation: ${message}`] },
+      });
+      await update(`Review ${id}: dynamic generation failed. Static question retained. ${message}`, index + 1, files.length);
     }
     }
   }
   return failures;
+}
+
+function errorMessage(error: unknown) {
+  return error instanceof Error ? error.message : String(error);
+}
+
+async function writeQuestion(file: string, question: unknown) {
+  competitionQuestionV2Schema.parse(question);
+  await fs.writeFile(file + ".tmp", JSON.stringify(question, null, 2) + "\n");
+  await fs.rename(file + ".tmp", file);
+}
+
+export async function validateV3DynamicQuestions(
+  directory: string, codex: CodexCliAiProvider, validatePreview: DynamicPreviewValidator,
+  cancelled: () => boolean,
+  update: (message: string, completed: number, total: number) => Promise<void>,
+) {
+  const quiz = contentV2QuizSchema.parse(JSON.parse(await fs.readFile(path.join(directory, "quiz.json"), "utf8")));
+  if (quiz.type !== "competition-paper") return 0;
+  const files = await questionFiles(directory);
+  const service = new GetGoDynamicQuestionAiService(codex);
+  let failures = 0;
+  for (const [index, name] of files.entries()) {
+    if (cancelled()) break;
+    const file = path.join(directory, "questions", name);
+    const raw = JSON.parse(await fs.readFile(file, "utf8"));
+    const question = competitionQuestionV2Schema.parse(raw);
+    const { id, dynamic } = question;
+    if (!dynamic) {
+      if (question.dynamicValidation?.status !== "error")
+        await writeQuestion(file, { ...raw, ...unreviewedDynamic(question), dynamicValidation: { status: "error", diagnostics: ["No dynamic source is available to validate."] } });
+      failures++;
+      await update(`Review ${id}: no compiled dynamic code.`, index + 1, files.length);
+      continue;
+    }
+    if (question.dynamicValidation?.status === "passed") {
+      await update(`Kept validated dynamic code for ${id}.`, index + 1, files.length);
+      continue;
+    }
+    const original = toRecord(question);
+    const validate = (code: NonNullable<ContestQuizQuestionRecord["advancedDynamic"]>) =>
+      validatePreview({ record: { ...original, advancedDynamic: code }, quizSharedCode: quiz.sharedCode });
+    await update(`Testing ${id} with original and random parameters.`, index, files.length);
+    let result = await validate(dynamic);
+    if (result.status === "passed" && !dynamic.compiledJs) {
+      try {
+        dynamic.compiledJs = await compileDynamicQuestion({ ...original, advancedDynamic: dynamic });
+        dynamic.quizBuilderApiVersion = currentQuizBuilderApiVersion;
+      } catch (error) {
+        result = { status: "error", diagnostics: [`Compilation: ${errorMessage(error)}`] };
+      }
+    }
+    if (cancelled()) break;
+    let candidate = dynamic;
+    if (result.status === "error") {
+      await update(`Repairing ${id} with AI: ${result.diagnostics.join(" ")}`, index, files.length);
+      const initialDiagnostics = result.diagnostics;
+      let repaired: typeof dynamic | undefined;
+      try {
+        const { paramsGeneratorTs, originParamsTs, questionGeneratorTs, explanationGeneratorTs } = dynamic;
+        const fix = await service.fixProposal({
+          originalQuestion: sanitizeQuestionForAi(original),
+          currentCode: { paramsGeneratorTs, originParamsTs, questionGeneratorTs, explanationGeneratorTs },
+          currentSummary: { parameterizedValues: [], explanation: "Generated during V3 migration.", assumptions: [], warnings: [], confidence: 0 },
+          instructions: "Repair the listed validation failures. Reproduce the original static question content and answer with original parameters. Ensure random bounds and dependent parameters are valid on every run. Preserve problem intent and assets; use a fixed template when safe variation is impossible.",
+          diagnostics: initialDiagnostics,
+          context: { contestId: quiz.topicId, quizId: quiz.id, title: quiz.title, quizDirectory: directory, questionId: id, supportedLanguages: quiz.supportedLanguages },
+        });
+        const code = { ...dynamic };
+        for (const { field, source } of fix.changes) code[field] = source;
+        if (!code.paramsGeneratorTs.includes(codexQuestionGeneratorMarker))
+          code.paramsGeneratorTs = `${codexQuestionGeneratorMarker}\n${code.paramsGeneratorTs}`;
+        repaired = { ...code, compiledJs: await compileDynamicQuestion({ ...original, advancedDynamic: code }),
+          quizBuilderApiVersion: currentQuizBuilderApiVersion };
+      } catch (error) {
+        result = { status: "error", diagnostics: [...initialDiagnostics, `AI repair: ${errorMessage(error)}`] };
+      }
+      if (cancelled()) break;
+      if (repaired) {
+        await update(`Retesting ${id} after AI repair.`, index, files.length);
+        const retest = await validate(repaired);
+        if (retest.status === "passed") {
+          result = retest;
+          candidate = repaired;
+        } else {
+          result = { status: "error", diagnostics: [...initialDiagnostics, ...retest.diagnostics.map(message => `After AI repair: ${message}`)] };
+        }
+      }
+    }
+    if (cancelled()) break;
+    await writeQuestion(file, {
+      ...raw, ...(result.status === "error" ? unreviewedDynamic(question) : {}),
+      dynamic: candidate, dynamicValidation: result,
+    });
+    if (result.status === "error") failures++;
+    await update(result.status === "passed" ? `Validated ${id}.`
+      : `Review ${id}: validation failed. ${result.diagnostics.join(" ")}`, index + 1, files.length);
+  }
+  return failures;
+}
+
+function unreviewedDynamic(question: ReturnType<typeof competitionQuestionV2Schema.parse>) {
+  return {
+    status: question.status === "reviewed" ? "pending" : question.status,
+    reviewStages: { static: question.reviewStages?.static ?? question.status === "reviewed", dynamic: false },
+  };
 }
 
 function toRecord(question: ReturnType<typeof competitionQuestionV2Schema.parse>): ContestQuizQuestionRecord {
