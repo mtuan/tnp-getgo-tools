@@ -85,7 +85,7 @@ async function loadExtraction(sourcePdf: string, extractDirectory: string): Prom
   const images: QuizSourceExtractImage[] = [];
   for (const page of document.pages) {
     for (const element of page.elements ?? []) {
-      if (element.type !== "image" || typeof element.id !== "string" || typeof element.asset !== "string" || typeof element.page !== "number") continue;
+      if (element.type !== "image" || element.role === "scanned-page" || typeof element.id !== "string" || typeof element.asset !== "string" || typeof element.page !== "number") continue;
       const assetPath = safeChild(extractDirectory, element.asset, "extracted image path");
       await fs.access(assetPath);
       images.push({
@@ -103,7 +103,7 @@ async function loadExtraction(sourcePdf: string, extractDirectory: string): Prom
     summary: {
       pages: document.summary?.pages ?? document.pages.length,
       text: document.summary?.text ?? 0,
-      images: document.summary?.image ?? images.length,
+      images: images.length,
     },
     images,
   };
@@ -122,11 +122,11 @@ async function findPython(): Promise<string> {
   throw new Error("PDF extraction requires Python with PyMuPDF installed.");
 }
 
-export async function renderSourceFigures(root: string, pdf: string, extraction: string, groupsFile: string): Promise<
+export async function renderSourceFigures(root: string, pdf: string, extraction: string, groupsFile: string, scanRegions = false): Promise<
   Array<{ anchor: string; element?: { id: string; type: "image"; asset: string; sha256: string; derivedFrom: string[] }; error?: string }>
 > {
   const script = path.join(root, "tools", "pdf-source-extractor", "render_figures.py");
-  const { stdout } = await execFileAsync(await findPython(), [script, pdf, extraction, groupsFile], {
+  const { stdout } = await execFileAsync(await findPython(), [script, pdf, extraction, groupsFile, ...(scanRegions ? ["--scan-regions"] : [])], {
     maxBuffer: 4 * 1024 * 1024,
     timeout: 60_000,
   });
