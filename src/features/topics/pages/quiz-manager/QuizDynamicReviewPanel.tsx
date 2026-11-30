@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { History, Pencil, RefreshCcw, RefreshCw, Save, SlidersHorizontal, Sparkles, X, Zap } from "lucide-react";
 import type { ContestQuizQuestionRecord } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
@@ -25,12 +25,17 @@ type Copy = InlineQuestionEditorCopy & MatchDetailsCopy & {
   originalContentMatchedDescription: string; originalContentPartiallyMatchedDescription: string;
   originalContentDifferentDescription: string; englishLanguage: string; vietnameseLanguage: string;
   originalContentPresentationMatchedDescription: string;
+  aiInstruction: string; aiInstructionDescription: string; aiInstructionPlaceholder: string;
+  aiInstructionSave: string; aiInstructionClear: string;
+  aiInstructionIgnoreImage: string; aiInstructionIgnoreImageDescription: string;
+  cancelEdit: string;
 };
 
 export function QuizDynamicReviewPanel({ locale, record, generated, staticQuestion,
   matchResult, generationError, manifestPath, hasSourcePdf, supportedLanguages,
   copy, reviewPending, reviewDisabled, onToggleReviewed, onEdit, onSaveInline,
   onSaveDraft, onGenerateDraft, aiContext, aiRoute,
+  onSaveAiInstruction,
 }: {
   locale: "en" | "vi"; record: ContestQuizQuestionRecord; generated?: GeneratedQuestion;
   staticQuestion: RuntimeQuestion; matchResult: QuestionContentMatchResult | null;
@@ -39,6 +44,7 @@ export function QuizDynamicReviewPanel({ locale, record, generated, staticQuesti
   reviewDisabled: boolean; onToggleReviewed(): void; onEdit(): void;
   onSaveInline(record: ContestQuizQuestionRecord, original: GeneratedQuestion): Promise<void>;
   onSaveDraft(record: ContestQuizQuestionRecord): Promise<void>;
+  onSaveAiInstruction(record: ContestQuizQuestionRecord): Promise<void>;
   onGenerateDraft(record: ContestQuizQuestionRecord, mode: "original" | "dynamic"): Promise<GeneratedQuestion>;
   aiContext: Record<string, unknown>; aiRoute: string;
 }) {
@@ -53,10 +59,19 @@ export function QuizDynamicReviewPanel({ locale, record, generated, staticQuesti
   const [aiElapsed, setAiElapsed] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [comparisonOpen, setComparisonOpen] = useState(false);
+  const [instructionDraft, setInstructionDraft] = useState(record.aiInstruction?.text ?? "");
+  const [instructionIgnoreImage, setInstructionIgnoreImage] = useState(Boolean(record.aiInstruction?.ignoreImage));
+  const [instructionSaving, setInstructionSaving] = useState(false);
   useEffect(() => {
     setInlineDraft(null); setCodeDraft(null); setDraftPreview(null); setDraftPreviewMode(null); setDraftJobId(null); setError(null);
     setComparisonOpen(false); setBusyMode(null);
+    setInstructionDraft(record.aiInstruction?.text ?? "");
+    setInstructionIgnoreImage(Boolean(record.aiInstruction?.ignoreImage));
   }, [record.question_no]);
+  useEffect(() => {
+    setInstructionDraft(record.aiInstruction?.text ?? "");
+    setInstructionIgnoreImage(Boolean(record.aiInstruction?.ignoreImage));
+  }, [record.aiInstruction?.text, record.aiInstruction?.ignoreImage]);
   useEffect(() => {
     if (busyMode !== "ai") { setAiElapsed(0); return; }
     const startedAt = Date.now();
@@ -169,6 +184,10 @@ export function QuizDynamicReviewPanel({ locale, record, generated, staticQuesti
     ? questionContentMatchResult(draftPreview.question, staticQuestion, formatAuthoringChoice)
     : draftPreview ? null : matchResult;
   const anyBusy = Boolean(busyMode) || saving;
+  const savedInstruction = record.aiInstruction?.text?.trim() ?? "";
+  const savedIgnoreImage = Boolean(record.aiInstruction?.ignoreImage);
+  const hasAiInstruction = Boolean(record.aiInstruction);
+  const instructionChanged = instructionDraft.trim() !== savedInstruction || instructionIgnoreImage !== savedIgnoreImage;
   return <section className="quiz-review-panel">
     <DynamicQuestionAi headless regenerateRequest={regenerateRequest}
       onBusyChange={(busy) => setBusyMode((current) => busy ? "ai" : current === "ai" ? null : current)}
@@ -182,6 +201,68 @@ export function QuizDynamicReviewPanel({ locale, record, generated, staticQuesti
           onClick={displayed && displayedMatch ? () => setComparisonOpen(true) : undefined} />
       </h2>
       <span className="question-preview-actions">
+        <ui.Popover label={copy.aiInstruction} className="question-ai-instruction-popover" width={390}
+          trigger={(props) => <ui.Button {...props} type="button" variant="icon" color={hasAiInstruction ? "primary" : "neutral"}
+            className={`question-ai-instruction-button${hasAiInstruction ? " is-active" : ""}`}
+            icon={<Sparkles size={16} />} title={copy.aiInstruction} aria-label={copy.aiInstruction}
+            loading={instructionSaving} disabled={instructionSaving} />}
+        >{({ close }) => {
+          const saveInstruction = async (event: FormEvent) => {
+            event.preventDefault();
+            const text = instructionDraft.trim();
+            if ((!text && !instructionIgnoreImage) || !instructionChanged || instructionSaving) return;
+            setInstructionSaving(true);
+            try {
+              await onSaveAiInstruction({
+                ...record,
+                aiInstruction: {
+                  ...(text ? { text } : {}),
+                  ...(instructionIgnoreImage ? { ignoreImage: true } : {}),
+                  updatedAt: new Date().toISOString(),
+                },
+              });
+              close();
+            } catch {
+              // The save owner reports the localized error toast.
+            } finally {
+              setInstructionSaving(false);
+            }
+          };
+          const clearInstruction = async () => {
+            if (!hasAiInstruction || instructionSaving) return;
+            setInstructionSaving(true);
+            try {
+              const { aiInstruction: _aiInstruction, ...withoutInstruction } = record;
+              await onSaveAiInstruction(withoutInstruction as ContestQuizQuestionRecord);
+              setInstructionDraft("");
+              setInstructionIgnoreImage(false);
+              close();
+            } catch {
+              // The save owner reports the localized error toast.
+            } finally {
+              setInstructionSaving(false);
+            }
+          };
+          return <form className="question-ai-instruction-content" onSubmit={(event) => void saveInstruction(event)}>
+            <ui.Form fields={[{
+              name: "instruction", type: "textarea", label: copy.aiInstruction,
+              placeholder: copy.aiInstructionPlaceholder, autoCompact: true, maxLines: 7,
+            }, {
+              name: "ignoreImage", type: "toggle", presentation: "row",
+              label: copy.aiInstructionIgnoreImage, helper: copy.aiInstructionIgnoreImageDescription,
+            }]} values={{ instruction: instructionDraft, ignoreImage: instructionIgnoreImage }} autoFocus
+              onChange={(name, value) => name === "ignoreImage"
+                ? setInstructionIgnoreImage(Boolean(value))
+                : setInstructionDraft(String(value ?? ""))} />
+            <small>{copy.aiInstructionDescription}</small>
+            <div className="question-ai-instruction-actions">
+              {hasAiInstruction && <ui.Button type="button" variant="outline" color="danger" disabled={instructionSaving} onClick={() => void clearInstruction()}>{copy.aiInstructionClear}</ui.Button>}
+              <span />
+              <ui.Button type="button" variant="outline" color="neutral" disabled={instructionSaving} onClick={() => { setInstructionDraft(savedInstruction); setInstructionIgnoreImage(savedIgnoreImage); close(true); }}>{copy.cancelEdit}</ui.Button>
+              <ui.Button type="submit" variant="solid" color="primary" loading={instructionSaving} disabled={(!instructionDraft.trim() && !instructionIgnoreImage) || !instructionChanged}>{copy.aiInstructionSave}</ui.Button>
+            </div>
+          </form>;
+        }}</ui.Popover>
         {inlineDraft ? <>
           <ui.Button variant="icon" title={copy.discardInlineEdit} aria-label={copy.discardInlineEdit} icon={<X size={16} />} disabled={saving} onClick={() => { setInlineDraft(null); setError(null); }} />
           <ui.Button variant="icon" color="primary" title={copy.saveInlineEdit} aria-label={copy.saveInlineEdit} icon={<Save size={16} />} loading={saving} disabled={!inlineDirty} onClick={() => void saveInline()} />

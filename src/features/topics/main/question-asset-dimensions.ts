@@ -3,7 +3,7 @@ import path from "node:path"
 import { nativeImage } from "electron"
 import { imageAssetReference, parseImageAssetReference } from "../../../shared/domain/image-asset-reference.js"
 
-const referencePattern = /asset:([a-z0-9_./-]+\.(?:avif|gif|jpe?g|png|svg|webp))(?:\?width=\d+&height=\d+)?/gi
+const referencePattern = /asset:[^'"`\s,\)\]\}]+/gi
 
 async function dimensions(filePath: string): Promise<{ width: number; height: number } | null> {
   if (!await fs.stat(filePath).then(value => value.isFile()).catch(() => false)) return null
@@ -21,7 +21,8 @@ export async function withQuestionAssetDimensions<T>(
   const decorate = (reference: string): Promise<string> => {
     const parsed = parseImageAssetReference(reference)
     if (!parsed || (parsed.width && parsed.height)) return Promise.resolve(reference)
-    const existing = cache.get(parsed.path)
+    const cacheKey = `${parsed.path}\u0000${parsed.label ?? ""}`
+    const existing = cache.get(cacheKey)
     if (existing) return existing
     const result = (async () => {
       const candidates = [
@@ -30,11 +31,11 @@ export async function withQuestionAssetDimensions<T>(
       ]
       for (const candidate of candidates) {
         const size = await dimensions(candidate)
-        if (size) return imageAssetReference(parsed.path, size.width, size.height)
+        if (size) return imageAssetReference(parsed.path, size.width, size.height, parsed.label)
       }
       return reference
     })()
-    cache.set(parsed.path, result)
+    cache.set(cacheKey, result)
     return result
   }
   const visit = async (item: unknown): Promise<unknown> => {

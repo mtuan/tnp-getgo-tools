@@ -41,6 +41,7 @@ import vi from "../../../shared/localization/vi.json";
 import { editorModelUri } from "../domain/editor-model-uri";
 import { questionContentMatchResult } from "../domain/question-comparison";
 import { QuestionMatchIndicator } from "./QuestionMatchIndicator";
+import { QuestionMatchDetailsDialog } from "./QuestionMatchDetailsDialog";
 
 type AdvancedDynamic = NonNullable<ContestQuizQuestionRecord["advancedDynamic"]>;
 
@@ -227,6 +228,7 @@ export function AdvancedQuestionEditor({
     pendingDynamicChangeRef.current = false;
   }
   const [aiHistoryOpen, setAiHistoryOpen] = useState(false);
+  const [comparisonOpen, setComparisonOpen] = useState(false);
   const [copiedPanel, setCopiedPanel] = useState<string | null>(null);
   const [editorRepairRevision, setEditorRepairRevision] = useState(0);
   const toast = ui.useToast();
@@ -315,6 +317,7 @@ export function AdvancedQuestionEditor({
   const generate = async (original = false) => {
     const generation = ++previewGenerationRef.current;
     const startedAt = performance.now();
+    setComparisonOpen(false);
     setPreviewMode(null);
     try {
       const generated = await questionService.generateDynamic(
@@ -364,6 +367,7 @@ export function AdvancedQuestionEditor({
     const generationKey = `${layout}:${String(record.question_no)}`;
     if (generatedQuestionRef.current === generationKey) return;
     generatedQuestionRef.current = generationKey;
+    setComparisonOpen(false);
     void generate(layout === "comparison");
   }, [layout, record.question_no]);
   useEffect(() => {
@@ -661,6 +665,7 @@ export function AdvancedQuestionEditor({
                   <QuestionMatchIndicator
                     result={originalContentMatch}
                     copy={compareCopy}
+                    onClick={originalContentMatch ? () => setComparisonOpen(true) : undefined}
                   />
                 </span>
               : `Question ${preview.question.question_no}`}
@@ -737,6 +742,12 @@ export function AdvancedQuestionEditor({
           onClose={() => setAiHistoryOpen(false)}
         />
       )}
+      {comparisonOpen && originalContentMatch && <QuestionMatchDetailsDialog
+        dynamicQuestion={preview.question}
+        staticQuestion={staticQuestion}
+        copy={compareCopy}
+        onClose={() => setComparisonOpen(false)}
+      />}
     </>
   );
 }

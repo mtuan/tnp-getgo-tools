@@ -518,6 +518,26 @@ export function renderQuizOverview(context: QuizOverviewContext) {
             onSaveStaticQuestion={reviewSaveActions.saveStatic}
             onSaveDynamicQuestion={reviewSaveActions.saveDynamic}
             onSaveReflectedQuestion={reviewSaveActions.saveReflected}
+            onSaveAiInstruction={async (record) => {
+              try {
+                const saved = await managerApi.saveQuizQuestion(quiz.manifestPath, record);
+                setQuestionRecords((current: ContestQuizQuestionRecord[]) =>
+                  current.map((question) =>
+                    String(question.question_no) === String(saved.question_no) ? saved : question,
+                  ),
+                );
+                toast.show({
+                  title: record.aiInstruction ? compareCopy.aiInstructionSaved : compareCopy.aiInstructionCleared,
+                });
+              } catch (cause) {
+                toast.show({
+                  title: compareCopy.aiInstructionSaveFailed,
+                  description: cause instanceof Error ? cause.message : String(cause),
+                  variant: "error",
+                });
+                throw cause;
+              }
+            }}
             onEditStaticQuestion={(record) => {
               if (version === "v2") {
                 onRouteChange(

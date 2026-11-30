@@ -4,6 +4,7 @@ import * as ui from "../../../../shared/ui";
 import { questionService, type GeneratedQuestion } from "../../../quiz-editor/components/question-service";
 import { withTrailingEmptyInlineChoice } from "../../../quiz-editor/domain/inline-choice-editor";
 import { PdfExtractedImagePickerDialog, type PdfImagePickerCopy } from "./PdfExtractedImagePickerDialog";
+import { imageAssetLabel, withImageAssetLabel } from "../../../../shared/domain/image-asset-reference";
 
 export type InlineQuestionEditorCopy = {
   questionLabel: string;
@@ -21,6 +22,12 @@ export type InlineQuestionEditorCopy = {
   chooseExtractedImage: string;
   uploadImage: string;
   deleteImage: string;
+  editImageLabel: string;
+  imageLabelTitle: string;
+  imageLabelField: string;
+  imageLabelPlaceholder: string;
+  imageLabelDescription: string;
+  saveImageLabel: string;
   imageUploadFailed: string;
   imagePicker: PdfImagePickerCopy;
 };
@@ -78,6 +85,7 @@ export function QuestionInlinePreviewEditor({
   const [error, setError] = useState<string | null>(null);
   const [extractedImageTarget, setExtractedImageTarget] = useState<DraftImageTarget | null>(null);
   const [uploadImageTarget, setUploadImageTarget] = useState<DraftImageTarget | null>(null);
+  const [imageLabelDraft, setImageLabelDraft] = useState<{ index: number; initial: string; value: string } | null>(null);
   const uploadInput = useRef<HTMLInputElement>(null);
   const displayedPreview: GeneratedQuestion = questionService.loadStatic(
     withTrailingEmptyInlineChoice(draft),
@@ -87,6 +95,7 @@ export function QuestionInlinePreviewEditor({
     setError(null);
     setExtractedImageTarget(null);
     setUploadImageTarget(null);
+    setImageLabelDraft(null);
   }, [draft.question_no]);
 
   const updateText = (language: "en" | "vi", value: string) => setDraft((current) => current
@@ -112,6 +121,24 @@ export function QuestionInlinePreviewEditor({
   const deleteQuestionImage = (index: number) => setDraft((current) => current
     ? { ...current, image_datas: Array.isArray(current.image_datas) ? current.image_datas.filter((_, imageIndex) => imageIndex !== index) : [] }
     : current);
+  const editQuestionImageLabel = (index: number) => {
+    const reference = Array.isArray(draft.image_datas) ? draft.image_datas[index] : undefined;
+    if (typeof reference !== "string" || !reference.startsWith("asset:")) return;
+    const label = imageAssetLabel(reference);
+    setImageLabelDraft({ index, initial: label, value: label });
+  };
+  const saveQuestionImageLabel = () => {
+    if (!imageLabelDraft) return;
+    setDraft((current) => {
+      if (!current || !Array.isArray(current.image_datas)) return current;
+      const reference = current.image_datas[imageLabelDraft.index];
+      if (typeof reference !== "string") return current;
+      const images = [...current.image_datas];
+      images[imageLabelDraft.index] = withImageAssetLabel(reference, imageLabelDraft.value);
+      return { ...current, image_datas: images };
+    });
+    setImageLabelDraft(null);
+  };
   const setCorrectChoice = (label: string) => setDraft((current) => current
     ? { ...current, answer: { ...answerOf(current), correct: label } }
     : current);
@@ -173,6 +200,7 @@ export function QuestionInlinePreviewEditor({
         onChooseExtractedQuestionImage: hasSourcePdf ? (index) => setExtractedImageTarget({ kind: "question", index }) : undefined,
         onUploadQuestionImage: (index) => chooseUpload({ kind: "question", index }),
         onDeleteQuestionImage: deleteQuestionImage,
+        onEditQuestionImageLabel: editQuestionImageLabel,
         onAddExtractedQuestionImage: hasSourcePdf ? () => setExtractedImageTarget({ kind: "question", index: Array.isArray(draft.image_datas) ? draft.image_datas.length : 0 }) : undefined,
         onUploadNewQuestionImage: () => chooseUpload({ kind: "question", index: Array.isArray(draft.image_datas) ? draft.image_datas.length : 0 }),
         canEditChoice: preserveDynamicLogic ? (_label, value) => typeof value === "string" : undefined,
@@ -190,5 +218,15 @@ export function QuestionInlinePreviewEditor({
       copy={copy.imagePicker}
       onClose={() => setExtractedImageTarget(null)}
     />}
+    {imageLabelDraft && <ui.DialogFrame presentation="modal" title={copy.imageLabelTitle} busy={false} error={null}
+      submitLabel={copy.saveImageLabel}
+      submitDisabled={imageLabelDraft.value.trim() === imageLabelDraft.initial}
+      onClose={() => setImageLabelDraft(null)} onSubmit={saveQuestionImageLabel}>
+      <ui.Form fields={[{
+        name: "label", type: "text", label: copy.imageLabelField,
+        placeholder: copy.imageLabelPlaceholder, helper: copy.imageLabelDescription,
+      }]} values={{ label: imageLabelDraft.value }} autoFocus
+        onChange={(_name, value) => setImageLabelDraft((current) => current ? { ...current, value: String(value ?? "") } : current)} />
+    </ui.DialogFrame>}
   </>;
 }

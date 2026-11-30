@@ -291,6 +291,11 @@ export interface ContestQuizQuestionRecord extends QuestionRecordBase {
     dynamic: boolean;
   };
   category?: string;
+  aiInstruction?: {
+    text?: string;
+    ignoreImage?: boolean;
+    updatedAt: string;
+  };
   text_en?: unknown;
   text_vn?: unknown;
   action?: "generated";

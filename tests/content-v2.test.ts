@@ -599,10 +599,16 @@ test("v2 publishing excludes editor feedback", () => {
       note: "Editor-only note",
       updatedAt: "2026-08-06T00:00:00.000Z",
     },
+    aiInstruction: {
+      text: "Preserve the original answer while varying the operands.",
+      ignoreImage: true,
+      updatedAt: "2026-08-06T00:00:00.000Z",
+    },
   });
   assert.equal("status" in runtime, false);
   assert.equal("reviewStages" in runtime, false);
   assert.equal("feedback" in runtime, false);
+  assert.equal("aiInstruction" in runtime, false);
 });
 
 test("v2 publishing preserves a parameterless question reference", () => {

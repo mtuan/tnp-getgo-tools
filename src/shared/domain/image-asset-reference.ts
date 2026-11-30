@@ -2,6 +2,7 @@ export interface ImageAssetReference {
   path: string
   width?: number
   height?: number
+  label?: string
 }
 
 export function parseImageAssetReference(value: string): ImageAssetReference | null {
@@ -13,25 +14,49 @@ export function parseImageAssetReference(value: string): ImageAssetReference | n
   const query = new URLSearchParams(queryIndex < 0 ? "" : raw.slice(queryIndex + 1))
   const width = Number(query.get("width"))
   const height = Number(query.get("height"))
+  const label = query.get("label")?.trim()
   return {
     path,
     ...(Number.isInteger(width) && width > 0 ? { width } : {}),
     ...(Number.isInteger(height) && height > 0 ? { height } : {}),
+    ...(label ? { label } : {}),
   }
 }
 
-export function imageAssetReference(path: string, width: number, height: number): string {
-  return `asset:${path}?width=${Math.round(width)}&height=${Math.round(height)}`
+function formatImageAssetReference(reference: ImageAssetReference): string {
+  const query = new URLSearchParams()
+  if (reference.width) query.set("width", String(Math.round(reference.width)))
+  if (reference.height) query.set("height", String(Math.round(reference.height)))
+  if (reference.label?.trim()) query.set("label", reference.label.trim())
+  const suffix = query.toString()
+  return `asset:${reference.path}${suffix ? `?${suffix}` : ""}`
+}
+
+export function imageAssetReference(path: string, width: number, height: number, label?: string): string {
+  return formatImageAssetReference({ path, width, height, label })
+}
+
+export function imageAssetLabel(value: string): string {
+  return parseImageAssetReference(value)?.label ?? ""
+}
+
+export function withImageAssetLabel(value: string, label?: string): string {
+  const parsed = parseImageAssetReference(value)
+  if (!parsed) return value
+  return formatImageAssetReference({ ...parsed, label: label?.trim() || undefined })
 }
 
 export function imageAssetPath(value: string): string {
   return parseImageAssetReference(value)?.path ?? value.replace(/^asset:/, "")
 }
 
-const dimensionedAssetPattern = /asset:([a-z0-9_./-]+\.(?:avif|gif|jpe?g|png|svg|webp))\?width=\d+&height=\d+/gi
+const assetReferencePattern = /asset:[^'"`\s,\)\]\}]+/gi
 
 export function stripImageAssetDimensions(value: string): string {
-  return value.replace(dimensionedAssetPattern, "asset:$1")
+  return value.replace(assetReferencePattern, (candidate) => {
+    const parsed = parseImageAssetReference(candidate)
+    return parsed ? formatImageAssetReference({ path: parsed.path, label: parsed.label }) : candidate
+  })
 }
 
 export function stripQuestionAssetDimensions<T>(value: T): T {

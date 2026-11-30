@@ -91,6 +91,12 @@ export type CompareCopy = {
   uploadImage: string;
   deleteImage: string;
   imageUploadFailed: string;
+  editImageLabel: string;
+  imageLabelTitle: string;
+  imageLabelField: string;
+  imageLabelPlaceholder: string;
+  imageLabelDescription: string;
+  saveImageLabel: string;
   imagePicker: import("./PdfExtractedImagePickerDialog").PdfImagePickerCopy;
   staticSaved: string;
   staticSavedDescription: string;
@@ -98,6 +104,16 @@ export type CompareCopy = {
   dynamicSaved: string;
   dynamicSavedDescription: string;
   dynamicSaveFailed: string;
+  aiInstruction: string;
+  aiInstructionDescription: string;
+  aiInstructionPlaceholder: string;
+  aiInstructionSave: string;
+  aiInstructionClear: string;
+  aiInstructionSaved: string;
+  aiInstructionCleared: string;
+  aiInstructionSaveFailed: string;
+  aiInstructionIgnoreImage: string;
+  aiInstructionIgnoreImageDescription: string;
 };
 type PreviewResult = {
   record: ContestQuizQuestionRecord;
@@ -149,6 +165,7 @@ export function QuizCompareTab({
   onSaveStaticQuestion,
   onSaveDynamicQuestion,
   onSaveReflectedQuestion,
+  onSaveAiInstruction,
   onEditStaticQuestion,
   onEditDynamicQuestion,
   supportedLanguages,
@@ -166,6 +183,7 @@ export function QuizCompareTab({
   onSaveStaticQuestion: (record: ContestQuizQuestionRecord) => Promise<void>;
   onSaveDynamicQuestion: (record: ContestQuizQuestionRecord, original: GeneratedQuestion, edited: ContestQuizQuestionRecord) => Promise<void>;
   onSaveReflectedQuestion: (record: ContestQuizQuestionRecord) => Promise<void>;
+  onSaveAiInstruction: (record: ContestQuizQuestionRecord) => Promise<void>;
   onEditStaticQuestion(record: ContestQuizQuestionRecord): void;
   onEditDynamicQuestion(record: ContestQuizQuestionRecord): void;
   supportedLanguages: Array<"en" | "vi">;
@@ -341,6 +359,7 @@ export function QuizCompareTab({
             onEdit={() => onEditDynamicQuestion(activePreview.record)}
             onSaveInline={(edited, original) => onSaveDynamicQuestion(activePreview.record, original, edited)}
             onSaveDraft={onSaveReflectedQuestion}
+            onSaveAiInstruction={onSaveAiInstruction}
             onGenerateDraft={(draft, mode) => generateQuestion(draft, sortedQuestions, sharedCode, mode)}
             aiContext={aiContext}
             aiRoute={dynamicEditRoute(activePreview.record)}

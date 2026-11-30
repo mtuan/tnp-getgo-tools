@@ -38,6 +38,18 @@ test("question comparison matches equivalent rendered content", () => {
   assert.equal(questionContentMatches(dynamicQuestion, staticQuestion, identity), true);
 });
 
+test("question comparison treats image labels as asset metadata, not asset identity", () => {
+  const labelled = {
+    ...baseQuestion,
+    image_datas: ["asset:question-17.png?label=Figure+1"],
+  };
+  const unlabelled = {
+    ...baseQuestion,
+    image_datas: ["asset:question-17.png"],
+  };
+  assert.equal(questionContentMatches(labelled, unlabelled, identity), true);
+});
+
 test("question comparison ignores trailing spaces before line breaks", () => {
   const dynamicQuestion: ComparableQuestion = {
     ...baseQuestion,

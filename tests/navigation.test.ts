@@ -173,6 +173,8 @@ test("v2 topics owns its landing route and detailed workspace", () => {
   assert.match(dynamicReview, /<ui\.ActionMenu[\s\S]*triggerIcon=\{<Pencil size=\{16\} \/>\}/);
   assert.match(dynamicReview, /id: "quick"[\s\S]*onSelect: beginInlineEdit/);
   assert.match(dynamicReview, /id: "advanced"[\s\S]*onSelect: onEdit/);
+  assert.match(advancedEditor, /<QuestionMatchIndicator[\s\S]*onClick=\{originalContentMatch \? \(\) => setComparisonOpen\(true\)/);
+  assert.match(advancedEditor, /comparisonOpen && originalContentMatch && <QuestionMatchDetailsDialog/);
   assert.match(dynamicReview, /id: "ai"[\s\S]*setRegenerateRequest/);
   assert.match(dynamicReview, /id: "reflect"[\s\S]*reflectStatic\(\)/);
   assert.match(dynamicReview, /id: "reset"[\s\S]*reset\(\)/);

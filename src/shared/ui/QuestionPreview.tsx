@@ -1,5 +1,5 @@
 import { Component, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
-import { Asterisk, Check, CheckCircle2, ImagePlus, Images, Trash2, Upload } from "lucide-react";
+import { Asterisk, Check, CheckCircle2, ImagePlus, Images, Tag, Trash2, Upload } from "lucide-react";
 import {
   formatAuthoringChoice,
   type RuntimeQuestion,
@@ -8,7 +8,7 @@ import { displayQuestionValue } from "../../features/quiz-editor/domain/question
 import { MathText } from "./MathText";
 import { localizedPreviewText } from "./question-preview-language";
 import type { GenerationPerformance } from "../../features/quiz-editor/domain/generation-performance";
-import { parseImageAssetReference } from "../domain/image-asset-reference";
+import { imageAssetLabel, parseImageAssetReference } from "../domain/image-asset-reference";
 import { ActionMenu } from "./ActionMenu";
 import { imageAnswerPreviewValue } from "../../features/quiz-editor/domain/question-image-answer";
 import { renderedTextMatches } from "../../features/quiz-editor/domain/question-comparison";
@@ -35,6 +35,7 @@ export type QuestionPreviewEditor = {
     chooseExtractedImage: string;
     uploadImage: string;
     deleteImage: string;
+    editImageLabel: string;
   };
   onQuestionTextChange(language: "en" | "vi", value: string): void;
   onExplanationChange(language: "en" | "vi", value: string): void;
@@ -46,6 +47,7 @@ export type QuestionPreviewEditor = {
   onChooseExtractedQuestionImage?(index: number): void;
   onUploadQuestionImage(index: number): void;
   onDeleteQuestionImage(index: number): void;
+  onEditQuestionImageLabel?(index: number): void;
   onAddExtractedQuestionImage?(): void;
   onUploadNewQuestionImage(): void;
   canEditChoice?(label: string, value: unknown): boolean;
@@ -430,6 +432,7 @@ function QuestionPreviewContent({
                   onImageClick={onImageClick}
                   imageActionLabel={imageActionLabel}
                 />
+                {typeof image === "string" && imageAssetLabel(image) && <span className="question-preview-image-label">{imageAssetLabel(image)}</span>}
                 {editor && <ActionMenu
                   iconOnly
                   variant="icon"
@@ -440,6 +443,7 @@ function QuestionPreviewContent({
                   items={[
                     ...(editor.onChooseExtractedQuestionImage ? [{ id: "extracted-image", label: editor.labels.chooseExtractedImage, icon: Images, onSelect: () => editor.onChooseExtractedQuestionImage?.(index) }] : []),
                     { id: "upload-image", label: editor.labels.uploadImage, icon: Upload, onSelect: () => editor.onUploadQuestionImage(index) },
+                    ...(editor.onEditQuestionImageLabel && typeof image === "string" && image.startsWith("asset:") ? [{ id: "edit-label", label: editor.labels.editImageLabel, icon: Tag, onSelect: () => editor.onEditQuestionImageLabel?.(index) }] : []),
                     ...(editor.allowImageCollectionChanges === false && editor.allowImageDeletion !== true ? [] : [{ id: "delete-image", label: editor.labels.deleteImage, icon: Trash2, color: "danger", onSelect: () => editor.onDeleteQuestionImage(index) } as const]),
                   ]}
                 />}
