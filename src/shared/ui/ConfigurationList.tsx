@@ -30,7 +30,7 @@ const statusMeta: Record<ConfigurationItemStatus, { tone: StatusBadgeTone }> = {
   error: { tone: "danger" },
 };
 
-export function ConfigurationSections({ sections, ariaLabel }: { sections: ConfigurationSectionDefinition[]; ariaLabel: string }) {
+export function ConfigurationSections({ sections, ariaLabel, preferenceKey = "configuration-sections" }: { sections: ConfigurationSectionDefinition[]; ariaLabel: string; preferenceKey?: string }) {
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const setExpanded = (id: string, expanded: boolean) => setCollapsed(current => {
     const next = new Set(current);
@@ -38,7 +38,7 @@ export function ConfigurationSections({ sections, ariaLabel }: { sections: Confi
     return next;
   });
   return <div className="ui-configuration-sections" aria-label={ariaLabel}>
-    {sections.map((section) => <AccordionSection key={section.id} title={section.title} description={section.description} className="ui-configuration-section" variant="panel" expanded={!collapsed.has(section.id)} onExpandedChange={expanded => setExpanded(section.id, expanded)}>
+    {sections.map((section) => <AccordionSection key={section.id} preferenceKey={`${preferenceKey}:${section.id}`} title={section.title} description={section.description} className="ui-configuration-section" variant="panel" expanded={!collapsed.has(section.id)} onExpandedChange={expanded => setExpanded(section.id, expanded)}>
       <div className="ui-configuration-items">
         {section.items.map((item) => {
           const meta = statusMeta[item.status];

@@ -1,6 +1,7 @@
 import type { IpcMain } from "electron";
 import type { QuizQuestionRecord } from "../../../shared/domain/models.js";
 import type { AiMigrationJobManager } from "./ai-migration-jobs.js";
+import type { DynamicQuestionAiJobManager } from "./dynamic-question-ai-jobs.js";
 import type { LocalAiService } from "./local-ai.js";
 import { assertRepositoryContentSafe } from "../../content-safety/repository/content-safety-repository.js";
 
@@ -14,7 +15,7 @@ async function run<T>(operation: "generate" | "fix", action: () => Promise<T>): 
   }
 }
 
-export function registerAiIpc(ipcMain: IpcMain, localAi: LocalAiService, jobs: AiMigrationJobManager, repositoryRoot: () => Promise<string>) {
+export function registerAiIpc(ipcMain: IpcMain, localAi: LocalAiService, jobs: AiMigrationJobManager, questionJobs: DynamicQuestionAiJobManager, repositoryRoot: () => Promise<string>) {
   const dynamicQuestion = (input: unknown, provider: "openai" | "codex-cli") => {
     if (!input || typeof input !== "object") throw new Error("Invalid AI request.");
     const value = input as Record<string, unknown>;
@@ -49,6 +50,27 @@ export function registerAiIpc(ipcMain: IpcMain, localAi: LocalAiService, jobs: A
     });
   });
   ipcMain.handle("ai:cancel-dynamic-question", () => localAi.cancelDynamicQuestionAi());
+  ipcMain.handle("ai:question-job:start", (_event, input: unknown) => {
+    if (!input || typeof input !== "object") throw new Error("Invalid dynamic question AI job.");
+    const value = input as Record<string, unknown>;
+    if (!(["generate", "regenerate", "fix"] as unknown[]).includes(value.operation))
+      throw new Error("Invalid dynamic question AI operation.");
+    if (!value.question || typeof value.question !== "object" || Array.isArray(value.question))
+      throw new Error("A local question record is required.");
+    if (!value.context || typeof value.context !== "object" || Array.isArray(value.context))
+      throw new Error("AI context must be an object.");
+    if (typeof value.instructions !== "string") throw new Error("AI instructions must be text.");
+    if (typeof value.route !== "string" || !value.route.startsWith("/v2/") || !value.route.endsWith("/dynamic"))
+      throw new Error("A canonical dynamic-question route is required.");
+    if (value.operation === "fix" && (!value.currentSummary || typeof value.currentSummary !== "object" || Array.isArray(value.currentSummary)))
+      throw new Error("The current dynamic-question summary is required for a fix.");
+    return questionJobs.start(value as unknown as Parameters<typeof questionJobs.start>[0]);
+  });
+  ipcMain.handle("ai:question-job:list", () => questionJobs.list());
+  ipcMain.handle("ai:question-job:get", (_event, id: unknown) => {
+    if (typeof id !== "string") throw new Error("Invalid dynamic question AI job ID.");
+    return questionJobs.get(id);
+  });
   ipcMain.handle("ai-migration:start", (_event, input: unknown) => {
     if (!input || typeof input !== "object") throw new Error("Invalid AI migration job.");
     const value = input as Record<string, unknown>;

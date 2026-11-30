@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { questionIsVerified, questionStatus, withQuestionStatus } from "../src/features/quiz-editor/domain/question-status.js"
+import { questionIsVerified, questionReviewStageIsVerified, questionStatus, withQuestionStatus } from "../src/features/quiz-editor/domain/question-status.js"
 import { comparableQuestion } from "../src/features/topics/pages/quiz-manager/shared.js"
 import type { QuizQuestionRecord } from "../src/shared/domain/models.js"
 
@@ -19,6 +19,13 @@ test("new status takes priority and supports future values", () => {
 test("writing a new status removes the legacy field and pending remains empty", () => {
   assert.deepEqual(withQuestionStatus({ question_no: 1, verified: true }, "rejected"), { question_no: 1, status: "rejected" })
   assert.deepEqual(withQuestionStatus({ question_no: 1, status: "verified", verified: true }, "pending"), { question_no: 1 })
+})
+
+test("question review stages are independent with a legacy status fallback", () => {
+  assert.equal(questionReviewStageIsVerified({ reviewStages: { static: true, dynamic: false } }, "static"), true)
+  assert.equal(questionReviewStageIsVerified({ reviewStages: { static: true, dynamic: false } }, "dynamic"), false)
+  assert.equal(questionReviewStageIsVerified({ status: "verified" }, "static"), true)
+  assert.equal(questionReviewStageIsVerified({ status: "verified" }, "dynamic"), true)
 })
 
 test("review status and Monaco newline normalization do not dirty a question", () => {

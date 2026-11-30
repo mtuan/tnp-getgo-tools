@@ -4,7 +4,6 @@ import type { ContestQuizQuestionRecord } from "../src/shared/domain/models";
 import { questionService } from "../src/features/quiz-editor/components/question-service";
 import {
   applyDynamicInlineEdits,
-  DynamicInlineLogicEditError,
 } from "../src/features/quiz-editor/domain/dynamic-inline-edit";
 
 const record: ContestQuizQuestionRecord = {
@@ -45,27 +44,58 @@ test("dynamic inline edits rewrite raw text while retaining generator expression
   assert.match(changed.advancedDynamic!.explanationGeneratorTs, /\$\{value\}/);
 });
 
-test("dynamic inline edits reject changes to generated logic", async () => {
+test("dynamic inline edits update separate correct and choice origin fixtures", async () => {
   const original = await questionService.generateDynamicInProcess(record, true);
-  await assert.rejects(
-    () => applyDynamicInlineEdits(record, original, {
-      ...record,
-      ...original.question,
-      answer: { ...original.question.answer, correct: "B" },
-    } as ContestQuizQuestionRecord),
-    DynamicInlineLogicEditError,
-  );
-  await assert.rejects(
-    () => applyDynamicInlineEdits(record, original, {
-      ...record,
-      ...original.question,
-      answer: {
-        ...original.question.answer,
-        choices: { ...original.question.answer.choices, A: 50 },
-      },
-    } as ContestQuizQuestionRecord),
-    DynamicInlineLogicEditError,
-  );
+  const changed = await applyDynamicInlineEdits(record, original, {
+    ...record,
+    ...original.question,
+    answer: {
+      ...original.question.answer,
+      correct: "B",
+      choices: { ...original.question.answer.choices, A: 50 },
+    },
+  } as ContestQuizQuestionRecord);
+  const originPreview = await questionService.generateDynamicInProcess(changed, true);
+
+  assert.equal(originPreview.question.answer.correct, "B");
+  assert.equal(originPreview.question.answer.choices?.A, 50);
+  assert.match(changed.advancedDynamic!.paramsGeneratorTs, /QB\.rnd\.int\(1, 9\)/);
+});
+
+test("dynamic inline edits replace the origin answer fixture without changing random logic", async () => {
+  const answerRecord: ContestQuizQuestionRecord = {
+    ...record,
+    advancedDynamic: {
+      paramsGeneratorTs: "() => ({ value: QB.rnd.int(1, 9), answer: QB.answer.choice('A', { A: 5, B: 6, E: 'Other' }) })",
+      originParamsTs: "{ value: 3, answer: QB.answer.fixedChoice('A', { A: 5, B: 6, E: 'Other' }) }",
+      questionGeneratorTs: "({ value, answer }) => ({ question_no: 17, text_en: `Value ${value}`, answer })",
+      explanationGeneratorTs: "({ value }) => ({ en: `The value is ${value}.` })",
+    },
+  };
+  const original = await questionService.generateDynamicInProcess(answerRecord, true);
+  const changed = await applyDynamicInlineEdits(answerRecord, original, {
+    ...answerRecord,
+    ...original.question,
+    answer: {
+      ...original.question.answer,
+      correct: "B",
+      choices: { A: 50, B: 60, E: "None of these" },
+      otherChoiceKey: "E",
+    },
+  } as ContestQuizQuestionRecord);
+  const originPreview = await questionService.generateDynamicInProcess(changed, true);
+  const randomPreview = await questionService.generateDynamicInProcess(changed, false);
+
+  assert.deepEqual(originPreview.question.answer, {
+    type: "text_choice",
+    correct: "B",
+    choices: { A: 50, B: 60, E: "None of these" },
+    otherChoiceKey: "E",
+  });
+  assert.notDeepEqual(randomPreview.question.answer, originPreview.question.answer);
+  assert.match(changed.advancedDynamic!.paramsGeneratorTs, /QB\.rnd\.int\(1, 9\)/);
+  assert.match(changed.advancedDynamic!.paramsGeneratorTs, /QB\.answer\.choice\('A', \{ A: 5, B: 6, E: 'Other' \}\)/);
+  assert.match(changed.advancedDynamic!.questionGeneratorTs, /text_en: `Value \$\{value\}`/);
 });
 
 test("later wording edits keep the same dynamic placeholder", async () => {
@@ -85,4 +115,26 @@ test("later wording edits keep the same dynamic placeholder", async () => {
 
   assert.match(String(randomPreview.question.text_en), /^Second value [1-9]$/);
   assert.equal((second.advancedDynamic!.questionGeneratorTs.match(/\$\{value\}/g) ?? []).length, 2);
+});
+
+test("dynamic inline edits delete an image literal while preserving generator logic", async () => {
+  const withImages: ContestQuizQuestionRecord = {
+    ...record,
+    advancedDynamic: {
+      ...record.advancedDynamic!,
+      questionGeneratorTs: "({ value, correct, choices }) => ({ question_no: 17, text_en: `Value ${value}`, image_datas: ['asset:first.png', 'asset:second.png'], answer: { type: 'text_choice', correct, choices } })",
+    },
+  };
+  const original = await questionService.generateDynamicInProcess(withImages, true);
+  const changed = await applyDynamicInlineEdits(withImages, original, {
+    ...withImages,
+    ...original.question,
+    image_datas: ["asset:second.png"],
+  } as ContestQuizQuestionRecord);
+  const originalPreview = await questionService.generateDynamicInProcess(changed, true);
+  const randomPreview = await questionService.generateDynamicInProcess(changed, false);
+
+  assert.deepEqual(originalPreview.question.image_datas, ["asset:second.png"]);
+  assert.deepEqual(randomPreview.question.image_datas, ["asset:second.png"]);
+  assert.match(String(randomPreview.question.text_en), /^Value [1-9]$/);
 });

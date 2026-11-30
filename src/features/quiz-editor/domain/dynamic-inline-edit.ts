@@ -1,5 +1,8 @@
 import type { ContestQuizQuestionRecord } from "../../../shared/domain/models.js";
-import { replaceDynamicQuestionAssetReference } from "./dynamic-question-assets.js";
+import {
+  removeDynamicQuestionAssetReference,
+  replaceDynamicQuestionAssetReference,
+} from "./dynamic-question-assets.js";
 import { formatQuestionCode } from "./question-dynamics.js";
 
 type RuntimeQuestion = {
@@ -27,6 +30,46 @@ function recordValue(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value)
     ? value as Record<string, unknown>
     : {};
+}
+
+type ImageEdit =
+  | { kind: "delete"; current: unknown }
+  | { kind: "pair"; current: unknown; edited: unknown };
+
+function planImageEdits(current: unknown[], edited: unknown[]): ImageEdit[] | null {
+  const deletions = current.length - edited.length;
+  if (deletions < 0) return null;
+  type Plan = { score: number; edits: ImageEdit[] };
+  const memo = new Map<string, Plan | null>();
+  const solve = (currentIndex: number, editedIndex: number, remainingDeletes: number): Plan | null => {
+    const key = `${currentIndex}:${editedIndex}:${remainingDeletes}`;
+    if (memo.has(key)) return memo.get(key) ?? null;
+    if (currentIndex === current.length) {
+      const result = editedIndex === edited.length && remainingDeletes === 0
+        ? { score: 0, edits: [] as ImageEdit[] }
+        : null;
+      memo.set(key, result);
+      return result;
+    }
+    let best: Plan | null = null;
+    if (editedIndex < edited.length) {
+      const paired = solve(currentIndex + 1, editedIndex + 1, remainingDeletes);
+      if (paired) best = {
+        score: paired.score + (equal(current[currentIndex], edited[editedIndex]) ? 1 : 0),
+        edits: [{ kind: "pair", current: current[currentIndex], edited: edited[editedIndex] }, ...paired.edits],
+      };
+    }
+    if (remainingDeletes > 0) {
+      const deleted = solve(currentIndex + 1, editedIndex, remainingDeletes - 1);
+      if (deleted && (!best || deleted.score > best.score)) best = {
+        score: deleted.score,
+        edits: [{ kind: "delete", current: current[currentIndex] }, ...deleted.edits],
+      };
+    }
+    memo.set(key, best);
+    return best;
+  };
+  return solve(0, 0, deletions)?.edits ?? null;
 }
 
 function decodeRawText(value: string): string {
@@ -192,6 +235,53 @@ function replaceExactStringLiteral(source: string, before: string, after: string
   return { source: output, replacements };
 }
 
+function replaceObjectPropertyExpression(
+  source: string,
+  property: string,
+  replacement: string,
+): string | null {
+  const match = new RegExp(`\\b${property}\\s*:`).exec(source);
+  if (!match) return null;
+  const start = match.index + match[0].length;
+  let cursor = start;
+  while (/\s/.test(source[cursor] ?? "")) cursor += 1;
+  const valueStart = cursor;
+  const stack: string[] = [];
+  let quote: "'" | '"' | "`" | null = null;
+  let escaped = false;
+  for (; cursor < source.length; cursor += 1) {
+    const character = source[cursor];
+    if (quote) {
+      if (escaped) escaped = false;
+      else if (character === "\\") escaped = true;
+      else if (character === quote) quote = null;
+      continue;
+    }
+    if (character === "'" || character === '"' || character === "`") {
+      quote = character;
+      continue;
+    }
+    if (character === "(" || character === "[" || character === "{") {
+      stack.push(character);
+      continue;
+    }
+    if (character === ")" || character === "]" || character === "}") {
+      if (!stack.length) break;
+      stack.pop();
+      continue;
+    }
+    if (character === "," && !stack.length) break;
+  }
+  if (cursor <= valueStart) return null;
+  let valueEnd = cursor;
+  while (valueEnd > valueStart && /\s/.test(source[valueEnd - 1])) valueEnd -= 1;
+  return `${source.slice(0, valueStart)}${replacement}${source.slice(valueEnd)}`;
+}
+
+function answerFixtureSource(answer: Record<string, unknown>): string {
+  return JSON.stringify(answer, null, 2);
+}
+
 /** Rewrite only authored text literals; computed values and expressions stay dynamic. */
 export async function applyDynamicInlineEdits(
   record: ContestQuizQuestionRecord,
@@ -202,14 +292,56 @@ export async function applyDynamicInlineEdits(
   const current = original.question;
   const currentAnswer = recordValue(current.answer);
   const editedAnswer = recordValue(edited.answer);
-  if (!equal(currentAnswer.correct, editedAnswer.correct)
-    || !equal(currentAnswer.otherChoiceKey, editedAnswer.otherChoiceKey))
-    throw new DynamicInlineLogicEditError();
 
   let paramsGeneratorTs = record.advancedDynamic.paramsGeneratorTs;
   let questionGeneratorTs = record.advancedDynamic.questionGeneratorTs;
   let originParamsTs = record.advancedDynamic.originParamsTs;
   let explanationGeneratorTs = record.advancedDynamic.explanationGeneratorTs;
+  const answerChanged = !equal(currentAnswer, editedAnswer);
+  const originalParams = recordValue(original.params);
+  const hasOriginAnswerFixture = equal(originalParams.answer, currentAnswer);
+  const correctChanged = !equal(currentAnswer.correct, editedAnswer.correct);
+  const choicesChanged = !equal(currentAnswer.choices, editedAnswer.choices);
+  const otherChoiceKeyChanged = !equal(
+    currentAnswer.otherChoiceKey,
+    editedAnswer.otherChoiceKey,
+  );
+  let rewroteCorrectFixture = false;
+  let rewroteChoicesFixture = false;
+  if (answerChanged && hasOriginAnswerFixture) {
+    const rewritten = replaceObjectPropertyExpression(
+      originParamsTs,
+      "answer",
+      answerFixtureSource(editedAnswer),
+    );
+    if (!rewritten) throw new DynamicInlineLogicEditError();
+    originParamsTs = rewritten;
+  } else if (answerChanged) {
+    if (correctChanged && equal(originalParams.correct, currentAnswer.correct)) {
+      const rewritten = replaceObjectPropertyExpression(
+        originParamsTs,
+        "correct",
+        JSON.stringify(editedAnswer.correct),
+      );
+      if (!rewritten) throw new DynamicInlineLogicEditError();
+      originParamsTs = rewritten;
+      rewroteCorrectFixture = true;
+    }
+    if (choicesChanged && equal(originalParams.choices, currentAnswer.choices)) {
+      const rewritten = replaceObjectPropertyExpression(
+        originParamsTs,
+        "choices",
+        JSON.stringify(editedAnswer.choices, null, 2),
+      );
+      if (!rewritten) throw new DynamicInlineLogicEditError();
+      originParamsTs = rewritten;
+      rewroteChoicesFixture = true;
+    }
+    if ((correctChanged && !rewroteCorrectFixture)
+      || (choicesChanged && !rewroteChoicesFixture)
+      || otherChoiceKeyChanged)
+      throw new DynamicInlineLogicEditError();
+  }
   questionGeneratorTs = rewritePropertyText(questionGeneratorTs, "text_en", current.text_en, edited.text_en);
   questionGeneratorTs = rewritePropertyText(questionGeneratorTs, "text_vn", current.text_vn, edited.text_vn);
 
@@ -223,6 +355,7 @@ export async function applyDynamicInlineEdits(
   for (const [key, value] of Object.entries(editedChoices)) {
     const before = currentChoices[key];
     if (equal(before, value)) continue;
+    if (hasOriginAnswerFixture || rewroteChoicesFixture) continue;
     if (typeof before !== "string" || typeof value !== "string")
       throw new DynamicInlineLogicEditError();
     const replacements = [paramsGeneratorTs, questionGeneratorTs, originParamsTs]
@@ -235,7 +368,8 @@ export async function applyDynamicInlineEdits(
 
   const currentImages = Array.isArray(current.image_datas) ? current.image_datas : [];
   const editedImages = Array.isArray(edited.image_datas) ? edited.image_datas : [];
-  if (currentImages.length !== editedImages.length) throw new DynamicInlineLogicEditError();
+  const imageEdits = planImageEdits(currentImages, editedImages);
+  if (!imageEdits) throw new DynamicInlineLogicEditError();
   let next: ContestQuizQuestionRecord = { ...record, advancedDynamic: {
     ...record.advancedDynamic,
     paramsGeneratorTs,
@@ -243,9 +377,16 @@ export async function applyDynamicInlineEdits(
     originParamsTs,
     explanationGeneratorTs,
   } };
-  for (let index = 0; index < currentImages.length; index += 1) {
-    const currentImage = currentImages[index];
-    const editedImage = editedImages[index];
+  for (const edit of imageEdits) {
+    const currentImage = edit.current;
+    if (edit.kind === "delete") {
+      if (typeof currentImage !== "string") throw new DynamicInlineLogicEditError();
+      const removed = removeDynamicQuestionAssetReference(next, currentImage);
+      if (!removed.removals) throw new DynamicInlineLogicEditError();
+      next = removed.record;
+      continue;
+    }
+    const editedImage = edit.edited;
     if (equal(currentImage, editedImage)) continue;
     if (typeof currentImage !== "string" || typeof editedImage !== "string")
       throw new DynamicInlineLogicEditError();

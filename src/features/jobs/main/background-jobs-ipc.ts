@@ -1,5 +1,6 @@
 import type { IpcMain } from "electron";
 import type { AiMigrationJobManager } from "../../ai/main/ai-migration-jobs.js";
+import type { DynamicQuestionAiJobManager } from "../../ai/main/dynamic-question-ai-jobs.js";
 import type { LocalWebRuntimeManager } from "../../deployment/main/local-web-runtime.js";
 import type { PublishJobManager } from "./publish-jobs.js";
 import type { WebDeploymentJobManager } from "../../deployment/main/web-deployment-jobs.js";
@@ -14,6 +15,7 @@ import { createAiQuestionJobReport } from "../../ai/main/ai-question-job-report.
 export function registerBackgroundJobsIpc(
   ipcMain: IpcMain,
   aiMigrationJobs: AiMigrationJobManager,
+  dynamicQuestionAiJobs: DynamicQuestionAiJobManager,
   publishJobs: PublishJobManager,
   webDeploymentJobs: WebDeploymentJobManager,
   nativeDeploymentJobs: NativeDeploymentJobManager,
@@ -31,9 +33,32 @@ export function registerBackgroundJobsIpc(
     throw new Error("Invalid deployment product.");
   };
   const snapshot = async () => {
-    const [migration, published, deployments, nativeDeployments, releases, appNativeJobs, amcImports] = await Promise.all([
-      aiMigrationJobs.list(), publishJobs.list(), webDeploymentJobs.list(), nativeDeploymentJobs.list(), fullReleaseJobs.list(), appNativeRuntimeJobs.list(), amcImportJobs.list(),
+    const [migration, questionAi, published, deployments, nativeDeployments, releases, appNativeJobs, amcImports] = await Promise.all([
+      aiMigrationJobs.list(), dynamicQuestionAiJobs.list(), publishJobs.list(), webDeploymentJobs.list(), nativeDeploymentJobs.list(), fullReleaseJobs.list(), appNativeRuntimeJobs.list(), amcImportJobs.list(),
     ]);
+    const questionJobs = questionAi.jobs.map((job) => ({
+      id: job.id,
+      kind: "ai-question" as const,
+      name: `${job.operation === "fix" ? "Fix" : job.operation === "regenerate" ? "Regenerate" : "Generate"} dynamic question`,
+      description: `Question ${String(job.input.question.question_no)} · ${String(job.input.context.title ?? job.input.context.quizId ?? "Quiz")}`,
+      status: job.status,
+      completed: job.status === "completed" ? 1 : 0,
+      total: 1,
+      progressLabel: job.status === "running" ? "AI is processing the question" : undefined,
+      createdAt: job.createdAt,
+      startedAt: job.startedAt,
+      finishedAt: job.finishedAt,
+      route: job.status === "completed"
+        ? `${job.input.route}${job.input.route.includes("?") ? "&" : "?"}aiJob=${encodeURIComponent(job.id)}`
+        : undefined,
+      cancellable: ["queued", "running"].includes(job.status),
+      pausable: false,
+      aiOperation: job.operation,
+      aiQuestionNumber: String(job.input.question.question_no),
+      aiQuizTitle: String(job.input.context.title ?? job.input.context.quizId ?? "Quiz"),
+      retryable: ["failed", "cancelled"].includes(job.status),
+      error: job.error,
+    }));
     const migrated = migration.jobs.map((job) => ({
       id: job.id, kind: "ai-migrate" as const,
       name: job.scope === "all-topics"
@@ -77,7 +102,7 @@ export function registerBackgroundJobsIpc(
         ],
       };
     };
-    const jobs = [...migrated, ...published, ...deployments, ...nativeDeployments, ...releases, ...appNativeJobs, ...amcImports]
+    const jobs = [...questionJobs, ...migrated, ...published, ...deployments, ...nativeDeployments, ...releases, ...appNativeJobs, ...amcImports]
       .map(normalizeBackgroundJobReport)
       .map(withFallbackLogs)
       .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
@@ -87,6 +112,7 @@ export function registerBackgroundJobsIpc(
   ipcMain.handle("jobs:clear-finished", async () => {
     await Promise.all([
       aiMigrationJobs.clearFinished(),
+      dynamicQuestionAiJobs.clearFinished(),
       publishJobs.clearFinished(),
       webDeploymentJobs.clearFinished(),
       nativeDeploymentJobs.clearFinished(),
@@ -216,7 +242,7 @@ export function registerBackgroundJobsIpc(
   for (const action of ["cancel", "pause", "resume", "retry", "delete"] as const)
     ipcMain.handle(`jobs:${action}`, async (_event, jobId: unknown) => {
       if (typeof jobId !== "string") throw new Error("Invalid job ID.");
-      await Promise.all([aiMigrationJobs[action](jobId), publishJobs[action](jobId), webDeploymentJobs[action](jobId), nativeDeploymentJobs[action](jobId), fullReleaseJobs[action](jobId), appNativeRuntimeJobs[action](jobId), amcImportJobs[action](jobId)]);
+      await Promise.all([aiMigrationJobs[action](jobId), dynamicQuestionAiJobs[action](jobId), publishJobs[action](jobId), webDeploymentJobs[action](jobId), nativeDeploymentJobs[action](jobId), fullReleaseJobs[action](jobId), appNativeRuntimeJobs[action](jobId), amcImportJobs[action](jobId)]);
       return snapshot();
     });
   return snapshot;

@@ -23,7 +23,8 @@ Rules:
 - questionGeneratorTs preserves question_no/category/text, uses generated params, and reuses answer. Presentation-only answer metadata may use QB.answer.extend.
 - Render generated question and explanation strings with QB.fmt tagged templates, especially multiline text; never hand-build newline escapes when QB.fmt provides canonical formatting.
 - QB.answer.choice randomizes ordinary choices by default and recalculates the correct label. Never shuffle choices manually; otherChoice always remains last.
-- originParamsTs must reproduce the saved question exactly and match the params return keys. Use { fixed: true } with QB.answer.choice there to preserve the source option order and answer label.
+- originParamsTs must reproduce the saved question exactly and match the params return keys. For a choice answer, always use QB.answer.fixedChoice(correctKeyOrValue, choicesInOriginalOrder, options?). Never emit a raw { type, correct, choices } answer object there.
+- Preserve an original catch-all option such as "None of the above" explicitly with { otherChoice: originalText } in both the generated QB.answer.choice(...) and origin QB.answer.fixedChoice(...). Never rely on otherChoiceKey inference from display text.
 - explanationGeneratorTs returns exactly the locales in the quiz-level supportedLanguages context; never add unsupported locales or empty placeholders.
 - Use QB.maths.calc tagged templates for displayed arithmetic and calculation chains instead of raw JavaScript arithmetic interpolation. Use other documented QB.maths helpers when they better represent the mathematics.
 - For supported linear equations, define the equation once and interpolate QB.maths.equation\`...\`.solveDetailed(variable); do not manually duplicate transformation steps or the solved value.

@@ -501,12 +501,19 @@ export function QuizManager({
       const reviewQuestion = quizTab === "review"
         ? questionRecords[compareQuestionIndex]?.question_no
         : undefined;
+      const reviewQuestionRouteId = reviewQuestion === undefined
+        ? undefined
+        : snapshot.contentV2.questions.find((item) =>
+            item.topicId === page.quiz.contest
+            && item.quizId === page.quiz.id
+            && item.order + 1 === Number(reviewQuestion)
+          )?.id ?? String(reviewQuestion);
       onRouteChange(
-        `${quizRoute(page.quiz.contest, page.quiz.id)}${standaloneReview && reviewQuestion !== undefined
-          ? `/questions/${encodeURIComponent(String(reviewQuestion))}/review`
-          : pendingQuestionNo
-            ? `/questions/${encodeURIComponent(pendingQuestionNo)}?tab=${page.quiz.type === "alphabet" ? alphabetEditorTab : questionEditorTab}`
-            : `?tab=${quizTab}${reviewQuestion !== undefined ? `&question=${encodeURIComponent(String(reviewQuestion))}` : ""}`}`,
+        `${quizRoute(page.quiz.contest, page.quiz.id)}${pendingQuestionNo
+          ? `/questions/${encodeURIComponent(pendingQuestionNo)}?tab=${page.quiz.type === "alphabet" ? alphabetEditorTab : questionEditorTab}`
+          : standaloneReview && reviewQuestionRouteId !== undefined
+            ? `/${encodeURIComponent(reviewQuestionRouteId)}`
+          : `?tab=${quizTab}${reviewQuestion !== undefined ? `&question=${encodeURIComponent(String(reviewQuestion))}` : ""}`}`,
       );
     }
   }, [
@@ -633,10 +640,8 @@ export function QuizManager({
     const action =
       page.kind === "contests"
         ? null
-        : page.kind === "quiz" && standaloneReview
-          ? backFromStandaloneReview
-        : page.kind === "quiz" && selectedQuestion !== null
-          ? backToQuestions
+        : page.kind === "quiz" && selectedQuestion !== null ? backToQuestions
+        : page.kind === "quiz" && standaloneReview ? backFromStandaloneReview
           : goBack;
     onBackActionChange(action);
     return () => onBackActionChange(null);

@@ -14,7 +14,7 @@ import { reviewAllContentV2Questions } from "../repository/content-v2-question-r
 import { parseMarketplaceTopicState } from "./marketplace-sync.js";
 import { applyMarketplaceAccessManagement, setContentV2MarketplaceState } from "./content-v2-marketplace-batch.js";
 import { contentTopicsRoot } from "../repository/content-source.js";
-import { withQuestionAssetDimensions } from "./question-asset-dimensions.js";
+import { stripQuestionAssetDimensions } from "../../../shared/domain/image-asset-reference.js";
 import { addQuizAssetFromSourceExtract, ensureQuizSourceExtraction, readQuizSourceExtractImage, replaceQuizAssetFromSourceExtract, resolveQuizSourcePdfPath } from "./pdf-source-extraction.js";
 
 interface Dependencies { repositoryRoot(): Promise<string> }
@@ -120,8 +120,12 @@ export function registerContentV2CrudIpc(ipcMain: IpcMain, { repositoryRoot }: D
       loadContentV2Topic(root, topicId),
       loadContentV2Quiz(root, topicId, quizId),
     ]);
-    const saved = await saveContentV2Question(root, topic, quiz,
-      await withQuestionAssetDimensions(root, topicId, quizId, value));
+    const saved = await saveContentV2Question(
+      root,
+      topic,
+      quiz,
+      stripQuestionAssetDimensions(value),
+    );
     await reconcileContentV2GuestPreview(root, topicId);
     return saved;
   });

@@ -493,6 +493,7 @@ export interface AppSettings {
   localWebProtocol: LocalWebProtocol;
   aiProfile: "thorough" | "fast";
   locale: "en" | "vi";
+  appearance: "system" | "light" | "dark";
   speech: Record<SpeechLanguage, SpeechLanguageSettings>;
 }
 
@@ -630,7 +631,30 @@ export interface AiMigrationJobsSnapshot {
   jobs: AiMigrationJob[];
 }
 
-export type BackgroundJobKind = "ai-migrate" | "publish" | "deploy" | "amc-import"; export type DeploymentProduct = "web" | "app"; export type LocalRuntimeId = DeploymentProduct | "design"; export type WebDeploymentTarget = "development" | "staging" | "production"; export type DeploymentComponent = "firebase" | "web" | "mobile-ios" | "mobile-android" | "release"; export type DeploymentOperation = "run" | "run-device" | "build" | "deploy"; export type ReleaseScope = "all" | "web" | "ios" | "android";
+export type DynamicQuestionAiJobOperation = "generate" | "regenerate" | "fix";
+export interface DynamicQuestionAiJobInput {
+  operation: DynamicQuestionAiJobOperation;
+  question: QuizQuestionRecord;
+  currentSummary?: GetGoDynamicQuestionSummary;
+  context: Record<string, unknown>;
+  diagnostics?: string[];
+  instructions: string;
+  route: string;
+}
+export interface DynamicQuestionAiJob {
+  id: string;
+  operation: DynamicQuestionAiJobOperation;
+  input: DynamicQuestionAiJobInput;
+  status: AiMigrationJobStatus;
+  createdAt: string;
+  startedAt?: string;
+  finishedAt?: string;
+  error?: string;
+  result?: DynamicQuestionProposalResult | DynamicQuestionFixResult;
+}
+export interface DynamicQuestionAiJobsSnapshot { jobs: DynamicQuestionAiJob[]; }
+
+export type BackgroundJobKind = "ai-question" | "ai-migrate" | "publish" | "deploy" | "amc-import"; export type DeploymentProduct = "web" | "app"; export type LocalRuntimeId = DeploymentProduct | "design"; export type WebDeploymentTarget = "development" | "staging" | "production"; export type DeploymentComponent = "firebase" | "web" | "mobile-ios" | "mobile-android" | "release"; export type DeploymentOperation = "run" | "run-device" | "build" | "deploy"; export type ReleaseScope = "all" | "web" | "ios" | "android";
 export type ReleaseStageOutcome = "deployed" | "up-to-date" | "warning";
 export type ReleaseDoctorCheckStatus = "checking" | "ready" | "warning" | "action-required"; export interface ReleaseDoctorCheck { id: "web" | "ios" | "android"; status: ReleaseDoctorCheckStatus; title: string; summary: string; details: string[]; }
 export interface ReleaseDoctorSnapshot { target: Exclude<WebDeploymentTarget, "development">; checkedAt: string; ready: boolean; checks: ReleaseDoctorCheck[]; webUrl?: string; lastDeployedAt?: Partial<Record<"web" | "ios" | "android", string>>; } export interface WebReleaseSummary { releaseId: string; createdAt: string; gitCommit: string; note?: string; stagingStatus: string; productionStatus: string; artifactBytes: number; stagingUrl: string; productionUrl: string; stagingDeployedAt?: string; productionDeployedAt?: string; activeStaging: boolean; activeProduction: boolean; }
@@ -734,6 +758,10 @@ export interface BackgroundJob {
   version?: string;
   buildNumber?: string;
   cancellable: boolean;
+  pausable?: boolean;
+  aiOperation?: DynamicQuestionAiJobOperation;
+  aiQuestionNumber?: string;
+  aiQuizTitle?: string;
   retryable?: boolean;
   error?: string;
   logs?: BackgroundJobLog[];
@@ -1179,6 +1207,9 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
     topics: Array<{ topicId: string; title: string }>;
   }): Promise<AiMigrationJob>;
   getAiMigrationJobs(): Promise<AiMigrationJobsSnapshot>;
+  startDynamicQuestionAiJob(input: DynamicQuestionAiJobInput): Promise<DynamicQuestionAiJob>;
+  getDynamicQuestionAiJobs(): Promise<DynamicQuestionAiJobsSnapshot>;
+  getDynamicQuestionAiJob(jobId: string): Promise<DynamicQuestionAiJob | null>;
   getBackgroundJobs(): Promise<BackgroundJobsSnapshot>;
   startDeployment(operation: DeploymentOperation, component: DeploymentComponent, target: WebDeploymentTarget, product?: DeploymentProduct): Promise<BackgroundJobsSnapshot>; getDeploymentState(target: WebDeploymentTarget): Promise<DeploymentStateSnapshot>;
   runReleaseDoctor(target: Exclude<WebDeploymentTarget, "development">): Promise<ReleaseDoctorSnapshot>; startRelease(target: Exclude<WebDeploymentTarget, "development">, scope: ReleaseScope): Promise<BackgroundJobsSnapshot>; getWebBuildReadiness(): Promise<WebBuildReadiness>; startWebBuild(note?: string): Promise<BackgroundJobsSnapshot>; clearFailedWebBuilds(): Promise<BackgroundJobsSnapshot>; listWebReleases(): Promise<WebReleaseSummary[]>; getWebReleaseReadiness(target: Exclude<WebDeploymentTarget, "development">, releaseId: string): Promise<WebReleaseReadiness>; configureAppleIapSecret(target: Exclude<WebDeploymentTarget, "development">): Promise<void>; configureGooglePlayIapSecret(target: Exclude<WebDeploymentTarget, "development">): Promise<void>; activateWebRelease(target: Exclude<WebDeploymentTarget, "development">, releaseId: string, bypassChecklist?: boolean): Promise<BackgroundJobsSnapshot>; promoteWebRelease(releaseId: string): Promise<BackgroundJobsSnapshot>; deleteWebRelease(releaseId: string): Promise<WebReleaseSummary[]>; rollbackWebRelease(target: Exclude<WebDeploymentTarget, "development">, releaseId: string): Promise<BackgroundJobsSnapshot>;

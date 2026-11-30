@@ -12,6 +12,8 @@ import { QuizCodeEditor } from "../../features/quiz-editor/components/QuizCodeEd
 import { encodeFourLetterIcon, FourLetterIcon, fourLetterIconColors, fourLetterIconThemeGrades, fourLetterIconThemes, parseFourLetterIcon, type FourLetterIconTheme } from "./FourLetterIcon"
 import { isTextContentIconText } from "../domain/content-icon"
 import { FormValidationContext } from "./form-validation-context"
+import { AssetListField } from "./AssetListField"
+import { FormImageControl } from "./FormImageControl"
 
 export type { SelectOption } from "./Select"
 export interface FieldRules {
@@ -44,6 +46,7 @@ export type FormField =
   | (FieldBase & { type: "select"; options: SelectOption[]; placeholder?: string; presentation?: "auto" | "dropdown" | "segmented" })
   | (FieldBase & { type: "multi-select"; options: SelectOption[]; placeholder?: string })
   | (FieldBase & { type: "multi-tag"; placeholder?: string })
+  | (FieldBase & { type: "asset-list"; manifestPath: string; suggestedName: string; itemLabel: string; addLabel: string })
   | (FieldBase & { type: "checkbox" })
   | (FieldBase & { type: "toggle"; presentation?: "default" | "row" })
   | (FieldBase & { type: "custom"; render: (context: { value: unknown; values: FormValues; disabled: boolean; onChange(value: unknown): void }) => ReactNode })
@@ -84,35 +87,6 @@ function MultiSelectControl({ field, value, disabled, autoFocus, onChange }: { f
 
 function MultiTagControl({ field, value, disabled, autoFocus, onChange }: { field: Extract<FormField, { type: "multi-tag" }>; value: unknown; disabled: boolean; autoFocus: boolean; onChange(value: string[]): void }) {
   return <MultiTagEditor value={Array.isArray(value) ? value.map(String) : []} disabled={disabled} autoFocus={autoFocus} ariaLabel={String(field.label ?? field.name)} placeholder={field.placeholder} onValueChange={onChange} />
-}
-
-function ImageControl({ field, value, disabled, autoFocus, onChange }: { field: Extract<FormField, { type: "image" }>; value: unknown; disabled: boolean; autoFocus: boolean; onChange(value: string): void }) {
-  const [dragging, setDragging] = useState(false)
-  const source = typeof value === "string" ? value : ""
-  const directPreview = source.startsWith("data:image/") || source.startsWith("http://") || source.startsWith("https://")
-  const previewSource = directPreview ? source : field.previewSrc ?? ""
-  const load = (file?: File) => {
-    if (!file) return
-    if (!file.type.startsWith("image/")) return
-    if (field.maxBytes && file.size > field.maxBytes) return
-    const reader = new FileReader()
-    reader.onload = () => onChange(String(reader.result ?? ""))
-    reader.readAsDataURL(file)
-  }
-  return <div className={`schema-image-field ${dragging ? "dragging" : ""}`}>
-    <label
-      className={`schema-image-select ${disabled ? "disabled" : ""}`}
-      onDragEnter={event => { event.preventDefault(); if (!disabled) setDragging(true) }}
-      onDragOver={event => { event.preventDefault(); if (!disabled) event.dataTransfer.dropEffect = "copy" }}
-      onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false) }}
-      onDrop={event => { event.preventDefault(); setDragging(false); if (!disabled) load(event.dataTransfer.files?.[0]) }}
-    >
-      {previewSource ? <img src={previewSource} alt="Selected image preview" /> : <ImagePlus />}
-      <span>{source.startsWith("asset:") ? source.slice("asset:".length) : source ? "Replace image" : "Select or drop image"}</span>
-      <input type="file" accept={field.accept ?? "image/png,image/jpeg,image/webp,image/svg+xml"} disabled={disabled} autoFocus={autoFocus} onChange={event => { load(event.target.files?.[0]); event.currentTarget.value = "" }} />
-    </label>
-    {source && <button type="button" className="schema-image-remove" disabled={disabled} aria-label="Remove selected image" title="Remove image" onClick={() => onChange("")}><X /></button>}
-  </div>
 }
 
 type IconSymbolItem = readonly [symbol: string, keywords: string]
@@ -341,11 +315,12 @@ export function FormControl({ field, values, onChange, autoFocus = false }: { fi
   if (field.type === "checkbox") return <label className="schema-checkbox"><input name={field.name} type="checkbox" checked={Boolean(value)} disabled={disabled} autoFocus={autoFocus} onChange={event => onChange(field.name, event.target.checked)} /><span>{field.label}</span></label>
   if (field.type === "textarea") return <TextareaControl field={field} value={value} disabled={disabled} autoFocus={autoFocus} onChange={next => onChange(field.name, next)} />
   if (field.type === "code") return <CodeControl field={field} value={value} disabled={disabled} autoFocus={autoFocus} onChange={next => onChange(field.name, next)} />
-  if (field.type === "image") return <ImageControl field={field} value={value} disabled={disabled} autoFocus={autoFocus} onChange={next => onChange(field.name, next)} />
+  if (field.type === "image") return <FormImageControl value={value} disabled={disabled} autoFocus={autoFocus} accept={field.accept} maxBytes={field.maxBytes} previewSrc={field.previewSrc} onChange={next => onChange(field.name, next)} />
   if (field.type === "icon") return <IconControl field={field} value={value} disabled={disabled} autoFocus={autoFocus} onChange={next => onChange(field.name, next)} />
   if (field.type === "select") return <SelectControl field={field} value={value} disabled={disabled} autoFocus={autoFocus} onChange={next => onChange(field.name, next)} />
   if (field.type === "multi-select") return <MultiSelectControl field={field} value={value} disabled={disabled} autoFocus={autoFocus} onChange={next => onChange(field.name, next)} />
   if (field.type === "multi-tag") return <MultiTagControl field={field} value={value} disabled={disabled} autoFocus={autoFocus} onChange={next => onChange(field.name, next)} />
+  if (field.type === "asset-list") return <AssetListField value={value} manifestPath={field.manifestPath} suggestedName={field.suggestedName} itemLabel={field.itemLabel} addLabel={field.addLabel} disabled={disabled} onChange={next => onChange(field.name, next)} />
   if (field.type === "number") {
     const numericValue = typeof value === "number" ? value : Number(value)
     return <input name={field.name} type="number" min={field.min} max={field.max} step={field.step} placeholder={field.placeholder} value={value === undefined || value === null || value === "" || !Number.isFinite(numericValue) ? "" : numericValue} disabled={disabled} readOnly={field.readOnly} autoFocus={autoFocus} onChange={event => onChange(field.name, event.target.value === "" ? undefined : Number(event.target.value))} />

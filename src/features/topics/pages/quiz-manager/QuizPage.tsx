@@ -5,7 +5,7 @@ import { questionHasDynamicParams } from "../../../../features/quiz-editor/domai
 import { alphabetData } from "../../../../features/quiz-editor/domain/alphabet-question";
 import { relatedAlphabetWords } from "../../../../features/quiz-editor/domain/alphabet-letter";
 import { questionContainsImages } from "../../../../features/quiz-editor/domain/question-images";
-import { questionIsVerified, questionStatus, withQuestionStatus } from "../../../../features/quiz-editor/domain/question-status";
+import { questionIsVerified, questionReviewStageIsVerified, questionStatus, withQuestionStatus } from "../../../../features/quiz-editor/domain/question-status";
 import type { DataColumn } from "../../../../shared/ui/DataTable";
 import { TableActionButton } from "../../../../shared/ui/TableActionButton";
 import { preferredQuestionPrompt, type QuestionListItem } from "./shared";
@@ -14,6 +14,8 @@ import { renderQuizOverview } from "./QuizOverviewPage";
 import { confirmContentSafetyReview } from "../../../content-safety/components/confirm-content-safety-review";
 import { wasGeneratedByCurrentCodexSkill } from "../../../ai/domain/bulk-question-generation";
 import { AiGeneratedIndicator } from "../../components/AiGeneratedIndicator";
+import en from "../../../../shared/localization/en.json";
+import vi from "../../../../shared/localization/vi.json";
 
 
 type QuizPageContext = Record<string, any> & {
@@ -86,6 +88,7 @@ export function renderQuizPage(context: QuizPageContext) {
     updateQuestionDraft,
   } = context;
     const { quiz } = page;
+    const compareCopy = (locale === "vi" ? vi : en).quizCompare;
     const quizContest = snapshot.contests.find(
       (contest) => contest.id === quiz.contest,
     );
@@ -102,6 +105,8 @@ export function renderQuizPage(context: QuizPageContext) {
       aiGenerated: wasGeneratedByCurrentCodexSkill(record),
       hasImages: questionContainsImages(record),
       reviewed: questionIsVerified(record),
+      staticVerified: questionReviewStageIsVerified(record, "static"),
+      dynamicVerified: questionReviewStageIsVerified(record, "dynamic"),
       status: questionStatus(record),
       record,
     }));
@@ -167,6 +172,8 @@ export function renderQuizPage(context: QuizPageContext) {
     const displayedVerifiedCount = questions.length
       ? verifiedCount
       : quiz.reviewedQuestionCount;
+    const staticVerifiedCount = questions.filter((question) => question.staticVerified).length;
+    const dynamicVerifiedCount = questions.filter((question) => question.dynamicVerified).length;
     const markAllQuestionsReviewed = async () => {
       const pendingRecords = questionRecords.filter(
         (record) => !questionIsVerified(record),
@@ -241,6 +248,39 @@ export function renderQuizPage(context: QuizPageContext) {
             </span>
           ),
       },
+      ...(quiz.type === "contest" ? [{
+        key: "static-verified",
+        title: `${compareCopy.staticQuestion} (${staticVerifiedCount}/${verificationTotal})`,
+        width: 120,
+        align: "center" as const,
+        render: (item: QuestionListItem) => (
+          <span
+            className={`question-stage-verification ${item.staticVerified ? "is-verified" : "is-pending"}`}
+            title={item.staticVerified ? compareCopy.verifiedAction : compareCopy.pendingAction}
+          >
+            {item.staticVerified ? <Check aria-hidden="true" /> : <span aria-hidden="true">—</span>}
+            <span className="visually-hidden">
+              {item.staticVerified ? compareCopy.verifiedAction : compareCopy.pendingAction}
+            </span>
+          </span>
+        ),
+      }, {
+        key: "dynamic-verified",
+        title: `${compareCopy.dynamicQuestion} (${dynamicVerifiedCount}/${verificationTotal})`,
+        width: 120,
+        align: "center" as const,
+        render: (item: QuestionListItem) => (
+          <span
+            className={`question-stage-verification ${item.dynamicVerified ? "is-verified" : "is-pending"}`}
+            title={item.dynamicVerified ? compareCopy.verifiedAction : compareCopy.pendingAction}
+          >
+            {item.dynamicVerified ? <Check aria-hidden="true" /> : <span aria-hidden="true">—</span>}
+            <span className="visually-hidden">
+              {item.dynamicVerified ? compareCopy.verifiedAction : compareCopy.pendingAction}
+            </span>
+          </span>
+        ),
+      }] : []),
       {
         key: "status",
         title: `Status (${displayedVerifiedCount}/${verificationTotal})`,

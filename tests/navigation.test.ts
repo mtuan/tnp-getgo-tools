@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { deploymentTargetFromRoute, deploymentTargets, otherToolsNavigation, primaryNavigation, settingsNavigation, versionCounterpartRoute } from "../src/app/renderer/navigation";
 import { v2DynamicQuestionEditRoute } from "../src/features/v2/domain/v2-dynamic-question-route";
+import { v2StaticQuestionEditRoute } from "../src/features/v2/domain/v2-static-question-route";
 import { restoredPage } from "../src/features/topics/pages/quiz-manager/shared";
 
 test("v1 sidebar exposes Development and Deploy as separate root pages", () => {
@@ -50,13 +51,38 @@ test("route header switches between matching v1 and v2 pages", () => {
 test("v2 dynamic question editing owns a dedicated page route", () => {
   assert.deepEqual(
     v2DynamicQuestionEditRoute(
-      "/v2/topics/content/maths/quizzes/quiz-1/dynamic-questions/3/edit",
+      "/v2/topics/content/maths/quizzes/quiz-1/q3/dynamic",
     ),
-    { topicId: "maths", quizId: "quiz-1", question: "3" },
+    { topicId: "maths", quizId: "quiz-1", question: "q3" },
   );
   assert.equal(
     v2DynamicQuestionEditRoute(
       "/v2/topics/content/maths/quizzes/quiz-1/questions/3?tab=dynamic",
+    ),
+    null,
+  );
+});
+
+test("dynamic editor ranges include callback bodies after leading generated comments", () => {
+  const advancedEditor = readFileSync(
+    new URL("../src/features/quiz-editor/components/AdvancedQuestionEditor.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(advancedEditor, /fieldStartLineNumber = isolatedSource\.slice\(0, fieldOffset\)\.split\("\\n"\)\.length/);
+  assert.match(advancedEditor, /section\.editableEndLineNumber - fieldStartLineNumber \+ 1/);
+  assert.doesNotMatch(advancedEditor, /section\.editableEndLineNumber - section\.startLineNumber/);
+});
+
+test("v2 static question editing owns a dedicated page route", () => {
+  assert.deepEqual(
+    v2StaticQuestionEditRoute(
+      "/v2/topics/content/maths/quizzes/quiz-1/q3/static",
+    ),
+    { topicId: "maths", quizId: "quiz-1", question: "q3" },
+  );
+  assert.equal(
+    v2StaticQuestionEditRoute(
+      "/v2/topics/content/maths/quizzes/quiz-1/questions/q3?tab=static",
     ),
     null,
   );
@@ -77,7 +103,7 @@ test("v2 contest question routes use the canonical review detail page", () => {
   } as never;
   const restored = restoredPage(
     snapshot,
-    "/topics/maths/quizzes/quiz-1/questions/q3?tab=dynamic",
+    "/topics/maths/quizzes/quiz-1/q3",
     "topics",
     "v2",
   );
@@ -129,14 +155,17 @@ test("v2 topics owns its landing route and detailed workspace", () => {
   const advancedEditor = readFileSync(new URL("../src/features/quiz-editor/components/AdvancedQuestionEditor.tsx", import.meta.url), "utf8");
   const dynamicQuestionAi = readFileSync(new URL("../src/features/quiz-editor/components/DynamicQuestionAi.tsx", import.meta.url), "utf8");
   const dynamicEditPage = readFileSync(new URL("../src/features/v2/pages/V2DynamicQuestionEditPage.tsx", import.meta.url), "utf8");
+  const staticEditPage = readFileSync(new URL("../src/features/v2/pages/V2StaticQuestionEditPage.tsx", import.meta.url), "utf8");
+  const questionEditLoader = readFileSync(new URL("../src/features/v2/pages/load-v2-question-edit.ts", import.meta.url), "utf8");
+  const staticComparisonEditor = readFileSync(new URL("../src/features/quiz-editor/components/StaticQuestionComparisonEditor.tsx", import.meta.url), "utf8");
   const contentV2Manager = readFileSync(new URL("../src/features/topics/pages/ContentV2QuizManager.tsx", import.meta.url), "utf8");
   assert.match(review, /panel-count-\$\{panelCount\}/);
   assert.doesNotMatch(review, /ControlGroup|visiblePanels|togglePanel/);
   assert.doesNotMatch(review, /ImagePlus|onImageClick=/);
   assert.match(staticReview, /<QuestionInlinePreviewEditor/);
   assert.match(inlinePreview, /editor=\{\{/);
-  assert.match(staticReview, /StaticQuestionEditor/);
-  assert.match(staticReview, /presentation="drawer"/);
+  assert.doesNotMatch(staticReview, /StaticQuestionEditor|DialogFrame|presentation="drawer"/);
+  assert.match(staticReview, /onClick=\{\(\) => onAdvancedEdit\(draft\)\}/);
   assert.match(staticReview, /discardInlineEdit/);
   assert.match(staticReview, /saveInlineEdit/);
   assert.match(inlinePreview, /onSetCorrectChoice/);
@@ -154,7 +183,11 @@ test("v2 topics owns its landing route and detailed workspace", () => {
   assert.match(review, /questionContentMatchResult\(/);
   assert.doesNotMatch(dynamicReview, /DialogFrame|AdvancedQuestionEditor/);
   assert.match(review, /onEditDynamicQuestion\(activePreview\.record\)/);
-  assert.match(overview, /version === "v2"[\s\S]*\/dynamic-questions\/\$\{encodeURIComponent\(String\(record\.question_no\)\)\}\/edit/);
+  assert.match(review, /onAdvancedEdit=\{onEditStaticQuestion\}/);
+  assert.match(overview, /version === "v2"[\s\S]*\$\{encodeURIComponent\(questionRouteId\(record\)\)\}\/static/);
+  assert.match(shared, /export function openStaticQuestionEditor[\s\S]*setDraft\(structuredClone\(record\)\)[\s\S]*setTab\("static"\)[\s\S]*setQuestion/);
+  assert.doesNotMatch(manager, /static-questions\/\$\{encodeURIComponent\(pendingQuestionNo\)\}\/edit/);
+  assert.match(overview, /version === "v2"[\s\S]*\$\{encodeURIComponent\(questionRouteId\(record\)\)\}\/dynamic/);
   assert.match(overview, /setQuestionEditorTab\("dynamic"\);[\s\S]*setPendingQuestionNo\(String\(record\.question_no\)\)/);
   assert.match(dynamicEditPage, /copy\.verifyDynamicQuestion/);
   assert.match(dynamicEditPage, /persist\(!dynamicReviewed, false\)/);
@@ -166,17 +199,16 @@ test("v2 topics owns its landing route and detailed workspace", () => {
     /persist\(!dynamicReviewed, false\)[\s\S]*<ui\.QuestionNavigator/,
   );
   assert.match(dynamicEditPage, /items=\{loaded\.navigationItems \?\? \[\]\}/);
-  assert.match(dynamicEditPage, /dynamic-questions\/\$\{encodeURIComponent\(questionId\)\}\/edit/);
-  assert.match(dynamicEditPage, /const breadcrumbs: ui\.BreadcrumbItem\[\] = \[/);
+  assert.match(dynamicEditPage, /\$\{encodeURIComponent\(questionId\)\}\/dynamic/);
   assert.match(dynamicEditPage, /breadcrumbs=\{loaded\.breadcrumbs\}/);
-  assert.match(dynamicEditPage, /label: copy\.questionLabel\.replace\("\{number\}"/);
-  assert.match(dynamicEditPage, /onClick: \(\) => onNavigate\(questionDetailRoute\)/);
-  assert.match(dynamicEditPage, /title=\{copy\.dynamicPanel\}/);
-  assert.match(dynamicEditPage, /localizedText\(topicSummary\.localizedTitle \?\? topicSummary\.title, locale\)/);
+  assert.match(dynamicEditPage, /title=\{copy\.dynamicEditPageTitle\}/);
+  assert.match(dynamicEditPage, /loadV2QuestionEdit\(/);
   assert.match(dynamicEditPage, /dirty && !window\.confirm\(copy\.dynamicNavigateUnsaved\)/);
   assert.doesNotMatch(dynamicEditPage, /setLoaded\(null\)/);
   assert.doesNotMatch(dynamicEditPage, /setDraft\(null\)/);
-  assert.match(dynamicEditPage, /reviewed: navigationQuestion\?\.type === "competition-question"[\s\S]*navigationQuestion\.reviewStages\?\.dynamic/);
+  assert.match(questionEditLoader, /localizedText\(topicSummary\.localizedTitle \?\? topicSummary\.title, locale\)/);
+  assert.match(questionEditLoader, /reviewed: navigationQuestion\?\.type === "competition-question"[\s\S]*navigationQuestion\.reviewStages\?\.\[stage\]/);
+  assert.match(questionEditLoader, /onClick: \(\) => onNavigate\(detailRoute\)/);
   assert.match(dynamicEditPage, /disabled=\{saving \|\| loadingQuestion\}/);
   assert.match(dynamicEditPage, /className="quiz-compare-page-header"/);
   assert.match(dynamicEditPage, /copy\.verifiedAction : copy\.verifyAction/);
@@ -192,7 +224,34 @@ test("v2 topics owns its landing route and detailed workspace", () => {
     /aiLeadingActions=\{<ui\.Button[\s\S]*copy\.resetCodeAction[\s\S]*aiTrailingActions=\{<>[\s\S]*copy\.discardAction[\s\S]*copy\.saveAction/,
   );
   assert.match(dynamicQuestionAi, /\{!promptless && <textarea/);
-  assert.match(dynamicQuestionAi, /const regenerationIntent = promptless \|\|/);
+  assert.doesNotMatch(dynamicQuestionAi, /const regenerationIntent = promptless \|\|/);
+  assert.match(dynamicQuestionAi, /<PromptlessDynamicAiAction locale=\{locale\}/);
+  assert.match(dynamicQuestionAi, /const FormElement = withinForm \|\| promptless \? "div" : "form"/);
+  assert.match(dynamicQuestionAi, /if \(requestInFlight\.current\) return/);
+  assert.match(dynamicQuestionAi, /requestInFlight\.current = true/);
+  assert.match(dynamicQuestionAi, /hasLastResult=\{Boolean\(lastAttemptError \|\| hasStoredResult\)\}/);
+  const promptlessAi = readFileSync(new URL("../src/features/quiz-editor/components/PromptlessDynamicAiAction.tsx", import.meta.url), "utf8");
+  assert.match(promptlessAi, /<ui\.Form/);
+  assert.match(promptlessAi, /autoCompact: true/);
+  assert.match(promptlessAi, /maxLines: 6/);
+  assert.match(promptlessAi, /hasLastResult && <ui\.Button[\s\S]*copy\.lastResult/);
+  assert.match(dynamicQuestionAi, /record\.aiResponse \|\| record\.aiFixHistory\?\.length/);
+  assert.match(dynamicQuestionAi, /editorCopy\.lastAiResult/);
+  assert.match(dynamicQuestionAi, /lastAttemptError \|\| hasStoredResult/);
+  assert.match(dynamicQuestionAi, /<ui\.DialogFrame[\s\S]*editorCopy\.aiErrorDetails/);
+  assert.match(dynamicQuestionAi, /lastAiAttemptStorageKey\(context, record\.question_no\)/);
+  assert.match(dynamicQuestionAi, /loadLastAiAttempt\(attemptStorageKey\)/);
+  assert.match(dynamicQuestionAi, /saveLastAiAttempt\(attemptStorageKey, failedAttempt\)/);
+  assert.match(dynamicQuestionAi, /requestInstructions/);
+  assert.match(dynamicQuestionAi, /retryLastAttempt/);
+  assert.match(dynamicQuestionAi, /editorCopy\.retryAiRequest/);
+  assert.match(dynamicQuestionAi, /class AiSourceSyntaxError extends Error/);
+  assert.match(dynamicQuestionAi, /formatDynamicCodeExpression\(source\)/);
+  assert.match(dynamicQuestionAi, /formatSnippet\(`\(\$\{source\}\)`\)[\s\S]*replace\(\/\^;\\s\*\//);
+  assert.match(dynamicQuestionAi, /numberedSource\(source\.trim\(\)\)/);
+  assert.match(dynamicQuestionAi, /generationErrorDetail\(cause, \{/);
+  assert.match(dynamicQuestionAi, /getTemplateEditorSectionsRecovering\(source\)/);
+  assert.match(dynamicQuestionAi, /onRegenerate=\{\(\) => void submit\(undefined, true\)\}/);
   assert.match(quizPage, /renderQuizOverview\(\{[\s\S]*setPendingQuestionNo,/);
   assert.match(quizPage, /renderQuizOverview\(\{[\s\S]*setQuestionEditorTab,/);
   assert.match(editorTabs, /<AdvancedQuestionEditor[\s\S]*layout="comparison"/);
@@ -202,6 +261,18 @@ test("v2 topics owns its landing route and detailed workspace", () => {
     /question-match-title[\s\S]*compareCopy\.dynamicPanel[\s\S]*QuestionMatchIndicator[\s\S]*meta=/,
   );
   assert.match(advancedEditor, /compareCopy\.staticPanel/);
+  assert.match(app, /const V2StaticQuestionEditPage = lazy/);
+  assert.match(app, /v2StaticQuestionEdit/);
+  assert.match(app, /<V2StaticQuestionEditPage/);
+  assert.match(staticEditPage, /loadV2QuestionEdit\([\s\S]*stage: "static"/);
+  assert.match(staticEditPage, /questionService\.generateDynamic\([\s\S]*true/);
+  assert.match(staticEditPage, /<StaticQuestionComparisonEditor/);
+  assert.match(staticEditPage, /\$\{encodeURIComponent\(questionId\)\}\/static/);
+  assert.match(staticComparisonEditor, /static-question-comparison-layout/);
+  assert.match(staticComparisonEditor, /showPreview=\{false\}/);
+  assert.match(staticComparisonEditor, /copy\.staticPanel/);
+  assert.match(staticComparisonEditor, /copy\.dynamicPanel/);
+  assert.match(staticComparisonEditor, /questionContentMatchResult/);
   assert.doesNotMatch(advancedEditor, /layout === "comparison" && <header className="advanced-question-column-header"/);
   assert.match(advancedEditor, /actionsAlwaysVisible=\{layout !== "comparison"\}/);
   assert.match(advancedEditor, /actions=\{layout !== "comparison" \? \(/);
@@ -248,21 +319,22 @@ test("v2 topics owns its landing route and detailed workspace", () => {
   assert.match(app, /if \(quizBackAction\.current\) quizBackAction\.current\(\);[\s\S]*else goBack\(\)/);
   assert.match(app, /isCanonicalV2QuestionDetailRedirect\(currentRoute, nextRoute\)/);
   assert.match(manager, /&question=\$\{encodeURIComponent\(String\(reviewQuestion\)\)\}/);
-  assert.match(manager, /\/questions\/\$\{encodeURIComponent\(String\(reviewQuestion\)\)\}\/review/);
+  assert.match(manager, /\$\{encodeURIComponent\(reviewQuestionRouteId\)\}/);
   assert.match(manager, /restoredPage\(snapshot, initialRoute, routeMode, version\)/);
-  assert.match(dynamicEditPage, /\/questions\/\$\{encodeURIComponent\(String\(loaded\.questionNumber\)\)\}\/review/);
+  assert.match(dynamicEditPage, /encodeURIComponent\(loaded\.stored\.id\)/);
   assert.doesNotMatch(dynamicEditPage, /\?tab=review/);
   assert.match(overview, /setStandaloneReview\(true\)[\s\S]*setQuizTab\("review"\)/);
   assert.match(overview, /!standaloneReview && <Tabs<QuizDetailTab>/);
   assert.match(manager, /quizTab === "review" && restored\.reviewQuestionNo && !questionRecords\.length/);
   assert.match(manager, /setCompareQuestionIndex\(reviewIndex\)[\s\S]*setQuestionRecords\(records\)/);
   assert.match(shared, /: quizTab === "review" \? url\.searchParams\.get\("question"\) : null/);
-  assert.match(shared, /const isStandaloneReview = isQuestionRoute && parts\[questionIndex \+ 1\] === "review"/);
+  assert.match(shared, /const isStandaloneReview = isCanonicalQuestionRoute[\s\S]*isLegacyQuestionRoute && parts\[questionIndex \+ 1\] === "review"/);
   assert.match(dynamicReview, /heading=\{copy\.questionLabel/);
   const enLocale = readFileSync(new URL("../src/shared/localization/en.json", import.meta.url), "utf8");
   assert.match(enLocale, /"sourceQuestion": "Source"/);
   assert.match(enLocale, /"staticQuestion": "Static"/);
   assert.match(enLocale, /"dynamicQuestion": "Dynamic"/);
+  assert.match(enLocale, /"dynamicEditPageTitle": "Dynamic"/);
   assert.doesNotMatch(enLocale, /"sourceQuestion": "1\./);
   assert.match(styles, /\.quiz-review-panel > header\s*\{[^}]*height:\s*52px/s);
   assert.match(styles, /\.question-preview\.is-density-compact \.question-preview-choices > \.is-correct\s*\{[^}]*background:\s*#ecfdf5/s);

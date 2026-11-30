@@ -10,10 +10,12 @@ const activeStatuses = new Set(["queued", "running", "paused"]);
 
 export function JobsPage({
   locale,
-  onOpenQuiz,
+  onNavigate,
+  routeBase = "/jobs",
 }: {
   locale: AppSettings["locale"];
-  onOpenQuiz(route: string): void;
+  onNavigate(route: string): void;
+  routeBase?: "/jobs" | "/v2/jobs";
 }) {
   const copy = (locale === "vi" ? vi : en).jobs;
   const [snapshot, setSnapshot] = useState<BackgroundJobsSnapshot | null>(null);
@@ -98,7 +100,7 @@ export function JobsPage({
     <PageHeader eyebrow={copy.eyebrow} title={copy.title} description={copy.pageDescription} actions={<Button variant="solid" color="danger" icon={<Trash2 />} disabled={!finishedCount || clearingFinished} onClick={() => void clearFinished()}>{copy.clearFinished}</Button>} />
     {error && <div className="jobs-load-error"><ErrorFrame message={error} /><Button onClick={() => void load()}>{copy.retry}</Button></div>}
     {!error && snapshot && <>
-      <BackgroundJobsTable locale={locale} ariaLabel={copy.recentJobs} rows={pagination.pageItems} busyAction={busyAction} emptyText={copy.empty} onAction={jobAction} onOpenRoute={onOpenQuiz} openReportOnRowClick />
+      <BackgroundJobsTable locale={locale} ariaLabel={copy.recentJobs} rows={pagination.pageItems} busyAction={busyAction} emptyText={copy.empty} onAction={jobAction} onOpenRoute={onNavigate} onOpenJob={(job) => onNavigate(`${routeBase}/${encodeURIComponent(job.id)}`)} />
       <Pagination locale={locale} page={pagination.page} pageCount={pagination.pageCount} onPageChange={pagination.setPage} />
     </>}
     <ProcessingOverlay open={clearingFinished} title={copy.clearingFinished} />

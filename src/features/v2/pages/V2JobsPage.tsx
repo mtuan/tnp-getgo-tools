@@ -1,11 +1,11 @@
-import { RefreshCw, Square, Trash2 } from "lucide-react";
+import { ExternalLink, RefreshCw, Square, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { AppSettings, BackgroundJob, BackgroundJobsSnapshot } from "../../../shared/domain/models";
 import * as ui from "../../../shared/ui";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
 
-export function V2JobsPage({ locale }: { locale: AppSettings["locale"] }) {
+export function V2JobsPage({ locale, onNavigate }: { locale: AppSettings["locale"]; onNavigate(route: string): void }) {
   const copy = (locale === "vi" ? vi : en).v2Workflow;
   const [snapshot, setSnapshot] = useState<BackgroundJobsSnapshot | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -27,13 +27,14 @@ export function V2JobsPage({ locale }: { locale: AppSettings["locale"] }) {
     finally { setBusy(null); }
   };
   const columns: ui.DataColumn<BackgroundJob>[] = [
-    { key: "job", title: copy.job, render: (job) => <span><strong>{job.name}</strong><small className="ui-table-secondary">{job.description}</small></span> },
+    { key: "job", title: copy.job, render: (job) => <span><strong>{job.kind === "ai-question" ? copy.aiQuestionJob.replace("{operation}", job.aiOperation === "fix" ? copy.aiFixOperation : job.aiOperation === "regenerate" ? copy.aiRegenerateOperation : copy.aiGenerateOperation) : job.name}</strong><small className="ui-table-secondary">{job.kind === "ai-question" ? copy.aiQuestionJobDescription.replace("{number}", job.aiQuestionNumber ?? "—").replace("{quiz}", job.aiQuizTitle ?? "—") : job.description}</small></span> },
     { key: "target", title: copy.target, width: 120, render: (job) => job.target ?? "—" },
     { key: "status", title: copy.status, width: 120, render: (job) => <ui.StatusBadge tone={job.status === "failed" ? "danger" : job.status === "completed" ? "success" : "info"}>{job.status}</ui.StatusBadge> },
     { key: "progress", title: copy.progress, width: 160, render: (job) => job.progressLabel ?? `${job.completed}/${job.total}` },
     { key: "actions", title: "", width: 130, align: "right", render: (job) => <ui.ControlGroup>
       {job.cancellable && <ui.Button variant="icon" color="danger" icon={<Square />} title={copy.cancelJob} aria-label={copy.cancelJob} loading={busy === `${job.id}:cancel`} onClick={() => void action(job, "cancel")} />}
       {job.retryable && <ui.Button variant="icon" icon={<RefreshCw />} title={copy.retryJob} aria-label={copy.retryJob} loading={busy === `${job.id}:retry`} onClick={() => void action(job, "retry")} />}
+      {job.kind === "ai-question" && job.route && <ui.Button variant="icon" icon={<ExternalLink />} title={copy.viewResult} aria-label={copy.viewResult} onClick={() => onNavigate(job.route!)} />}
       {!job.cancellable && <ui.Button variant="icon" color="danger" icon={<Trash2 />} title={copy.deleteJob} aria-label={copy.deleteJob} loading={busy === `${job.id}:delete`} onClick={() => void action(job, "delete")} />}
     </ui.ControlGroup> },
   ];

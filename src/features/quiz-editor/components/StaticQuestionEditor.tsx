@@ -2,18 +2,21 @@ import { useEffect, useState } from "react";
 import { Plus, Zap } from "lucide-react";
 import { answerTypeDefinitions, staticAnswerType } from "../../../features/quiz-editor/domain/answer-types";
 import type {
+  AppSettings,
   ContestQuizQuestionRecord,
   QuestionFeedback as Feedback,
 } from "../../../shared/domain/models";
+import en from "../../../shared/localization/en.json";
+import vi from "../../../shared/localization/vi.json";
 import { answerDetailsComponents, type EditableAnswer } from "./answer-details";
 import { Form, type FormSchema } from "../../../shared/ui/Form";
 import { Button } from "../../../shared/ui/Button";
 import { AccordionSection } from "../../../shared/ui/Accordion";
 import { QuestionPreview } from "../../../shared/ui/QuestionPreview";
-import { QuestionAssetInput } from "../../../shared/ui/QuestionAssetInput";
 import { questionService } from "./question-service";
 import { QuestionFeedback } from "./QuestionFeedback";
 import { QuestionSourcePanel } from "./QuestionSourcePanel";
+import { normalizeLegacyMultipleAnswer } from "../domain/legacy-multiple-answer";
 
 const answerOf = (record: ContestQuizQuestionRecord): EditableAnswer =>
   record.answer &&
@@ -28,18 +31,23 @@ export function StaticQuestionEditor({
   supportedLanguages,
   onChange,
   onFeedbackSave,
+  showPreview = true,
+  locale = "en",
 }: {
   record: ContestQuizQuestionRecord;
   manifestPath: string;
   supportedLanguages: Array<"en" | "vi">;
   onChange(record: ContestQuizQuestionRecord): void;
   onFeedbackSave(value: Omit<Feedback, "updatedAt"> | null): Promise<void>;
+  showPreview?: boolean;
+  locale?: AppSettings["locale"];
 }) {
+  const copy = (locale === "vi" ? vi : en).quizCompare;
   const [preview, setPreview] = useState(() =>
     questionService.loadStatic(record),
   );
   const [expandedPanels, setExpandedPanels] = useState(
-    () => new Set(["detail", "images", "answer", "preview"]),
+    () => new Set(["content", "answer", "explanation", "preview"]),
   );
   const panelExpanded = (id: string) => expandedPanels.has(id);
   const setPanelExpanded = (id: string, expanded: boolean) => {
@@ -50,7 +58,8 @@ export function StaticQuestionEditor({
       return next;
     });
   };
-  const answer = answerOf(record);
+  const storedAnswer = answerOf(record);
+  const answer = normalizeLegacyMultipleAnswer(storedAnswer);
   const explanation =
     record.explanation &&
     typeof record.explanation === "object" &&
@@ -62,6 +71,9 @@ export function StaticQuestionEditor({
     Boolean(answer.choices && Object.keys(answer.choices).length),
   );
   const AnswerDetails = answerDetailsComponents[answerType];
+  useEffect(() => {
+    if (answer !== storedAnswer) onChange({ ...record, answer });
+  }, [answer, onChange, record, storedAnswer]);
   useEffect(() => setPreview(questionService.loadStatic(record)), [record]);
   const regeneratePreview = async () => {
     if (!record.advancedDynamic) {
@@ -86,41 +98,90 @@ export function StaticQuestionEditor({
     explanation_en: explanation.en,
     explanation_vi: explanation.vi,
     answer_type: answerType,
+    solution_required: answer.solutionRequired === true,
+    question_images: Array.isArray(record.image_datas) ? record.image_datas : [],
+    explanation_images: Array.isArray(explanation.images) ? explanation.images : [],
   };
-  const fields: FormSchema[] = [
+  const contentFields: FormSchema[] = [
     ...(supportedLanguages.includes("en") ? [
-      { name: "text_en", label: "English question", type: "textarea", autoCompact: true, maxLines: 8 },
+      { name: "text_en", label: copy.englishField, type: "textarea", autoCompact: true, maxLines: 8 },
     ] satisfies FormSchema[] : []),
     ...(supportedLanguages.includes("vi") ? [{
       name: "text_vn",
-      label: "Vietnamese question",
+      label: copy.vietnameseField,
       type: "textarea",
       autoCompact: true,
       maxLines: 8,
     }] satisfies FormSchema[] : []),
+    { name: "category", label: copy.typeField, type: "text" },
+    {
+      name: "question_images",
+      label: copy.questionImages,
+      type: "asset-list",
+      manifestPath,
+      suggestedName: `question-${record.question_no}`,
+      itemLabel: copy.questionImageLabel,
+      addLabel: copy.newQuestionImage,
+    },
+  ];
+  const explanationFields: FormSchema[] = [
     ...(supportedLanguages.includes("en") ? [{
       name: "explanation_en",
-      label: "English explanation",
+      label: copy.englishField,
       type: "textarea",
       autoCompact: true,
       maxLines: 6,
     }] satisfies FormSchema[] : []),
-    { name: "category", label: "Category", type: "text" },
     ...(supportedLanguages.includes("vi") ? [{
       name: "explanation_vi",
-      label: "Vietnamese explanation",
+      label: copy.vietnameseField,
       type: "textarea",
       autoCompact: true,
       maxLines: 6,
     }] satisfies FormSchema[] : []),
+    {
+      name: "explanation_images",
+      label: copy.explanationImages,
+      type: "asset-list",
+      manifestPath,
+      suggestedName: `question-${record.question_no}-explanation`,
+      itemLabel: copy.explanationImageLabel,
+      addLabel: copy.newExplanationImage,
+    },
   ];
   const answerTypeFields: FormSchema[] = [{
     name: "answer_type",
-    label: "Answer type",
+    label: copy.typeField,
     type: "select",
-    options: answerTypeDefinitions.map((definition) => ({ value: definition.id, label: definition.label })),
+    options: answerTypeDefinitions.map((definition) => ({
+      value: definition.id,
+      label: definition.id === "input"
+        ? copy.answerTypeInput
+        : definition.id === "multiple_input"
+          ? copy.answerTypeNested
+          : definition.id === "multiple_answer"
+            ? copy.answerTypeMultiple
+            : copy.answerTypeChoice,
+    })),
+  }];
+  const commonAnswerFields: FormSchema[] = [{
+    name: "solution_required",
+    label: copy.solutionField,
+    helper: copy.solutionFieldDescription,
+    type: "toggle",
   }];
   const updateQuestion = (name: string, value: unknown) => {
+    if (name === "question_images") {
+      onChange({ ...record, image_datas: Array.isArray(value) ? value.map(String) : [] });
+      return;
+    }
+    if (name === "explanation_images") {
+      onChange({
+        ...record,
+        explanation: { ...explanation, images: Array.isArray(value) ? value.map(String) : [] },
+      });
+      return;
+    }
     if (name === "explanation_en" || name === "explanation_vi") {
       onChange({
         ...record,
@@ -149,7 +210,6 @@ export function StaticQuestionEditor({
                     ? answer.choices
                     : {},
                 inputs: undefined,
-                solutionRequired: undefined,
               }
             : value === "multiple_input"
               ? {
@@ -157,7 +217,6 @@ export function StaticQuestionEditor({
                   type: "multiple_input",
                   correct: Array.isArray(answer.correct) && answer.correct.length >= 2 ? answer.correct : ["", ""],
                   choices: undefined,
-                  solutionRequired: undefined,
                   inputs: answer.inputs && answer.inputs.length >= 2
                     ? answer.inputs
                     : [
@@ -172,7 +231,6 @@ export function StaticQuestionEditor({
                   correct: Array.isArray(answer.correct) ? answer.correct : firstCorrect ? [firstCorrect] : [],
                   choices: undefined,
                   inputs: undefined,
-                  solutionRequired: undefined,
                   inputType: "number",
                   orderRequired: false,
                 }
@@ -187,6 +245,10 @@ export function StaticQuestionEditor({
                   "number",
               },
       });
+      return;
+    }
+    if (name === "solution_required") {
+      onChange({ ...record, answer: { ...answer, solutionRequired: value === true } });
       return;
     }
     onChange({ ...record, [name]: value });
@@ -209,29 +271,20 @@ export function StaticQuestionEditor({
       },
     });
   };
-  const questionImages = Array.isArray(record.image_datas)
-    ? record.image_datas.filter((value): value is string => typeof value === "string" && value.startsWith("asset:"))
-    : [];
-  const updateQuestionImage = (index: number, value: string) => {
-    const next = [...questionImages];
-    if (value) next[index] = value;
-    else next.splice(index, 1);
-    onChange({ ...record, image_datas: next });
-  };
-
   return (
-    <div className="advanced-question-layout static-question-layout">
+    <div className={`advanced-question-layout static-question-layout${showPreview ? "" : " is-editor-only"}`}>
       <div className="advanced-question-editors">
         <AccordionSection
+          preferenceKey={`static-question:${record.question_no}:content`}
           className="static-question-form-panel"
-          title="Question detail"
-          description="Edit the stored question and explanation."
-          expanded={panelExpanded("detail")}
-          onExpandedChange={(expanded) => setPanelExpanded("detail", expanded)}
+          title={copy.questionContentPanel}
+          description={copy.questionContentDescription}
+          expanded={panelExpanded("content")}
+          onExpandedChange={(expanded) => setPanelExpanded("content", expanded)}
         >
           <div className="static-question-fields">
             <Form
-              fields={fields}
+              fields={contentFields}
               values={values}
               autoFocus
               autoSelectSingleOption={false}
@@ -239,40 +292,10 @@ export function StaticQuestionEditor({
             />
           </div>
         </AccordionSection>
-        <QuestionSourcePanel
-          sourceValue={record.source}
-          solutionsValue={record.solutions}
-          expanded={panelExpanded("source")}
-          onExpandedChange={(expanded) => setPanelExpanded("source", expanded)}
-        />
         <AccordionSection
+          preferenceKey={`static-question:${record.question_no}:answer`}
           className="static-question-form-panel"
-          title="Question images"
-          description="Browse, drop, or focus an image field and paste from the clipboard."
-          expanded={panelExpanded("images")}
-          onExpandedChange={(expanded) => setPanelExpanded("images", expanded)}
-        >
-          <div className="static-question-fields question-images-editor">
-            {questionImages.map((image, index) => <QuestionAssetInput
-              key={`${image}-${index}`}
-              manifestPath={manifestPath}
-              suggestedName={`question-${record.question_no}${index ? `-${index + 1}` : ""}`}
-              value={image}
-              label={`Question image ${index + 1}`}
-              onChange={value => updateQuestionImage(index, value)}
-            />)}
-            <QuestionAssetInput
-              key="new-question-image"
-              manifestPath={manifestPath}
-              suggestedName={`question-${record.question_no}${questionImages.length ? `-${questionImages.length + 1}` : ""}`}
-              label="New question image"
-              onChange={value => { if (value) onChange({ ...record, image_datas: [...questionImages, value] }) }}
-            />
-          </div>
-        </AccordionSection>
-        <AccordionSection
-          className="static-question-form-panel"
-          title="Answer details"
+          title={copy.answerPanel}
           expanded={panelExpanded("answer")}
           onExpandedChange={(expanded) => setPanelExpanded("answer", expanded)}
           actions={answerType === "multiple_input" ? (
@@ -282,12 +305,12 @@ export function StaticQuestionEditor({
           ) : undefined}
           description={
             answerType === "input"
-              ? "Configure the accepted value and input control."
+              ? copy.answerInputDescription
               : answerType === "multiple_input"
-                ? "Configure each nested question and its corresponding input answer."
+                ? copy.answerNestedDescription
               : answerType === "multiple_answer"
-                ? "Enter every required answer, separated by semicolons."
-              : "Configure options and mark one or more correct choices."
+                ? copy.answerMultipleDescription
+              : copy.answerChoiceDescription
           }
         >
           <div className={`static-question-fields ${answerType === "multiple_input" ? "multiple-input-answer-fields" : ""}`}>
@@ -312,16 +335,50 @@ export function StaticQuestionEditor({
               }}
               manifestPath={manifestPath}
               questionNo={record.question_no}
+              locale={locale}
               supportedLanguages={supportedLanguages}
               onChange={(nextAnswer) =>
                 onChange({ ...record, answer: nextAnswer })
               }
             />
+            <Form
+              fields={commonAnswerFields}
+              values={values}
+              autoFocus={false}
+              autoSelectSingleOption={false}
+              onChange={updateQuestion}
+            />
           </div>
         </AccordionSection>
-      </div>
-      <div className="advanced-question-sidebar">
         <AccordionSection
+          preferenceKey={`static-question:${record.question_no}:explanation`}
+          className="static-question-form-panel"
+          title={copy.explanationPanel}
+          description={copy.explanationDescription}
+          expanded={panelExpanded("explanation")}
+          onExpandedChange={(expanded) => setPanelExpanded("explanation", expanded)}
+        >
+          <div className="static-question-fields">
+            <Form
+              fields={explanationFields}
+              values={values}
+              autoFocus={false}
+              autoSelectSingleOption={false}
+              onChange={updateQuestion}
+            />
+          </div>
+        </AccordionSection>
+        <QuestionSourcePanel
+          preferenceKey={`static-question:${record.question_no}:source`}
+          sourceValue={record.source}
+          solutionsValue={record.solutions}
+          expanded={panelExpanded("source")}
+          onExpandedChange={(expanded) => setPanelExpanded("source", expanded)}
+        />
+      </div>
+      {showPreview && <div className="advanced-question-sidebar">
+        <AccordionSection
+          preferenceKey={`static-question:${record.question_no}:preview`}
           className="question-preview-panel static-question-preview-accordion"
           title={`Question ${record.question_no}`}
           expanded={panelExpanded("preview")}
@@ -347,9 +404,10 @@ export function StaticQuestionEditor({
             params={preview.params}
             manifestPath={manifestPath}
             supportedLanguages={supportedLanguages}
+            locale={locale}
           />
         </AccordionSection>
-      </div>
+      </div>}
     </div>
   );
 }

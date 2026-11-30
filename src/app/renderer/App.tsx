@@ -10,7 +10,6 @@ import {
   AlertTriangle,
   ArrowLeftRight,
   ArrowLeft,
-  Bell,
   Check,
   Copy,
   FolderOpen,
@@ -46,6 +45,7 @@ import { useStartupEnvironment } from "../../features/settings/components/useSta
 import { SettingsPage } from "../../features/settings/components/SettingsPage";
 import en from "../../shared/localization/en.json";
 import vi from "../../shared/localization/vi.json";
+import { JobsNotificationCenter } from "../../features/jobs/components/JobsNotificationCenter";
 
 const rendererStartedAt = performance.now();
 const rendererStartupLog = (
@@ -58,6 +58,7 @@ const rendererStartupLog = (
   );
 
 const JobsPage = lazy(() => import("../../features/jobs/pages/JobsPage").then((module) => ({ default: module.JobsPage })));
+const JobDetailPage = lazy(() => import("../../features/jobs/pages/JobDetailPage").then((module) => ({ default: module.JobDetailPage })));
 const QuestionFeedbackPage = lazy(() => import("../../features/feedback/pages/QuestionFeedbackPage").then((module) => ({ default: module.QuestionFeedbackPage })));
 const DeploymentPage = lazy(() => import("../../features/deployment/pages/DeploymentPage").then((module) => ({ default: module.DeploymentPage })));
 const DevelopmentDeploymentPage = lazy(() => import("../../features/deployment/pages/DeploymentPage").then((module) => ({ default: module.DevelopmentDeploymentPage })));
@@ -84,9 +85,9 @@ const V2WebDeploymentPage = lazy(() => import("../../features/v2/pages/V2WebDepl
 const V2ConfigurationsPage = lazy(() => import("../../features/v2/pages/V2ConfigurationsPage").then((module) => ({ default: module.V2ConfigurationsPage })));
 const V2EnvironmentPage = lazy(() => import("../../features/v2/pages/V2EnvironmentPage").then((module) => ({ default: module.V2EnvironmentPage })));
 const V2NativePage = lazy(() => import("../../features/v2/pages/V2NativePage").then((module) => ({ default: module.V2NativePage })));
-const V2JobsPage = lazy(() => import("../../features/v2/pages/V2JobsPage").then((module) => ({ default: module.V2JobsPage })));
 const V2TopicsPage = lazy(() => import("../../features/v2/pages/V2TopicsPage").then((module) => ({ default: module.V2TopicsPage })));
 const V2DynamicQuestionEditPage = lazy(() => import("../../features/v2/pages/V2DynamicQuestionEditPage").then((module) => ({ default: module.V2DynamicQuestionEditPage })));
+const V2StaticQuestionEditPage = lazy(() => import("../../features/v2/pages/V2StaticQuestionEditPage").then((module) => ({ default: module.V2StaticQuestionEditPage })));
 
 const lastRouteKey = "getgo-tools:last-route";
 const sidebarCollapsedKey = "getgo-tools:sidebar-collapsed";
@@ -137,7 +138,7 @@ function viewFromRoute(route: string): View {
     "members",
     "safe-words",
     "settings",
-  ].find((value) => pathname === `/${value}` || (["screenshots", "designs"].includes(value) && pathname.startsWith(`/${value}/`)));
+  ].find((value) => pathname === `/${value}` || (value === "jobs" && pathname.startsWith("/jobs/")) || (["screenshots", "designs"].includes(value) && pathname.startsWith(`/${value}/`)));
   if (staticView) return staticView as NavigableView;
   if (pathname === "/payment-packages") return "payments";
   if (pathname === "/feedback") return "feedbacks";
@@ -172,6 +173,14 @@ function viewFromRoute(route: string): View {
     : "not-found";
 }
 const legacyRouteFromV2 = (route: string) => route.startsWith("/v2/") ? route.slice(3) : route;
+const jobIdFromRoute = (route: string): string | null => {
+  try {
+    const match = new URL(route, "app://getgo").pathname.match(/^\/(?:v2\/)?jobs\/([^/]+)\/?$/);
+    return match?.[1] ? decodeURIComponent(match[1]) : null;
+  } catch {
+    return null;
+  }
+};
 const v2RouteFromLegacy = (route: string) => route.startsWith("/v2/") ? route : `/v2${route.startsWith("/") ? route : `/${route}`}`;
 const legacyTopicsRouteFromV2 = (route: string) => route.replace(/^\/v2\/topics\/content(?=\/|\?|$)/, "/topics");
 const v2TopicsRouteFromLegacy = (route: string) => route.replace(/^\/topics(?=\/|\?|$)/, "/v2/topics/content");
@@ -188,6 +197,15 @@ const normalizedRoute = (route: string) => {
     if (url.pathname === "/v2/configurations") return `/v2/configs${url.search}`;
     if (url.pathname === "/v2/deploy/staging" || url.pathname === "/v2/access") return `/v2/environments/development${url.search}`;
     if (url.pathname === "/v2/deploy/production") return `/v2/environments/production${url.search}`;
+    const oldDynamicQuestion = /^(\/v2\/topics\/content\/[^/]+\/quizzes\/[^/]+)\/dynamic-questions\/([^/]+)\/edit\/?$/.exec(url.pathname);
+    if (oldDynamicQuestion)
+      return `${oldDynamicQuestion[1]}/${oldDynamicQuestion[2]}/dynamic${url.search}`;
+    const oldStaticQuestion = /^(\/v2\/topics\/content\/[^/]+\/quizzes\/[^/]+)\/static-questions\/([^/]+)\/edit\/?$/.exec(url.pathname);
+    if (oldStaticQuestion)
+      return `${oldStaticQuestion[1]}/${oldStaticQuestion[2]}/static${url.search}`;
+    const oldQuestionReview = /^(\/v2\/topics\/content\/[^/]+\/quizzes\/[^/]+)\/questions\/([^/]+)(?:\/review)?\/?$/.exec(url.pathname);
+    if (oldQuestionReview)
+      return `${oldQuestionReview[1]}/${oldQuestionReview[2]}${url.search}`;
     if (url.pathname.startsWith("/deploy/")) return "/deploy";
     if (url.pathname === "/payments" && url.searchParams.get("tab") === "access") return "/access";
   } catch { /* The route parser will handle malformed routes. */ }
@@ -197,8 +215,8 @@ const isCanonicalV2QuestionDetailRedirect = (from: string, to: string) => {
   try {
     const fromPath = new URL(from, "app://getgo").pathname.replace(/\/$/, "");
     const toPath = new URL(to, "app://getgo").pathname.replace(/\/$/, "");
-    return /^\/v2\/topics\/content\/[^/]+\/quizzes\/[^/]+\/questions\/[^/]+$/.test(fromPath)
-      && toPath === `${fromPath}/review`;
+    return /^\/v2\/topics\/content\/[^/]+\/quizzes\/[^/]+\/questions\/[^/]+(?:\/review)?$/.test(fromPath)
+      && /^\/v2\/topics\/content\/[^/]+\/quizzes\/[^/]+\/[^/]+$/.test(toPath);
   } catch {
     return false;
   }
@@ -214,6 +232,7 @@ export function App() {
     localWebProtocol: "https",
     aiProfile: "thorough",
     locale: "en",
+    appearance: "system",
     speech: structuredClone(defaultSpeechSettings),
   });
   const [settingsLoaded, setSettingsLoaded] = useState(false);
@@ -239,6 +258,7 @@ export function App() {
   const [sidebarCollapsed, setSidebarCollapsed] =
     useState(readSidebarCollapsed);
   const [canNavigateBack, setCanNavigateBack] = useState(false);
+  const jobDetailId = jobIdFromRoute(currentRoute);
   const environmentCheckId = useRef(0);
   const deploymentRouteSyncRef = useRef<string | null>(null);
   const quizBackAction = useRef<(() => void) | null>(null);
@@ -507,7 +527,10 @@ export function App() {
   const deploymentTarget = deploymentTargetFromRoute(currentRoute) ?? settings.environment;
   const isV2Route = currentRoute === "/v2" || currentRoute.startsWith("/v2/");
   const v2TopicsWorkspace = view === "v2-topics" && new URL(currentRoute, "app://getgo").pathname.startsWith("/v2/topics/content");
-  const v2DynamicQuestionEdit = view === "v2-topics" && /^\/v2\/topics\/content\/[^/]+\/quizzes\/[^/]+\/dynamic-questions\/[^/]+\/edit\/?$/.test(
+  const v2DynamicQuestionEdit = view === "v2-topics" && /^\/v2\/topics\/content\/[^/]+\/quizzes\/[^/]+\/[^/]+\/dynamic\/?$/.test(
+    new URL(currentRoute, "app://getgo").pathname,
+  );
+  const v2StaticQuestionEdit = view === "v2-topics" && /^\/v2\/topics\/content\/[^/]+\/quizzes\/[^/]+\/[^/]+\/static\/?$/.test(
     new URL(currentRoute, "app://getgo").pathname,
   );
   const v2NavigationCopy = settings.locale === "vi" ? vi.v2Dashboard : en.v2Dashboard;
@@ -677,7 +700,7 @@ export function App() {
         {isV2Route && <>
           <Button className="route-common-action" variant="icon" icon={routeCopied ? <Check size={17} /> : <Copy size={17} />} aria-label={routeCopied ? "Route copied" : "Copy route"} title={routeCopied ? "Copied" : "Copy route"} onClick={() => void copyCurrentRoute()} />
           <Button className="route-common-action" variant="icon" icon={<RefreshCw size={17} />} aria-label="Refresh route" title="Refresh route" onClick={refreshCurrentRoute} />
-          <Button className="route-common-action" variant="icon" icon={<Bell size={17} />} aria-label={v2NavigationCopy.jobs} title={v2NavigationCopy.jobs} onClick={() => goToRoute("/v2/jobs")} />
+          <JobsNotificationCenter locale={settings.locale} onNavigate={goToRoute} />
           <Button className="route-locale-toggle" variant="icon" aria-label={settings.locale === "vi" ? "Switch to English" : "Chuyển sang tiếng Việt"} title={settings.locale === "vi" ? "Switch to English" : "Chuyển sang tiếng Việt"} onClick={() => void changeLocale(settings.locale === "vi" ? "en" : "vi")}>{settings.locale.toUpperCase()}</Button>
           <Button className="route-common-action" variant="icon" icon={appearance?.dark ? <Sun size={17} /> : <Moon size={17} />} aria-label={appearance?.dark ? "Use light appearance" : "Use dark appearance"} title={appearance?.dark ? "Use light appearance" : "Use dark appearance"} onClick={() => void window.getgo.setAppearance(appearance?.dark ? "light" : "dark").then(setAppearance)} />
           <Button className="route-common-action route-version-switch-icon" variant="icon" icon={<ArrowLeftRight size={17} />} aria-label={v2NavigationCopy.switchToV1} title={v2NavigationCopy.switchToV1} onClick={() => goToRoute(versionCounterpartRoute(currentRoute))} />
@@ -835,7 +858,19 @@ export function App() {
                   />
                 </Suspense>
             )}
-            {settings.repositoryPath && view === "v2-topics" && v2TopicsWorkspace && !v2DynamicQuestionEdit && (
+            {settings.repositoryPath && v2StaticQuestionEdit && (
+              checkingEnvironment
+                ? <PageLoading label={settings.locale === "vi" ? "Đang tải câu hỏi tĩnh" : "Loading static question"} />
+                : <Suspense fallback={<PageLoading label={settings.locale === "vi" ? "Đang tải trang" : "Loading page"} />}>
+                  <V2StaticQuestionEditPage
+                    locale={settings.locale}
+                    route={routeRequest.route}
+                    onNavigate={goToRoute}
+                    onBackActionChange={updateQuizBackAction}
+                  />
+                </Suspense>
+            )}
+            {settings.repositoryPath && view === "v2-topics" && v2TopicsWorkspace && !v2DynamicQuestionEdit && !v2StaticQuestionEdit && (
               checkingEnvironment
                 ? <PageLoading label={settings.locale === "vi" ? "Đang tải chủ đề" : "Loading topics"} />
                 : <Suspense fallback={<PageLoading label={settings.locale === "vi" ? "Đang tải trang" : "Loading page"} />}>
@@ -873,7 +908,9 @@ export function App() {
             )}
             {isV2Route && view === "jobs" && (
               <Suspense fallback={<PageLoading label={settings.locale === "vi" ? "Đang tải trang" : "Loading page"} />}>
-                <V2JobsPage locale={settings.locale} />
+                {jobDetailId
+                  ? <JobDetailPage id={jobDetailId} locale={settings.locale} onNavigate={goToRoute} />
+                  : <JobsPage locale={settings.locale} onNavigate={goToRoute} routeBase="/v2/jobs" />}
               </Suspense>
             )}
             {!settings.repositoryPath &&
@@ -944,10 +981,9 @@ export function App() {
             )}
             {settings.repositoryPath && view === "jobs" && !isV2Route && (
               <Suspense fallback={<PageLoading label={settings.locale === "vi" ? "Đang tải trang" : "Loading page"} />}>
-                <JobsPage
-                  locale={settings.locale}
-                  onOpenQuiz={(route) => goToRoute(route)}
-                />
+                {jobDetailId
+                  ? <JobDetailPage id={jobDetailId} locale={settings.locale} onNavigate={goToRoute} />
+                  : <JobsPage locale={settings.locale} onNavigate={goToRoute} />}
               </Suspense>
             )}
             {settings.repositoryPath && view === "deploy" && !isV2Route && (

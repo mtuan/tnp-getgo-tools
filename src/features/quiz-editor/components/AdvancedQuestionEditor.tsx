@@ -164,6 +164,7 @@ export function AdvancedQuestionEditor({
   aiPromptless = false,
   aiLeadingActions,
   aiTrailingActions,
+  aiRoute,
 }: {
   record: ContestQuizQuestionRecord;
   path: string;
@@ -183,6 +184,7 @@ export function AdvancedQuestionEditor({
   aiPromptless?: boolean;
   aiLeadingActions?: ReactNode;
   aiTrailingActions?: ReactNode;
+  aiRoute?: string;
 }) {
   const compareCopy = (locale === "vi" ? vi : en).quizCompare;
   const [errors, setErrors] = useState<GenerationErrorDetail[]>([]);
@@ -203,6 +205,7 @@ export function AdvancedQuestionEditor({
   const latestRecordRef = useRef(record);
   const pendingDynamicChangeRef = useRef(false);
   const editedSignatureSourcesRef = useRef(new Set<"params" | "origin">());
+  const signatureSyncTimerRef = useRef<number | null>(null);
   const codeRevisionRef = useRef(codeRevision);
   const latestRecord = latestRecordRef.current;
   if (
@@ -253,6 +256,14 @@ export function AdvancedQuestionEditor({
     setErrors([]);
     setErrorSourceKey(null);
     onChange(next);
+    if (key === "paramsGeneratorTs" || key === "originParamsTs") {
+      if (signatureSyncTimerRef.current !== null)
+        window.clearTimeout(signatureSyncTimerRef.current);
+      signatureSyncTimerRef.current = window.setTimeout(() => {
+        signatureSyncTimerRef.current = null;
+        synchronizeDependentSignatures(`${key}-edited`);
+      }, 150);
+    }
   };
   const synchronizeDependentSignatures = (trigger = "unknown") => {
     const latest = latestRecordRef.current;
@@ -344,6 +355,8 @@ export function AdvancedQuestionEditor({
   };
   useEffect(() => () => {
     previewGenerationRef.current += 1;
+    if (signatureSyncTimerRef.current !== null)
+      window.clearTimeout(signatureSyncTimerRef.current);
   }, []);
   useEffect(() => {
     const generationKey = `${layout}:${String(record.question_no)}`;
@@ -404,6 +417,7 @@ export function AdvancedQuestionEditor({
       ? originParamsEditorSource(normalizedValue)
       : normalizedValue;
     let section;
+    let fieldStartLineNumber: number | undefined;
     try {
       const isolatedSource = QuizTsService.composeTemplateSource({
         paramsGeneratorTs:
@@ -418,6 +432,9 @@ export function AdvancedQuestionEditor({
             : DEFAULT_EXPLANATION_GENERATOR_TS,
         originParamsTs: key === "originParamsTs" ? value : "{}",
       });
+      const fieldOffset = isolatedSource.indexOf(value);
+      if (fieldOffset >= 0)
+        fieldStartLineNumber = isolatedSource.slice(0, fieldOffset).split("\n").length;
       section = QuizTsService.getTemplateEditorSections(isolatedSource).find(
         (item) => item.id === id,
       );
@@ -427,12 +444,13 @@ export function AdvancedQuestionEditor({
     const lineCount = Math.max(1, value.split("\n").length);
     const sectionEditableLineRange =
       section?.editableStartLineNumber != null &&
-      section.editableEndLineNumber != null
+      section.editableEndLineNumber != null &&
+      fieldStartLineNumber != null
         ? {
             startLineNumber:
-              section.editableStartLineNumber - section.startLineNumber + 1,
+              section.editableStartLineNumber - fieldStartLineNumber + 1,
             endLineNumber:
-              section.editableEndLineNumber - section.startLineNumber + 1,
+              section.editableEndLineNumber - fieldStartLineNumber + 1,
           }
         : undefined;
     const editableLineRange = id === "origin" && lineCount > 2
@@ -513,6 +531,7 @@ export function AdvancedQuestionEditor({
       promptless={aiPromptless}
       leadingActions={aiLeadingActions}
       trailingActions={aiTrailingActions}
+      route={aiRoute ?? ""}
     />
   );
   return (
@@ -524,6 +543,7 @@ export function AdvancedQuestionEditor({
           {aiGenerator}
           {editorFields.map((field) => (
             <ui.AccordionSection
+              preferenceKey={`dynamic-question:${record.question_no}:${field.id}`}
               className="advanced-question-editor-panel"
               title={panelCopy[field.id].title}
               description={panelCopy[field.id].description}
@@ -708,7 +728,7 @@ export function AdvancedQuestionEditor({
           </Panel>
         </div>}
       </div>
-      {aiHistoryOpen && record.aiResponse && (
+      {aiHistoryOpen && (record.aiResponse || record.aiFixHistory?.length) && (
         <AiHistoryDrawer
           record={record}
           onClose={() => setAiHistoryOpen(false)}

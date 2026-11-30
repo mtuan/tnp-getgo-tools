@@ -11,6 +11,18 @@ export function questionIsVerified(question: { status?: unknown; verified?: unkn
   return questionStatus(question) === "verified"
 }
 
+export function questionReviewStageIsVerified(
+  question: { status?: unknown; verified?: unknown; reviewStages?: unknown },
+  stage: "static" | "dynamic",
+): boolean {
+  const stages = question.reviewStages;
+  if (stages && typeof stages === "object" && !Array.isArray(stages)) {
+    const value = (stages as Record<string, unknown>)[stage];
+    if (typeof value === "boolean") return value;
+  }
+  return questionIsVerified(question);
+}
+
 export function withQuestionStatus<T extends { status?: unknown; verified?: unknown }>(question: T, status: string): T {
   const next = { ...question } as T
   delete next.verified

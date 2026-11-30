@@ -11,6 +11,9 @@ import type { GenerationPerformance } from "../../features/quiz-editor/domain/ge
 import { parseImageAssetReference } from "../domain/image-asset-reference";
 import { ActionMenu } from "./ActionMenu";
 import { imageAnswerPreviewValue } from "../../features/quiz-editor/domain/question-image-answer";
+import { renderedTextMatches } from "../../features/quiz-editor/domain/question-comparison";
+import en from "../localization/en.json";
+import vi from "../localization/vi.json";
 
 export type { RuntimeQuestion } from "../../features/quiz-editor/components/question-service";
 
@@ -48,6 +51,7 @@ export type QuestionPreviewEditor = {
   canEditChoice?(label: string, value: unknown): boolean;
   allowChoiceStateChanges?: boolean;
   allowImageCollectionChanges?: boolean;
+  allowImageDeletion?: boolean;
 };
 
 function setInlineEditableValue(element: HTMLDivElement, value: string, spacedLines: boolean) {
@@ -291,19 +295,20 @@ function PreviewValue({
   return <MathText value={questionText(value)} markdown />;
 }
 
-function CorrectAnswerPreview({ value, unit, answerType, manifestPath }: {
+function CorrectAnswerPreview({ value, unit, answerType, manifestPath, label }: {
   value: unknown;
   unit?: unknown;
   answerType?: unknown;
   manifestPath: string;
+  label: string;
 }) {
   const imageValue = imageAnswerPreviewValue(answerType, value);
   return (
     <div className={`question-preview-correct-answer${imageValue ? " is-image-answer" : ""}`}>
       <div className="question-preview-correct-answer-content">
-        <span>Correct answer:</span>
+        <span>{label}:</span>
         {imageValue
-          ? <PreviewValue manifestPath={manifestPath} value={imageValue} alt="Correct answer" />
+          ? <PreviewValue manifestPath={manifestPath} value={imageValue} alt={label} />
           : <strong>{questionText(value)}{unit ? ` ${String(unit)}` : ""}</strong>}
       </div>
       <Check size={16} strokeWidth={2.5} aria-hidden="true" />
@@ -320,6 +325,7 @@ type QuestionPreviewProps = {
   supportedLanguages?: Array<"en" | "vi">;
   choiceLayout?: "vertical" | "horizontal";
   density?: "comfortable" | "compact";
+  locale?: "en" | "vi";
   onImageClick?: (value: string) => void;
   imageActionLabel?: string;
   editor?: QuestionPreviewEditor;
@@ -367,10 +373,12 @@ function QuestionPreviewContent({
   supportedLanguages = ["en", "vi"],
   choiceLayout = "vertical",
   density = "comfortable",
+  locale = "en",
   onImageClick,
   imageActionLabel,
   editor,
 }: QuestionPreviewProps) {
+  const previewCopy = (locale === "vi" ? vi : en).quizCompare;
   const indexedPartText = (value: unknown, index: number) => {
     const text = questionText(value).replace(/^\s*(?:[a-z]|\d+)[.)]\s*/i, "");
     return text.trim() ? `${String.fromCharCode(97 + index)}. ${text}` : "";
@@ -387,9 +395,17 @@ function QuestionPreviewContent({
   const showVietnamese = supportedLanguages.includes("vi");
   const englishExplanation = questionText(question.explanation?.en);
   const vietnameseExplanation = questionText(question.explanation?.vi);
+  const explanationImages = Array.isArray(question.explanation?.images)
+    ? question.explanation.images.filter((value): value is string => typeof value === "string")
+    : [];
+  const showVietnameseExplanation = showVietnamese
+    && vietnameseExplanation.trim().length > 0
+    && !(showEnglish && englishExplanation.trim().length > 0
+      && renderedTextMatches(englishExplanation, vietnameseExplanation));
   const hasExplanation =
     (showEnglish && englishExplanation.trim().length > 0) ||
-    (showVietnamese && vietnameseExplanation.trim().length > 0);
+    showVietnameseExplanation ||
+    explanationImages.length > 0;
   return (
     <div className={`question-preview is-choice-layout-${choiceLayout} is-density-${density}${editor ? " is-editing" : ""}`}>
       <div className="question-preview-content">
@@ -424,7 +440,7 @@ function QuestionPreviewContent({
                   items={[
                     ...(editor.onChooseExtractedQuestionImage ? [{ id: "extracted-image", label: editor.labels.chooseExtractedImage, icon: Images, onSelect: () => editor.onChooseExtractedQuestionImage?.(index) }] : []),
                     { id: "upload-image", label: editor.labels.uploadImage, icon: Upload, onSelect: () => editor.onUploadQuestionImage(index) },
-                    ...(editor.allowImageCollectionChanges === false ? [] : [{ id: "delete-image", label: editor.labels.deleteImage, icon: Trash2, color: "danger", onSelect: () => editor.onDeleteQuestionImage(index) } as const]),
+                    ...(editor.allowImageCollectionChanges === false && editor.allowImageDeletion !== true ? [] : [{ id: "delete-image", label: editor.labels.deleteImage, icon: Trash2, color: "danger", onSelect: () => editor.onDeleteQuestionImage(index) } as const]),
                   ]}
                 />}
               </div>
@@ -458,12 +474,15 @@ function QuestionPreviewContent({
                     : part.correct ?? correct[index] ?? ""}
                   unit={part.unit}
                   manifestPath={manifestPath}
+                  label={part.type === "multiple_answer" || Array.isArray(part.correct)
+                    ? previewCopy.acceptedAnswers
+                    : previewCopy.correctAnswer}
                 />
               </section>
             ))}
           </div>
         ) : isMultipleAnswer ? (
-          <CorrectAnswerPreview manifestPath={manifestPath} value={correct.join(
+          <CorrectAnswerPreview manifestPath={manifestPath} label={previewCopy.acceptedAnswers} value={correct.join(
             typeof question.answer.separator === "string" && question.answer.separator
               ? ` ${question.answer.separator} `
               : "; ",
@@ -515,7 +534,14 @@ function QuestionPreviewContent({
             unit={question.answer?.unit}
             answerType={question.answer?.type}
             manifestPath={manifestPath}
+            label={previewCopy.correctAnswer}
           />
+        )}
+        {question.answer?.solutionRequired === true && (
+          <div className="question-preview-solution-status">
+            <span>{previewCopy.solutionField}</span>
+            <strong>{previewCopy.solutionRequiredState}</strong>
+          </div>
         )}
         {hasExplanation && (
           <section className="question-preview-explanation">
@@ -524,7 +550,7 @@ function QuestionPreviewContent({
               ? <InlineEditableText className="question-preview-explanation-text" value={englishExplanation} label={editor.labels.englishExplanation} onChange={(value) => editor.onExplanationChange("en", value)} />
               : <div className="question-preview-explanation-text"><MathText value={englishExplanation} markdown /></div>
             )}
-            {showVietnamese && vietnameseExplanation.trim() && (editor
+            {showVietnameseExplanation && (editor
               ? <InlineEditableText className={showEnglish && englishExplanation.trim() ? "question-preview-explanation-text question-preview-translation" : "question-preview-explanation-text"} value={vietnameseExplanation} label={editor.labels.vietnameseExplanation} onChange={(value) => editor.onExplanationChange("vi", value)} />
               : (
               <div className={showEnglish && englishExplanation.trim()
@@ -534,6 +560,16 @@ function QuestionPreviewContent({
                 <MathText value={vietnameseExplanation} markdown />
               </div>
               ))}
+            {explanationImages.length > 0 && <div className="question-preview-explanation-images">
+              {explanationImages.map((image, index) => <PreviewValue
+                key={`${image}-${index}`}
+                manifestPath={manifestPath}
+                value={image}
+                alt={`Explanation illustration ${index + 1}`}
+                onImageClick={onImageClick}
+                imageActionLabel={imageActionLabel}
+              />)}
+            </div>}
           </section>
         )}
       </div>

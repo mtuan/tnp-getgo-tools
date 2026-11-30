@@ -7,11 +7,12 @@ type Solution = { title: string | { en: string; vi: string }; text: string | { e
 
 const localized = (value: Solution["title"]): string => typeof value === "string" ? value : value.en || value.vi;
 
-export function QuestionSourcePanel({ sourceValue, solutionsValue, expanded, onExpandedChange }: {
+export function QuestionSourcePanel({ sourceValue, solutionsValue, expanded, onExpandedChange, preferenceKey }: {
   sourceValue: unknown;
   solutionsValue: unknown;
   expanded: boolean;
   onExpandedChange(expanded: boolean): void;
+  preferenceKey?: string;
 }) {
   const source = sourceValue && typeof sourceValue === "object" && !Array.isArray(sourceValue)
     ? sourceValue as Partial<Source>
@@ -21,6 +22,7 @@ export function QuestionSourcePanel({ sourceValue, solutionsValue, expanded, onE
     : [];
   if (!source?.url && !solutions.length) return null;
   return <AccordionSection
+    preferenceKey={preferenceKey}
     className="static-question-form-panel imported-question-source-panel"
     title="Imported source"
     description={`${source?.provider ?? "External source"}${solutions.length ? ` · ${solutions.length} solution${solutions.length === 1 ? "" : "s"}` : ""}`}

@@ -14,11 +14,12 @@ function fileDataUrl(file: File): Promise<string> {
   })
 }
 
-export function QuestionAssetInput({ manifestPath, suggestedName, value, label, onChange }: {
+export function QuestionAssetInput({ manifestPath, suggestedName, value, label, disabled = false, onChange }: {
   manifestPath: string
   suggestedName: string
   value?: string
   label: string
+  disabled?: boolean
   onChange(value: string): void
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
@@ -35,7 +36,7 @@ export function QuestionAssetInput({ manifestPath, suggestedName, value, label, 
     return () => { active = false }
   }, [manifestPath, value])
   const save = async (file?: File) => {
-    if (!file) return
+    if (!file || disabled) return
     setBusy(true); setError("")
     try {
       const result = await window.getgo.saveQuizAsset(manifestPath, suggestedName, await fileDataUrl(file))
@@ -64,14 +65,14 @@ export function QuestionAssetInput({ manifestPath, suggestedName, value, label, 
     event.preventDefault(); setDragging(false)
     void save(event.dataTransfer.files[0])
   }
-  return <div className={`question-asset-input ${dragging ? "dragging" : ""}`} tabIndex={0} role="group" aria-label={label} onClick={event => event.currentTarget.focus()} onPaste={pastedFile} onDragEnter={event => { event.preventDefault(); setDragging(true) }} onDragOver={event => event.preventDefault()} onDragLeave={() => setDragging(false)} onDrop={droppedFile}>
+  return <div className={`question-asset-input ${dragging ? "dragging" : ""}`} tabIndex={disabled ? -1 : 0} role="group" aria-label={label} aria-disabled={disabled || undefined} onClick={event => event.currentTarget.focus()} onPaste={pastedFile} onDragEnter={event => { event.preventDefault(); if (!disabled) setDragging(true) }} onDragOver={event => event.preventDefault()} onDragLeave={() => setDragging(false)} onDrop={droppedFile}>
     <div className="question-asset-value">
       {busy ? <LoaderCircle className="spin" /> : preview ? <img src={preview} alt={label} /> : <ImagePlus />}
       <span>{value || "Focus here to paste, or drop an image"}</span>
     </div>
-    <Button variant="icon" color="primary" icon={<FolderOpen />} title={`Browse ${label}`} aria-label={`Browse ${label}`} disabled={busy} onClick={event => { event.stopPropagation(); inputRef.current?.click() }} />
-    {value && <Button variant="icon" color="danger" icon={<X />} title={`Remove ${label}`} aria-label={`Remove ${label}`} onClick={() => { setPreview(""); onChange("") }} />}
-    <input ref={inputRef} type="file" accept="image/avif,image/gif,image/jpeg,image/png,image/svg+xml,image/webp" hidden onChange={event => { void save(event.target.files?.[0]); event.currentTarget.value = "" }} />
+    <Button variant="icon" color="primary" icon={<FolderOpen />} title={`Browse ${label}`} aria-label={`Browse ${label}`} disabled={busy || disabled} onClick={event => { event.stopPropagation(); inputRef.current?.click() }} />
+    {value && <Button variant="icon" color="danger" icon={<X />} title={`Remove ${label}`} aria-label={`Remove ${label}`} disabled={disabled} onClick={() => { setPreview(""); onChange("") }} />}
+    <input ref={inputRef} type="file" accept="image/avif,image/gif,image/jpeg,image/png,image/svg+xml,image/webp" disabled={disabled} hidden onChange={event => { void save(event.target.files?.[0]); event.currentTarget.value = "" }} />
     {error && <small className="field-error">{error}</small>}
   </div>
 }

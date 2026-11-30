@@ -47,7 +47,14 @@ export function Popover({ label, trigger, children, className = "", width = 300 
       if (!triggerRef.current?.contains(event.target as Node) && !contentRef.current?.contains(event.target as Node)) close();
     };
     place();
-    window.requestAnimationFrame(() => contentRef.current?.focus());
+    window.requestAnimationFrame(() => {
+      const content = contentRef.current;
+      if (!content || content.contains(document.activeElement)) return;
+      const control = content.querySelector<HTMLElement>(
+        "textarea[autofocus]:not([disabled]), input[autofocus]:not([disabled]), select[autofocus]:not([disabled]), button[autofocus]:not([disabled])",
+      );
+      (control ?? content).focus();
+    });
     document.addEventListener("mousedown", closeOutside);
     window.addEventListener("resize", place);
     document.addEventListener("scroll", place, true);

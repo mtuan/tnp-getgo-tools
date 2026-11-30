@@ -14,6 +14,7 @@ export function MigrationResultsDrawer({ result, attempted, onClose }: { result:
     <div className="migration-failure-list">
       {result.failures.map(failure => <AccordionSection
         key={failure.quizId}
+        preferenceKey={`migration-result:${failure.quizId}`}
         variant="panel"
         title={failure.quizId}
         description="Migration failed"

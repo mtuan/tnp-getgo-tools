@@ -327,6 +327,9 @@ const api: DesktopApi = {
   startAllTopicsAiMigrationJob: (input) =>
     ipcRenderer.invoke("ai-migration:topics:start", input),
   getAiMigrationJobs: () => ipcRenderer.invoke("ai-migration:list"),
+  startDynamicQuestionAiJob: (input) => ipcRenderer.invoke("ai:question-job:start", input),
+  getDynamicQuestionAiJobs: () => ipcRenderer.invoke("ai:question-job:list"),
+  getDynamicQuestionAiJob: (jobId) => ipcRenderer.invoke("ai:question-job:get", jobId),
   getBackgroundJobs: () => ipcRenderer.invoke("jobs:list"),
   startDeployment: (operation, component, target, product) =>
     ipcRenderer.invoke("deployment:start", operation, component, target, product),

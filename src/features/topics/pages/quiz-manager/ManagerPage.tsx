@@ -200,7 +200,7 @@ export function renderManagerPage(context: ManagerPageContext) {
         />
       )}
       {isContest && contestTab === "info" && selectedContest && (
-        <AccordionGroup defaultExpanded="general">
+        <AccordionGroup defaultExpanded="general" preferenceKey={`contest:${selectedContest.id}:information-section`}>
           <ContestSettingsDialog
             embedded
             topicMode={topicMode}

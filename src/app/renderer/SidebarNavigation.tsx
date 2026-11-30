@@ -3,6 +3,7 @@ import { Apple, BriefcaseBusiness, ChevronDown, Code2, Flame, Gauge, Globe2, Lib
 import type { AppSettings } from "../../shared/domain/models";
 import en from "../../shared/localization/en.json";
 import vi from "../../shared/localization/vi.json";
+import { readPreference, writePreference } from "../../shared/ui/preferences";
 import { otherToolsNavigation, primaryNavigation, settingsNavigation, type NavigableView, type View } from "./navigation";
 
 const expandedKey = "getgo-tools:other-tools-expanded";
@@ -26,7 +27,7 @@ export function SidebarNavigation({ locale, view, collapsed, version = "v1", cur
 }) {
   const copy = locale === "vi" ? vi : en;
   const [expanded, setExpanded] = useState(() => readExpanded(view));
-  const [expandedV2Groups, setExpandedV2Groups] = useState(() => new Set(["web", "topics", "firebase"]));
+  const [expandedV2Groups, setExpandedV2Groups] = useState(() => new Set(readPreference("v2-sidebar-groups", ["web", "topics", "firebase"])));
   const otherToolsLabel = locale === "vi" ? "Công cụ khác" : "Other Tools";
   const itemLabel = (item: (typeof primaryNavigation)[number]) => item.id === "topics"
     ? copy.contentV2.nav
@@ -106,6 +107,7 @@ export function SidebarNavigation({ locale, view, collapsed, version = "v1", cur
             setExpandedV2Groups((current) => {
               const next = new Set(current);
               if (next.has(id) && !collapsed) next.delete(id); else next.add(id);
+              writePreference("v2-sidebar-groups", [...next]);
               return next;
             });
           }}

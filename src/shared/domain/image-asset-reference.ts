@@ -27,3 +27,19 @@ export function imageAssetReference(path: string, width: number, height: number)
 export function imageAssetPath(value: string): string {
   return parseImageAssetReference(value)?.path ?? value.replace(/^asset:/, "")
 }
+
+const dimensionedAssetPattern = /asset:([a-z0-9_./-]+\.(?:avif|gif|jpe?g|png|svg|webp))\?width=\d+&height=\d+/gi
+
+export function stripImageAssetDimensions(value: string): string {
+  return value.replace(dimensionedAssetPattern, "asset:$1")
+}
+
+export function stripQuestionAssetDimensions<T>(value: T): T {
+  if (typeof value === "string") return stripImageAssetDimensions(value) as T
+  if (Array.isArray(value)) return value.map(stripQuestionAssetDimensions) as T
+  if (!value || typeof value !== "object") return value
+  return Object.fromEntries(Object.entries(value).map(([key, child]) => [
+    key,
+    stripQuestionAssetDimensions(child),
+  ])) as T
+}

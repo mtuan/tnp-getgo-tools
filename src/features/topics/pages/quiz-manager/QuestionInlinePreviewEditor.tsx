@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type Dispatch, type SetS
 import type { ContestQuizQuestionRecord } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
 import { questionService, type GeneratedQuestion } from "../../../quiz-editor/components/question-service";
+import { withTrailingEmptyInlineChoice } from "../../../quiz-editor/domain/inline-choice-editor";
 import { PdfExtractedImagePickerDialog, type PdfImagePickerCopy } from "./PdfExtractedImagePickerDialog";
 
 export type InlineQuestionEditorCopy = {
@@ -61,6 +62,7 @@ export function QuestionInlinePreviewEditor({
   manifestPath,
   hasSourcePdf,
   supportedLanguages,
+  locale,
   copy,
   preserveDynamicLogic = false,
 }: {
@@ -69,6 +71,7 @@ export function QuestionInlinePreviewEditor({
   manifestPath: string;
   hasSourcePdf: boolean;
   supportedLanguages: Array<"en" | "vi">;
+  locale: "en" | "vi";
   copy: InlineQuestionEditorCopy;
   preserveDynamicLogic?: boolean;
 }) {
@@ -76,7 +79,9 @@ export function QuestionInlinePreviewEditor({
   const [extractedImageTarget, setExtractedImageTarget] = useState<DraftImageTarget | null>(null);
   const [uploadImageTarget, setUploadImageTarget] = useState<DraftImageTarget | null>(null);
   const uploadInput = useRef<HTMLInputElement>(null);
-  const displayedPreview: GeneratedQuestion = questionService.loadStatic(draft);
+  const displayedPreview: GeneratedQuestion = questionService.loadStatic(
+    withTrailingEmptyInlineChoice(draft),
+  );
 
   useEffect(() => {
     setError(null);
@@ -153,6 +158,7 @@ export function QuestionInlinePreviewEditor({
       params={displayedPreview.params}
       manifestPath={manifestPath}
       supportedLanguages={supportedLanguages}
+      locale={locale}
       choiceLayout="horizontal"
       density="compact"
       editor={{
@@ -172,6 +178,7 @@ export function QuestionInlinePreviewEditor({
         canEditChoice: preserveDynamicLogic ? (_label, value) => typeof value === "string" : undefined,
         allowChoiceStateChanges: !preserveDynamicLogic,
         allowImageCollectionChanges: !preserveDynamicLogic,
+        allowImageDeletion: preserveDynamicLogic,
       }}
     />
     {extractedImageTarget && <PdfExtractedImagePickerDialog

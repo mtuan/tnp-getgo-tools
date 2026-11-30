@@ -476,7 +476,7 @@ test("publishes the shared input control type for single-input answers", () => {
   assert.equal(question.answer.inputType, "number");
 });
 
-test("publishes required-solution metadata for input and nested answers", () => {
+test("publishes required-solution metadata for every answer type and nested answer", () => {
   const input = sanitizePublishedQuestion({
     question_no: 1,
     text_en: "Enter a number",
@@ -488,16 +488,30 @@ test("publishes required-solution metadata for input and nested answers", () => 
     answer: {
       type: "multiple_input",
       correct: ["1", "2"],
+      solutionRequired: true,
       inputs: [
         { question_en: "First", correct: "1", solutionRequired: true },
         { question_en: "Second", correct: "2" },
       ],
     },
   });
+  const multiple = sanitizePublishedQuestion({
+    question_no: 3,
+    text_en: "Enter every answer",
+    answer: { type: "multiple_answer", correct: ["2", "4"], solutionRequired: true },
+  });
+  const choice = sanitizePublishedQuestion({
+    question_no: 4,
+    text_en: "Choose an answer",
+    answer: { type: "choice", correct: "A", choices: { A: "One" }, solutionRequired: true },
+  });
 
   assert.equal(input.answer.solutionRequired, true);
+  assert.equal(nested.answer.solutionRequired, true);
   assert.equal(nested.answer.inputs?.[0]?.solutionRequired, true);
   assert.equal(nested.answer.inputs?.[1]?.solutionRequired, undefined);
+  assert.equal(multiple.answer.solutionRequired, true);
+  assert.equal(choice.answer.solutionRequired, true);
 });
 
 test("publishes multiple-answer controls inside nested questions", () => {

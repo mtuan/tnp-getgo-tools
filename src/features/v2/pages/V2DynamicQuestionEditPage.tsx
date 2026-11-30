@@ -4,7 +4,6 @@ import type {
   AppSettings,
   ContestQuizQuestionRecord,
 } from "../../../shared/domain/models";
-import type { ContentV2Question, ContentV2Quiz } from "../../topics/domain/content-v2";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
 import * as ui from "../../../shared/ui";
@@ -23,21 +22,7 @@ import {
   replaceDynamicQuestionAssetReference,
 } from "../../quiz-editor/domain/dynamic-question-assets";
 import { PdfExtractedImagePickerDialog } from "../../topics/pages/quiz-manager/PdfExtractedImagePickerDialog";
-import { localizedText } from "../../../shared/domain/localized-text";
-
-type LoadedQuestion = {
-  stored: ContentV2Question;
-  quiz: ContentV2Quiz;
-  manifestPath: string;
-  questionNumber: number;
-  breadcrumbs: ui.BreadcrumbItem[];
-  navigationItems: Array<{
-    value: string;
-    label: string;
-    description?: string;
-    reviewed: boolean;
-  }>;
-};
+import { loadV2QuestionEdit, type LoadedV2QuestionEdit } from "./load-v2-question-edit";
 
 type Props = {
   locale: AppSettings["locale"];
@@ -56,7 +41,7 @@ export function V2DynamicQuestionEditPage({
   const contentCopy = (locale === "vi" ? vi : en).contentV2;
   const toast = ui.useToast();
   const routeInfo = useMemo(() => v2DynamicQuestionEditRoute(route), [route]);
-  const [loaded, setLoaded] = useState<LoadedQuestion | null>(null);
+  const [loaded, setLoaded] = useState<LoadedV2QuestionEdit | null>(null);
   const [draft, setDraft] = useState<ContestQuizQuestionRecord | null>(null);
   const [saving, setSaving] = useState(false);
   const [loadingQuestion, setLoadingQuestion] = useState(false);
@@ -67,7 +52,7 @@ export function V2DynamicQuestionEditPage({
 
   const reviewRoute = routeInfo
     ? `/v2/topics/content/${encodeURIComponent(routeInfo.topicId)}/quizzes/${encodeURIComponent(routeInfo.quizId)}${loaded
-      ? `/questions/${encodeURIComponent(String(loaded.questionNumber))}/review`
+      ? `/${encodeURIComponent(loaded.stored.id)}`
       : "?tab=questions"}`
     : "/v2/topics/content";
   useEffect(() => {
@@ -82,84 +67,20 @@ export function V2DynamicQuestionEditPage({
     setError(null);
     setPreviewImageReference(null);
     setAddImagesOpen(false);
-    void window.getgo.loadContentV2Route(routeInfo.topicId).then(async (data) => {
-      const topicSummary = data.content.topics.find(
-        (item) => item.id === routeInfo.topicId,
-      );
-      const quizSummary = data.content.quizzes.find(
-        (item) => item.topicId === routeInfo.topicId && item.id === routeInfo.quizId,
-      );
-      const questionSummary = data.content.questions.find(
-        (item) => item.topicId === routeInfo.topicId
-          && item.quizId === routeInfo.quizId
-          && (item.id === routeInfo.question
-            || String(item.order + 1) === routeInfo.question),
-      );
-      if (!quizSummary || !questionSummary)
-        throw new Error(copy.dynamicPageLoadFailed);
-      const questionSummaries = data.content.questions
-        .filter((item) =>
-          item.topicId === routeInfo.topicId
-          && item.quizId === routeInfo.quizId
-          && item.type === "competition-question"
-        )
-        .sort((left, right) => left.order - right.order);
-      const [quiz, ...storedQuestions] = await Promise.all([
-        window.getgo.loadContentV2Quiz(routeInfo.topicId, routeInfo.quizId),
-        ...questionSummaries.map((item) => window.getgo.loadContentV2Question(
-          routeInfo.topicId, routeInfo.quizId, item.id,
-        )),
-      ]);
-      const stored = storedQuestions.find((item) => item.id === questionSummary.id);
-      if (!stored)
-        throw new Error(copy.dynamicPageLoadFailed);
-      if (stored.type !== "competition-question")
-        throw new Error(copy.dynamicPageLoadFailed);
-      const record = toManagerQuestion(stored) as ContestQuizQuestionRecord;
+    void loadV2QuestionEdit({
+      routeInfo,
+      locale,
+      stage: "dynamic",
+      onNavigate,
+      loadFailed: copy.dynamicPageLoadFailed,
+      questionLabel: copy.questionLabel,
+    }).then((result) => {
       if (!active) return;
-      const topicRoute = `/v2/topics/content/${encodeURIComponent(routeInfo.topicId)}`;
-      const quizQuestionsRoute = `${topicRoute}/quizzes/${encodeURIComponent(routeInfo.quizId)}?tab=questions`;
-      const questionDetailRoute = `${topicRoute}/quizzes/${encodeURIComponent(routeInfo.quizId)}`
-        + `/questions/${encodeURIComponent(String(record.question_no))}/review`;
-      const breadcrumbs: ui.BreadcrumbItem[] = [
-        {
-          label: (locale === "vi" ? vi : en).v2Dashboard.topics,
-          onClick: () => onNavigate("/v2/topics/content"),
-        },
-        {
-          label: topicSummary
-            ? localizedText(topicSummary.localizedTitle ?? topicSummary.title, locale)
-            : routeInfo.topicId,
-          onClick: () => onNavigate(topicRoute),
-        },
-        {
-          label: quiz.title,
-          onClick: () => onNavigate(quizQuestionsRoute),
-        },
-        {
-          label: copy.questionLabel.replace("{number}", String(record.question_no)),
-          onClick: () => onNavigate(questionDetailRoute),
-        },
-      ];
-      setLoaded({
-        stored,
-        quiz,
-        manifestPath: quizSummary.filePath,
-        questionNumber: Number(record.question_no),
-        breadcrumbs,
-        navigationItems: questionSummaries.map((item, index) => {
-          const navigationQuestion = storedQuestions[index];
-          return {
-            value: item.id,
-            label: copy.questionLabel.replace("{number}", String(item.order + 1)),
-            description: item.category,
-            reviewed: navigationQuestion?.type === "competition-question"
-              && Boolean(navigationQuestion.reviewStages?.dynamic),
-          };
-        }),
-      });
+      setLoaded(result);
       setDraft(structuredClone(
-        record.advancedDynamic ? record : questionService.createDynamicDraft(record),
+        result.record.advancedDynamic
+          ? result.record
+          : questionService.createDynamicDraft(result.record),
       ));
     }).catch(() => {
       if (active) setError(copy.dynamicPageLoadFailed);
@@ -267,7 +188,7 @@ export function V2DynamicQuestionEditPage({
     onNavigate(
       `/v2/topics/content/${encodeURIComponent(routeInfo.topicId)}`
       + `/quizzes/${encodeURIComponent(routeInfo.quizId)}`
-      + `/dynamic-questions/${encodeURIComponent(questionId)}/edit`,
+      + `/${encodeURIComponent(questionId)}/dynamic`,
     );
   };
   const replacePreviewImage = async (nextReference: string) => {
@@ -322,7 +243,7 @@ export function V2DynamicQuestionEditPage({
       className="quiz-compare-page-header"
       eyebrow={contentCopy.questionDetail}
       breadcrumbs={loaded.breadcrumbs}
-      title={copy.dynamicPanel}
+      title={copy.dynamicEditPageTitle}
       description={copy.dynamicEditPageDescription.replace(
         "{number}",
         String(loaded.questionNumber),
@@ -351,6 +272,7 @@ export function V2DynamicQuestionEditPage({
     {error && <ui.ErrorFrame message={error} />}
     <AdvancedQuestionEditor
       key={loaded.stored.id}
+      aiRoute={route}
       layout="comparison"
       originalPreviewRevision={originalPreviewRevision}
       codeRevision={originalPreviewRevision}

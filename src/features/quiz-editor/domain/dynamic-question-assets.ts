@@ -13,6 +13,27 @@ function assetIdentity(reference: string): string {
   return reference.split(/[?#]/, 1)[0];
 }
 
+function removeAssetFromArrayBody(body: string, reference: string): string | null {
+  for (const match of body.matchAll(assetReferencePattern)) {
+    if (assetIdentity(match[0]) !== assetIdentity(reference) || match.index === undefined) continue;
+    const quoteStart = match.index - 1;
+    const quote = body[quoteStart];
+    const quoteEnd = match.index + match[0].length;
+    if (!["'", '"', "`"].includes(quote) || body[quoteEnd] !== quote) continue;
+    let start = quoteStart;
+    let end = quoteEnd + 1;
+    const before = body.slice(0, start);
+    const previousComma = /,\s*$/.exec(before);
+    if (previousComma) start = previousComma.index;
+    else {
+      const followingComma = /^\s*,/.exec(body.slice(end));
+      if (followingComma) end += followingComma[0].length;
+    }
+    return body.slice(0, start) + body.slice(end);
+  }
+  return null;
+}
+
 export function replaceDynamicQuestionAssetReference(
   record: ContestQuizQuestionRecord,
   currentReference: string,
@@ -43,6 +64,31 @@ export function replaceDynamicQuestionAssetReference(
   return {
     record: replacements ? { ...record, advancedDynamic } : record,
     replacements,
+  };
+}
+
+export function removeDynamicQuestionAssetReference(
+  record: ContestQuizQuestionRecord,
+  reference: string,
+): { record: ContestQuizQuestionRecord; removals: number } {
+  if (!record.advancedDynamic || !reference) return { record, removals: 0 };
+  const source = record.advancedDynamic.questionGeneratorTs;
+  const imageProperty = /([ \t]*)image_datas\s*:\s*\[([\s\S]*?)\](\s*,?)/m;
+  const match = imageProperty.exec(source);
+  if (!match) return { record, removals: 0 };
+  const body = removeAssetFromArrayBody(match[2], reference);
+  if (body === null) return { record, removals: 0 };
+  const remaining = body.trim();
+  const questionGeneratorTs = source.replace(
+    imageProperty,
+    remaining ? `${match[1]}image_datas: [${body}]${match[3]}` : "",
+  );
+  return {
+    record: {
+      ...record,
+      advancedDynamic: { ...record.advancedDynamic, questionGeneratorTs },
+    },
+    removals: 1,
   };
 }
 

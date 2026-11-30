@@ -64,6 +64,25 @@ test("content v2 contest text supports bilingual values and legacy strings", () 
   assert.equal(localizedText("Legacy title", "vi"), "Legacy title");
 });
 
+test("competition question explanations preserve image assets", () => {
+  const question = contentV2QuestionSchema.parse({
+    schemaVersion: 2,
+    id: "q1",
+    type: "competition-question",
+    order: 0,
+    status: "pending",
+    text: { en: "Question" },
+    assets: [],
+    answer: { type: "input", correct: 1 },
+    explanation: {
+      en: "Explanation",
+      images: ["asset:explanation.png"],
+    },
+  });
+  assert.equal(question.type, "competition-question");
+  assert.deepEqual(question.explanation?.images, ["asset:explanation.png"]);
+});
+
 test("marketplace topic languages follow topic information", () => {
   const topic = contentV2TopicSchema.parse({
     schemaVersion: 2,

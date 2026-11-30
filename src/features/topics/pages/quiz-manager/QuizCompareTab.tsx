@@ -1,16 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ContestQuizQuestionRecord } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
+import { useToast } from "../../../../shared/ui/Toast";
 import { formatAuthoringChoice, questionService, type GeneratedQuestion } from "../../../quiz-editor/components/question-service";
 import { questionHasDynamicParams } from "../../../quiz-editor/domain/question-dynamics";
+import { applyDynamicInlineEdits } from "../../../quiz-editor/domain/dynamic-inline-edit";
+import { withQuestionStatus } from "../../../quiz-editor/domain/question-status";
 import { questionContentMatchResult } from "../../../quiz-editor/domain/question-comparison";
 import { QuizStaticReviewPanel } from "./QuizStaticReviewPanel";
 import { QuizDynamicReviewPanel } from "./QuizDynamicReviewPanel";
 
-type CompareMode = "original" | "dynamic";
+type CompareMode = "original" | "dynamic" | "reflect";
 export type CompareCopy = {
   generateOriginal: string;
   generateQuestion: string;
+  reflectStaticQuestion: string;
+  reflectStaticFailed: string;
   editQuestion: string;
   questionLabel: string;
   pdfTitle: string;
@@ -129,6 +134,7 @@ async function generateQuestion(
 }
 
 export function QuizCompareTab({
+  locale,
   manifestPath,
   hasSourcePdf,
   questions,
@@ -138,9 +144,12 @@ export function QuizCompareTab({
   onToggleReviewed,
   onSaveStaticQuestion,
   onSaveDynamicQuestion,
+  onSaveReflectedQuestion,
+  onEditStaticQuestion,
   onEditDynamicQuestion,
   supportedLanguages,
 }: {
+  locale: "en" | "vi";
   manifestPath: string;
   hasSourcePdf: boolean;
   questions: ContestQuizQuestionRecord[];
@@ -150,9 +159,12 @@ export function QuizCompareTab({
   onToggleReviewed: (record: ContestQuizQuestionRecord, stage: "static" | "dynamic", reviewed: boolean) => Promise<void>;
   onSaveStaticQuestion: (record: ContestQuizQuestionRecord) => Promise<void>;
   onSaveDynamicQuestion: (record: ContestQuizQuestionRecord, original: GeneratedQuestion, edited: ContestQuizQuestionRecord) => Promise<void>;
+  onSaveReflectedQuestion: (record: ContestQuizQuestionRecord) => Promise<void>;
+  onEditStaticQuestion(record: ContestQuizQuestionRecord): void;
   onEditDynamicQuestion(record: ContestQuizQuestionRecord): void;
   supportedLanguages: Array<"en" | "vi">;
 }) {
+  const toast = useToast();
   const [previews, setPreviews] = useState<PreviewResult[] | null>(null);
   const [pendingModes, setPendingModes] = useState<Record<string, CompareMode | undefined>>({});
   const [pendingReviewStage, setPendingReviewStage] = useState<"static" | "dynamic" | null>(null);
@@ -177,9 +189,9 @@ export function QuizCompareTab({
       return;
     }
     let active = true;
-    let objectUrl: string | null = null;
     setPdfUrl(null);
     setPdfError(null);
+    let objectUrl: string | null = null;
     void window.getgo.readQuizSourcePdf(manifestPath).then((bytes) => {
       if (!active) return;
       const buffer = new Uint8Array(bytes.byteLength);
@@ -271,7 +283,7 @@ export function QuizCompareTab({
     generationVersions.current.set(questionKey, generationVersion);
     setPendingModes((current) => ({ ...current, [questionKey]: mode }));
     try {
-      const generated = await generateQuestion(record, sortedQuestions, sharedCode, mode);
+      const generated = await generateQuestion(record, sortedQuestions, sharedCode, mode === "reflect" ? "original" : mode);
       if (generationVersions.current.get(questionKey) !== generationVersion) return;
       setPreviews((current) => current?.map((preview) =>
         String(preview.record.question_no) === questionKey
@@ -289,6 +301,63 @@ export function QuizCompareTab({
       if (generationVersions.current.get(questionKey) === generationVersion) {
         setPendingModes((current) => ({ ...current, [questionKey]: undefined }));
       }
+    }
+  };
+
+  const reflectStaticQuestion = async (
+    record: ContestQuizQuestionRecord,
+    original: GeneratedQuestion,
+    staticQuestion: GeneratedQuestion,
+  ) => {
+    if (!record.advancedDynamic) return;
+    const questionKey = String(record.question_no);
+    const generationVersion = (generationVersions.current.get(questionKey) ?? 0) + 1;
+    generationVersions.current.set(questionKey, generationVersion);
+    setPendingModes((current) => ({ ...current, [questionKey]: "reflect" }));
+    try {
+      const staticExplanation = staticQuestion.question.explanation && typeof staticQuestion.question.explanation === "object"
+        ? staticQuestion.question.explanation as Record<string, unknown>
+        : {};
+      const originalExplanation = original.question.explanation && typeof original.question.explanation === "object"
+        ? original.question.explanation as Record<string, unknown>
+        : {};
+      const reflected = await applyDynamicInlineEdits(record, original, {
+        ...record,
+        ...staticQuestion.question,
+        text_en: staticQuestion.question.text_en || original.question.text_en,
+        text_vn: staticQuestion.question.text_vn || original.question.text_vn,
+        explanation: {
+          ...originalExplanation,
+          ...(staticExplanation.en ? { en: staticExplanation.en } : {}),
+          ...(staticExplanation.vi ? { vi: staticExplanation.vi } : {}),
+        },
+      } as ContestQuizQuestionRecord);
+      const candidate = withQuestionStatus({
+        ...reflected,
+        reviewStages: {
+          static: Boolean(record.reviewStages?.static),
+          dynamic: false,
+        },
+      }, "pending") as ContestQuizQuestionRecord;
+      const generated = await generateQuestion(candidate, sortedQuestions, sharedCode, "original");
+      const match = questionContentMatchResult(
+        generated.question,
+        questionService.loadStatic(candidate).question,
+        formatAuthoringChoice,
+      );
+      if (!match.english || !match.vietnamese)
+        throw new Error("The dynamic origin fixture could not reproduce the static question. Nothing was saved.");
+      await onSaveReflectedQuestion(candidate);
+    } catch (cause) {
+      if (generationVersions.current.get(questionKey) !== generationVersion) return;
+      toast.show({
+        title: copy.reflectStaticFailed,
+        description: cause instanceof Error ? cause.message : String(cause),
+        variant: "error",
+      });
+    } finally {
+      if (generationVersions.current.get(questionKey) === generationVersion)
+        setPendingModes((current) => ({ ...current, [questionKey]: undefined }));
     }
   };
 
@@ -315,6 +384,7 @@ export function QuizCompareTab({
             </div>
           </section>}
           <QuizStaticReviewPanel
+            locale={locale}
             record={activePreview.record}
             preview={activePreview.staticGenerated}
             manifestPath={manifestPath}
@@ -325,8 +395,10 @@ export function QuizCompareTab({
             reviewDisabled={pendingReviewStage !== null}
             onToggleReviewed={() => void toggleReviewed("static")}
             onSave={onSaveStaticQuestion}
+            onAdvancedEdit={onEditStaticQuestion}
           />
           <QuizDynamicReviewPanel
+            locale={locale}
             record={activePreview.record}
             generated={activePreview.generated}
             staticQuestion={activePreview.staticGenerated.question}
@@ -347,6 +419,12 @@ export function QuizCompareTab({
             generationMode={pendingModes[String(activePreview.record.question_no)]}
             onToggleReviewed={() => void toggleReviewed("dynamic")}
             onGenerate={(mode) => void generatePreview(activePreview.record, mode)}
+            onReflectStatic={() => activePreview.generated
+              && void reflectStaticQuestion(
+                activePreview.record,
+                activePreview.generated,
+                activePreview.staticGenerated,
+              )}
             onEdit={() => onEditDynamicQuestion(activePreview.record)}
             onSaveInline={(edited, original) => onSaveDynamicQuestion(activePreview.record, original, edited)}
           />

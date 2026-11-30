@@ -1,5 +1,6 @@
 import { memo, useMemo, useState, type DragEvent, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+import { readPreference, writePreference } from "./preferences";
 
 export interface DataColumn<T> {
   key: string;
@@ -28,6 +29,7 @@ export interface DataTableProps<T> {
   horizontalScroll?: boolean;
   /** The owning panel provides the outer border, radius, and clipping. */
   embedded?: boolean;
+  preferenceKey?: string;
 }
 
 function columnClassName<T>(column: DataColumn<T>): string | undefined {
@@ -76,15 +78,16 @@ export function DataTable<T>({
   sortLocale,
   horizontalScroll = false,
   embedded = false,
+  preferenceKey,
 }: DataTableProps<T>) {
   const [dragging, setDragging] = useState<number | null>(null);
   const [dragOver, setDragOver] = useState<number | null>(null);
   const [sort, setSort] = useState<{
     key: string;
     direction: "asc" | "desc";
-  } | null>(() => defaultSort
-    ? { key: defaultSort.key, direction: defaultSort.direction ?? "asc" }
-    : null);
+  } | null>(() => preferenceKey
+    ? readPreference(`${preferenceKey}:sort`, defaultSort ? { key: defaultSort.key, direction: defaultSort.direction ?? "asc" as const } : null)
+    : defaultSort ? { key: defaultSort.key, direction: defaultSort.direction ?? "asc" } : null);
   const displayedRows = useMemo(() => {
     if (!sort || onRowMove) return rows;
     const column = columns.find((item) => item.key === sort.key);
@@ -124,11 +127,13 @@ export function DataTable<T>({
                       className="ui-data-table-sort"
                       aria-label={`Sort by ${String(column.title)}`}
                       aria-pressed={sort?.key === column.key}
-                      onClick={() => setSort((current) =>
-                        current?.key === column.key
+                      onClick={() => setSort((current) => {
+                        const next = current?.key === column.key
                           ? { key: column.key, direction: current.direction === "asc" ? "desc" : "asc" }
-                          : { key: column.key, direction: "asc" },
-                      )}
+                          : { key: column.key, direction: "asc" as const };
+                        if (preferenceKey) writePreference(`${preferenceKey}:sort`, next);
+                        return next as { key: string; direction: "asc" | "desc" };
+                      })}
                     >
                       <span>{column.title}</span>
                       {sort?.key === column.key

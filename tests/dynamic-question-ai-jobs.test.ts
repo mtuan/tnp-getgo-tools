@@ -1,0 +1,31 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+
+test("dynamic-question AI work is queued and only returned as an editor draft", () => {
+  const editor = source("../src/features/quiz-editor/components/DynamicQuestionAi.tsx");
+  const manager = source("../src/features/ai/main/dynamic-question-ai-jobs.ts");
+  const jobs = source("../src/features/jobs/main/background-jobs-ipc.ts");
+  const page = source("../src/features/v2/pages/V2JobsPage.tsx");
+
+  assert.match(editor, /startDynamicQuestionAiJob\(\{/);
+  assert.match(editor, /getDynamicQuestionAiJobs\(\)/);
+  assert.match(editor, /getDynamicQuestionAiJob\(jobId\)/);
+  assert.match(editor, /job\.input\.route === url\.pathname/);
+  assert.match(editor, /onApply\(/);
+  assert.doesNotMatch(manager, /saveQuestion|writeQuestion|updateQuestion/);
+  assert.match(manager, /dynamic-question-ai-jobs\.json/);
+  assert.match(jobs, /aiJob=\$\{encodeURIComponent\(job\.id\)\}/);
+  assert.match(page, /copy\.viewResult/);
+  assert.match(page, /onNavigate\(job\.route!\)/);
+});
+
+test("fast AI generation requires authored fixed and catch-all choice semantics", () => {
+  const localAi = source("../src/features/ai/main/local-ai.ts");
+  assert.match(localAi, /always use QB\.answer\.fixedChoice/);
+  assert.match(localAi, /otherChoice: originalText/);
+  assert.match(localAi, /Never rely on otherChoiceKey inference/);
+  assert.doesNotMatch(localAi, /Use \{ fixed: true \} with QB\.answer\.choice/);
+});

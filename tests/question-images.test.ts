@@ -1,13 +1,23 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { questionContainsImages } from "../src/features/quiz-editor/domain/question-images.js"
-import { imageAssetPath, imageAssetReference, parseImageAssetReference } from "../src/shared/domain/image-asset-reference.js"
+import { imageAssetPath, imageAssetReference, parseImageAssetReference, stripQuestionAssetDimensions } from "../src/shared/domain/image-asset-reference.js"
 
 test("detects image data in questions and nested answers", () => {
   assert.equal(questionContainsImages({ image_datas: ["asset:question-2.png"], answer: {} }), true)
   assert.equal(questionContainsImages({ answer: { type: "image_choice", choices: { A: "asset:answer-A.png" } } }), true)
   assert.equal(questionContainsImages({ answer: { choices: { A: "data:image/png;base64,abc" } } }), true)
   assert.equal(questionContainsImages({ image_datas: [], answer: { type: "text_choice", choices: { A: "A plain answer" } } }), false)
+})
+
+test("authoring data stores asset paths without build-time dimensions", () => {
+  assert.deepEqual(stripQuestionAssetDimensions({
+    image_datas: ["asset:question-22.png?width=217&height=207"],
+    code: "() => ({ image_datas: ['asset:question-22.png?width=217&height=207'] })",
+  }), {
+    image_datas: ["asset:question-22.png"],
+    code: "() => ({ image_datas: ['asset:question-22.png'] })",
+  })
 })
 
 test("image asset references preserve dimensions without changing the storage path", () => {

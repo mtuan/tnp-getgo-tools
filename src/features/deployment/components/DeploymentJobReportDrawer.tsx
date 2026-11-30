@@ -93,7 +93,7 @@ export function DeploymentJobReportDrawer({ locale, job, onClose }: { locale: Ap
   return <ui.DialogFrame presentation="drawer" className="deployment-report-drawer" hideFooter title={copy.title.replace("{name}", job.name)} busy={false} error={null} onClose={onClose} onSubmit={event => event.preventDefault()}>
     {job.error && <ui.ErrorFrame message={errorSummary} copyValue={supportReportText} copyText={{ label: copy.copyReport, copied: copy.copied, successTitle: copy.reportCopied, successDescription: copy.reportCopiedDescription, failedTitle: copy.copyFailed }} />}
     <div className="deployment-report-panels deployment-report-sections-inline">
-      <ui.AccordionSection variant="inline" title={copy.summary} expanded={expanded.summary} onExpandedChange={value => setSectionExpanded("summary", value)}>
+      <ui.AccordionSection preferenceKey={`job-report:${job.id}:summary`} variant="inline" title={copy.summary} expanded={expanded.summary} onExpandedChange={value => setSectionExpanded("summary", value)}>
         <div className="deployment-report-summary">
           <div><small>{copy.progress}</small><strong>{job.description}</strong></div>
           {(job.operation ?? report?.operation) && <div><small>{copy.operation}</small><strong>{job.operation ?? report?.operation}</strong></div>}
@@ -106,15 +106,15 @@ export function DeploymentJobReportDrawer({ locale, job, onClose }: { locale: Ap
           {job.finishedAt && <div><small>{copy.finished}</small><span>{new Date(job.finishedAt).toLocaleString(locale)}</span></div>}
         </div>
       </ui.AccordionSection>
-      {report && <ui.AccordionSection variant="inline" className="deployment-report-tasks" title={copy.steps} expanded={expanded.tasks} onExpandedChange={value => setSectionExpanded("tasks", value)}>
+      {report && <ui.AccordionSection preferenceKey={`job-report:${job.id}:tasks`} variant="inline" className="deployment-report-tasks" title={copy.steps} expanded={expanded.tasks} onExpandedChange={value => setSectionExpanded("tasks", value)}>
         <ui.DataTable ariaLabel={copy.steps} rows={report.steps} columns={stepColumns} rowKey={(step, index) => `${step.id}-${index}`} emptyText={copy.noSteps} />
       </ui.AccordionSection>}
-      {logs.length > 0 && <ui.AccordionSection variant="inline" title={copy.liveOutput} expanded={expanded.output} onExpandedChange={value => setSectionExpanded("output", value)}>
+      {logs.length > 0 && <ui.AccordionSection preferenceKey={`job-report:${job.id}:output`} variant="inline" title={copy.liveOutput} expanded={expanded.output} onExpandedChange={value => setSectionExpanded("output", value)}>
         <div ref={outputRef} className="job-live-output" role="log" aria-live="polite" aria-label={copy.liveOutput}>
           {displayLogs.map((log, index) => <div className={`job-log-line job-log-${log.stream}`} key={`${log.timestamp}-${index}`}><time>{new Date(log.timestamp).toLocaleTimeString(locale)}</time><span>{log.message}</span></div>)}
         </div>
       </ui.AccordionSection>}
-      {report && report.items.length > 0 && <ui.AccordionSection variant="inline" title={copy.artifacts} expanded={expanded.artifacts} onExpandedChange={value => setSectionExpanded("artifacts", value)}>
+      {report && report.items.length > 0 && <ui.AccordionSection preferenceKey={`job-report:${job.id}:artifacts`} variant="inline" title={copy.artifacts} expanded={expanded.artifacts} onExpandedChange={value => setSectionExpanded("artifacts", value)}>
         <ui.DataTable ariaLabel={copy.artifacts} rows={report.items} columns={artifactColumns} rowKey={item => item.id} emptyText={copy.noArtifacts} />
       </ui.AccordionSection>}
     </div>

@@ -15,7 +15,7 @@ import { marketplaceTopicState } from "../../../../features/topics/domain/market
 import type { MarketplaceTopicMetadata } from "../../../../features/topics/domain/content-v2";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
-import { effectiveQuizReviewCounts, QuestionOrderActions, type QuestionListItem, type QuizDetailTab } from "./shared";
+import { effectiveQuizReviewCounts, openStaticQuestionEditor, QuestionOrderActions, type QuestionListItem, type QuizDetailTab } from "./shared";
 import { QuizSharedCodeTab } from "./QuizSharedCodeTab";
 import { QuizCompareTab } from "./QuizCompareTab";
 import { isBulkCodexQuestionCandidate, wasGeneratedByCurrentCodexSkill } from "../../../ai/domain/bulk-question-generation";
@@ -99,6 +99,13 @@ export function renderQuizOverview(context: QuizOverviewContext) {
   );
   const bulkAiCandidates = questionRecords.filter(isBulkCodexQuestionCandidate);
   const aiGeneratedCount = questionRecords.filter(wasGeneratedByCurrentCodexSkill).length;
+  const questionRouteId = (record: ContestQuizQuestionRecord) =>
+    snapshot.contentV2.questions.find(
+      (item: { topicId: string; quizId: string; id: string; order: number }) =>
+        item.topicId === quiz.contest
+        && item.quizId === quiz.id
+        && item.order + 1 === Number(record.question_no),
+    )?.id ?? String(record.question_no);
   const compareQuestionIndex = Math.min(
     Math.max(Number(requestedCompareQuestionIndex) || 0, 0),
     Math.max(questions.length - 1, 0),
@@ -388,7 +395,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
           ].filter((item): item is Exclude<typeof item, null> => Boolean(item))}
         />}
         {quizTab === "info" && quizContest && (
-          <AccordionGroup defaultExpanded="general">
+          <AccordionGroup defaultExpanded="general" preferenceKey={`quiz:${quiz.id}:information-section`}>
             <QuizCrudDialog
               embedded
               quiz={quiz}
@@ -451,6 +458,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
         )}
         {quizTab === "review" && quiz.type === "contest" && (
           <QuizCompareTab
+            locale={locale}
             manifestPath={quiz.manifestPath}
             hasSourcePdf={quiz.hasSourcePdf}
             questions={questionRecords as ContestQuizQuestionRecord[]}
@@ -496,10 +504,20 @@ export function renderQuizOverview(context: QuizOverviewContext) {
             }}
             onSaveStaticQuestion={reviewSaveActions.saveStatic}
             onSaveDynamicQuestion={reviewSaveActions.saveDynamic}
+            onSaveReflectedQuestion={reviewSaveActions.saveReflected}
+            onEditStaticQuestion={(record) => {
+              if (version === "v2") {
+                onRouteChange(
+                  `/topics/${encodeURIComponent(quiz.contest)}/quizzes/${encodeURIComponent(quiz.id)}/${encodeURIComponent(questionRouteId(record))}/static`,
+                );
+                return;
+              }
+              openStaticQuestionEditor(record, questionRecords, setSelectedQuestion, setQuestionDraftRecord, setQuestionEditorTab, setPendingQuestionNo);
+            }}
             onEditDynamicQuestion={(record) => {
               if (version === "v2") {
                 onRouteChange(
-                  `/topics/${encodeURIComponent(quiz.contest)}/quizzes/${encodeURIComponent(quiz.id)}/dynamic-questions/${encodeURIComponent(String(record.question_no))}/edit`,
+                  `/topics/${encodeURIComponent(quiz.contest)}/quizzes/${encodeURIComponent(quiz.id)}/${encodeURIComponent(questionRouteId(record))}/dynamic`,
                 );
                 return;
               }

@@ -10,6 +10,7 @@ const defaults: AppSettings = {
   localWebProtocol: "https",
   aiProfile: "thorough",
   locale: "en",
+  appearance: "system",
   speech: defaultSpeechSettings,
 };
 

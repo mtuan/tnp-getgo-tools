@@ -95,12 +95,11 @@ function processingTime(value?: number): string {
 }
 
 function revisionsOf(
-  response: StoredGenerate,
+  response: StoredGenerate | undefined,
   history: StoredFix[],
 ): Revision[] {
-  let previous = normalizedProposal(response.proposal);
-  const revisions: Revision[] = [
-    {
+  let previous = normalizedProposal(response?.proposal);
+  const revisions: Revision[] = response ? [{
       id: response.generatedAt,
       generatedAt: response.generatedAt,
       processingTimeMs: response.processingTimeMs,
@@ -110,10 +109,9 @@ function revisionsOf(
       usage: response.usage ?? emptyUsage,
       kind: "generate",
       number: 0,
-    },
-  ];
+    }] : [];
   history.forEach((item, index) => {
-    const before = previous;
+    const before = revisions.length ? previous : undefined;
     const legacyChanges = Object.fromEntries(
       (item.changes ?? []).map((change) => [change.field, change.source]),
     );
@@ -211,16 +209,15 @@ export function AiHistoryDrawer({
   record: ContestQuizQuestionRecord;
   onClose(): void;
 }) {
-  const response = record.aiResponse!;
+  const response = record.aiResponse;
   const revisions = useMemo(
     () => revisionsOf(response, (record.aiFixHistory ?? []) as StoredFix[]),
     [record.aiFixHistory, response],
   );
-  const [revisionId, setRevisionId] = useState(() => revisions.at(-1)!.id);
+  const [revisionId, setRevisionId] = useState(() => revisions.at(-1)?.id ?? "");
   const [tab, setTab] = useState<TabId>("summary");
   const [codeView, setCodeView] = useState<"final" | "diff">("final");
-  const revision =
-    revisions.find((item) => item.id === revisionId) ?? revisions.at(-1)!;
+  const revision = revisions.find((item) => item.id === revisionId) ?? revisions.at(-1)!;
   const tabs: TabItem<TabId>[] = [
     { id: "summary", label: "Summary" },
     ...(revision.proposal.parameterizedValues.length

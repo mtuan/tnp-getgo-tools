@@ -1,18 +1,19 @@
 import { Form, type FormSchema } from "../../../../shared/ui/Form"
+import en from "../../../../shared/localization/en.json"
+import vi from "../../../../shared/localization/vi.json"
 import type { AnswerDetailsProps } from "./types"
 
 const valuesFrom = (value: unknown): string[] => (Array.isArray(value) ? value : [value])
   .map(item => String(item ?? "").trim())
   .filter(Boolean)
 
-export function MultipleAnswerDetails({ answer, onChange }: AnswerDetailsProps) {
+export function MultipleAnswerDetails({ answer, onChange, locale = "en" }: AnswerDetailsProps) {
+  const copy = (locale === "vi" ? vi : en).quizCompare
   const fields: FormSchema[] = [
-    { name: "correct", label: "Correct values", type: "multi-tag", helper: "Press Enter or use semicolons to add multiple values.", placeholder: "Add a value…" },
-    [
-      { name: "inputType", label: "Data type", type: "select", options: [{ value: "number", label: "Numeric" }, { value: "text", label: "Text" }] },
-      { name: "orderRequired", label: "Order", type: "select", options: [{ value: "false", label: "Unordered" }, { value: "true", label: "Ordered" }] },
-    ],
-    { name: "separator", label: "Separator", type: "text", placeholder: "Optional, for example +", helper: "Displayed between answer tags. Leave empty for no separator." },
+    { name: "correct", label: copy.answersField, type: "multi-tag", helper: copy.answersFieldDescription, placeholder: copy.addAnswerPlaceholder },
+    { name: "inputType", label: copy.inputTypeField, type: "select", options: [{ value: "number", label: copy.inputTypeNumeric }, { value: "text", label: copy.inputTypeString }] },
+    { name: "orderRequired", label: copy.orderField, type: "select", options: [{ value: "false", label: copy.orderUnordered }, { value: "true", label: copy.orderOrdered }] },
+    { name: "separator", label: copy.separatorField, type: "text", placeholder: copy.separatorPlaceholder, helper: copy.separatorDescription },
   ]
   return <Form
     fields={fields}

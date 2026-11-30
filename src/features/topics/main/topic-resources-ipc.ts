@@ -12,7 +12,6 @@ import { syncAllMarketplaceTopics } from "./marketplace-sync-all.js";
 import type { FirestorePublishingService } from "./firestore-publishing.js";
 import type { FirebaseAuthService } from "../../authentication/main/firebase-auth.js";
 import type { PublishJobManager } from "../../jobs/main/publish-jobs.js";
-import { withQuestionAssetDimensions } from "./question-asset-dimensions.js";
 import { syncListedMarketplaceTopicReviews } from "./marketplace-review-sync.js";
 import {
   isActiveMarketplaceSyncJob,
@@ -255,13 +254,12 @@ ipcMain.handle(
       typeof questionId !== "string"
     )
       throw new Error("Invalid question selection.");
-    const root = await repositoryRoot();
-    return withQuestionAssetDimensions(root, topicId, quizId, await loadContentV2Question(
-      root,
+    return loadContentV2Question(
+      await repositoryRoot(),
       topicId,
       quizId,
       questionId,
-    ));
+    );
   },
 );
 ipcMain.handle(

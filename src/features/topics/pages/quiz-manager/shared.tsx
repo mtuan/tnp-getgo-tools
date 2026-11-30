@@ -14,6 +14,22 @@ import { useSaveShortcut } from "../../../../shared/ui/useSaveShortcut";
 import type { QuestionEditorTab } from "../../../quiz-editor/components/QuestionEditorTabs";
 import type { AlphabetEditorTab } from "../../../quiz-editor/components/AlphabetLetterEditor";
 
+export function openStaticQuestionEditor(
+  record: QuizQuestionRecord,
+  records: QuizQuestionRecord[],
+  select: (index: number) => void,
+  setDraft: (record: QuizQuestionRecord) => void,
+  setTab: (tab: QuestionEditorTab) => void,
+  setQuestion: (question: string) => void,
+) {
+  const index = records.findIndex((item) => String(item.question_no) === String(record.question_no));
+  if (index < 0) return;
+  select(index);
+  setDraft(structuredClone(record));
+  setTab("static");
+  setQuestion(String(record.question_no));
+}
+
 export interface QuizManagerProps {
   locale: AppSettings["locale"];
   speechSettings: AppSettings["speech"];
@@ -152,6 +168,8 @@ export interface QuestionListItem {
   aiGenerated: boolean;
   hasImages: boolean;
   reviewed: boolean;
+  staticVerified: boolean;
+  dynamicVerified: boolean;
   status: string;
   record: QuizQuestionRecord;
 }
@@ -338,9 +356,16 @@ export function restoredPage(
   const quizIndex = contestIndex + 2;
   const questionMarkerIndex = contestIndex + 3;
   const questionIndex = contestIndex + 4;
-  const isQuestionRoute =
-    parts[questionMarkerIndex] === "questions" && Boolean(parts[questionIndex]);
-  const isStandaloneReview = isQuestionRoute && parts[questionIndex + 1] === "review";
+  const isLegacyQuestionRoute = parts[questionMarkerIndex] === "questions"
+    && Boolean(parts[questionIndex]);
+  const canonicalQuestionIndex = quizIndex + 1;
+  const isCanonicalQuestionRoute = version === "v2"
+    && routeMode === "topics"
+    && Boolean(parts[canonicalQuestionIndex])
+    && parts.length === canonicalQuestionIndex + 1;
+  const isQuestionRoute = isLegacyQuestionRoute || isCanonicalQuestionRoute;
+  const isStandaloneReview = isCanonicalQuestionRoute
+    || isLegacyQuestionRoute && parts[questionIndex + 1] === "review";
   const requestedQuestionTab = url.searchParams.get("tab");
   const questionTab: QuestionEditorTab = requestedQuestionTab === "dynamic"
     || requestedQuestionTab === "reference"
@@ -401,7 +426,9 @@ export function restoredPage(
     quizTab = quiz.type === "alphabet" ? "alphabets" : "questions";
   if (quizTab === "review" && quiz.type !== "contest")
     quizTab = "questions";
-  const requestedQuestionNo = isQuestionRoute ? parts[questionIndex] : null;
+  const requestedQuestionNo = isCanonicalQuestionRoute
+    ? parts[canonicalQuestionIndex]
+    : isLegacyQuestionRoute ? parts[questionIndex] : null;
   const v2Question = requestedQuestionNo
     ? snapshot.contentV2.questions.find(
         (item) =>

@@ -9,6 +9,7 @@ import {
 } from "@tnp/getgo-logics/quiz-builder";
 import { staticAnswerType } from "../../../features/quiz-editor/domain/answer-types";
 import { DEFAULT_EXPLANATION_GENERATOR_TS } from "../../../features/quiz-editor/domain/question-dynamics";
+import { normalizeGeneratedOtherChoice, normalizeOtherChoiceAnswer } from "../../../features/quiz-editor/domain/question-other-choice";
 import type { ContestQuizQuestionRecord } from "../../../shared/domain/models";
 import { dynamicGenerationWorkerClient } from "./dynamic-generation-worker-client";
 
@@ -18,7 +19,7 @@ export interface RuntimeQuestion extends Record<string, unknown> {
   text_en: unknown;
   text_vn?: unknown;
   image_datas?: string[];
-  explanation?: { en?: unknown; vi?: unknown };
+  explanation?: { en?: unknown; vi?: unknown; images?: string[] };
   answer: {
     type: string;
     correct: string | number | string[];
@@ -49,7 +50,6 @@ export interface GeneratedQuestion {
   question: RuntimeQuestion;
   params?: Record<string, unknown>;
 }
-
 const digitPlaces = [
   "ones", "tens", "hundreds", "thousands", "ten-thousands",
   "hundred-thousands", "millions", "ten-millions", "hundred-millions",
@@ -539,7 +539,7 @@ class QuestionService {
       record.answer &&
       typeof record.answer === "object" &&
       !Array.isArray(record.answer)
-        ? (record.answer as RuntimeQuestion["answer"])
+        ? normalizeOtherChoiceAnswer(record.answer as RuntimeQuestion["answer"])
         : { type: "input", correct: "" };
     const answerType = staticAnswerType(
       sourceAnswer.type,
@@ -607,7 +607,7 @@ class QuestionService {
     // the same implementation directly.
     if (typeof window === "undefined" || typeof Worker === "undefined")
       return this.generateDynamicInProcess(record, original, quizSharedCode);
-    return dynamicGenerationWorkerClient.generate({ record, original, quizSharedCode });
+    return normalizeGeneratedOtherChoice(await dynamicGenerationWorkerClient.generate({ record, original, quizSharedCode }));
   }
 
   async generateDynamicInProcess(
@@ -623,7 +623,7 @@ class QuestionService {
       ? dynamicBuilder.generateOriginalCompiled(build.compiledJs, quizSharedCode)
       : dynamicBuilder.generateCompiled(build.compiledJs, quizSharedCode);
     if (!generated) throw new Error("Question generation returned no result.");
-    return generated as GeneratedQuestion;
+    return normalizeGeneratedOtherChoice(generated as GeneratedQuestion);
   }
 
   async generateReference(

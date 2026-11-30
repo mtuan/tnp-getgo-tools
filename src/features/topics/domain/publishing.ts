@@ -198,7 +198,7 @@ export function sanitizePublishedQuestion(
     result.answer.inputType = answer.inputType as "text" | "number" | "date";
   }
   if (answer.solutionRequired !== undefined) {
-    if (answer.type !== "input" || typeof answer.solutionRequired !== "boolean")
+    if (typeof answer.solutionRequired !== "boolean")
       throw new Error(`Question ${questionNo} answer.solutionRequired is invalid.`);
     if (answer.solutionRequired) result.answer.solutionRequired = true;
   }

@@ -1,5 +1,6 @@
 import { createContext, useContext, useId, useState, type ReactNode } from "react"
 import { ChevronDown } from "lucide-react"
+import { readPreference, writePreference } from "./preferences"
 
 type AccordionGroupValue = {
   expandedId: string | null
@@ -8,8 +9,12 @@ type AccordionGroupValue = {
 
 const AccordionGroupContext = createContext<AccordionGroupValue | null>(null)
 
-export function AccordionGroup({ defaultExpanded = null, children }: { defaultExpanded?: string | null; children: ReactNode }) {
-  const [expandedId, setExpandedId] = useState<string | null>(defaultExpanded)
+export function AccordionGroup({ defaultExpanded = null, preferenceKey, children }: { defaultExpanded?: string | null; preferenceKey?: string; children: ReactNode }) {
+  const [expandedId, setExpandedIdState] = useState<string | null>(() => preferenceKey ? readPreference(preferenceKey, defaultExpanded) : defaultExpanded)
+  const setExpandedId = (value: string | null) => {
+    setExpandedIdState(value)
+    if (preferenceKey) writePreference(preferenceKey, value)
+  }
   return <AccordionGroupContext.Provider value={{ expandedId, setExpandedId }}>{children}</AccordionGroupContext.Provider>
 }
 
@@ -17,7 +22,7 @@ export interface AccordionSectionProps {
   title: ReactNode
   description?: ReactNode
   expanded: boolean
-  onExpandedChange(expanded: boolean): void
+  onExpandedChange?(expanded: boolean): void
   actions?: ReactNode
   actionsAlwaysVisible?: boolean
   children: ReactNode
@@ -25,17 +30,20 @@ export interface AccordionSectionProps {
   variant?: "panel" | "inline"
   collapsible?: boolean
   groupId?: string
+  preferenceKey?: string
 }
 
 /** Controlled, accessible disclosure section with an optional action area. */
-export function AccordionSection({ title, description, expanded, onExpandedChange, actions, actionsAlwaysVisible = false, children, className = "", variant = "panel", collapsible = true, groupId }: AccordionSectionProps) {
+export function AccordionSection({ title, description, expanded, onExpandedChange, actions, actionsAlwaysVisible = false, children, className = "", variant = "panel", collapsible = true, groupId, preferenceKey }: AccordionSectionProps) {
   const contentId = useId()
   const group = useContext(AccordionGroupContext)
   const grouped = Boolean(group && groupId)
-  const isExpanded = collapsible ? (grouped ? group?.expandedId === groupId : expanded) : true
+  const [preferredExpanded, setPreferredExpanded] = useState(() => preferenceKey ? readPreference(preferenceKey, expanded) : expanded)
+  const isExpanded = collapsible ? (grouped ? group?.expandedId === groupId : preferenceKey ? preferredExpanded : expanded) : true
   const setExpanded = (open: boolean) => {
     if (grouped) group?.setExpandedId(open ? groupId ?? null : null)
-    onExpandedChange(open)
+    if (preferenceKey) { setPreferredExpanded(open); writePreference(preferenceKey, open) }
+    onExpandedChange?.(open)
   }
   return <section className={`ui-accordion ui-accordion-${variant} ${isExpanded ? "open" : ""} ${collapsible ? "" : "ui-accordion-static"} ${className}`.trim()}>
     <div className="ui-accordion-header">

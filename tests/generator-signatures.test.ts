@@ -35,3 +35,16 @@ test("question signatures read callback-style original parameters with local dec
 
   assert.match(result.questionGeneratorTs, /^\(\{ lily, tom, sum, more, choices \}: __GetGoParams\)/);
 });
+
+test("question signatures remove parameters deleted from both generator returns", () => {
+  const result = includeOriginalParameterSignatures({
+    paramsGeneratorTs: "() => { const tom = 'Tom'; const days = 7; return { tom, days } }",
+    originParamsTs: "{ tom: 'Tom', days: 7 }",
+    questionGeneratorTs: "({ name, days, tom }: __GetGoParams) => ({ text_en: tom, answer: QB.answer.input(days) })",
+    explanationGeneratorTs: "({ name, days, tom }: __GetGoParams) => ({ en: tom })",
+  });
+
+  assert.match(result.questionGeneratorTs, /^\(\{ tom, days \}: __GetGoParams\)/);
+  assert.doesNotMatch(result.questionGeneratorTs, /\bname\b/);
+  assert.match(result.explanationGeneratorTs, /^\(\{ tom, days \}: __GetGoParams\)/);
+});

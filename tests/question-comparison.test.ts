@@ -106,6 +106,38 @@ test("question comparison reports a partial localized match", () => {
   assert.equal(questionContentMatches(englishOnly, baseQuestion, identity), false);
 });
 
+test("question comparison ignores a dynamic translation unavailable in static content", () => {
+  const staticEnglishOnly: ComparableQuestion = {
+    ...baseQuestion,
+    text_vn: undefined,
+  };
+  assert.deepEqual(
+    questionContentMatchResult(baseQuestion, staticEnglishOnly, identity),
+    { english: true, vietnamese: true },
+  );
+  assert.deepEqual(
+    questionContentDifferences(baseQuestion, staticEnglishOnly, identity),
+    [],
+  );
+});
+
+test("an English mismatch is not a partial match when static Vietnamese is unavailable", () => {
+  const staticEnglishOnly: ComparableQuestion = {
+    ...baseQuestion,
+    text_en: "Tom has to paint a 46m long fence.",
+    text_vn: undefined,
+  };
+  const dynamicBilingual: ComparableQuestion = {
+    ...baseQuestion,
+    text_en: "Tom has to paint a 49m long fence.",
+  };
+  assert.deepEqual(
+    questionContentMatchResult(dynamicBilingual, staticEnglishOnly, identity),
+    { english: false, vietnamese: false },
+  );
+  assert.equal(questionContentMatches(dynamicBilingual, staticEnglishOnly, identity), false);
+});
+
 test("localized matches require the shared answer and media to match", () => {
   const changedAnswer = {
     ...baseQuestion,
@@ -149,6 +181,7 @@ test("question comparison treats rendered numeric and text answers as equal", ()
     answer: {
       type: "input",
       correct: "225",
+      solutionRequired: true,
     },
   };
   assert.equal(questionContentMatches(dynamicQuestion, staticQuestion, identity), true);

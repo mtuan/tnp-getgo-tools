@@ -82,5 +82,6 @@ export function createQuizReviewSaveActions({
         },
       }, "pending"), "dynamic");
     },
+    saveReflected: (record: ContestQuizQuestionRecord) => persist(record, "dynamic"),
   };
 }

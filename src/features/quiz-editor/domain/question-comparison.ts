@@ -23,15 +23,19 @@ export interface ComparableQuestion {
   };
 }
 
-function normalizedText(value: unknown): string {
+export function normalizedRenderedText(value: unknown): string {
   return displayQuestionValue(value)
     .replace(/\r\n?/g, "\n")
     .replace(/[ \t]+(?=\n|$)/g, "")
     .trim();
 }
 
+export function renderedTextMatches(left: unknown, right: unknown): boolean {
+  return normalizedRenderedText(left) === normalizedRenderedText(right);
+}
+
 function normalizedAsset(reference: unknown): string {
-  return normalizedText(reference).split(/[?#]/, 1)[0] ?? "";
+  return normalizedRenderedText(reference).split(/[?#]/, 1)[0] ?? "";
 }
 
 function normalizedValue(value: unknown): unknown {
@@ -44,7 +48,7 @@ function normalizedValue(value: unknown): unknown {
         .map(([key, child]) => [key, normalizedValue(child)]),
     );
   }
-  return normalizedText(value);
+  return normalizedRenderedText(value);
 }
 
 function comparableAnswer(
@@ -74,7 +78,8 @@ function comparableAnswer(
     ...(type === "multiple_answer"
       ? { separator: answer.separator || ";" }
       : {}),
-    ...(answer.unit ? { unit: normalizedText(answer.unit) } : {}),
+    ...(answer.unit ? { unit: normalizedRenderedText(answer.unit) } : {}),
+    ...(answer.solutionRequired === true ? { solutionRequired: true } : {}),
     ...(answer.inputs ? { inputs: normalizedValue(answer.inputs) } : {}),
   };
 }
@@ -135,9 +140,11 @@ export function questionContentDifferences(
   staticQuestion: ComparableQuestion,
   formatChoice: ChoiceFormatter,
 ): QuestionContentDifference[] {
+  const staticEnglishAvailable = normalizedRenderedText(staticQuestion.text_en).length > 0;
+  const staticVietnameseAvailable = normalizedRenderedText(staticQuestion.text_vn).length > 0;
   const comparable = (question: ComparableQuestion) => ({
-    text_en: normalizedText(question.text_en),
-    text_vn: normalizedText(question.text_vn),
+    ...(staticEnglishAvailable ? { text_en: normalizedRenderedText(question.text_en) } : {}),
+    ...(staticVietnameseAvailable ? { text_vn: normalizedRenderedText(question.text_vn) } : {}),
     images: (question.image_datas ?? []).map(normalizedAsset),
     answer: comparableAnswer(question, formatChoice),
   });
@@ -156,10 +163,20 @@ export function questionContentMatchResult(
   });
   const commonMatches = JSON.stringify(common(dynamicQuestion))
     === JSON.stringify(common(staticQuestion));
+  const staticEnglish = normalizedRenderedText(staticQuestion.text_en);
+  const staticVietnamese = normalizedRenderedText(staticQuestion.text_vn);
+  const englishMatches = commonMatches
+    && normalizedRenderedText(dynamicQuestion.text_en) === staticEnglish;
+  const vietnameseMatches = commonMatches
+    && normalizedRenderedText(dynamicQuestion.text_vn) === staticVietnamese;
+  if (staticEnglish && !staticVietnamese)
+    return { english: englishMatches, vietnamese: englishMatches };
+  if (!staticEnglish && staticVietnamese)
+    return { english: vietnameseMatches, vietnamese: vietnameseMatches };
+  if (!staticEnglish && !staticVietnamese)
+    return { english: commonMatches, vietnamese: commonMatches };
   return {
-    english: commonMatches
-      && normalizedText(dynamicQuestion.text_en) === normalizedText(staticQuestion.text_en),
-    vietnamese: commonMatches
-      && normalizedText(dynamicQuestion.text_vn) === normalizedText(staticQuestion.text_vn),
+    english: englishMatches,
+    vietnamese: vietnameseMatches,
   };
 }

@@ -27,6 +27,56 @@ test("question service preserves fixed static choice order", () => {
   assert.equal(generated.question.answer.correct, "A")
 })
 
+test("static previews detect a missing other choice key", () => {
+  const generated = questionService.loadStatic({
+    ...question(true),
+    answer: {
+      type: "choice",
+      correct: "A",
+      choices: { A: 6, B: 7, E: "None of the above" },
+    },
+  } as QuizQuestionRecord)
+  assert.equal(
+    generated.question.answer.choices?.[generated.question.answer.otherChoiceKey ?? ""],
+    "None of the above",
+  )
+})
+
+test("dynamic previews detect a missing other choice key", async () => {
+  const generated = await questionService.generateDynamicInProcess({
+    ...question(true),
+    authoringMode: "advanced-dynamic",
+    advancedDynamic: {
+      paramsGeneratorTs: "() => ({})",
+      questionGeneratorTs: "() => ({ question_no: 1, text_en: 'Pick one', answer: QB.answer.fixedChoice('A', { A: 6, B: 7, E: 'None of the above' }) })",
+      originParamsTs: "{}",
+      explanationGeneratorTs: "() => ({})",
+    },
+  } as ContestQuizQuestionRecord)
+  assert.equal(
+    generated.question.answer.choices?.[generated.question.answer.otherChoiceKey ?? ""],
+    "None of the above",
+  )
+})
+
+test("fixed origin and randomized choice helpers both author catch-all metadata", async () => {
+  const advancedDynamic = {
+    paramsGeneratorTs: "() => { const cycle = [1, 4, 7, 9]; const answer = QB.answer.choice(4, cycle, { otherChoice: 'None of the above' }); return { answer } }",
+    questionGeneratorTs: "({ answer }: __GetGoParams) => ({ question_no: 17, text_en: 'Pick one', answer })",
+    originParamsTs: "{ answer: QB.answer.fixedChoice('B', [1, 4, 7, 9], { otherChoice: 'None of the above' }) }",
+    explanationGeneratorTs: "() => ({})",
+  }
+  const record = { question_no: 17, authoringMode: "advanced-dynamic", advancedDynamic } as ContestQuizQuestionRecord
+  const original = await questionService.generateDynamicInProcess(record, true)
+  const generated = await questionService.generateDynamicInProcess(record, false)
+
+  assert.equal(original.question.answer.correct, "B")
+  assert.equal(original.question.answer.otherChoiceKey, "E")
+  assert.equal(original.question.answer.choices?.E, "None of the above")
+  assert.equal(generated.question.answer.otherChoiceKey, "E")
+  assert.equal(generated.question.answer.choices?.E, "None of the above")
+})
+
 test("reference previews can use the dynamic source's original parameters", async () => {
   const source = {
     ...question(true),

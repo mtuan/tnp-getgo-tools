@@ -45,7 +45,7 @@ export function AiResponsePanel({ response, history }: { response: StoredAiRespo
   useEffect(() => { setSelectedId(revisions.at(-1)?.generatedAt ?? response.generatedAt) }, [history.length, response.generatedAt])
   const revision = revisions.find(item => item.generatedAt === selectedId) ?? revisions.at(-1)!
   const { proposal, request, usage } = revision
-  const section = (id: SectionId, title: string, children: ReactNode, description?: string, collapsible = true, actions?: ReactNode) => <AccordionSection key={`${revision.generatedAt}-${id}`} variant="panel" title={title} description={description} actions={actions} collapsible={collapsible} expanded={expanded.has(id)} onExpandedChange={open => setExpanded(current => {
+  const section = (id: SectionId, title: string, children: ReactNode, description?: string, collapsible = true, actions?: ReactNode) => <AccordionSection key={`${revision.generatedAt}-${id}`} preferenceKey={`ai-response:${id}`} variant="panel" title={title} description={description} actions={actions} collapsible={collapsible} expanded={expanded.has(id)} onExpandedChange={open => setExpanded(current => {
     const next = new Set(current)
     if (open) next.add(id)
     else next.delete(id)

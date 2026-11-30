@@ -15,10 +15,7 @@ import type {
 } from "../../../shared/domain/models";
 import { QuizManager, type QuizManagerApi } from "./QuizManager";
 import { questionService } from "../../quiz-editor/components/question-service";
-import {
-  formatQuestionCode,
-  normalizeDynamicCodeUnicodeEscapes,
-} from "../../quiz-editor/domain/question-dynamics";
+import { formatQuestionCode, normalizeDynamicCodeUnicodeEscapes } from "../../quiz-editor/domain/question-dynamics";
 import { currentQuizBuilderApiVersion } from "../../../shared/domain/models";
 import { codexQuestionGeneratorMarker } from "../../ai/domain/bulk-question-generation";
 
@@ -236,6 +233,9 @@ export function fromManagerQuestion(
     ? {
         en: typeof explanationSource.en === "string" ? explanationSource.en : "",
         ...(typeof explanationSource.vi === "string" ? { vi: explanationSource.vi } : {}),
+        images: Array.isArray(explanationSource.images) ? explanationSource.images.filter(
+          (value): value is string => typeof value === "string" && value.startsWith("asset:"),
+        ) : [],
       }
     : undefined;
   return {
@@ -443,7 +443,7 @@ export function ContentV2QuizManager(props: Props) {
               text: { en: "", ...(quiz.supportedLanguages.includes("vi") ? { vi: "" } : {}) },
               assets: [],
               answer: { type: "input", correct: "" },
-              explanation: { en: "", ...(quiz.supportedLanguages.includes("vi") ? { vi: "" } : {}) },
+              explanation: { en: "", ...(quiz.supportedLanguages.includes("vi") ? { vi: "" } : {}), images: [] },
             };
         await window.getgo.saveContentV2Question(quiz.topicId, quiz.id, record);
         return { question: toManagerQuestion(record), snapshot: await reloadFromFiles(quiz.topicId) };

@@ -102,6 +102,7 @@ export function ReferenceQuestionEditor({
     <div className="advanced-question-layout static-question-layout">
       <div className="advanced-question-editors">
         <AccordionSection
+          preferenceKey={`reference-question:${record.question_no}:source`}
           className="static-question-form-panel"
           title="Question reference"
           description="Reuse another question without copying its code or parameters."
@@ -131,6 +132,7 @@ export function ReferenceQuestionEditor({
       </div>
       <div className="advanced-question-sidebar">
         <AccordionSection
+          preferenceKey={`reference-question:${record.question_no}:preview`}
           className="question-preview-panel static-question-preview-accordion"
           title={`Question ${record.question_no}`}
           expanded={previewExpanded}

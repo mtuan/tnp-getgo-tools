@@ -20,6 +20,16 @@ test("bilingual question text keeps English primary and Vietnamese secondary", (
   );
 });
 
+test("duplicated bilingual text renders once using comparison normalization", () => {
+  assert.deepEqual(
+    localizedPreviewText(
+      "The same question.  \nSecond line.",
+      "The same question.\nSecond line.",
+    ),
+    { primary: "The same question.  \nSecond line." },
+  );
+});
+
 test("a selected single language is primary with fallback to available text", () => {
   assert.deepEqual(
     localizedPreviewText("English", "Tiếng Việt", ["vi"]),

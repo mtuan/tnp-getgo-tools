@@ -12,6 +12,7 @@ import { registerSettingsIpc } from "../../features/settings/main/settings-ipc.j
 import { FirebaseAuthService } from "../../features/authentication/main/firebase-auth.js";
 import { LocalAiService } from "../../features/ai/main/local-ai.js";
 import { AiMigrationJobManager } from "../../features/ai/main/ai-migration-jobs.js";
+import { DynamicQuestionAiJobManager } from "../../features/ai/main/dynamic-question-ai-jobs.js";
 import { PublishJobManager } from "../../features/jobs/main/publish-jobs.js";
 import { WebDeploymentJobManager } from "../../features/deployment/main/web-deployment-jobs.js";
 import { FullReleaseJobManager } from "../../features/deployment/main/full-release-jobs.js";
@@ -44,6 +45,7 @@ import {
   routeFromGetGoToolsArguments,
   routeFromGetGoToolsUrl,
 } from "../../shared/domain/app-deep-link.js";
+import { createPersistedWindow } from "../../shared/main/persisted-window.js";
 
 const environmentRoot = app.isPackaged ? process.resourcesPath : app.getAppPath();
 const privateEnvironmentPath = app.isPackaged
@@ -125,10 +127,10 @@ function openDeepLinkRoute(route: string): void {
   window.webContents.send("app:open-route", route);
 }
 
-function createWindow(): void {
+async function createWindow(): Promise<void> {
   startupLog("Creating main window");
   const windowBackground = () => nativeTheme.shouldUseDarkColors ? "#020617" : "#f8fafc";
-  mainWindow = new BrowserWindow({
+  mainWindow = await createPersistedWindow("main", {
     width: 1420,
     height: 900,
     minWidth: 1000,
@@ -318,6 +320,7 @@ app.whenReady().then(async () => {
   const replaceQuiz = async (_root: string, _manifestPath: string) => loadLegacyFiles();
   const settingsStartedAt = Date.now();
   const initialSettings = await settings.read();
+  nativeTheme.themeSource = initialSettings.appearance;
   startupLog("Settings loaded", {
     durationMs: Date.now() - settingsStartedAt,
     hasRepository: Boolean(initialSettings.repositoryPath),
@@ -326,10 +329,11 @@ app.whenReady().then(async () => {
   // remaining feature handlers can finish registering while the loading page
   // is already visible.
   ipcMain.handle("settings:get", () => settings.read());
-  ipcMain.handle("appearance:get", () => ({ source: nativeTheme.themeSource, dark: nativeTheme.shouldUseDarkColors }));
-  ipcMain.handle("appearance:set", (_event, source: unknown) => {
+  ipcMain.handle("appearance:get", async () => ({ source: (await settings.read()).appearance, dark: nativeTheme.shouldUseDarkColors }));
+  ipcMain.handle("appearance:set", async (_event, source: unknown) => {
     if (source !== "system" && source !== "light" && source !== "dark") throw new Error("Invalid appearance.");
     nativeTheme.themeSource = source;
+    await settings.update({ appearance: source });
     return { source: nativeTheme.themeSource, dark: nativeTheme.shouldUseDarkColors };
   });
   ipcMain.handle("startup-environment:check", (_event, mockIssues: unknown) => {
@@ -385,7 +389,7 @@ app.whenReady().then(async () => {
     },
   );
   // Create the renderer immediately. Feature pages read their own folders on demand.
-  createWindow();
+  await createWindow();
   firebaseAuth = new FirebaseAuthService(
     app.getPath("userData"),
     async () => (await settings.read()).environment,
@@ -404,6 +408,12 @@ app.whenReady().then(async () => {
     workspacePath: app.getAppPath(),
     profile: initialSettings.aiProfile,
   }, repositoryRoot);
+  const dynamicQuestionAiJobs = new DynamicQuestionAiJobManager(app.getPath("userData"), {
+    apiKey: process.env.GETGO_AI_OPENAI_API_KEY ?? process.env.OPENAI_API_KEY,
+    model: process.env.GETGO_AI_OPENAI_MODEL,
+    workspacePath: app.getAppPath(),
+    profile: initialSettings.aiProfile,
+  });
   const publishJobs = new PublishJobManager(app.getPath("userData"));
   const webDeploymentJobs = new WebDeploymentJobManager(
     app.getPath("userData"),
@@ -449,9 +459,9 @@ app.whenReady().then(async () => {
   });
   registerImagePdfIpc(ipcMain);
   registerAuthIpc(ipcMain, firebaseAuth);
-  registerAiIpc(ipcMain, localAi, aiMigrationJobs, repositoryRoot);
+  registerAiIpc(ipcMain, localAi, aiMigrationJobs, dynamicQuestionAiJobs, repositoryRoot);
   const backgroundJobsSnapshot = registerBackgroundJobsIpc(
-    ipcMain, aiMigrationJobs, publishJobs, webDeploymentJobs, nativeDeploymentJobs, fullReleaseJobs, localWebRuntime,
+    ipcMain, aiMigrationJobs, dynamicQuestionAiJobs, publishJobs, webDeploymentJobs, nativeDeploymentJobs, fullReleaseJobs, localWebRuntime,
     appNativeRuntimeJobs, localAppRuntime, localDesignRuntime,
     amcImportJobs, settings,
   );
@@ -530,7 +540,7 @@ app.whenReady().then(async () => {
   startupLog("IPC handlers registered");
   startupLog("Startup complete", { logFile: startupLogFile });
   app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (BrowserWindow.getAllWindows().length === 0) void createWindow();
   });
 });
 

@@ -25,6 +25,7 @@ export interface EditableAnswer extends Record<string, unknown> {
 export interface AnswerDetailsProps {
   answer: EditableAnswer
   onChange(answer: EditableAnswer): void
+  locale?: "en" | "vi"
   manifestPath?: string
   questionNo?: string | number
   supportedLanguages?: Array<"en" | "vi">

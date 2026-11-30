@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   addDynamicQuestionAssetReferences,
+  removeDynamicQuestionAssetReference,
   replaceDynamicQuestionAssetReference,
 } from "../src/features/quiz-editor/domain/dynamic-question-assets.js";
 
@@ -60,6 +61,40 @@ test("matches the clicked rendered asset by identity when query metadata differs
     result.record.advancedDynamic!.questionGeneratorTs,
     /image_datas: \['asset:replacement\.png'\]/,
   );
+});
+
+test("removes the selected literal from dynamic question image data", () => {
+  const result = removeDynamicQuestionAssetReference({
+    question_no: 21,
+    authoringMode: "advanced-dynamic",
+    advancedDynamic: {
+      paramsGeneratorTs: "() => ({})",
+      questionGeneratorTs: "() => ({ image_datas: ['asset:first.png', 'asset:second.png'], answer: QB.answer.input(1) })",
+      explanationGeneratorTs: "() => ({})",
+      originParamsTs: "{}",
+    },
+  } as never, "asset:first.png?width=100");
+
+  assert.equal(result.removals, 1);
+  assert.doesNotMatch(result.record.advancedDynamic!.questionGeneratorTs, /asset:first/);
+  assert.match(result.record.advancedDynamic!.questionGeneratorTs, /image_datas: \[\s*'asset:second\.png'\s*\]/);
+});
+
+test("removes the image property when its selected image is the only item", () => {
+  const result = removeDynamicQuestionAssetReference({
+    question_no: 21,
+    authoringMode: "advanced-dynamic",
+    advancedDynamic: {
+      paramsGeneratorTs: "() => ({})",
+      questionGeneratorTs: "() => ({ image_datas: ['asset:only.png'], answer: QB.answer.input(1) })",
+      explanationGeneratorTs: "() => ({})",
+      originParamsTs: "{}",
+    },
+  } as never, "asset:only.png");
+
+  assert.equal(result.removals, 1);
+  assert.doesNotMatch(result.record.advancedDynamic!.questionGeneratorTs, /image_datas|asset:only/);
+  assert.match(result.record.advancedDynamic!.questionGeneratorTs, /answer: QB\.answer\.input/);
 });
 
 test("adds selected assets to a question without image data", () => {

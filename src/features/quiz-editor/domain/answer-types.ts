@@ -8,8 +8,8 @@ export interface AnswerTypeDefinition {
 /** Central extension point for the Static question answer editor. */
 export const answerTypeDefinitions: readonly AnswerTypeDefinition[] = [
   { id: "input", label: "Input" },
-  { id: "multiple_input", label: "Nested questions" },
-  { id: "multiple_answer", label: "Multiple answers" },
+  { id: "multiple_input", label: "Nested" },
+  { id: "multiple_answer", label: "Multiple" },
   { id: "choice", label: "Choice" },
 ] as const
 

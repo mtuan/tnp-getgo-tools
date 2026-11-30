@@ -424,7 +424,11 @@ export const competitionQuestionV2Schema = z.object({
   assets: z.array(z.string().startsWith("asset:")).default([]),
   answer: z.record(z.unknown()),
   explanation: z
-    .object({ en: z.string().optional(), vi: z.string().optional() })
+    .object({
+      en: z.string().optional(),
+      vi: z.string().optional(),
+      images: z.array(z.string().startsWith("asset:")).default([]),
+    })
     .optional(),
   solutions: z.array(z.object({
     title: localizedTextSchema,
@@ -503,7 +507,7 @@ export const pronunciationSoundV2Schema = z.object({
 });
 
 export function contentSourceFromExplanation(
-  explanation: { en?: string; vi?: string } | undefined,
+  explanation: { en?: string; vi?: string; images?: string[] } | undefined,
 ): string | undefined {
   const values = [explanation?.en, explanation?.vi].filter(
     (value): value is string => typeof value === "string" && Boolean(value.trim()),

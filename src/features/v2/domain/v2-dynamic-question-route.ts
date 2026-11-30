@@ -8,7 +8,7 @@ export function v2DynamicQuestionEditRoute(
   route: string,
 ): V2DynamicQuestionEditRoute | null {
   const pathname = new URL(route, "app://getgo").pathname;
-  const match = /^\/v2\/topics\/content\/([^/]+)\/quizzes\/([^/]+)\/dynamic-questions\/([^/]+)\/edit\/?$/.exec(pathname);
+  const match = /^\/v2\/topics\/content\/([^/]+)\/quizzes\/([^/]+)\/([^/]+)\/dynamic\/?$/.exec(pathname);
   if (!match) return null;
   return {
     topicId: decodeURIComponent(match[1]),

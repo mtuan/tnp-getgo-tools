@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { History, Pencil, Save, SlidersHorizontal, X, Zap } from "lucide-react";
+import { History, Pencil, RefreshCw, Save, SlidersHorizontal, X, Zap } from "lucide-react";
 import type { ContestQuizQuestionRecord } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
 import type { GeneratedQuestion, RuntimeQuestion } from "../../../quiz-editor/components/question-service";
@@ -22,6 +22,7 @@ type Copy = InlineQuestionEditorCopy & MatchDetailsCopy & {
   questionFailed: string;
   generateOriginal: string;
   generateQuestion: string;
+  reflectStaticQuestion: string;
   markDynamicReviewed: string;
   markDynamicPending: string;
   originalContentMatched: string;
@@ -35,6 +36,7 @@ type Copy = InlineQuestionEditorCopy & MatchDetailsCopy & {
 };
 
 export function QuizDynamicReviewPanel({
+  locale,
   record,
   generated,
   staticQuestion,
@@ -49,9 +51,11 @@ export function QuizDynamicReviewPanel({
   generationMode,
   onToggleReviewed,
   onGenerate,
+  onReflectStatic,
   onEdit,
   onSaveInline,
 }: {
+  locale: "en" | "vi";
   record: ContestQuizQuestionRecord;
   generated?: GeneratedQuestion;
   staticQuestion: RuntimeQuestion;
@@ -63,9 +67,10 @@ export function QuizDynamicReviewPanel({
   copy: Copy;
   reviewPending: boolean;
   reviewDisabled: boolean;
-  generationMode?: "original" | "dynamic";
+  generationMode?: "original" | "dynamic" | "reflect";
   onToggleReviewed(): void;
   onGenerate(mode: "original" | "dynamic"): void;
+  onReflectStatic(): void;
   onEdit(): void;
   onSaveInline(record: ContestQuizQuestionRecord, original: GeneratedQuestion): Promise<void>;
 }) {
@@ -131,6 +136,7 @@ export function QuizDynamicReviewPanel({
         </> : <>
           <QuizReviewToggle reviewed={Boolean(record.reviewStages?.dynamic)} pending={reviewPending} disabled={reviewDisabled} reviewedLabel={copy.markDynamicReviewed} pendingLabel={copy.markDynamicPending} onToggle={onToggleReviewed} />
           <ui.Button variant="icon" color="primary" title={copy.editQuestion} aria-label={copy.editQuestion} icon={<Pencil size={16} />} disabled={!generated || generationMode !== undefined} onClick={beginInlineEdit} />
+          <ui.Button variant="icon" color="primary" title={copy.reflectStaticQuestion} aria-label={copy.reflectStaticQuestion} icon={<RefreshCw size={16} />} loading={generationMode === "reflect"} disabled={!record.advancedDynamic || !matchResult || (matchResult.english && matchResult.vietnamese) || Boolean(generationMode)} onClick={onReflectStatic} />
           <ui.Button variant="icon" title={copy.generateOriginal} aria-label={copy.generateOriginal} icon={<History size={16} />} loading={generationMode === "original"} disabled={Boolean(generationMode)} onClick={() => onGenerate("original")} />
           <ui.Button variant="icon" title={copy.generateQuestion} aria-label={copy.generateQuestion} icon={<Zap size={16} />} loading={generationMode === "dynamic"} disabled={Boolean(generationMode)} onClick={() => onGenerate("dynamic")} />
         </>}
@@ -139,10 +145,10 @@ export function QuizDynamicReviewPanel({
     <div className="quiz-review-panel-content">
       {error && <ui.ErrorFrame message={error} />}
       {draft
-        ? <QuestionInlinePreviewEditor draft={draft} setDraft={setDraft} manifestPath={manifestPath} hasSourcePdf={hasSourcePdf} supportedLanguages={supportedLanguages} copy={copy} preserveDynamicLogic />
+        ? <QuestionInlinePreviewEditor draft={draft} setDraft={setDraft} manifestPath={manifestPath} hasSourcePdf={hasSourcePdf} supportedLanguages={supportedLanguages} locale={locale} copy={copy} preserveDynamicLogic />
         : generationError || !generated
         ? <ui.ErrorFrame message={`${copy.questionFailed} ${generationError ?? ""}`.trim()} />
-        : <ui.QuestionPreview heading={copy.questionLabel.replace("{number}", String(record.question_no))} question={generated.question} params={generated.params} manifestPath={manifestPath} supportedLanguages={supportedLanguages} choiceLayout="horizontal" density="compact" />}
+        : <ui.QuestionPreview heading={copy.questionLabel.replace("{number}", String(record.question_no))} question={generated.question} params={generated.params} manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale} choiceLayout="horizontal" density="compact" />}
     </div>
     {comparisonOpen && generated && <QuestionMatchDetailsDialog
       dynamicQuestion={generated.question}
