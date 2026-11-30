@@ -39,6 +39,7 @@ type QuizOverviewContext = Record<string, any> & {
 };
 
 export function renderQuizOverview(context: QuizOverviewContext) {
+  const isV3 = context.dataset === "v3";
   const {
     alphabetColumns,
     buttonAction,
@@ -128,7 +129,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
           eyebrow={standaloneReview ? contentCopy.questionDetail : "Quiz detail"}
           breadcrumbs={[
             {
-              label: routeMode === "topics" ? "Topics" : "Contests",
+              label: isV3 ? "V3" : routeMode === "topics" ? "Topics" : "Contests",
               onClick: () => setPage({ kind: "contests" }),
             },
             {
@@ -152,7 +153,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
           titleAction={
             <>
               {aiGeneratedCount > 0 && <AiGeneratedIndicator locale={locale} kind="quiz" />}
-              {version === "v2" && quiz.type === "contest" && quiz.hasSourcePdf &&
+              {version === "v2" && !isV3 && quiz.type === "contest" && quiz.hasSourcePdf &&
                 <PdfReimportAction locale={locale} quiz={quiz} onDeprecated={() => {
                   onSnapshotChange({
                     ...snapshot,
@@ -195,7 +196,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
               onValueChange={(value) => setCompareQuestionIndex(Number(value))}
             />
           ) : undefined}
-          actions={standaloneReview ? undefined :
+          actions={standaloneReview || isV3 ? undefined :
             <>
               {contentQuiz && (
                   <MarketplaceStateCell
@@ -399,14 +400,14 @@ export function renderQuizOverview(context: QuizOverviewContext) {
             quiz.type === "contest"
               ? { id: "review" as const, label: compareCopy.tab }
               : null,
-            { id: "info" as const, label: "Info" },
+            !isV3 ? { id: "info" as const, label: "Info" } : null,
             quiz.relativePath.startsWith("content-v2/") &&
             quiz.type === "contest"
               ? { id: "code" as const, label: "Code" }
               : null,
           ].filter((item): item is Exclude<typeof item, null> => Boolean(item))}
         />}
-        {quizTab === "info" && quizContest && (
+        {!isV3 && quizTab === "info" && quizContest && (
           <AccordionGroup defaultExpanded="general" preferenceKey={`quiz:${quiz.id}:information-section`}>
             <QuizCrudDialog
               embedded
@@ -487,7 +488,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
               round: quiz.round,
             }}
             dynamicEditRoute={(record) =>
-              `/v2/topics/content/${encodeURIComponent(quiz.contest)}`
+              `/v2/topics/content${isV3 ? "-v3" : ""}/${encodeURIComponent(quiz.contest)}`
               + `/quizzes/${encodeURIComponent(quiz.id)}`
               + `/${encodeURIComponent(questionRouteId(record))}/dynamic`
             }

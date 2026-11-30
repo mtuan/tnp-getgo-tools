@@ -16,6 +16,7 @@ type Props = {
   onBackActionChange(action: (() => void) | null): void;
   onSpeechSettingsChange(language: SpeechLanguage, settings: SpeechLanguageSettings): Promise<void>;
   version?: "v1" | "v2";
+  dataset?: "v2" | "v3";
 };
 
 function managerData(data: Awaited<ReturnType<typeof window.getgo.loadContentV2Route>>): RepositoryViewData {
@@ -35,29 +36,32 @@ function topicIdFromRoute(route: string): string | undefined {
 }
 
 export function FilesystemContentV2Manager(props: Props) {
+  const dataset = props.dataset ?? "v2";
   const initialTopicId = topicIdFromRoute(props.initialRoute);
   const url = new URL(props.initialRoute, "https://getgo.local");
   const pdfImport = url.searchParams.get("pdfImport");
   const requestedQuizId = /^\/topics\/[^/]+\/quizzes\/([^/]+)/.exec(url.pathname)?.[1];
   const copy = (props.locale === "vi" ? vi : en).pdfReimport;
+  const v3Unavailable = (props.locale === "vi" ? vi : en).contentV3Migration.workspaceUnavailable;
   const [loaded, setLoaded] = useState<{
     environment: AppSettings["environment"];
     data: RepositoryViewData;
   } | null>(() => {
-    const cached = cachedContentV2Route(props.environment, initialTopicId);
+    const cached = dataset === "v3" ? null : cachedContentV2Route(props.environment, initialTopicId);
     return cached ? { environment: props.environment, data: managerData(cached) } : null;
   });
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let active = true;
     setError(null);
-    const cached = cachedContentV2Route(props.environment, initialTopicId);
+    const cached = dataset === "v3" ? null : cachedContentV2Route(props.environment, initialTopicId);
     setLoaded(cached ? { environment: props.environment, data: managerData(cached) } : null);
     // A detail route reads only its topic folder. Never load the repository
     // overview first: doing both creates avoidable work and delays two-quiz
     // topics behind hundreds of unrelated quiz manifests.
-    void window.getgo.loadContentV2Route(initialTopicId).then((next) => {
-      cacheContentV2Route(props.environment, next, initialTopicId);
+    void window.getgo.loadContentV2Route(initialTopicId, dataset).then((next) => {
+      if (dataset === "v3" && next.dataset !== "v3") throw new Error(v3Unavailable);
+      if (dataset === "v2") cacheContentV2Route(props.environment, next, initialTopicId);
       if (active && pdfImport && requestedQuizId && !next.content.quizzes.some(
         quiz => quiz.topicId === initialTopicId && quiz.id === requestedQuizId,
       )) {
@@ -72,7 +76,7 @@ export function FilesystemContentV2Manager(props: Props) {
       if (active) setError(cause instanceof Error ? cause.message : String(cause));
     });
     return () => { active = false; };
-  }, [initialTopicId, props.environment, pdfImport, requestedQuizId, copy.resultMissing]);
+  }, [initialTopicId, props.environment, pdfImport, requestedQuizId, copy.resultMissing, dataset, v3Unavailable]);
   const data = loaded?.environment === props.environment ? loaded.data : null;
   if (error) return <div className="ui-error-frame">{error}</div>;
   // The manager resolves its initial route at mount time. A cached topic

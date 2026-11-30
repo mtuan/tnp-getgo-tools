@@ -1,6 +1,6 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import { contentTopicsRoot } from "../repository/content-source.js";
+import { contentTopicsRoot, withContentDataset } from "../repository/content-source.js";
 import { dialog, shell, type BrowserWindow, type IpcMain } from "electron";
 import { hashContentV2, marketplaceContentAccess, marketplaceTopicState, sanitizeMarketplaceTopic, withMarketplaceTopicState } from "../domain/content-v2.js";
 import { clearContentV2Published, loadContentV2Question, loadContentV2Quiz, loadContentV2QuizResources, loadContentV2Topic, loadContentV2TopicDictionary, loadContentV2TopicFolder, loadContentV2TopicsOverview, readContentV2QuizPublishState, saveContentV2QuizDictionary, saveContentV2Topic, saveContentV2TopicDictionary, writeContentV2QuizPublishState } from "../repository/content-v2-repository.js";
@@ -194,19 +194,20 @@ ipcMain.handle("marketplace:topics:sync-all", async (_event, value: unknown) => 
   });
   return backgroundJobsSnapshot();
 });
-ipcMain.handle("content-v2:route:load", async (_event, topicId: unknown) => {
+ipcMain.handle("content-v2:route:load", async (_event, topicId: unknown, dataset: unknown) => {
   if (topicId !== undefined && typeof topicId !== "string") throw new Error("Invalid topic ID.");
   const root = await repositoryRoot();
-  const target = await firebaseAuth.publishingTarget();
+  const target = dataset === "v3" ? undefined : await firebaseAuth.publishingTarget();
   // PERFORMANCE INVARIANT: route/page loading must never calculate canonical
   // quiz hashes or scan/hash repository assets. Normal writes invalidate the
   // affected publish-state file; missing target state means "needs sync".
   // Canonical hashes are calculated only by the sync job, one selected topic
   // at a time, and persisted only after that target finishes successfully.
-  const loaded = typeof topicId === "string"
-    ? await loadContentV2TopicFolder(root, topicId, { lightweight: true, projectId: target.projectId })
-    : await loadContentV2TopicsOverview(root, target.projectId);
-  return { repositoryPath: root, loadedAt: new Date().toISOString(), content: loaded.content };
+  const loaded = await withContentDataset(root, dataset, () => typeof topicId === "string"
+    ? loadContentV2TopicFolder(root, topicId, { lightweight: true, projectId: target?.projectId })
+    : loadContentV2TopicsOverview(root, target?.projectId));
+  return { repositoryPath: root, loadedAt: new Date().toISOString(), content: loaded.content,
+    ...(dataset === "v3" ? { dataset: "v3" as const } : {}) };
 });
 ipcMain.handle("content-v2:sync-preview:load", async () => {
   const root = await repositoryRoot();
@@ -239,27 +240,29 @@ ipcMain.handle("content-v2:topic:load", async (_event, topicId: unknown) => {
 });
 ipcMain.handle(
   "content-v2:quiz:load",
-  async (_event, topicId: unknown, quizId: unknown) => {
+  async (_event, topicId: unknown, quizId: unknown, dataset: unknown) => {
     if (typeof topicId !== "string" || typeof quizId !== "string")
       throw new Error("Invalid quiz selection.");
-    return loadContentV2Quiz(await repositoryRoot(), topicId, quizId);
+    const root = await repositoryRoot();
+    return withContentDataset(root, dataset, () => loadContentV2Quiz(root, topicId, quizId));
   },
 );
 ipcMain.handle(
   "content-v2:question:load",
-  async (_event, topicId: unknown, quizId: unknown, questionId: unknown) => {
+  async (_event, topicId: unknown, quizId: unknown, questionId: unknown, dataset: unknown) => {
     if (
       typeof topicId !== "string" ||
       typeof quizId !== "string" ||
       typeof questionId !== "string"
     )
       throw new Error("Invalid question selection.");
-    return loadContentV2Question(
-      await repositoryRoot(),
+    const root = await repositoryRoot();
+    return withContentDataset(root, dataset, () => loadContentV2Question(
+      root,
       topicId,
       quizId,
       questionId,
-    );
+    ));
   },
 );
 ipcMain.handle(

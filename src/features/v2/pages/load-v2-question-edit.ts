@@ -6,7 +6,7 @@ import { localizedText } from "../../../shared/domain/localized-text";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
 
-export type QuestionEditRouteInfo = { topicId: string; quizId: string; question: string };
+export type QuestionEditRouteInfo = { topicId: string; quizId: string; question: string; dataset?: "v3" };
 export type LoadedV2QuestionEdit = {
   stored: ContentV2Question;
   record: ContestQuizQuestionRecord;
@@ -32,7 +32,9 @@ export async function loadV2QuestionEdit({
   loadFailed: string;
   questionLabel: string;
 }): Promise<LoadedV2QuestionEdit> {
-  const data = await window.getgo.loadContentV2Route(routeInfo.topicId);
+  const data = await window.getgo.loadContentV2Route(routeInfo.topicId, routeInfo.dataset);
+  if (routeInfo.dataset === "v3" && data.dataset !== "v3")
+    throw new Error((locale === "vi" ? vi : en).contentV3Migration.workspaceUnavailable);
   const topicSummary = data.content.topics.find((item) => item.id === routeInfo.topicId);
   const quizSummary = data.content.quizzes.find(
     (item) => item.topicId === routeInfo.topicId && item.id === routeInfo.quizId,
@@ -46,16 +48,17 @@ export async function loadV2QuestionEdit({
   );
   if (!quizSummary || !questionSummary) throw new Error(loadFailed);
   const [quiz, ...storedQuestions] = await Promise.all([
-    window.getgo.loadContentV2Quiz(routeInfo.topicId, routeInfo.quizId),
+    window.getgo.loadContentV2Quiz(routeInfo.topicId, routeInfo.quizId, routeInfo.dataset),
     ...summaries.map((item) => window.getgo.loadContentV2Question(
-      routeInfo.topicId, routeInfo.quizId, item.id,
+      routeInfo.topicId, routeInfo.quizId, item.id, routeInfo.dataset,
     )),
   ]);
   const stored = storedQuestions.find((item) => item.id === questionSummary.id);
   if (!stored || stored.type !== "competition-question") throw new Error(loadFailed);
   const record = toManagerQuestion(stored) as ContestQuizQuestionRecord;
   const copy = (locale === "vi" ? vi : en).v2Dashboard;
-  const topicRoute = `/v2/topics/content/${encodeURIComponent(routeInfo.topicId)}`;
+  const base = routeInfo.dataset === "v3" ? "/v2/topics/content-v3" : "/v2/topics/content";
+  const topicRoute = `${base}/${encodeURIComponent(routeInfo.topicId)}`;
   const quizRoute = `${topicRoute}/quizzes/${encodeURIComponent(routeInfo.quizId)}`;
   const detailRoute = `${quizRoute}/${encodeURIComponent(stored.id)}`;
   return {
@@ -65,7 +68,7 @@ export async function loadV2QuestionEdit({
     manifestPath: quizSummary.filePath,
     questionNumber: Number(record.question_no),
     breadcrumbs: [
-      { label: copy.topics, onClick: () => onNavigate("/v2/topics/content") },
+      { label: routeInfo.dataset === "v3" ? "V3" : copy.topics, onClick: () => onNavigate(base) },
       {
         label: topicSummary
           ? localizedText(topicSummary.localizedTitle ?? topicSummary.title, locale)

@@ -99,7 +99,7 @@ async function inSharedSession<T>(
 }
 
 function quizContextKey(request: GetGoStructuredAiRequest): string | null {
-  if (/^getgo-(static-answer|pdf-reimport)/.test(request.promptCacheKey)) return null;
+  if (/^getgo-(static-answer|pdf-reimport|qb-v3-batch)/.test(request.promptCacheKey)) return null;
   const payload = request.payload as Record<string, unknown>;
   const context = payload.context;
   if (!context || typeof context !== "object" || Array.isArray(context)) return null;
@@ -178,6 +178,8 @@ export class CodexCliAiProvider {
     ].join("\n");
     const taskPrompt = request.promptCacheKey.startsWith("getgo-pdf-reimport")
       ? ["$getgo-pdf-quiz-import", request.systemPrompt, JSON.stringify(request.payload)].join("\n")
+      : request.promptCacheKey === "getgo-qb-v3-batch"
+        ? ["$getgo-convert-static-quiz", "Generate one proposal per question in context.questions. Return only the batch JSON schema. Do not edit repository files.", request.systemPrompt, JSON.stringify(request.payload)].join("\n")
       : initialPrompt;
     const continuationPrompt = [
       isFix

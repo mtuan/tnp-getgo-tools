@@ -9,6 +9,7 @@ import type {
 import { LocalAiService, type LocalAiConfiguration } from "./local-ai.js";
 import { CodexCliAiProvider } from "./codex-cli-ai.js";
 import { reimportPdfQuiz } from "./pdf-quiz-reimport.js";
+import { hydrateV3MigrationTopicTitles, migrateContentV3 } from "./content-v3-migration.js";
 import { pdfImportSteps, trackPdfImport } from "./pdf-import-progress.js";
 import { imageAssetPath } from "../../../shared/domain/image-asset-reference.js";
 import { contentTopicsRoot } from "../../topics/repository/content-source.js";
@@ -49,6 +50,10 @@ export class DynamicQuestionAiJobManager {
       ) : [];
     } catch {
       this.jobs = [];
+    }
+    if (this.repositoryRoot && this.jobs.some(job => job.operation === "content-v3-migration" && job.steps?.some(task => !task.topicTitle))) {
+      const root = await this.repositoryRoot().catch(() => undefined);
+      if (root) await hydrateV3MigrationTopicTitles(root, this.jobs);
     }
     await this.persist();
     this.schedule();
@@ -111,6 +116,7 @@ export class DynamicQuestionAiJobManager {
     const active = this.jobs.find((job) =>
       ["queued", "running", "paused"].includes(job.status)
       && job.input.route === input.route
+      && (input.operation !== "content-v3-migration" || job.operation === input.operation)
     );
     if (active) return structuredClone(active);
     const job: DynamicQuestionAiJob = {
@@ -165,9 +171,12 @@ export class DynamicQuestionAiJobManager {
   }
 
   private schedule() {
-    if (this.runtimes.size >= 2) return;
-    for (const job of this.jobs.filter((item) => item.status === "queued").slice(0, 2 - this.runtimes.size))
+    for (const job of this.jobs.filter(item => item.status === "queued")) {
+      if (this.runtimes.size >= 2) return;
+      if (job.operation === "content-v3-migration" && this.jobs.some(item =>
+        item.operation === "content-v3-migration" && this.runtimes.has(item.id))) continue;
       void this.run(job);
+    }
   }
 
   private async run(job: DynamicQuestionAiJob) {
@@ -183,6 +192,13 @@ export class DynamicQuestionAiJobManager {
     await this.persist();
     try {
       const input = job.input;
+      if (input.operation === "content-v3-migration") {
+        const match = /^\/v2\/topics\/content(?:\/([a-z][a-z0-9_-]*))?$/.exec(input.route);
+        if (!match || !this.repositoryRoot) throw new Error("The source topic route is invalid.");
+        await migrateContentV3(await this.repositoryRoot(), match[1], job, codex, () => this.persist());
+        if (job.status === "running") job.status = "completed";
+        return;
+      }
       if (input.operation === "pdf-reimport") {
         if (!input.manifestPath || !this.repositoryRoot) throw new Error("Quiz repository is unavailable.");
         const result = await reimportPdfQuiz(await this.repositoryRoot(), input.manifestPath, job.id, codex, () => job.status !== "running", progress!);

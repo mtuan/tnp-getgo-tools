@@ -1,4 +1,10 @@
 {
+  "contentV3Migration": {
+    "workspaceUnavailable": "V3 requires a restart of GetGo Tools. If a migration is running, let it finish first.",
+    "all": "Migrate all topics to v3",
+    "topic": "Migrate this topic to v3",
+    "queued": "V3 migration queued. Follow progress in Jobs."
+  },
   "pdfReimport": {
     "queuedAndDeprecated": "PDF import queued. Original quiz marked as deprecated.",
     "resultMissing": "The imported quiz could not be found.",

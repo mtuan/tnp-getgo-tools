@@ -13,7 +13,7 @@ import {
 import { reviewAllContentV2Questions } from "../repository/content-v2-question-review.js";
 import { parseMarketplaceTopicState } from "./marketplace-sync.js";
 import { applyMarketplaceAccessManagement, setContentV2MarketplaceState } from "./content-v2-marketplace-batch.js";
-import { contentTopicsRoot } from "../repository/content-source.js";
+import { contentTopicsRoot, withContentDataset } from "../repository/content-source.js";
 import { stripQuestionAssetDimensions } from "../../../shared/domain/image-asset-reference.js";
 import { addQuizAssetFromSourceExtract, ensureQuizSourceExtraction, readQuizSourceExtractImage, replaceQuizAssetFromSourceExtract, resolveQuizSourcePdfPath } from "./pdf-source-extraction.js";
 
@@ -112,10 +112,11 @@ export function registerContentV2CrudIpc(ipcMain: IpcMain, { repositoryRoot }: D
     return saved;
   });
 
-  ipcMain.handle("content-v2:question:save", async (_event, topicIdValue: unknown, quizIdValue: unknown, value: unknown) => {
+  ipcMain.handle("content-v2:question:save", async (_event, topicIdValue: unknown, quizIdValue: unknown, value: unknown, dataset: unknown) => {
     const topicId = validId(topicIdValue, "topic ID");
     const quizId = validId(quizIdValue, "quiz ID");
     const root = await repositoryRoot();
+    return withContentDataset(root, dataset, async () => {
     const [topic, quiz] = await Promise.all([
       loadContentV2Topic(root, topicId),
       loadContentV2Quiz(root, topicId, quizId),
@@ -126,8 +127,9 @@ export function registerContentV2CrudIpc(ipcMain: IpcMain, { repositoryRoot }: D
       quiz,
       stripQuestionAssetDimensions(value),
     );
-    await reconcileContentV2GuestPreview(root, topicId);
+    if (dataset !== "v3") await reconcileContentV2GuestPreview(root, topicId);
     return saved;
+    });
   });
 
   ipcMain.handle("content-v2:questions:review-all", async (_event, topicIdValue: unknown, quizIdValue: unknown) => {

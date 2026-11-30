@@ -29,6 +29,7 @@ function EditorLanguageFlag({ language }: { language: "en" | "vi" }) {
 }
 
 export function renderManagerPage(context: ManagerPageContext) {
+  const isV3 = context.dataset === "v3";
   const {
     buttonAction,
     contestDialog,
@@ -90,7 +91,7 @@ export function renderManagerPage(context: ManagerPageContext) {
           isContest
             ? [
                 {
-                  label: topicMode ? "Topics" : "Contests",
+                  label: isV3 ? "V3" : topicMode ? "Topics" : "Contests",
                   onClick: () => setPage({ kind: "contests" }),
                 },
               ]
@@ -100,7 +101,7 @@ export function renderManagerPage(context: ManagerPageContext) {
           isContest
             ? (selectedContest?.title ?? page.contest.toUpperCase())
             : topicMode
-              ? "Topics"
+              ? isV3 ? "V3" : context.version === "v2" ? "V2" : "Topics"
               : "Contests"
         }
         description={
@@ -138,8 +139,8 @@ export function renderManagerPage(context: ManagerPageContext) {
                 onClick={() => setTopicEditorLanguage(topicEditorLanguage === "vi" ? "en" : "vi")}
               />
             )}
-            {(!isContest || contestTab === "quizzes") && <ManagerHeaderControls {...context} isContest={isContest} topicMode={topicMode} headerStateControl={isContest ? topicStateControl : null} />}
-            {isContest && selectedContest && (
+            {(!isContest || contestTab === "quizzes") && <ManagerHeaderControls {...context} isContest={isContest} topicMode={topicMode} headerStateControl={isContest && !isV3 ? topicStateControl : null} />}
+            {!isV3 && isContest && selectedContest && (
               <>
                 {contestTab !== "quizzes" && topicStateControl}
                 {contestTab === "info" && <Button
@@ -188,9 +189,9 @@ export function renderManagerPage(context: ManagerPageContext) {
               id: "quizzes",
               label: "Quizzes",
             },
-            { id: "info", label: "Info" },
-            ...(topicMode ? [{ id: "reviews" as const, label: (locale === "vi" ? vi : en).topicReviews.tab }] : []),
-            ...(topicMode && selectedTopic?.type === "kid-learning"
+            ...(!isV3 ? [{ id: "info" as const, label: "Info" }] : []),
+            ...(!isV3 && topicMode ? [{ id: "reviews" as const, label: (locale === "vi" ? vi : en).topicReviews.tab }] : []),
+            ...(!isV3 && topicMode && selectedTopic?.type === "kid-learning"
               ? [
                   { id: "dictionaries" as const, label: "Dictionaries" },
                   { id: "assets" as const, label: "Assets" },
@@ -199,7 +200,7 @@ export function renderManagerPage(context: ManagerPageContext) {
           ]}
         />
       )}
-      {isContest && contestTab === "info" && selectedContest && (
+      {!isV3 && isContest && contestTab === "info" && selectedContest && (
         <AccordionGroup defaultExpanded="general" preferenceKey={`contest:${selectedContest.id}:information-section`}>
           <ContestSettingsDialog
             embedded
@@ -235,13 +236,13 @@ export function renderManagerPage(context: ManagerPageContext) {
       )}
       {topicMode &&
         isContest &&
-        contestTab === "reviews" &&
+        !isV3 && contestTab === "reviews" &&
         selectedTopic && (
           <TopicReviewsManager topicId={selectedTopic.id} locale={locale} />
         )}
       {topicMode &&
         isContest &&
-        contestTab === "dictionaries" &&
+        !isV3 && contestTab === "dictionaries" &&
         selectedTopic?.type === "kid-learning" && (
           <>
             {topicResourceError && (
@@ -271,7 +272,7 @@ export function renderManagerPage(context: ManagerPageContext) {
         )}
       {topicMode &&
         isContest &&
-        contestTab === "assets" &&
+        !isV3 && contestTab === "assets" &&
         selectedTopic?.type === "kid-learning" && (
           <TopicAssetsEditor topicId={selectedTopic.id} />
         )}

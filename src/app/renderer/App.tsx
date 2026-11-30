@@ -182,7 +182,7 @@ const jobIdFromRoute = (route: string): string | null => {
   }
 };
 const v2RouteFromLegacy = (route: string) => route.startsWith("/v2/") ? route : `/v2${route.startsWith("/") ? route : `/${route}`}`;
-const legacyTopicsRouteFromV2 = (route: string) => route.replace(/^\/v2\/topics\/content(?=\/|\?|$)/, "/topics");
+const legacyTopicsRouteFromV2 = (route: string) => route.replace(/^\/v2\/topics\/content(?:-v3)?(?=\/|\?|$)/, "/topics");
 const v2TopicsRouteFromLegacy = (route: string) => route.replace(/^\/topics(?=\/|\?|$)/, "/v2/topics/content");
 const normalizedRoute = (route: string) => {
   const value = route.trim();
@@ -527,10 +527,11 @@ export function App() {
   const deploymentTarget = deploymentTargetFromRoute(currentRoute) ?? settings.environment;
   const isV2Route = currentRoute === "/v2" || currentRoute.startsWith("/v2/");
   const v2TopicsWorkspace = view === "v2-topics" && new URL(currentRoute, "app://getgo").pathname.startsWith("/v2/topics/content");
-  const v2DynamicQuestionEdit = view === "v2-topics" && /^\/v2\/topics\/content\/[^/]+\/quizzes\/[^/]+\/[^/]+\/dynamic\/?$/.test(
+  const topicsDataset = /^\/v2\/topics\/content-v3(?:\/|\?|$)/.test(currentRoute) ? "v3" : "v2";
+  const v2DynamicQuestionEdit = view === "v2-topics" && /^\/v2\/topics\/content(?:-v3)?\/[^/]+\/quizzes\/[^/]+\/[^/]+\/dynamic\/?$/.test(
     new URL(currentRoute, "app://getgo").pathname,
   );
-  const v2StaticQuestionEdit = view === "v2-topics" && /^\/v2\/topics\/content\/[^/]+\/quizzes\/[^/]+\/[^/]+\/static\/?$/.test(
+  const v2StaticQuestionEdit = view === "v2-topics" && /^\/v2\/topics\/content(?:-v3)?\/[^/]+\/quizzes\/[^/]+\/[^/]+\/static\/?$/.test(
     new URL(currentRoute, "app://getgo").pathname,
   );
   const v2NavigationCopy = settings.locale === "vi" ? vi.v2Dashboard : en.v2Dashboard;
@@ -875,16 +876,19 @@ export function App() {
                 ? <PageLoading label={settings.locale === "vi" ? "Đang tải chủ đề" : "Loading topics"} />
                 : <Suspense fallback={<PageLoading label={settings.locale === "vi" ? "Đang tải trang" : "Loading page"} />}>
                   <FilesystemContentV2Manager
-                    key={settings.environment}
+                    key={`${settings.environment}:${topicsDataset}`}
                     locale={settings.locale}
                     environment={settings.environment}
                     speechSettings={settings.speech}
                     initialRoute={legacyTopicsRouteFromV2(routeRequest.route)}
-                    onRouteChange={(route) => goToRoute(v2TopicsRouteFromLegacy(route))}
+                    onRouteChange={(route) => goToRoute(topicsDataset === "v3"
+                      ? route.replace(/^\/topics(?=\/|\?|$)/, "/v2/topics/content-v3")
+                      : v2TopicsRouteFromLegacy(route))}
                     onOpenJobs={() => goToRoute("/v2/jobs")}
                     onBackActionChange={updateQuizBackAction}
                     onSpeechSettingsChange={changeSpeechSettings}
                     version="v2"
+                    dataset={topicsDataset}
                   />
                 </Suspense>
             )}

@@ -53,6 +53,7 @@ export function versionCounterpartRoute(route: string): string {
   if (url.pathname === "/v2/web/deployment") return `/deploy${suffix}`;
   if (url.pathname === "/v2/configs") return `/settings${suffix}`;
   if (url.pathname === "/v2/topics" || url.pathname === "/v2/topics/content") return `/topics${suffix}`;
+  if (url.pathname === "/v2/topics/content-v3" || url.pathname.startsWith("/v2/topics/content-v3/")) return `/topics${suffix}`;
   if (url.pathname.startsWith("/v2/topics/content/")) return `/topics${url.pathname.slice("/v2/topics/content".length)}${suffix}`;
   if (url.pathname === "/v2/topics/access") return `/topics${suffix}`;
   if (url.pathname === "/v2/environments/development") return `/deploy/staging${suffix}`;

@@ -42,6 +42,18 @@ export async function resolveQuizSourcePdfPath(root: string, manifestPathValue: 
     await fs.access(sourcePdf).catch(() => { throw new Error("This quiz does not have a source PDF."); });
     return sourcePdf;
   }
+  const v3 = repositoryRelative.split(path.sep);
+  if (v3[0] === "content-v3") {
+    const tail = v3.slice(-4);
+    if ((v3.length !== 6 && !(v3.length === 7 && v3[1] === "topics")) ||
+      tail[1] !== "quizzes" || tail[3] !== "quiz.json")
+      throw new Error("Invalid v3 quiz path.");
+    validId(tail[0], "topic ID");
+    validId(tail[2], "quiz ID");
+    const pdf = path.join(path.dirname(manifestPathValue), "source.pdf");
+    await fs.access(pdf);
+    return pdf;
+  }
   const relative = path.relative(contentTopicsRoot(root), manifestPathValue);
   const parts = relative.split(path.sep);
   if (relative.startsWith("..") || path.isAbsolute(relative) || parts.length !== 4 || parts[1] !== "quizzes" || parts[3] !== "quiz.json")

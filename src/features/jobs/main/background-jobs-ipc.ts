@@ -39,14 +39,14 @@ export function registerBackgroundJobsIpc(
     const questionJobs = questionAi.jobs.map((job) => ({
       id: job.id,
       kind: "ai-question" as const,
-      name: job.operation === "pdf-reimport" ? "Reimport source PDF" : job.operation === "answer"
+      name: job.operation === "content-v3-migration" ? "Migrate content to v3" : job.operation === "pdf-reimport" ? "Reimport source PDF" : job.operation === "answer"
         ? "Answer static question"
         : `${job.operation === "fix" ? "Fix" : job.operation === "regenerate" ? "Regenerate" : "Generate"} dynamic question`,
-      description: job.operation === "pdf-reimport"
+      description: job.operation === "content-v3-migration" ? String(job.input.context.title ?? "All topics") : job.operation === "pdf-reimport"
         ? String(job.input.context.title ?? "Quiz")
         : `Question ${String(job.input.question.question_no)} · ${String(job.input.context.title ?? job.input.context.quizId ?? "Quiz")}`,
       status: job.status,
-      completed: job.steps?.filter(step => step.status === "completed").length ?? (job.status === "completed" ? 1 : 0),
+      completed: job.steps?.filter(step => step.status === "completed" || (job.operation === "content-v3-migration" && step.status === "skipped")).length ?? (job.status === "completed" ? 1 : 0),
       total: job.steps?.length ?? 1,
       logs: job.logs,
       report: job.steps ? {
@@ -60,7 +60,7 @@ export function registerBackgroundJobsIpc(
       createdAt: job.createdAt,
       startedAt: job.startedAt,
       finishedAt: job.finishedAt,
-      route: job.resultRoute ?? (job.status === "completed"
+      route: job.resultRoute ?? (job.status === "completed" && job.operation !== "content-v3-migration"
         ? `${job.input.route}${job.input.route.includes("?") ? "&" : "?"}aiJob=${encodeURIComponent(job.id)}`
         : undefined),
       cancellable: ["queued", "running"].includes(job.status),

@@ -112,12 +112,12 @@ const api: DesktopApi = {
   },
   loadContentV2Topic: (topicId) =>
     ipcRenderer.invoke("content-v2:topic:load", topicId),
-  loadContentV2Route: (topicId) =>
-    ipcRenderer.invoke("content-v2:route:load", topicId),
+  loadContentV2Route: (topicId, dataset) =>
+    ipcRenderer.invoke("content-v2:route:load", topicId, dataset),
   loadContentV2SyncPreview: () =>
     ipcRenderer.invoke("content-v2:sync-preview:load"),
-  loadContentV2Quiz: (topicId, quizId) =>
-    ipcRenderer.invoke("content-v2:quiz:load", topicId, quizId),
+  loadContentV2Quiz: (topicId, quizId, dataset) =>
+    ipcRenderer.invoke("content-v2:quiz:load", topicId, quizId, dataset),
   openQuizSourcePdf: (manifestPath) =>
     ipcRenderer.invoke("content-v2:quiz:source-pdf:open", manifestPath) as Promise<void>,
   readQuizSourcePdf: (manifestPath) =>
@@ -132,8 +132,8 @@ const api: DesktopApi = {
     ipcRenderer.invoke("content-v2:quiz:source-extract:image:add", manifestPath, asset),
   openContentSource: (src, ownerPath) =>
     ipcRenderer.invoke("content-v2:source:open", src, ownerPath) as Promise<void>,
-  loadContentV2Question: (topicId, quizId, questionId) =>
-    ipcRenderer.invoke("content-v2:question:load", topicId, quizId, questionId),
+  loadContentV2Question: (topicId, quizId, questionId, dataset) =>
+    ipcRenderer.invoke("content-v2:question:load", topicId, quizId, questionId, dataset),
   syncQuestionFeedback: () => ipcRenderer.invoke("question-feedback:sync"),
   listAllQuestionFeedback: () => ipcRenderer.invoke("question-feedback:list-all"),
   listQuestionFeedbackOverview: () => ipcRenderer.invoke("question-feedback:overview"),
@@ -167,8 +167,8 @@ const api: DesktopApi = {
     ipcRenderer.invoke("content-v2:marketplace-access:apply"),
   saveContentV2Quiz: (topicId, quiz) =>
     ipcRenderer.invoke("content-v2:quiz:save", topicId, quiz),
-  saveContentV2Question: (topicId, quizId, question) =>
-    ipcRenderer.invoke("content-v2:question:save", topicId, quizId, question),
+  saveContentV2Question: (topicId, quizId, question, dataset) =>
+    ipcRenderer.invoke("content-v2:question:save", topicId, quizId, question, dataset),
   previewContentV2QuizPublish: (topicId, quizId) =>
     ipcRenderer.invoke("content-v2:quiz:publish-preview", topicId, quizId),
   previewContentV2TopicPublish: (topicId) =>

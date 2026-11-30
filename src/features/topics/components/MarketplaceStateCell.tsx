@@ -92,7 +92,7 @@ export function MarketplaceStateCell({
   const reviewCopy = copy.reviewBeforeListing;
   return <>
     <span className={`manager-market-state-cell${compact ? " compact" : ""}`} onClick={(event) => event.stopPropagation()}>
-      <MarketplaceStateSelect locale={locale} value={selected} disabled={saving} compact={compact} onChange={change} />
+      <MarketplaceStateSelect locale={locale} value={selected} disabled={saving || !api.setContentV2MarketplaceState} compact={compact} onChange={change} />
     </span>
     {confirmingReview && <DialogFrame
       presentation="modal"

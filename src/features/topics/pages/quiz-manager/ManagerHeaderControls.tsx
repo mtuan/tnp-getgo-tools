@@ -289,7 +289,22 @@ export function ManagerHeaderControls(context: Context) {
     }
   };
   if (!topicMode) return null;
+  const migrationCopy = (locale === "vi" ? vi : en).contentV3Migration;
+  const migrateToV3 = (topicId?: string) => void runButtonAction("migrate-to-v3", async () => {
+    await window.getgo.startDynamicQuestionAiJob({
+      operation: "content-v3-migration",
+      route: topicId ? `/v2/topics/content/${topicId}` : "/v2/topics/content",
+      question: { question_no: "" },
+      context: { title: topicId ? selectedContest?.title ?? topicId : migrationCopy.all },
+      instructions: "",
+    });
+    toast.show({ title: migrationCopy.queued });
+  });
   const items: ui.ActionMenuItem[] = [
+    ...(context.version === "v2" ? [
+      { id: "migrate-all-v3", label: migrationCopy.all, icon: RefreshCw, onSelect: () => migrateToV3() },
+      ...(selectedTopic ? [{ id: "migrate-topic-v3", label: migrationCopy.topic, icon: RefreshCw, onSelect: () => migrateToV3(selectedTopic.id) }] : []),
+    ] : []),
     ...(selectedTopic?.src ? [{ id: "view-source", label: "View source", icon: ExternalLink, onSelect: () => void runButtonAction("view-source", () => window.getgo.openContentSource(selectedTopic.src!, selectedTopic.filePath)) }] : []),
     { id: "create", label: isContest ? "Create quiz" : "Create topic", icon: Plus, onSelect: () => isContest ? setQuizDialog("create") : setContestDialog("create") },
     ...(isContest ? [{ id: "generate-topic-ai", label: bulkAiCopy.topicAction, icon: Sparkles, onSelect: generateTopicWithAi }] : []),
@@ -331,7 +346,7 @@ export function ManagerHeaderControls(context: Context) {
       >{copy.filters.clear}</ui.Button>}
     </ui.ControlGroup>
     {headerStateControl}
-    <ui.ActionMenu label="More" disabled={Boolean(buttonAction)} items={items} />
+    {context.dataset !== "v3" && <ui.ActionMenu label="More" disabled={Boolean(buttonAction)} items={items} />}
     {syncPreviewOpen && <MarketplaceSyncDrawer
       topics={syncPreview?.topics ?? []}
       quizzes={syncPreview?.quizzes ?? []}

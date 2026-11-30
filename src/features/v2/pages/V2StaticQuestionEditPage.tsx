@@ -24,6 +24,7 @@ export function V2StaticQuestionEditPage({ locale, route, onNavigate, onBackActi
   const contentCopy = (locale === "vi" ? vi : en).contentV2;
   const toast = ui.useToast();
   const routeInfo = useMemo(() => v2StaticQuestionEditRoute(route), [route]);
+  const contentBase = routeInfo?.dataset === "v3" ? "/v2/topics/content-v3" : "/v2/topics/content";
   const [loaded, setLoaded] = useState<LoadedV2QuestionEdit | null>(null);
   const [draft, setDraft] = useState<ContestQuizQuestionRecord | null>(null);
   const [dynamicPreview, setDynamicPreview] = useState<GeneratedQuestion | null>(null);
@@ -33,10 +34,10 @@ export function V2StaticQuestionEditPage({ locale, route, onNavigate, onBackActi
   const [error, setError] = useState<string | null>(null);
 
   const reviewRoute = routeInfo
-    ? `/v2/topics/content/${encodeURIComponent(routeInfo.topicId)}/quizzes/${encodeURIComponent(routeInfo.quizId)}${loaded
+    ? `${contentBase}/${encodeURIComponent(routeInfo.topicId)}/quizzes/${encodeURIComponent(routeInfo.quizId)}${loaded
       ? `/${encodeURIComponent(loaded.stored.id)}`
       : "?tab=questions"}`
-    : "/v2/topics/content";
+    : contentBase;
   useEffect(() => {
     const back = () => onNavigate(reviewRoute);
     onBackActionChange(back);
@@ -107,6 +108,7 @@ export function V2StaticQuestionEditPage({ locale, route, onNavigate, onBackActi
         routeInfo.quizId,
         loaded.stored,
         candidate,
+        routeInfo.dataset,
       );
       const saved = toManagerQuestion(stored) as ContestQuizQuestionRecord;
       setLoaded((current) => current ? {
@@ -145,7 +147,7 @@ export function V2StaticQuestionEditPage({ locale, route, onNavigate, onBackActi
     if (questionId === loaded.stored.id) return;
     if (dirty && !window.confirm(copy.staticNavigateUnsaved)) return;
     setLoadingQuestion(true);
-    onNavigate(`/v2/topics/content/${encodeURIComponent(routeInfo.topicId)}`
+    onNavigate(`${contentBase}/${encodeURIComponent(routeInfo.topicId)}`
       + `/quizzes/${encodeURIComponent(routeInfo.quizId)}`
       + `/${encodeURIComponent(questionId)}/static`);
   };

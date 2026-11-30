@@ -53,7 +53,7 @@ export function registerAiIpc(ipcMain: IpcMain, localAi: LocalAiService, jobs: A
   ipcMain.handle("ai:question-job:start", (_event, input: unknown) => {
     if (!input || typeof input !== "object") throw new Error("Invalid dynamic question AI job.");
     const value = input as Record<string, unknown>;
-    if (!(["generate", "regenerate", "fix", "answer", "pdf-reimport"] as unknown[]).includes(value.operation))
+    if (!(["generate", "regenerate", "fix", "answer", "pdf-reimport", "content-v3-migration"] as unknown[]).includes(value.operation))
       throw new Error("Invalid dynamic question AI operation.");
     if (!value.question || typeof value.question !== "object" || Array.isArray(value.question))
       throw new Error("A local question record is required.");
@@ -61,7 +61,9 @@ export function registerAiIpc(ipcMain: IpcMain, localAi: LocalAiService, jobs: A
       throw new Error("AI context must be an object.");
     if (typeof value.instructions !== "string") throw new Error("AI instructions must be text.");
     if (typeof value.route !== "string" || !value.route.startsWith("/v2/")
-      || (value.operation === "pdf-reimport"
+      || (value.operation === "content-v3-migration"
+        ? !/^\/v2\/topics\/content(?:\/[a-z][a-z0-9_-]*)?$/.test(value.route)
+        : value.operation === "pdf-reimport"
         ? !/^\/v2\/topics\/content\/[a-z0-9_-]+\/quizzes\/[a-z0-9_-]+$/.test(value.route)
         : value.operation === "answer" ? value.route.endsWith("/dynamic") : !value.route.endsWith("/dynamic")))
       throw new Error(value.operation === "answer" ? "A canonical question review route is required." : "A canonical dynamic-question route is required.");

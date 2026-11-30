@@ -56,6 +56,7 @@ export function QuizManager({
   api,
   routeMode = "legacy",
   version = "v1",
+  dataset = "v2",
 }: QuizManagerProps) {
   const managerApi = api ?? window.getgo;
   const toast = useToast();
@@ -706,6 +707,7 @@ export function QuizManager({
       quizTab,
       routeMode,
       version,
+      dataset,
       runButtonAction,
       saving,
       savingVerification,
@@ -739,6 +741,8 @@ export function QuizManager({
     });
 
   return renderManagerPage({
+    version,
+    dataset,
     allLegacyQuizCount,
     buttonAction,
     contestDialog,

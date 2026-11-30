@@ -1,4 +1,10 @@
 {
+  "contentV3Migration": {
+    "workspaceUnavailable": "Cần khởi động lại GetGo Tools để mở V3. Nếu đang chuyển dữ liệu, hãy chờ tác vụ hoàn tất.",
+    "all": "Chuyển tất cả chủ đề sang v3",
+    "topic": "Chuyển chủ đề này sang v3",
+    "queued": "Đã xếp hàng chuyển sang v3. Theo dõi trong mục Công việc."
+  },
   "pdfReimport": {
     "queuedAndDeprecated": "Đã xếp hàng nhập PDF. Bài thi gốc đã được đánh dấu không dùng nữa.",
     "resultMissing": "Không tìm thấy bài thi đã nhập.",

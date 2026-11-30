@@ -78,7 +78,7 @@ export function SidebarNavigation({ locale, view, collapsed, version = "v1", cur
       catch { return currentRoute.split("?")[0]; }
     })();
     const renderRouteItem = (item: { route: string; label: string; icon: typeof Gauge; exact?: boolean }, nested = false) => {
-      const active = item.exact ? pathname === item.route : pathname.startsWith(item.route);
+      const active = pathname === item.route || (!item.exact && pathname.startsWith(`${item.route}/`));
       const Icon = item.icon;
       return <button
         key={item.route}
@@ -131,7 +131,8 @@ export function SidebarNavigation({ locale, view, collapsed, version = "v1", cur
         {renderRouteItem({ route: "/v2/ios", label: v2Copy.ios, icon: Apple })}
         {renderRouteItem({ route: "/v2/android", label: v2Copy.android, icon: Smartphone })}
         {renderGroup("topics", v2Copy.topics, Library, [
-          { route: "/v2/topics/content", label: v2Copy.manageTopicsContent, icon: Library },
+          { route: "/v2/topics/content", label: "V2", icon: Library },
+          { route: "/v2/topics/content-v3", label: "V3", icon: Library },
           { route: "/v2/topics/access", label: v2Copy.manageTopicAccess, icon: LockKeyhole },
         ])}
         {renderGroup("firebase", v2Copy.firebase, Flame, [

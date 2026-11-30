@@ -46,6 +46,7 @@ export interface QuizManagerProps {
   api?: QuizManagerApi;
   routeMode?: "legacy" | "topics";
   version?: "v1" | "v2";
+  dataset?: "v2" | "v3";
 }
 
 export function QuestionEditorKeyboardShortcuts({

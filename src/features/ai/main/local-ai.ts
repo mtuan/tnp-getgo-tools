@@ -238,8 +238,15 @@ export class LocalAiService {
     return service.fixProposal({ originalQuestion: toAiQuestion(input.originalQuestion), currentCode: { paramsGeneratorTs, questionGeneratorTs, originParamsTs, explanationGeneratorTs }, currentSummary: input.currentSummary, context: input.context, diagnostics: input.diagnostics, instructions: withLatexInstruction(input.originalQuestion, input.instructions) ?? input.instructions })
   }
 
-  async answerStaticQuestion(input: { question: QuizQuestionRecord; context?: Record<string, unknown>; imagePaths?: string[] }): Promise<StaticQuestionAnswerResult> {
-    const response = await this.codexProvider.generate({
+  answerStaticQuestion(input: StaticAnswerInput): Promise<StaticQuestionAnswerResult> {
+    return solveStaticQuestion(this.codexProvider, input)
+  }
+}
+
+type StaticAnswerInput = { question: QuizQuestionRecord; context?: Record<string, unknown>; imagePaths?: string[] }
+
+export async function solveStaticQuestion(codex: CodexCliAiProvider, input: StaticAnswerInput): Promise<StaticQuestionAnswerResult> {
+    const response = await codex.generate({
       promptCacheKey: "getgo-static-answer-v1",
       systemPrompt: `Solve the supplied quiz question accurately. Inspect every attached image because it may contain essential question data. Return the correct existing choice key when the question has choices; otherwise return the exact answer value. Write a concise, self-contained explanation in both English and Vietnamese. Do not change the wording or choices and do not return Markdown.`,
       payload: {
@@ -277,5 +284,4 @@ export class LocalAiService {
       explanation: { en: explanation.en.trim(), vi: explanation.vi.trim() },
       model: response.model,
     }
-  }
 }

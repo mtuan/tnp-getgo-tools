@@ -26,7 +26,7 @@ import type { ContentV2QuizPublishState, ContentV2TopicPublishState } from "../.
 import { parseAlphabetDictionary, parseKidLearningDictionary, reviewedKidLearningDictionary } from "../../quiz-editor/repository/alphabet-dictionary.js";
 import { sanitizeVietnamesePronunciationQuestion } from "../../quiz-editor/domain/pronunciation-safety.js";
 import { warnForContentV2File, warnForRepositoryContent } from "../../content-safety/repository/content-safety-repository.js";
-import { contentTopicsRoot } from "./content-source.js";
+import { contentTopicsRoot, groupedContentTopics } from "./content-source.js";
 import {
   guestPreviewQuizIds,
   withMarketplaceQuizDefaults,
@@ -41,8 +41,7 @@ const assetHashCache = new Map<string, { mtimeMs: number; size: number; hash: st
 
 function sharedDictionaryPath(repositoryPath: string, topicId: string) {
   return path.join(
-    contentRoot(repositoryPath),
-    validateId(topicId, "Topic ID"),
+    contentTopicDirectory(repositoryPath, topicId),
     "resources",
     "dictionary.json",
   );
@@ -58,6 +57,15 @@ function validateId(value: string, label: string): string {
 
 function contentRoot(repositoryPath: string): string {
   return contentTopicsRoot(repositoryPath);
+}
+
+export function contentTopicDirectory(repositoryPath: string, rawTopicId: string): string {
+  const topicId = validateId(rawTopicId, "Topic ID");
+  const grouped = groupedContentTopics();
+  if (!grouped) return path.join(contentRoot(repositoryPath), topicId);
+  const directory = grouped.get(topicId);
+  if (!directory) throw new Error(`V3 topic ${topicId} was not found.`);
+  return directory;
 }
 
 async function readJson(filePath: string): Promise<unknown> {
@@ -144,9 +152,11 @@ export async function resolveContentV2QuizSourcePdf(
   const safeQuizId = validateId(quizId, "Quiz ID");
   const legacyContestId = validateId(safeQuizId.split("-")[0], "legacy contest ID");
   const candidates = [
-    path.join(contentRoot(repositoryPath), safeTopicId, "quizzes", safeQuizId, "source.pdf"),
-    path.join(repositoryPath, "quizzes", legacyContestId, safeQuizId, "source.pdf"),
-    path.join(repositoryPath, "quizzes", legacyContestId, safeQuizId.replaceAll("-", "_"), "source.pdf"),
+    path.join(contentTopicDirectory(repositoryPath, safeTopicId), "quizzes", safeQuizId, "source.pdf"),
+    ...(groupedContentTopics() ? [] : [
+      path.join(repositoryPath, "quizzes", legacyContestId, safeQuizId, "source.pdf"),
+      path.join(repositoryPath, "quizzes", legacyContestId, safeQuizId.replaceAll("-", "_"), "source.pdf"),
+    ]),
   ];
   for (const candidate of candidates) {
     if (await fs.access(candidate).then(() => true).catch(() => false)) return candidate;
@@ -175,10 +185,11 @@ export async function loadContentV2WorkspaceFromFiles(
   const issues: FileLoadIssue[] = [];
   const questionKeys = new Set<string>();
 
-  const topicDirectories = options.topicId ? [validateId(options.topicId, "Topic ID")] : await directories(root);
+  const topicDirectories = options.topicId ? [validateId(options.topicId, "Topic ID")] : groupedContentTopics() ? [...groupedContentTopics()!.keys()] : await directories(root);
   for (const topicDirectoryName of topicDirectories) {
     const topicStartedAt = Date.now();
-    const topicFile = path.join(root, topicDirectoryName, "topic.json");
+    const topicDirectory = contentTopicDirectory(repositoryPath, topicDirectoryName);
+    const topicFile = path.join(topicDirectory, "topic.json");
     let topic: ContentV2Topic;
     try {
       topic = contentV2TopicSchema.parse(await readJson(topicFile));
@@ -196,7 +207,7 @@ export async function loadContentV2WorkspaceFromFiles(
 
     const lightweight = options.lightweight === true;
     const topicQuizzes: ContentV2QuizSummary[] = [];
-    const quizzesRoot = path.join(root, topic.id, "quizzes");
+    const quizzesRoot = path.join(topicDirectory, "quizzes");
     for (const quizDirectoryName of await directories(quizzesRoot)) {
       const quizStartedAt = Date.now();
       const quizFile = path.join(quizzesRoot, quizDirectoryName, "quiz.json");
@@ -615,8 +626,7 @@ export async function loadContentV2Topic(
   return contentV2TopicSchema.parse(
     await readJson(
       path.join(
-        contentRoot(repositoryPath),
-        validateId(topicId, "Topic ID"),
+        contentTopicDirectory(repositoryPath, topicId),
         "topic.json",
       ),
     ),
@@ -651,8 +661,7 @@ export async function loadContentV2Quiz(
   return contentV2QuizSchema.parse(
     await readJson(
       path.join(
-        contentRoot(repositoryPath),
-        validateId(topicId, "Topic ID"),
+        contentTopicDirectory(repositoryPath, topicId),
         "quizzes",
         validateId(quizId, "Quiz ID"),
         "quiz.json",
@@ -678,8 +687,7 @@ export async function patchContentV2QuizMarketplacePolicy(
   patch: { preview?: boolean; inheritPricing?: boolean; pricing?: { type: "free"; currency: "VND" } },
 ): Promise<ContentV2Quiz> {
   const filePath = path.join(
-    contentRoot(repositoryPath),
-    validateId(topicId, "Topic ID"),
+    contentTopicDirectory(repositoryPath, topicId),
     "quizzes",
     validateId(quizId, "Quiz ID"),
     "quiz.json",
@@ -705,8 +713,7 @@ export async function loadContentV2Question(
   questionId: string,
 ): Promise<ContentV2Question> {
   const quizDirectory = path.join(
-    contentRoot(repositoryPath),
-    validateId(topicId, "Topic ID"),
+    contentTopicDirectory(repositoryPath, topicId),
     "quizzes",
     validateId(quizId, "Quiz ID"),
   );
@@ -926,8 +933,7 @@ export async function calculateContentV2QuizHash(
   const topic = await loadContentV2Topic(repositoryPath, topicId);
   const quiz = await loadContentV2Quiz(repositoryPath, topicId, quizId);
   const questionDirectory = path.join(
-    contentRoot(repositoryPath),
-    topicId,
+    contentTopicDirectory(repositoryPath, topicId),
     "quizzes",
     quizId,
     "questions",
@@ -991,8 +997,7 @@ export async function saveContentV2Quiz(
     throw new Error("Quiz topicId does not match its parent topic.");
   assertContentV2Relationship(topic.type, parsedQuiz.type, "quiz");
   const filePath = path.join(
-    contentRoot(repositoryPath),
-    topic.id,
+    contentTopicDirectory(repositoryPath, topic.id),
     "quizzes",
     validateId(parsedQuiz.id, "Quiz ID"),
     "quiz.json",
@@ -1070,8 +1075,7 @@ export async function saveContentV2Question(
   if (quiz.topicId !== topic.id)
     throw new Error("Quiz does not belong to the selected topic.");
   const quizDirectory = path.join(
-    contentRoot(repositoryPath),
-    topic.id,
+    contentTopicDirectory(repositoryPath, topic.id),
     "quizzes",
     quiz.id,
   );
@@ -1117,8 +1121,7 @@ export async function normalizeContentV2QuizQuestionAssets(
     loadContentV2Quiz(repositoryPath, topicId, quizId),
   ]);
   const questionsDirectory = path.join(
-    contentRoot(repositoryPath),
-    topicId,
+    contentTopicDirectory(repositoryPath, topicId),
     "quizzes",
     quizId,
     "questions",

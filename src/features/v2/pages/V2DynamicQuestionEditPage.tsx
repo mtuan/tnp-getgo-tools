@@ -41,6 +41,7 @@ export function V2DynamicQuestionEditPage({
   const contentCopy = (locale === "vi" ? vi : en).contentV2;
   const toast = ui.useToast();
   const routeInfo = useMemo(() => v2DynamicQuestionEditRoute(route), [route]);
+  const contentBase = routeInfo?.dataset === "v3" ? "/v2/topics/content-v3" : "/v2/topics/content";
   const [loaded, setLoaded] = useState<LoadedV2QuestionEdit | null>(null);
   const [draft, setDraft] = useState<ContestQuizQuestionRecord | null>(null);
   const [saving, setSaving] = useState(false);
@@ -52,10 +53,10 @@ export function V2DynamicQuestionEditPage({
   const [aiDraftJobId, setAiDraftJobId] = useState<string | null>(null);
 
   const reviewRoute = routeInfo
-    ? `/v2/topics/content/${encodeURIComponent(routeInfo.topicId)}/quizzes/${encodeURIComponent(routeInfo.quizId)}${loaded
+    ? `${contentBase}/${encodeURIComponent(routeInfo.topicId)}/quizzes/${encodeURIComponent(routeInfo.quizId)}${loaded
       ? `/${encodeURIComponent(loaded.stored.id)}`
       : "?tab=questions"}`
-    : "/v2/topics/content";
+    : contentBase;
   useEffect(() => {
     const back = () => onNavigate(reviewRoute);
     onBackActionChange(back);
@@ -126,6 +127,7 @@ export function V2DynamicQuestionEditPage({
         routeInfo.quizId,
         loaded.stored,
         candidate,
+        routeInfo.dataset,
       );
       const saved = toManagerQuestion(stored) as ContestQuizQuestionRecord;
       if (aiDraftJobId)
@@ -200,7 +202,7 @@ export function V2DynamicQuestionEditPage({
     if (dirty && !window.confirm(copy.dynamicNavigateUnsaved)) return;
     setLoadingQuestion(true);
     onNavigate(
-      `/v2/topics/content/${encodeURIComponent(routeInfo.topicId)}`
+      `${contentBase}/${encodeURIComponent(routeInfo.topicId)}`
       + `/quizzes/${encodeURIComponent(routeInfo.quizId)}`
       + `/${encodeURIComponent(questionId)}/dynamic`,
     );

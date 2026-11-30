@@ -63,7 +63,7 @@ export function MarketplacePreviewCell({
     <span className="manager-preview-cell" onClick={(event) => event.stopPropagation()}>
       <ui.Toggle
         checked={selected}
-        disabled={saving}
+        disabled={saving || (target === "topics" ? !api.saveContentV2Topic : !api.saveContentV2Quiz)}
         ariaLabel={copy.fields.preview}
         onCheckedChange={(next) => void change(next)}
       />

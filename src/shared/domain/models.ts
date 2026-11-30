@@ -211,6 +211,7 @@ export interface ContentV2Snapshot {
 }
 
 export interface ContentV2RouteData {
+  dataset?: "v3";
   repositoryPath: string;
   loadedAt: string;
   content: ContentV2Snapshot;
@@ -639,7 +640,7 @@ export interface AiMigrationJobsSnapshot {
   jobs: AiMigrationJob[];
 }
 
-export type DynamicQuestionAiJobOperation = "generate" | "regenerate" | "fix" | "answer" | "pdf-reimport";
+export type DynamicQuestionAiJobOperation = "generate" | "regenerate" | "fix" | "answer" | "pdf-reimport" | "content-v3-migration";
 export interface StaticQuestionAnswerResult {
   correctChoice: string;
   correctValue: string;
@@ -734,6 +735,7 @@ export interface LocalWebRuntimeSnapshot {
 }
 export type LocalWebProtocol = "http" | "https";
 export interface DeploymentJobReportStep {
+  topicTitle?: import("./localized-text.js").LocalizedText;
   id: string;
   label: string;
   status: "pending" | "running" | "completed" | "failed" | "cancelled" | "skipped";
@@ -1052,13 +1054,14 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   inspectContentSafety(value: unknown): Promise<ContentSafetyFinding[]>;
   onContentSafetyWarning(listener: (warning: ContentSafetyWarning) => void): () => void;
   loadContentV2Topic(topicId: string): Promise<ContentV2Topic>;
-  loadContentV2Route(topicId?: string): Promise<ContentV2RouteData>;
+  loadContentV2Route(topicId?: string, dataset?: "v2" | "v3"): Promise<ContentV2RouteData>;
   loadContentV2SyncPreview(): Promise<ContentV2RouteData>;
-  loadContentV2Quiz(topicId: string, quizId: string): Promise<ContentV2Quiz>;
+  loadContentV2Quiz(topicId: string, quizId: string, dataset?: "v2" | "v3"): Promise<ContentV2Quiz>;
   loadContentV2Question(
     topicId: string,
     quizId: string,
     questionId: string,
+    dataset?: "v2" | "v3",
   ): Promise<ContentV2Question>;
   syncQuestionFeedback(): Promise<QuestionFeedbackSyncResult>;
   listAllQuestionFeedback(): Promise<SyncedQuestionFeedback[]>;
@@ -1094,6 +1097,7 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
     topicId: string,
     quizId: string,
     question: ContentV2Question,
+    dataset?: "v2" | "v3",
   ): Promise<ContentV2Question>;
   deleteContentV2Topic(topicId: string): Promise<{ id: string }>;
   deleteContentV2Quiz(

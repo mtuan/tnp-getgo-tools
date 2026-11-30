@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowUpRight, Copy, RotateCcw, Square } from "lucide-react";
 import type { AppSettings, BackgroundJob } from "../../../shared/domain/models";
+import { localizedText } from "../../../shared/domain/localized-text";
 import * as ui from "../../../shared/ui";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
@@ -35,7 +36,9 @@ export function JobDetailPage({ id, locale, onNavigate, routeBase = "/jobs" }: {
     {tasks.length > 0 && <ui.AccordionSection preferenceKey="job-detail:tasks" title={copy.tasks} expanded>
       <ul className="job-detail-tasks">{tasks.map(task => <li key={task.id}>
         <div>
-          <strong>{task.label}</strong>
+          <strong title={task.label}>{task.topicTitle
+            ? `${localizedText(task.topicTitle, locale)} / ${task.id.split("/").at(-1)}`
+            : task.label}</strong>
           <ui.ControlGroup>
             {task.startedAt && (task.status === "running" || task.finishedAt) &&
               <small aria-label={copy.time}>{jobDuration({ createdAt: task.startedAt, finishedAt: task.finishedAt })}</small>}

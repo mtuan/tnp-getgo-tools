@@ -28,7 +28,9 @@ export function V2JobsPage({ locale, onNavigate }: { locale: AppSettings["locale
     finally { setBusy(null); }
   };
   const columns: ui.DataColumn<BackgroundJob>[] = [
-    { key: "job", title: copy.job, render: (job) => job.aiOperation === "pdf-reimport"
+    { key: "job", title: copy.job, render: (job) => job.aiOperation === "content-v3-migration"
+      ? <span><strong>{job.name}</strong><small className="ui-table-secondary">{job.description}</small></span>
+      : job.aiOperation === "pdf-reimport"
       ? <span><strong>{pdfCopy.action}</strong><small className="ui-table-secondary">{job.aiQuizTitle}</small></span>
       : <span><strong>{job.kind === "ai-question" ? copy.aiQuestionJob.replace("{operation}", job.aiOperation === "answer" ? copy.aiAnswerOperation : job.aiOperation === "fix" ? copy.aiFixOperation : job.aiOperation === "regenerate" ? copy.aiRegenerateOperation : copy.aiGenerateOperation) : job.name}</strong><small className="ui-table-secondary">{job.kind === "ai-question" ? copy.aiQuestionJobDescription.replace("{number}", job.aiQuestionNumber ?? "—").replace("{quiz}", job.aiQuizTitle ?? "—") : job.description}</small></span> },
     { key: "target", title: copy.target, width: 120, render: (job) => job.target ?? "—" },

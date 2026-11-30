@@ -38,6 +38,7 @@ interface Props {
   onBackActionChange(action: (() => void) | null): void;
   onSpeechSettingsChange(language: SpeechLanguage, settings: SpeechLanguageSettings): Promise<void>;
   version?: "v1" | "v2";
+  dataset?: "v2" | "v3";
 }
 
 type TopicDefinition = {
@@ -276,6 +277,7 @@ export async function saveContentV2ManagerQuestion(
   quizId: string,
   stored: ContentV2Question,
   question: QuizQuestionRecord,
+  dataset?: "v2" | "v3",
 ): Promise<ContentV2Question> {
   const formattedQuestion = await formatQuestionCode(question);
   const dynamic = formattedQuestion.authoringMode !== "reference"
@@ -304,7 +306,7 @@ export async function saveContentV2ManagerQuestion(
         : undefined
     : undefined;
   const next = fromManagerQuestion(stored, formattedQuestion, compiledJs);
-  return window.getgo.saveContentV2Question(topicId, quizId, next);
+  return window.getgo.saveContentV2Question(topicId, quizId, next, dataset);
 }
 
 function findQuiz(snapshot: RepositoryViewData, manifestPath: string) {
@@ -321,6 +323,7 @@ function findQuestionSummary(snapshot: RepositoryViewData, topicId: string, quiz
 }
 
 export function ContentV2QuizManager(props: Props) {
+  const dataset = props.dataset ?? "v2";
   const managerSnapshot = useMemo(
     () => adaptContentV2Snapshot(props.snapshot),
     [props.snapshot],
@@ -331,7 +334,7 @@ export function ContentV2QuizManager(props: Props) {
       return adaptContentV2Snapshot(next);
     };
     const reloadFromFiles = async (topicId?: string) => {
-      const loaded = await window.getgo.loadContentV2Route(topicId);
+      const loaded = await window.getgo.loadContentV2Route(topicId, dataset);
       const contentV2 = topicId ? {
         ...loaded.content,
         topics: props.snapshot.contentV2.topics.map((topic) =>
@@ -344,13 +347,13 @@ export function ContentV2QuizManager(props: Props) {
     const loadQuestions = async (manifestPath: string) => {
       const quiz = findQuiz(props.snapshot, manifestPath);
       const summaries = props.snapshot.contentV2.questions.filter((item) => item.topicId === quiz.topicId && item.quizId === quiz.id).sort((a, b) => a.order - b.order);
-      return Promise.all(summaries.map(async (item) => toManagerQuestion(await window.getgo.loadContentV2Question(quiz.topicId, quiz.id, item.id))));
+      return Promise.all(summaries.map(async (item) => toManagerQuestion(await window.getgo.loadContentV2Question(quiz.topicId, quiz.id, item.id, dataset))));
     };
-    return {
+    const managerApi: QuizManagerApi = {
       inspectContentSafety: window.getgo.inspectContentSafety,
       loadTopicsOverview: () => reloadFromFiles(),
       loadTopicQuizzes: async (topicId) => {
-        const routeData = await window.getgo.loadContentV2Route(topicId);
+        const routeData = await window.getgo.loadContentV2Route(topicId, dataset);
         const summaries = routeData.content.quizzes;
         const hydrated = {
           ...props.snapshot,
@@ -402,12 +405,13 @@ export function ContentV2QuizManager(props: Props) {
       saveQuizQuestion: async (manifestPath, question) => {
         const quiz = findQuiz(props.snapshot, manifestPath);
         const summary = findQuestionSummary(props.snapshot, quiz.topicId, quiz.id, question.question_no);
-        const stored = await window.getgo.loadContentV2Question(quiz.topicId, quiz.id, summary.id);
+        const stored = await window.getgo.loadContentV2Question(quiz.topicId, quiz.id, summary.id, dataset);
         const next = await saveContentV2ManagerQuestion(
           quiz.topicId,
           quiz.id,
           stored,
           question,
+          dataset,
         );
         await reloadFromFiles(quiz.topicId);
         return toManagerQuestion(next);
@@ -426,7 +430,7 @@ export function ContentV2QuizManager(props: Props) {
       resetQuizQuestion: async (manifestPath, question) => {
         const quiz = findQuiz(props.snapshot, manifestPath);
         const summary = findQuestionSummary(props.snapshot, quiz.topicId, quiz.id, question.question_no);
-        return toManagerQuestion(await window.getgo.loadContentV2Question(quiz.topicId, quiz.id, summary.id));
+        return toManagerQuestion(await window.getgo.loadContentV2Question(quiz.topicId, quiz.id, summary.id, dataset));
       },
       createQuizQuestion: async (manifestPath) => {
         const quiz = findQuiz(props.snapshot, manifestPath);
@@ -498,7 +502,7 @@ export function ContentV2QuizManager(props: Props) {
       setContentV2MarketplaceState: (target, ids, state, topicId) =>
         window.getgo.setContentV2MarketplaceState(target, ids, state, topicId),
       applyContentV2MarketplaceAccess: window.getgo.applyContentV2MarketplaceAccess,
-      loadContentV2Quiz: window.getgo.loadContentV2Quiz,
+      loadContentV2Quiz: (topicId, quizId) => window.getgo.loadContentV2Quiz(topicId, quizId, dataset),
       saveContentV2Quiz: async (topicId, quiz) => {
         await window.getgo.saveContentV2Quiz(topicId, quiz);
         return reloadFromFiles(topicId);
@@ -595,6 +599,15 @@ export function ContentV2QuizManager(props: Props) {
       },
       deleteContest: async (id) => { await window.getgo.deleteContentV2Topic(id); return reloadFromFiles(); },
     };
-  }, [managerSnapshot, props]);
-  return <QuizManager locale={props.locale} speechSettings={props.speechSettings} snapshot={managerSnapshot} initialRoute={props.initialRoute} onSnapshotChange={props.onSnapshotChange} onRouteChange={props.onRouteChange} onOpenJobs={props.onOpenJobs} onBackActionChange={props.onBackActionChange} onSpeechSettingsChange={props.onSpeechSettingsChange} api={api} routeMode="topics" version={props.version} />;
+    if (dataset === "v2") return managerApi;
+    const allowed = new Set(["inspectContentSafety", "loadTopicsOverview", "loadTopicQuizzes", "getAiMigrationJobs",
+      "showInFolder", "showQuizQuestionInFolder", "loadQuizQuestions", "saveQuizQuestion", "resetQuizQuestion", "loadContentV2Quiz"]);
+    return new Proxy(managerApi, {
+      get(target, key) {
+        if (typeof key === "string" && allowed.has(key)) return Reflect.get(target, key);
+        return undefined;
+      },
+    });
+  }, [dataset, managerSnapshot, props]);
+  return <QuizManager locale={props.locale} speechSettings={props.speechSettings} snapshot={managerSnapshot} initialRoute={props.initialRoute} onSnapshotChange={props.onSnapshotChange} onRouteChange={props.onRouteChange} onOpenJobs={props.onOpenJobs} onBackActionChange={props.onBackActionChange} onSpeechSettingsChange={props.onSpeechSettingsChange} api={api} routeMode="topics" version={props.version} dataset={dataset} />;
 }
