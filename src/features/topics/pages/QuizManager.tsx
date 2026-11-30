@@ -424,23 +424,28 @@ export function QuizManager({
     setTopicGrades,
   } = useTopicListFilters(snapshot.contentV2.topics, locale);
   const visibleContests = useMemo(() => {
+    const query = topicSearchQuery.trim().toLocaleLowerCase();
     const filtered = contests.filter(
-      (contest) => routeMode !== "topics" || topicMatches(contest.id),
+      (contest) => (routeMode !== "topics" || topicMatches(contest.id))
+        && `${contest.id} ${contest.title} ${contest.description ?? ""}`.toLocaleLowerCase().includes(query),
     );
     return routeMode === "topics"
       ? orderByRecent(filtered, recentActivity.topics, (contest) => contest.id)
       : filtered;
-  }, [contests, recentActivity.topics, routeMode, topicMatches]);
-  const visibleQuizzes = useMemo(
-    () => routeMode === "topics" && selectedContest
+  }, [contests, recentActivity.topics, routeMode, topicMatches, topicSearchQuery]);
+  const visibleQuizzes = useMemo(() => {
+    const query = quizSearchQuery.trim().toLocaleLowerCase();
+    const filtered = (selectedContest?.quizzes ?? []).filter(quiz =>
+      `${quiz.id} ${quiz.title} ${quiz.legacyId ?? ""} ${quiz.grade ?? ""} ${quiz.round ?? ""} ${quiz.year ?? ""}`.toLocaleLowerCase().includes(query),
+    );
+    return routeMode === "topics"
       ? orderByRecent(
-          selectedContest.quizzes,
+          filtered,
           recentActivity.quizzes,
           (quiz) => quizActivityKey(quiz.contest, quiz.id),
         )
-      : (selectedContest?.quizzes ?? []),
-    [recentActivity.quizzes, routeMode, selectedContest],
-  );
+      : filtered;
+  }, [quizSearchQuery, recentActivity.quizzes, routeMode, selectedContest]);
   const activeQuestionNo = page.kind === "quiz"
     ? selectedQuestion === null
       ? pendingQuestionNo

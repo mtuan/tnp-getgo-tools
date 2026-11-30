@@ -3,6 +3,8 @@ import type { AppSettings, RepositoryViewData, SpeechLanguage, SpeechLanguageSet
 import { PageLoading } from "../../../shared/ui";
 import { cacheContentV2Route, cachedContentV2Route } from "../domain/content-v2-route-cache";
 import { ContentV2QuizManager } from "./ContentV2QuizManager";
+import en from "../../../shared/localization/en.json";
+import vi from "../../../shared/localization/vi.json";
 
 type Props = {
   locale: AppSettings["locale"];
@@ -34,6 +36,10 @@ function topicIdFromRoute(route: string): string | undefined {
 
 export function FilesystemContentV2Manager(props: Props) {
   const initialTopicId = topicIdFromRoute(props.initialRoute);
+  const url = new URL(props.initialRoute, "https://getgo.local");
+  const pdfImport = url.searchParams.get("pdfImport");
+  const requestedQuizId = /^\/topics\/[^/]+\/quizzes\/([^/]+)/.exec(url.pathname)?.[1];
+  const copy = (props.locale === "vi" ? vi : en).pdfReimport;
   const [loaded, setLoaded] = useState<{
     environment: AppSettings["environment"];
     data: RepositoryViewData;
@@ -52,6 +58,12 @@ export function FilesystemContentV2Manager(props: Props) {
     // topics behind hundreds of unrelated quiz manifests.
     void window.getgo.loadContentV2Route(initialTopicId).then((next) => {
       cacheContentV2Route(props.environment, next, initialTopicId);
+      if (active && pdfImport && requestedQuizId && !next.content.quizzes.some(
+        quiz => quiz.topicId === initialTopicId && quiz.id === requestedQuizId,
+      )) {
+        setError(copy.resultMissing);
+        return;
+      }
       if (active) setLoaded({
         environment: props.environment,
         data: managerData(next),
@@ -60,10 +72,15 @@ export function FilesystemContentV2Manager(props: Props) {
       if (active) setError(cause instanceof Error ? cause.message : String(cause));
     });
     return () => { active = false; };
-  }, [initialTopicId, props.environment]);
+  }, [initialTopicId, props.environment, pdfImport, requestedQuizId, copy.resultMissing]);
   const data = loaded?.environment === props.environment ? loaded.data : null;
   if (error) return <div className="ui-error-frame">{error}</div>;
-  if (!data) return <PageLoading label={props.locale === "vi" ? "Đang tải chủ đề" : "Loading topics"} />;
+  // The manager resolves its initial route at mount time. A cached topic
+  // without the newly imported quiz would resolve the link to the topic page.
+  const awaitingImportedQuiz = pdfImport && requestedQuizId && !data?.contentV2.quizzes.some(
+    quiz => quiz.topicId === initialTopicId && quiz.id === requestedQuizId,
+  );
+  if (!data || awaitingImportedQuiz) return <PageLoading label={props.locale === "vi" ? "Đang tải chủ đề" : "Loading topics"} />;
   return <ContentV2QuizManager
     {...props}
     snapshot={data}

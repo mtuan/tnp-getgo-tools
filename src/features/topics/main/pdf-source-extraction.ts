@@ -110,7 +110,7 @@ async function findPython(): Promise<string> {
   throw new Error("PDF extraction requires Python with PyMuPDF installed.");
 }
 
-async function createExtraction(root: string, sourcePdf: string, extractDirectory: string): Promise<void> {
+export async function createExtraction(root: string, sourcePdf: string, extractDirectory: string): Promise<void> {
   const scriptPath = path.join(root, "tools", "pdf-source-extractor", "extract.py");
   await fs.access(scriptPath).catch(() => { throw new Error("The PDF source extractor is not available in this quiz repository."); });
   const temporaryDirectory = path.join(path.dirname(sourcePdf), `.source-extract-${process.pid}-${Date.now()}`);

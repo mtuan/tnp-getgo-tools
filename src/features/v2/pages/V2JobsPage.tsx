@@ -7,6 +7,7 @@ import vi from "../../../shared/localization/vi.json";
 
 export function V2JobsPage({ locale, onNavigate }: { locale: AppSettings["locale"]; onNavigate(route: string): void }) {
   const copy = (locale === "vi" ? vi : en).v2Workflow;
+  const pdfCopy = (locale === "vi" ? vi : en).pdfReimport;
   const [snapshot, setSnapshot] = useState<BackgroundJobsSnapshot | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -27,7 +28,9 @@ export function V2JobsPage({ locale, onNavigate }: { locale: AppSettings["locale
     finally { setBusy(null); }
   };
   const columns: ui.DataColumn<BackgroundJob>[] = [
-    { key: "job", title: copy.job, render: (job) => <span><strong>{job.kind === "ai-question" ? copy.aiQuestionJob.replace("{operation}", job.aiOperation === "fix" ? copy.aiFixOperation : job.aiOperation === "regenerate" ? copy.aiRegenerateOperation : copy.aiGenerateOperation) : job.name}</strong><small className="ui-table-secondary">{job.kind === "ai-question" ? copy.aiQuestionJobDescription.replace("{number}", job.aiQuestionNumber ?? "—").replace("{quiz}", job.aiQuizTitle ?? "—") : job.description}</small></span> },
+    { key: "job", title: copy.job, render: (job) => job.aiOperation === "pdf-reimport"
+      ? <span><strong>{pdfCopy.action}</strong><small className="ui-table-secondary">{job.aiQuizTitle}</small></span>
+      : <span><strong>{job.kind === "ai-question" ? copy.aiQuestionJob.replace("{operation}", job.aiOperation === "answer" ? copy.aiAnswerOperation : job.aiOperation === "fix" ? copy.aiFixOperation : job.aiOperation === "regenerate" ? copy.aiRegenerateOperation : copy.aiGenerateOperation) : job.name}</strong><small className="ui-table-secondary">{job.kind === "ai-question" ? copy.aiQuestionJobDescription.replace("{number}", job.aiQuestionNumber ?? "—").replace("{quiz}", job.aiQuizTitle ?? "—") : job.description}</small></span> },
     { key: "target", title: copy.target, width: 120, render: (job) => job.target ?? "—" },
     { key: "status", title: copy.status, width: 120, render: (job) => <ui.StatusBadge tone={job.status === "failed" ? "danger" : job.status === "completed" ? "success" : "info"}>{job.status}</ui.StatusBadge> },
     { key: "progress", title: copy.progress, width: 160, render: (job) => job.progressLabel ?? `${job.completed}/${job.total}` },

@@ -23,11 +23,19 @@ export class CodexEventCollector {
   private remainder = "";
   threadId?: string;
   errorMessage?: string;
+  constructor(private readonly onActivity?: (message: string) => void) {}
 
   private inspect(line: string): boolean | null {
     let event: Record<string, unknown>;
     try { event = JSON.parse(line) as Record<string, unknown>; }
     catch { return null; }
+    if (event.type === "turn.started") this.onActivity?.("Codex started processing the request.");
+    if (event.type === "turn.completed") this.onActivity?.("Codex finished processing the request.");
+    if (event.type === "item.completed" && event.item && typeof event.item === "object") {
+      const type = (event.item as Record<string, unknown>).type;
+      if (type === "command_execution") this.onActivity?.("Codex completed a workspace inspection command.");
+      if (type === "agent_message") this.onActivity?.("Codex emitted a response.");
+    }
     if (event.type === "thread.started" && typeof event.thread_id === "string")
       this.threadId = event.thread_id;
     if (event.type === "error" && typeof event.message === "string")
@@ -91,6 +99,7 @@ async function inSharedSession<T>(
 }
 
 function quizContextKey(request: GetGoStructuredAiRequest): string | null {
+  if (/^getgo-(static-answer|pdf-reimport)/.test(request.promptCacheKey)) return null;
   const payload = request.payload as Record<string, unknown>;
   const context = payload.context;
   if (!context || typeof context !== "object" || Array.isArray(context)) return null;
@@ -118,14 +127,15 @@ export class CodexCliAiProvider {
     this.activeProcess?.kill("SIGTERM");
   }
 
-  async generate(request: GetGoStructuredAiRequest): Promise<GetGoStructuredAiResponse> {
+  async generate(request: GetGoStructuredAiRequest, onActivity?: (message: string) => void): Promise<GetGoStructuredAiResponse> {
     const contextKey = quizContextKey(request);
-    return inSharedSession(contextKey, () => this.generateInSession(request, contextKey));
+    return inSharedSession(contextKey, () => this.generateInSession(request, contextKey, onActivity));
   }
 
   private async generateInSession(
     request: GetGoStructuredAiRequest,
     contextKey: string | null,
+    onActivity?: (message: string) => void,
   ): Promise<GetGoStructuredAiResponse> {
     const temporaryDirectory = await fs.mkdtemp(path.join(os.tmpdir(), "getgo-codex-question-"));
     const schemaPath = path.join(temporaryDirectory, "output-schema.json");
@@ -137,8 +147,20 @@ export class CodexCliAiProvider {
       : undefined;
     if (contextKey && sharedSession && !sessionId) sharedSessions.delete(contextKey);
     const isFix = request.promptCacheKey.startsWith("getgo-qb-fix");
+    const isStaticAnswer = request.promptCacheKey.startsWith("getgo-static-answer");
+    const payloadContext = (request.payload as Record<string, unknown>).context;
+    const rawImagePaths = payloadContext && typeof payloadContext === "object" && !Array.isArray(payloadContext)
+      ? (payloadContext as Record<string, unknown>).imagePaths
+      : undefined;
+    const imagePaths = Array.isArray(rawImagePaths)
+      ? rawImagePaths.filter((value): value is string => typeof value === "string")
+      : [];
     const initialPrompt = [
-      "$getgo-convert-static-quiz",
+      ...(isStaticAnswer ? [] : ["$getgo-convert-static-quiz"]),
+      ...(isStaticAnswer ? [
+        "Solve this selected static quiz question. Use the attached image files as primary question evidence when present.",
+        "Return only the answer proposal required by the output schema. Do not edit any repository file.",
+      ] : [
       "This is a shared, quiz-scoped dynamic-question authoring session. Keep the inspected repository conventions and quiz context available for later selected questions in this same session.",
       isFix
         ? "Fix the existing dynamic-question proposal below according to the administrator's instructions and supplied diagnostics."
@@ -148,11 +170,15 @@ export class CodexCliAiProvider {
         : "The administrator explicitly requested conversion of this selected question, including it when it is image-dependent; preserve every image asset reference and do not infer image geometry.",
       "Follow the named skill and the supplied GetGo generation contract. Inspect repository code and nearby questions when useful.",
       "Do not edit, create, delete, or format any repository file. Return only the JSON proposal required by the output schema.",
+      ]),
       "",
       request.systemPrompt,
       "",
       JSON.stringify(request.payload),
     ].join("\n");
+    const taskPrompt = request.promptCacheKey.startsWith("getgo-pdf-reimport")
+      ? ["$getgo-pdf-quiz-import", request.systemPrompt, JSON.stringify(request.payload)].join("\n")
+      : initialPrompt;
     const continuationPrompt = [
       isFix
         ? "Fix this existing dynamic-question proposal using the established skill, repository findings, and generation contract from this quiz session."
@@ -165,11 +191,11 @@ export class CodexCliAiProvider {
     try {
       let result: CodexRunResult;
       try {
-        result = await this.runCodex(schemaPath, outputPath, sessionId ? continuationPrompt : initialPrompt, sessionId);
+        result = await this.runCodex(schemaPath, outputPath, sessionId ? continuationPrompt : taskPrompt, sessionId, imagePaths, onActivity);
       } catch (cause) {
         if (!sessionId || !sessionUnavailable(cause)) throw cause;
         sharedSessions.delete(contextKey!);
-        result = await this.runCodex(schemaPath, outputPath, initialPrompt);
+        result = await this.runCodex(schemaPath, outputPath, initialPrompt, undefined, imagePaths, onActivity);
       }
       if (contextKey && result.sessionId) sharedSessions.set(contextKey, {
         id: result.sessionId,
@@ -191,11 +217,12 @@ export class CodexCliAiProvider {
     }
   }
 
-  private runCodex(schemaPath: string, outputPath: string, prompt: string, sessionId?: string): Promise<CodexRunResult> {
+  private runCodex(schemaPath: string, outputPath: string, prompt: string, sessionId?: string, imagePaths: string[] = [], onActivity?: (message: string) => void): Promise<CodexRunResult> {
     return new Promise((resolve, reject) => {
       const quizRepository = path.resolve(this.workspacePath, "../tnp-getgo-quizzes");
       const sharedArguments = [
         "--json",
+        ...imagePaths.flatMap(imagePath => ["--image", imagePath]),
         "--output-schema", schemaPath,
         "--output-last-message", outputPath,
         "-",
@@ -215,8 +242,9 @@ export class CodexCliAiProvider {
       let stdout = "";
       let settled = false;
       let checkingOutput = false;
-      const events = new CodexEventCollector();
-      const timer = setTimeout(() => child.kill("SIGTERM"), 10 * 60_000);
+      const events = new CodexEventCollector(onActivity);
+      let timedOut = false;
+      const timer = setTimeout(() => { timedOut = true; child.kill("SIGTERM"); }, 10 * 60_000);
       const finish = (output: string) => {
         if (settled) return;
         settled = true;
@@ -255,6 +283,7 @@ export class CodexCliAiProvider {
         clearInterval(outputPoll);
         if (this.activeProcess === child) this.activeProcess = null;
         if (settled) return;
+        if (timedOut) return reject(new Error("Codex CLI timed out after 10 minutes."));
         if (signal === "SIGTERM") return reject(new Error("AI request cancelled."));
         try {
           const output = await readCompletedOutput(outputPath);

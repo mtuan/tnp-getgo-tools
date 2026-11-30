@@ -39,18 +39,30 @@ export function registerBackgroundJobsIpc(
     const questionJobs = questionAi.jobs.map((job) => ({
       id: job.id,
       kind: "ai-question" as const,
-      name: `${job.operation === "fix" ? "Fix" : job.operation === "regenerate" ? "Regenerate" : "Generate"} dynamic question`,
-      description: `Question ${String(job.input.question.question_no)} · ${String(job.input.context.title ?? job.input.context.quizId ?? "Quiz")}`,
+      name: job.operation === "pdf-reimport" ? "Reimport source PDF" : job.operation === "answer"
+        ? "Answer static question"
+        : `${job.operation === "fix" ? "Fix" : job.operation === "regenerate" ? "Regenerate" : "Generate"} dynamic question`,
+      description: job.operation === "pdf-reimport"
+        ? String(job.input.context.title ?? "Quiz")
+        : `Question ${String(job.input.question.question_no)} · ${String(job.input.context.title ?? job.input.context.quizId ?? "Quiz")}`,
       status: job.status,
-      completed: job.status === "completed" ? 1 : 0,
-      total: 1,
-      progressLabel: job.status === "running" ? "AI is processing the question" : undefined,
+      completed: job.steps?.filter(step => step.status === "completed").length ?? (job.status === "completed" ? 1 : 0),
+      total: job.steps?.length ?? 1,
+      logs: job.logs,
+      report: job.steps ? {
+        operation: "run" as const, component: "ai-question" as const,
+        startedAt: job.startedAt ?? job.createdAt, finishedAt: job.finishedAt,
+        items: [], steps: job.steps,
+      } : undefined,
+      progressLabel: job.status === "running"
+        ? job.steps?.find(step => step.status === "running")?.label ?? "AI is processing the question"
+        : undefined,
       createdAt: job.createdAt,
       startedAt: job.startedAt,
       finishedAt: job.finishedAt,
-      route: job.status === "completed"
+      route: job.resultRoute ?? (job.status === "completed"
         ? `${job.input.route}${job.input.route.includes("?") ? "&" : "?"}aiJob=${encodeURIComponent(job.id)}`
-        : undefined,
+        : undefined),
       cancellable: ["queued", "running"].includes(job.status),
       pausable: false,
       aiOperation: job.operation,
@@ -97,6 +109,7 @@ export function registerBackgroundJobsIpc(
         ...job,
         logs: [
           { timestamp: job.createdAt, stream: "system", message: `${job.name} queued.` },
+          ...(job.startedAt ? [{ timestamp: job.startedAt, stream: "system" as const, message: `${job.name} started.` }] : []),
           ...(job.error ? [{ timestamp: job.finishedAt ?? job.startedAt ?? job.createdAt, stream: "stderr" as const, message: job.error }] : []),
           ...(job.finishedAt ? [{ timestamp: job.finishedAt, stream: "system" as const, message: `Job ${job.status}.` }] : []),
         ],

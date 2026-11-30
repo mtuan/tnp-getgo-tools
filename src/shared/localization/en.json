@@ -1,4 +1,11 @@
 {
+  "pdfReimport": {
+    "queuedAndDeprecated": "PDF import queued. Original quiz marked as deprecated.",
+    "resultMissing": "The imported quiz could not be found.",
+    "action": "Create a new quiz from the source PDF",
+    "queued": "PDF import queued. Follow its progress in Jobs.",
+    "failed": "Could not queue the PDF import."
+  },
   "startupFailure": "GetGo Tools could not start. Check the startup log or DevTools Console, then restart the app.",
   "v2Dashboard": {
     "eyebrow": "GetGo Tools v2", "title": "Content and release workspace",
@@ -51,7 +58,7 @@
     "iosSimulatorDescription": "Run the iOS app in Apple Simulator.", "androidSimulatorDescription": "Run the Android app in an emulator.", "connectedDeviceDescription": "Build, install, and launch on a connected device.",
     "runSimulator": "Run simulator", "runDevice": "Run on device", "testFlight": "Deploy to TestFlight", "internalTesting": "Deploy to Internal testing", "running": "Running", "otherNativeRunning": "Another native job is running. These actions will unlock when it finishes.",
     "testFlightDescription": "Create and upload the production iOS test build to App Store Connect.", "internalTestingDescription": "Create and upload the production Android test build to Google Play Internal testing.", "storeBuildNote": "Uses the production environment and store signing configuration.",
-    "jobsTitle": "v2 jobs", "jobsDescription": "Monitor and control local, environment, topic, iOS, and Android work from one job queue.", "target": "Target", "refresh": "Refresh", "cancelJob": "Cancel job", "retryJob": "Retry job", "deleteJob": "Delete job", "viewResult": "View result", "aiQuestionJob": "{operation} dynamic question", "aiQuestionJobDescription": "Question {number} · {quiz}", "aiFixOperation": "Fix", "aiRegenerateOperation": "Regenerate", "aiGenerateOperation": "Generate",
+    "jobsTitle": "v2 jobs", "jobsDescription": "Monitor and control local, environment, topic, iOS, and Android work from one job queue.", "target": "Target", "refresh": "Refresh", "cancelJob": "Cancel job", "retryJob": "Retry job", "deleteJob": "Delete job", "viewResult": "View result", "aiQuestionJob": "{operation} question", "aiQuestionJobDescription": "Question {number} · {quiz}", "aiFixOperation": "Fix dynamic", "aiRegenerateOperation": "Regenerate dynamic", "aiGenerateOperation": "Generate dynamic", "aiAnswerOperation": "Answer static",
     "productionDeployConfirm": "Deploy {job} to production? This changes the live environment.", "productionTopicConfirm": "Deploy this topic and its reviewed quizzes to production Firebase?", "storeDeployConfirm": "Start the production-signed upload to {destination}?"
   },
   "accessPolicy": {
@@ -149,8 +156,11 @@
     "reflectStaticQuestion": "Reflect changes",
     "reflectStaticFailed": "Could not reflect static edits",
     "reflectDynamicQuestion": "Reflect original dynamic data",
+    "aiAnswer": "AI answer",
     "aiInstruction": "AI instruction",
-    "aiInstructionDescription": "Save guidance for a later AI generation job. This does not change the question yet.",
+    "aiInstructionDescription": "Applies to future AI generation.",
+    "aiInstructionUseLatex": "Use LaTeX",
+    "aiInstructionUseLatexDescription": "Convert math from text or images.",
     "aiInstructionPlaceholder": "Describe how AI should generate or fix this dynamic question…",
     "aiInstructionSave": "Save instruction",
     "aiInstructionClear": "Clear instruction",
@@ -158,9 +168,9 @@
     "aiInstructionCleared": "AI instruction cleared",
     "aiInstructionSaveFailed": "Could not save AI instruction",
     "aiInstructionIgnoreImage": "Ignore image",
-    "aiInstructionIgnoreImageDescription": "Generate from the question text only; the image contains no fixed question data.",
+    "aiInstructionIgnoreImageDescription": "Generate from question text only.",
     "aiInstructionFixTranslation": "Fix translation",
-    "aiInstructionFixTranslationDescription": "Use Vietnamese from the static question and explanation when available; translate any missing fields automatically.",
+    "aiInstructionFixTranslationDescription": "Keep existing Vietnamese; fill gaps.",
     "editQuestion": "Edit question",
     "editAction": "Edit",
     "addImage": "Add image from source PDF",
@@ -331,6 +341,7 @@
     "imageActions": "Question image {number} actions",
     "addImage": "Add question image",
     "setCorrectChoice": "Set as correct choice",
+    "changeChoiceToValue": "Change to value",
     "setOtherChoice": "Set as other choice",
     "clearOtherChoice": "Clear other choice",
     "chooseExtractedImage": "Choose extracted image",

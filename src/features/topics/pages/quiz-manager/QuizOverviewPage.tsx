@@ -24,6 +24,7 @@ import { withQuestionStatus } from "../../../quiz-editor/domain/question-status"
 import { confirmContentSafetyReview } from "../../../content-safety/components/confirm-content-safety-review";
 import type { QuestionEditorTab } from "../../../quiz-editor/components/QuestionEditorTabs";
 import { createQuizReviewSaveActions } from "./quiz-review-save-actions";
+import { PdfReimportAction } from "./PdfReimportAction";
 
 type QuizOverviewContext = Record<string, any> & {
   questionRecords: import("../../../../shared/domain/models").QuizQuestionRecord[];
@@ -151,6 +152,17 @@ export function renderQuizOverview(context: QuizOverviewContext) {
           titleAction={
             <>
               {aiGeneratedCount > 0 && <AiGeneratedIndicator locale={locale} kind="quiz" />}
+              {version === "v2" && quiz.type === "contest" && quiz.hasSourcePdf &&
+                <PdfReimportAction locale={locale} quiz={quiz} onDeprecated={() => {
+                  onSnapshotChange({
+                    ...snapshot,
+                    contentV2: {
+                      ...snapshot.contentV2,
+                      quizzes: snapshot.contentV2.quizzes.map((item: typeof contentQuiz) =>
+                        item.topicId === quiz.contest && item.id === quiz.id ? { ...item, deprecated: true } : item),
+                    },
+                  });
+                }} />}
               <Button
                 className="ui-page-header-folder"
                 icon={<FolderOpen />}

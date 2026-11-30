@@ -9160,11 +9160,16 @@ body:has(.question-detail-page .advanced-question-layout.is-comparison-layout) {
 }
 .question-ai-instruction-content {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 .question-ai-instruction-content small {
   color: var(--text-muted);
   line-height: 1.45;
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .question-ai-instruction-actions {
   display: flex;

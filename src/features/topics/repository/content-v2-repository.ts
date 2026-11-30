@@ -225,13 +225,16 @@ export async function loadContentV2WorkspaceFromFiles(
         summary: ContentV2QuestionSummary;
       }> = [];
       const questionsStartedAt = Date.now();
-      const files = options.includeQuestions === false
-        ? []
-        : await questionFiles(path.join(path.dirname(quizFile), "questions"));
-      for (const questionFile of files) {
+      const files = await questionFiles(path.join(path.dirname(quizFile), "questions"));
+      for (let offset = 0; offset < files.length; offset += 32) {
+        const batch = files.slice(offset, offset + 32);
+        const results = await Promise.allSettled(batch.map(file => readJson(file)));
+        for (const [index, result] of results.entries()) {
+        const questionFile = batch[index];
         try {
+          if (result.status === "rejected") throw result.reason;
           const question = contentV2QuestionSchema.parse(
-            await readJson(questionFile),
+            result.value,
           );
           assertContentV2Relationship(quiz.type, question.type, "question");
           const key = `${topic.id}/${quiz.id}/${question.id}`;
@@ -280,12 +283,14 @@ export async function loadContentV2WorkspaceFromFiles(
           });
         }
       }
+      }
       quizQuestions.sort(
         (left, right) =>
           left.record.order - right.record.order ||
           left.record.id.localeCompare(right.record.id),
       );
-      questions.push(...quizQuestions.map((item) => item.summary));
+      if (options.includeQuestions !== false)
+        questions.push(...quizQuestions.map((item) => item.summary));
       const questionsDurationMs = Date.now() - questionsStartedAt;
       let resources: Record<string, unknown> = {};
       const resourcesStartedAt = Date.now();
@@ -534,7 +539,7 @@ export function loadContentV2TopicFolder(
   });
 }
 
-/** Reads topic and quiz metadata directly from their folders without opening question files. */
+/** Returns topic and quiz summaries with review counts, omitting individual question summaries. */
 export function loadContentV2TopicsOverview(repositoryPath: string, projectId?: string): Promise<LoadedContentV2> {
   return loadContentV2WorkspaceFromFiles(repositoryPath, {
     lightweight: true,
@@ -654,6 +659,16 @@ export async function loadContentV2Quiz(
       ),
     ),
   );
+}
+
+export async function markContentV2QuizDeprecated(repositoryPath: string, topicId: string, quizId: string): Promise<void> {
+  const filePath = path.join(contentRoot(repositoryPath), validateId(topicId, "Topic ID"), "quizzes", validateId(quizId, "Quiz ID"), "quiz.json");
+  const raw = await readJson(filePath) as Record<string, unknown>;
+  const quiz = contentV2QuizSchema.parse(raw);
+  if (quiz.type !== "competition-paper" || quiz.id !== quizId || quiz.topicId !== topicId)
+    throw new Error("The original competition quiz could not be verified.");
+  if (quiz.deprecated) return;
+  await writeJson(filePath, { ...raw, deprecated: true });
 }
 
 export async function patchContentV2QuizMarketplacePolicy(

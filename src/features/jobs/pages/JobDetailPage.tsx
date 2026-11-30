@@ -4,15 +4,25 @@ import type { AppSettings, BackgroundJob } from "../../../shared/domain/models";
 import * as ui from "../../../shared/ui";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
-import { JobStatusBadge } from "../components/JobStatusBadge";
+import { JobStatusBadge, JobTaskStatusBadge } from "../components/JobStatusBadge";
 import { activeJob, jobDuration, relativeJobTime } from "../components/job-format";
 
-export function JobDetailPage({ id, locale, onNavigate }: { id: string; locale: AppSettings["locale"]; onNavigate(route: string): void }) {
+export function JobDetailPage({ id, locale, onNavigate, routeBase = "/jobs" }: {
+  id: string;
+  locale: AppSettings["locale"];
+  onNavigate(route: string): void;
+  routeBase?: "/jobs" | "/v2/jobs";
+}) {
   const copy = (locale === "vi" ? vi : en).jobs;
   const [job, setJob] = useState<BackgroundJob | null | undefined>();
   const [busy, setBusy] = useState(false);
   const load = useCallback(() => void window.getgo.getBackgroundJobs().then(value => setJob(value.jobs.find(item => item.id === id) ?? null)), [id]);
-  useEffect(() => { load(); const timer = window.setInterval(load, job && activeJob(job) ? 750 : 2500); return () => window.clearInterval(timer); }, [job, load]);
+  const pollingActive = Boolean(job && activeJob(job));
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    const timer = window.setInterval(load, pollingActive ? 750 : 2500);
+    return () => window.clearInterval(timer);
+  }, [pollingActive, load]);
   if (job === undefined) return <ui.PageLoading label={copy.loadingJob} />;
   if (job === null) return <ui.ErrorFrame message={copy.notFound} />;
   const act = async (action: "cancel" | "retry") => { setBusy(true); try { const next = action === "cancel" ? await window.getgo.cancelBackgroundJob(job.id) : await window.getgo.retryBackgroundJob(job.id); setJob(next.jobs.find(item => item.id === id) ?? job); } finally { setBusy(false); } };
@@ -20,9 +30,23 @@ export function JobDetailPage({ id, locale, onNavigate }: { id: string; locale: 
   const logs = job.logs ?? [];
   const logText = logs.map(entry => `[${entry.timestamp}] ${entry.message}`).join("\n");
   return <section className="job-detail-page">
-    <ui.PageHeader eyebrow={copy.eyebrow} title={job.name} description={`${job.kind} · ${job.id}`} actions={<ui.ControlGroup>{activeJob(job) && <ui.Button color="danger" icon={<Square />} loading={busy} onClick={() => void act("cancel")}>{copy.cancel}</ui.Button>}{job.retryable && <ui.Button color="primary" icon={<RotateCcw />} loading={busy} onClick={() => void act("retry")}>{copy.retry}</ui.Button>}{job.route && <ui.Button variant="solid" color="primary" icon={<ArrowUpRight />} onClick={() => onNavigate(job.route!)}>{copy.viewResult}</ui.Button>}</ui.ControlGroup>} />
+    <ui.PageHeader eyebrow={copy.eyebrow} title={job.name} breadcrumbs={[{ label: copy.title, onClick: () => onNavigate(routeBase) }]} description={`${job.kind} · ${job.id}`} actions={<ui.ControlGroup>{activeJob(job) && <ui.Button color="danger" icon={<Square />} loading={busy} onClick={() => void act("cancel")}>{copy.cancel}</ui.Button>}{job.retryable && <ui.Button color="primary" icon={<RotateCcw />} loading={busy} onClick={() => void act("retry")}>{copy.retry}</ui.Button>}{job.route && <ui.Button variant="solid" color="primary" icon={<ArrowUpRight />} onClick={() => onNavigate(job.route!)}>{copy.viewResult}</ui.Button>}</ui.ControlGroup>} />
     <ui.AccordionSection preferenceKey="job-detail:overview" title={copy.overview} expanded><dl className="job-detail-summary"><div><dt>{copy.status}</dt><dd><JobStatusBadge locale={locale} status={job.status} /></dd></div><div><dt>{copy.started}</dt><dd>{relativeJobTime(job.startedAt ?? job.createdAt, locale)}</dd></div><div><dt>{copy.time}</dt><dd>{jobDuration(job)}</dd></div><div><dt>{copy.description}</dt><dd>{job.description}</dd></div></dl></ui.AccordionSection>
-    {tasks.length > 0 && <ui.AccordionSection preferenceKey="job-detail:tasks" title={copy.tasks} expanded><ul className="job-detail-tasks">{tasks.map(task => <li key={task.id}><div><strong>{task.label}</strong><span className={`job-task-status is-${task.status}`}>{copy.report.statuses[task.status]}</span></div><progress max={task.total || 100} value={task.completed ?? (task.status === "completed" ? task.total || 100 : 0)} />{task.details.at(-1) && <small>{task.details.at(-1)}</small>}</li>)}</ul></ui.AccordionSection>}
+    {tasks.length > 0 && <ui.AccordionSection preferenceKey="job-detail:tasks" title={copy.tasks} expanded>
+      <ul className="job-detail-tasks">{tasks.map(task => <li key={task.id}>
+        <div>
+          <strong>{task.label}</strong>
+          <ui.ControlGroup>
+            {task.startedAt && (task.status === "running" || task.finishedAt) &&
+              <small aria-label={copy.time}>{jobDuration({ createdAt: task.startedAt, finishedAt: task.finishedAt })}</small>}
+            <JobTaskStatusBadge status={task.status} locale={locale} />
+          </ui.ControlGroup>
+        </div>
+        <progress aria-label={task.label} max={task.total || 100}
+          value={task.status === "completed" ? task.total || 100 : task.status === "running" && !task.total ? undefined : task.completed ?? 0} />
+        {task.details.at(-1) && <small>{task.details.at(-1)}</small>}
+      </li>)}</ul>
+    </ui.AccordionSection>}
     <ui.AccordionSection preferenceKey="job-detail:logs" title={copy.logs} expanded={false} actions={<ui.Button icon={<Copy />} disabled={!logText} onClick={() => void window.getgo.copyText(logText)}>{copy.copyLogs}</ui.Button>}><pre className="job-detail-logs">{logText || copy.noLogs}</pre></ui.AccordionSection>
   </section>;
 }

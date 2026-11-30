@@ -2,7 +2,7 @@ import type { BackgroundJob } from "../../../shared/domain/models";
 
 export const activeJob = (job: BackgroundJob) => ["queued", "running", "paused"].includes(job.status);
 
-export function jobDuration(job: BackgroundJob, now = Date.now()): string {
+export function jobDuration(job: Pick<BackgroundJob, "startedAt" | "finishedAt" | "createdAt">, now = Date.now()): string {
   const start = Date.parse(job.startedAt ?? job.createdAt);
   const end = job.finishedAt ? Date.parse(job.finishedAt) : now;
   if (!Number.isFinite(start) || !Number.isFinite(end)) return "—";

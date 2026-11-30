@@ -909,7 +909,7 @@ export function App() {
             {isV2Route && view === "jobs" && (
               <Suspense fallback={<PageLoading label={settings.locale === "vi" ? "Đang tải trang" : "Loading page"} />}>
                 {jobDetailId
-                  ? <JobDetailPage id={jobDetailId} locale={settings.locale} onNavigate={goToRoute} />
+                  ? <JobDetailPage id={jobDetailId} locale={settings.locale} onNavigate={goToRoute} routeBase="/v2/jobs" />
                   : <JobsPage locale={settings.locale} onNavigate={goToRoute} routeBase="/v2/jobs" />}
               </Suspense>
             )}

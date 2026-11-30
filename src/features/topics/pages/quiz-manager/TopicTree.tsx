@@ -4,7 +4,7 @@ import type { DataColumn } from "../../../../shared/ui/DataTable";
 import { StatusBadge, type StatusBadgeTone } from "../../../../shared/ui/StatusBadge";
 import { marketplaceStateLabel } from "../../../../renderer/topic-status";
 import { marketplaceSyncPlanStatus } from "../../domain/marketplace-sync-plan";
-import { contentV2QuizReviewStatus } from "./shared";
+import { contentV2QuizReviewStatus, contentV2TopicReviewCounts } from "./shared";
 import { TopicQuizTreeIdentity } from "../../components/TopicQuizTreeIdentity";
 import { MarketplaceStateCell } from "../../components/MarketplaceStateCell";
 import { MarketplacePreviewCell } from "../../components/MarketplacePreviewCell";
@@ -155,9 +155,8 @@ isContest,
                   render: (row) => {
                     const review = row.kind === "topic"
                       ? (() => {
-                          const questions = snapshot.contentV2.questions.filter((question) => question.topicId === row.summary.id);
-                          const reviewed = questions.filter((question) => question.status === "reviewed").length;
-                          return { kind: questions.length > 0 && reviewed === questions.length ? "current" : reviewed > 0 ? "changed" : "none", label: `${reviewed}/${questions.length}` };
+                          const { reviewed, total } = contentV2TopicReviewCounts(snapshot, row.summary.id);
+                          return { kind: total > 0 && reviewed === total ? "current" : reviewed > 0 ? "changed" : "none", label: `${reviewed}/${total}` };
                         })()
                       : (() => { const value = contentV2QuizReviewStatus(snapshot, row.quiz); return { kind: value.kind === "full" ? "current" : value.kind === "partial" ? "changed" : "none", label: value.label }; })();
                     const tone: StatusBadgeTone =
@@ -179,9 +178,8 @@ isContest,
                       const review = contentV2QuizReviewStatus(snapshot, row.quiz);
                       return review.total ? review.reviewed / review.total : 0;
                     }
-                    const questions = snapshot.contentV2.questions.filter((question) => question.topicId === row.summary.id);
-                    const reviewed = questions.filter((question) => question.status === "reviewed").length;
-                    return questions.length ? reviewed / questions.length : 0;
+                    const { reviewed, total } = contentV2TopicReviewCounts(snapshot, row.summary.id);
+                    return total ? reviewed / total : 0;
                   },
                 },
                 {

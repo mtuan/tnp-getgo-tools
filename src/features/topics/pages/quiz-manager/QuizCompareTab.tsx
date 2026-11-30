@@ -14,6 +14,7 @@ export type CompareCopy = {
   reflectStaticQuestion: string;
   reflectStaticFailed: string;
   reflectDynamicQuestion: string;
+  aiAnswer: string;
   editQuestion: string;
   editAction: string;
   questionLabel: string;
@@ -90,6 +91,7 @@ export type CompareCopy = {
   clearOtherChoice: string;
   chooseExtractedImage: string;
   uploadImage: string;
+  changeChoiceToValue: string;
   deleteImage: string;
   imageUploadFailed: string;
   editImageLabel: string;
@@ -107,6 +109,8 @@ export type CompareCopy = {
   dynamicSaveFailed: string;
   aiInstruction: string;
   aiInstructionDescription: string;
+  aiInstructionUseLatex: string;
+  aiInstructionUseLatexDescription: string;
   aiInstructionPlaceholder: string;
   aiInstructionSave: string;
   aiInstructionClear: string;
@@ -333,6 +337,8 @@ export function QuizCompareTab({
             manifestPath={manifestPath}
             hasSourcePdf={hasSourcePdf}
             supportedLanguages={supportedLanguages}
+            aiContext={aiContext}
+            aiRoute={dynamicEditRoute(activePreview.record).replace(/\/dynamic$/, "")}
             copy={copy}
             reviewPending={pendingReviewStage === "static"}
             reviewDisabled={pendingReviewStage !== null}

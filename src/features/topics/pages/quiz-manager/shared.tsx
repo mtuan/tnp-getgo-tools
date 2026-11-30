@@ -278,10 +278,12 @@ export function contentV2QuizReviewStatus(
     (question) =>
       question.topicId === quiz.contest && question.quizId === quiz.id,
   );
-  const reviewed = questions.filter(
+  const loadedReviewed = questions.filter(
     (question) => question.status === "reviewed",
   ).length;
-  const total = questions.length;
+  const { reviewed, total } = effectiveQuizReviewCounts(
+    loadedReviewed, questions.length, quiz.reviewedQuestionCount ?? 0, quiz.questionCount ?? 0,
+  );
   return {
     kind: total > 0 && reviewed === total
       ? "full" as const
@@ -292,6 +294,21 @@ export function contentV2QuizReviewStatus(
     reviewed,
     total,
   };
+}
+
+export function contentV2TopicReviewCounts(snapshot: RepositoryViewData, topicId: string) {
+  const questions = snapshot.contentV2.questions.filter(question => question.topicId === topicId);
+  if (questions.length) return {
+    reviewed: questions.filter(question => question.status === "reviewed").length,
+    total: questions.length,
+  };
+  return snapshot.contentV2.quizzes.reduce((counts, quiz) => {
+    if (quiz.topicId === topicId) {
+      counts.reviewed += quiz.reviewedQuestionCount;
+      counts.total += quiz.questionCount;
+    }
+    return counts;
+  }, { reviewed: 0, total: 0 });
 }
 
 /** Prefer the loaded question list over a possibly stale repository summary. */

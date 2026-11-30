@@ -420,12 +420,13 @@ export const competitionQuestionV2Schema = z.object({
   aiInstruction: z.object({
     text: z.string().trim().min(1).optional(),
     ignoreImage: z.boolean().optional(),
+    useLatex: z.boolean().optional(),
     fixTranslation: z.union([
       z.literal("static-first"),
       z.literal(true),
     ]).transform(() => "static-first" as const).optional(),
     updatedAt: z.string().datetime(),
-  }).refine((value) => Boolean(value.text || value.ignoreImage || value.fixTranslation), {
+  }).refine((value) => Boolean(value.text || value.ignoreImage || value.fixTranslation || value.useLatex), {
     message: "An AI instruction requires text or an enabled instruction setting.",
   }).optional(),
   text: z.object({

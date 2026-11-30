@@ -294,6 +294,7 @@ export interface ContestQuizQuestionRecord extends QuestionRecordBase {
   aiInstruction?: {
     text?: string;
     ignoreImage?: boolean;
+    useLatex?: boolean;
     /** Prefer existing static Vietnamese; translate only fields that are missing. */
     fixTranslation?: "static-first";
     updatedAt: string;
@@ -638,7 +639,16 @@ export interface AiMigrationJobsSnapshot {
   jobs: AiMigrationJob[];
 }
 
-export type DynamicQuestionAiJobOperation = "generate" | "regenerate" | "fix";
+export type DynamicQuestionAiJobOperation = "generate" | "regenerate" | "fix" | "answer" | "pdf-reimport";
+export interface StaticQuestionAnswerResult {
+  correctChoice: string;
+  correctValue: string;
+  explanation: {
+    en: string;
+    vi: string;
+  };
+  model: string;
+}
 export interface DynamicQuestionAiJobInput {
   operation: DynamicQuestionAiJobOperation;
   question: QuizQuestionRecord;
@@ -647,6 +657,7 @@ export interface DynamicQuestionAiJobInput {
   diagnostics?: string[];
   instructions: string;
   route: string;
+  manifestPath?: string;
 }
 export interface DynamicQuestionAiJob {
   id: string;
@@ -657,7 +668,10 @@ export interface DynamicQuestionAiJob {
   startedAt?: string;
   finishedAt?: string;
   error?: string;
-  result?: DynamicQuestionProposalResult | DynamicQuestionFixResult;
+  resultRoute?: string;
+  steps?: DeploymentJobReportStep[];
+  logs?: BackgroundJobLog[];
+  result?: DynamicQuestionProposalResult | DynamicQuestionFixResult | StaticQuestionAnswerResult;
   draftStatus?: "pending" | "saved" | "discarded" | "superseded";
 }
 export interface DynamicQuestionAiJobsSnapshot { jobs: DynamicQuestionAiJob[]; }

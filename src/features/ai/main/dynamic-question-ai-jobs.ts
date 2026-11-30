@@ -7,6 +7,13 @@ import type {
   DynamicQuestionAiJobsSnapshot,
 } from "../../../shared/domain/models.js";
 import { LocalAiService, type LocalAiConfiguration } from "./local-ai.js";
+import { CodexCliAiProvider } from "./codex-cli-ai.js";
+import { reimportPdfQuiz } from "./pdf-quiz-reimport.js";
+import { pdfImportSteps, trackPdfImport } from "./pdf-import-progress.js";
+import { imageAssetPath } from "../../../shared/domain/image-asset-reference.js";
+import { contentTopicsRoot } from "../../topics/repository/content-source.js";
+import { markContentV2QuizDeprecated } from "../../topics/repository/content-v2-repository.js";
+import { resolveQuizSourcePdfPath } from "../../topics/main/pdf-source-extraction.js";
 
 type StoredState = { jobs: DynamicQuestionAiJob[] };
 
@@ -14,11 +21,13 @@ export class DynamicQuestionAiJobManager {
   private jobs: DynamicQuestionAiJob[] = [];
   private loadPromise: Promise<void> | null = null;
   private persistChain = Promise.resolve();
-  private runtimes = new Map<string, LocalAiService>();
+  private pdfStartChain = Promise.resolve();
+  private runtimes = new Map<string, () => void>();
 
   constructor(
     private readonly userDataPath: string,
     private readonly configuration: LocalAiConfiguration,
+    private readonly repositoryRoot?: () => Promise<string>,
   ) {}
 
   private get filePath() {
@@ -80,6 +89,24 @@ export class DynamicQuestionAiJobManager {
   }
 
   async start(input: DynamicQuestionAiJobInput) {
+    if (input.operation !== "pdf-reimport") return this.enqueue(input);
+    const start = this.pdfStartChain.then(async () => {
+      const match = /^\/v2\/topics\/content\/([a-z0-9_-]+)\/quizzes\/([a-z0-9_-]+)$/.exec(input.route);
+      if (!match || !this.repositoryRoot) throw new Error("The original quiz route is required.");
+      const [, topicId, quizId] = match;
+      const root = await this.repositoryRoot();
+      const manifest = path.join(contentTopicsRoot(root), topicId, "quizzes", quizId, "quiz.json");
+      if (input.manifestPath !== manifest) throw new Error("The original quiz path does not match its route.");
+      await resolveQuizSourcePdfPath(root, manifest);
+      await this.ensureLoaded();
+      await markContentV2QuizDeprecated(root, topicId, quizId);
+      return this.enqueue(input);
+    });
+    this.pdfStartChain = start.then(() => undefined, () => undefined);
+    return start;
+  }
+
+  private async enqueue(input: DynamicQuestionAiJobInput) {
     await this.ensureLoaded();
     const active = this.jobs.find((job) =>
       ["queued", "running", "paused"].includes(job.status)
@@ -91,6 +118,7 @@ export class DynamicQuestionAiJobManager {
       operation: input.operation,
       input: structuredClone(input),
       status: "queued",
+      ...(input.operation === "pdf-reimport" ? { steps: pdfImportSteps() } : {}),
       createdAt: new Date().toISOString(),
     };
     this.jobs.unshift(job);
@@ -103,7 +131,7 @@ export class DynamicQuestionAiJobManager {
     await this.ensureLoaded();
     const job = this.jobs.find((item) => item.id === id);
     if (!job || !["queued", "running", "paused"].includes(job.status)) return this.snapshot();
-    this.runtimes.get(id)?.cancelDynamicQuestionAi();
+    this.runtimes.get(id)?.();
     job.status = "cancelled";
     job.finishedAt = new Date().toISOString();
     await this.persist();
@@ -144,16 +172,31 @@ export class DynamicQuestionAiJobManager {
 
   private async run(job: DynamicQuestionAiJob) {
     const service = new LocalAiService(this.configuration);
-    this.runtimes.set(job.id, service);
+    const codex = new CodexCliAiProvider(this.configuration.workspacePath ?? process.cwd());
+    this.runtimes.set(job.id, () => { service.cancelDynamicQuestionAi(); codex.cancel(); });
     job.status = "running";
     job.startedAt = new Date().toISOString();
     job.finishedAt = undefined;
     job.error = undefined;
     job.result = undefined;
+    const progress = job.operation === "pdf-reimport" ? trackPdfImport(job, () => this.persist()) : undefined;
     await this.persist();
     try {
       const input = job.input;
-      job.result = input.operation === "fix"
+      if (input.operation === "pdf-reimport") {
+        if (!input.manifestPath || !this.repositoryRoot) throw new Error("Quiz repository is unavailable.");
+        const result = await reimportPdfQuiz(await this.repositoryRoot(), input.manifestPath, job.id, codex, () => job.status !== "running", progress!);
+        job.resultRoute = result.route;
+        job.status = "completed";
+        return;
+      }
+      job.result = input.operation === "answer"
+        ? await service.answerStaticQuestion({
+            question: input.question,
+            context: input.context,
+            imagePaths: await this.resolveQuestionImages(input),
+          })
+        : input.operation === "fix"
         ? await service.fixDynamicQuestion({
             originalQuestion: input.question,
             currentCode: input.question.advancedDynamic!,
@@ -183,10 +226,37 @@ export class DynamicQuestionAiJobManager {
         job.error = cause instanceof Error ? cause.message : String(cause);
       }
     } finally {
+      if (job.status !== "completed" && job.operation === "pdf-reimport")
+        progress?.stop(job.error ? "failed" : "cancelled", job.error ?? "PDF import cancelled.");
       job.finishedAt ??= new Date().toISOString();
       this.runtimes.delete(job.id);
       await this.persist();
       this.schedule();
     }
+  }
+
+  private async resolveQuestionImages(input: DynamicQuestionAiJobInput): Promise<string[]> {
+    if (!input.manifestPath) return [];
+    const references = Array.isArray(input.question.image_datas)
+      ? input.question.image_datas.filter((value): value is string => typeof value === "string" && value.startsWith("asset:"))
+      : [];
+    const quizDirectory = path.dirname(input.manifestPath);
+    const topicDirectory = path.resolve(quizDirectory, "../..");
+    const resolved: string[] = [];
+    for (const reference of references) {
+      const relativePath = imageAssetPath(reference);
+      if (!relativePath || path.isAbsolute(relativePath) || relativePath.split(/[\\/]/).includes(".."))
+        throw new Error(`Invalid question image reference: ${reference}`);
+      const candidates = [
+        path.resolve(quizDirectory, "assets", relativePath),
+        path.resolve(topicDirectory, "assets", relativePath),
+      ];
+      const found = await Promise.all(candidates.map(async candidate =>
+        fs.access(candidate).then(() => candidate).catch(() => null)));
+      const imagePath = found.find((candidate): candidate is string => Boolean(candidate));
+      if (!imagePath) throw new Error(`Question image was not found: ${reference}`);
+      resolved.push(imagePath);
+    }
+    return resolved;
   }
 }

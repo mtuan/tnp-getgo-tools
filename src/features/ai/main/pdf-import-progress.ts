@@ -1,0 +1,51 @@
+import type { DynamicQuestionAiJob } from "../../../shared/domain/models.js";
+import { createJobTask, finishJobTask, finishPendingJobTasks, startJobTask } from "../../jobs/main/job-task-tracker.js";
+
+export function pdfImportSteps() {
+  return [
+    createJobTask("extract", "Parse source PDF / Trích xuất PDF gốc"),
+    createJobTask("assemble", "Assemble questions / Ghép câu hỏi"),
+    createJobTask("normalize", "AI translation and solutions / AI dịch và giải bài"),
+    createJobTask("validate", "Validate and save draft / Kiểm tra và lưu bản nháp"),
+  ];
+}
+
+export function trackPdfImport(job: DynamicQuestionAiJob, persist: () => Promise<void>) {
+  const steps = job.steps = pdfImportSteps();
+  job.logs = [{ timestamp: new Date().toISOString(), stream: "system", message: "Started PDF import." }];
+  const log = (message: string, stream: "system" | "stderr" = "system") =>
+    job.logs!.push({ timestamp: new Date().toISOString(), stream, message });
+  return {
+    activity(message: string) {
+      if (job.status !== "running") return;
+      log(message);
+      void persist().catch(error => console.error("Could not persist PDF import activity", error));
+    },
+    async start(id: string) {
+      const task = steps.find(step => step.id === id)!;
+      startJobTask(task);
+      log(task.label);
+      await persist();
+    },
+    async update(message: string, completed?: number, total?: number) {
+      const task = steps.find(step => step.status === "running")!;
+      task.completed = completed;
+      task.total = total;
+      task.details.push(message);
+      log(message);
+      await persist();
+    },
+    async done(message: string) {
+      const task = steps.find(step => step.status === "running")!;
+      finishJobTask(task, "completed", [...task.details, message]);
+      log(message);
+      await persist();
+    },
+    stop(status: "failed" | "cancelled", message: string) {
+      const task = steps.find(step => step.status === "running");
+      if (task) finishJobTask(task, status, [...task.details, message]);
+      finishPendingJobTasks(steps, "skipped");
+      log(message, status === "failed" ? "stderr" : "system");
+    },
+  };
+}

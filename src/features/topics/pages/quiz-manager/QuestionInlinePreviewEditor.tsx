@@ -21,6 +21,7 @@ export type InlineQuestionEditorCopy = {
   clearOtherChoice: string;
   chooseExtractedImage: string;
   uploadImage: string;
+  changeChoiceToValue: string;
   deleteImage: string;
   editImageLabel: string;
   imageLabelTitle: string;
@@ -110,7 +111,11 @@ export function QuestionInlinePreviewEditor({
     const choices = answer.choices && typeof answer.choices === "object" && !Array.isArray(answer.choices)
       ? answer.choices as Record<string, unknown>
       : {};
-    return { ...current, answer: { ...answer, choices: { ...choices, [label]: value } } };
+    const updatedChoices = { ...choices, [label]: value };
+    const type = !preserveDynamicLogic && (answer.type === "text_choice" || answer.type === "image_choice")
+      ? Object.values(updatedChoices).some(isImageChoiceValue) ? "image_choice" : "text_choice"
+      : answer.type;
+    return { ...current, answer: { ...answer, type, choices: updatedChoices } };
   });
   const updateQuestionImage = (index: number, value: string) => setDraft((current) => {
     if (!current) return current;

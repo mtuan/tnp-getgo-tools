@@ -1,5 +1,5 @@
 import { Component, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
-import { Asterisk, Check, CheckCircle2, ImagePlus, Images, Tag, Trash2, Upload } from "lucide-react";
+import { Asterisk, Check, CheckCircle2, ImagePlus, Images, Tag, Trash2, Type, Upload } from "lucide-react";
 import {
   formatAuthoringChoice,
   type RuntimeQuestion,
@@ -34,6 +34,7 @@ export type QuestionPreviewEditor = {
     clearOtherChoice: string;
     chooseExtractedImage: string;
     uploadImage: string;
+    changeChoiceToValue: string;
     deleteImage: string;
     editImageLabel: string;
   };
@@ -498,6 +499,7 @@ function QuestionPreviewContent({
               const imageChoice = typeof value === "string" && (value.startsWith("asset:") || value.startsWith("data:image/"));
               const editableChoice = Boolean(editor && !imageChoice && (editor.canEditChoice?.(label, value) ?? true));
               const showChoiceMenu = Boolean(editor && (imageChoice || editor.allowChoiceStateChanges !== false));
+              const canPickChoiceImage = imageChoice || (!otherChoice && editor?.allowChoiceStateChanges !== false);
               return (
               <div
                 className={[correct.includes(label) ? "is-correct" : "", otherChoice ? "is-other-choice" : ""].filter(Boolean).join(" ")}
@@ -520,8 +522,9 @@ function QuestionPreviewContent({
                   triggerTabIndex={-1}
                   buttonClassName="question-preview-choice-menu"
                   items={[
-                    ...(imageChoice && editor.onChooseExtractedImage ? [{ id: "extracted-image", label: editor.labels.chooseExtractedImage, icon: Images, onSelect: () => editor.onChooseExtractedImage?.(label) }] : []),
-                    ...(imageChoice ? [{ id: "upload-image", label: editor.labels.uploadImage, icon: Upload, onSelect: () => editor.onUploadImage(label) }] : []),
+                    ...(canPickChoiceImage && editor.onChooseExtractedImage ? [{ id: "extracted-image", label: editor.labels.chooseExtractedImage, icon: Images, onSelect: () => editor.onChooseExtractedImage?.(label) }] : []),
+                    ...(canPickChoiceImage ? [{ id: "upload-image", label: editor.labels.uploadImage, icon: Upload, onSelect: () => editor.onUploadImage(label) }] : []),
+                    ...(imageChoice && editor.allowChoiceStateChanges !== false ? [{ id: "change-to-value", label: editor.labels.changeChoiceToValue, icon: Type, onSelect: () => editor.onChoiceChange(label, "") }] : []),
                     ...(editor.allowChoiceStateChanges === false ? [] : [
                       { id: "correct", label: editor.labels.setCorrectChoice, icon: CheckCircle2, trailingIcon: correct.includes(label) ? Check : undefined, onSelect: () => editor.onSetCorrectChoice(label) },
                       { id: "other", label: otherChoice ? editor.labels.clearOtherChoice : editor.labels.setOtherChoice, icon: Asterisk, trailingIcon: otherChoice ? Check : undefined, onSelect: () => editor.onSetOtherChoice(otherChoice ? undefined : label) },

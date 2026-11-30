@@ -4,7 +4,7 @@ import {
   type GetGoStructuredAiRequest,
   type GetGoStructuredAiResponse,
 } from "@tnp/getgo-logics/authoring"
-import type { DynamicQuestionFixResult, DynamicQuestionProposalResult, QuizQuestionRecord } from "../../../shared/domain/models.js"
+import type { DynamicQuestionFixResult, DynamicQuestionProposalResult, QuizQuestionRecord, StaticQuestionAnswerResult } from "../../../shared/domain/models.js"
 import { sanitizeQuestionForAi } from "../../../features/ai/domain/ai-question-sanitizer.js"
 import { CodexCliAiProvider } from "./codex-cli-ai.js"
 
@@ -201,6 +201,16 @@ function toAiQuestion(question: QuizQuestionRecord): Record<string, unknown> {
   return sanitizeQuestionForAi(question)
 }
 
+function withLatexInstruction(question: QuizQuestionRecord, instructions?: string) {
+  const instruction = question.aiInstruction
+  if (!instruction || typeof instruction !== "object" || !("useLatex" in instruction) || instruction.useLatex !== true)
+    return instructions
+  const source = "ignoreImage" in instruction && instruction.ignoreImage === true
+    ? "Use the source question text and honor Ignore image."
+    : "Use the source question text and inspect the referenced quiz images when needed."
+  return [instructions, `${source} Prefer renderable LaTeX for mathematical notation. Transcribe readable mathematical expressions from images into LaTeX when they can be reproduced faithfully. Keep images that contain essential diagrams or unclear content. Preserve original values and use QuizBuilder formatting helpers for dynamic expressions.`].filter(Boolean).join("\n\n")
+}
+
 export class LocalAiService {
   private readonly service: GetGoDynamicQuestionAiService
   private readonly codexService: GetGoDynamicQuestionAiService
@@ -219,12 +229,53 @@ export class LocalAiService {
 
   async createDynamicQuestionProposal(input: { question: QuizQuestionRecord; context?: Record<string, unknown>; instructions?: string; provider?: "openai" | "codex-cli" }): Promise<DynamicQuestionProposalResult> {
     const service = input.provider === "codex-cli" ? this.codexService : this.service
-    return service.createProposal({ question: toAiQuestion(input.question), context: input.context, instructions: input.instructions })
+    return service.createProposal({ question: toAiQuestion(input.question), context: input.context, instructions: withLatexInstruction(input.question, input.instructions) })
   }
 
   async fixDynamicQuestion(input: { originalQuestion: QuizQuestionRecord; currentCode: NonNullable<QuizQuestionRecord["advancedDynamic"]>; currentSummary: GetGoDynamicQuestionSummary; context?: Record<string, unknown>; diagnostics?: string[]; instructions: string; provider?: "openai" | "codex-cli" }): Promise<DynamicQuestionFixResult> {
     const { paramsGeneratorTs, questionGeneratorTs, originParamsTs, explanationGeneratorTs } = input.currentCode
     const service = input.provider === "codex-cli" ? this.codexService : this.service
-    return service.fixProposal({ originalQuestion: toAiQuestion(input.originalQuestion), currentCode: { paramsGeneratorTs, questionGeneratorTs, originParamsTs, explanationGeneratorTs }, currentSummary: input.currentSummary, context: input.context, diagnostics: input.diagnostics, instructions: input.instructions })
+    return service.fixProposal({ originalQuestion: toAiQuestion(input.originalQuestion), currentCode: { paramsGeneratorTs, questionGeneratorTs, originParamsTs, explanationGeneratorTs }, currentSummary: input.currentSummary, context: input.context, diagnostics: input.diagnostics, instructions: withLatexInstruction(input.originalQuestion, input.instructions) ?? input.instructions })
+  }
+
+  async answerStaticQuestion(input: { question: QuizQuestionRecord; context?: Record<string, unknown>; imagePaths?: string[] }): Promise<StaticQuestionAnswerResult> {
+    const response = await this.codexProvider.generate({
+      promptCacheKey: "getgo-static-answer-v1",
+      systemPrompt: `Solve the supplied quiz question accurately. Inspect every attached image because it may contain essential question data. Return the correct existing choice key when the question has choices; otherwise return the exact answer value. Write a concise, self-contained explanation in both English and Vietnamese. Do not change the wording or choices and do not return Markdown.`,
+      payload: {
+        task: "answer-static-question",
+        currentDate: new Date().toISOString().slice(0, 10),
+        administratorInstructions: "Solve the question and provide bilingual explanations.",
+        question: toAiQuestion(input.question),
+        context: { ...(input.context ?? {}), imagePaths: input.imagePaths ?? [] },
+      },
+      outputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["correctChoice", "correctValue", "explanation"],
+        properties: {
+          correctChoice: { type: "string", description: "Existing choice key, or an empty string for a non-choice answer." },
+          correctValue: { type: "string", description: "The solved answer value as plain text." },
+          explanation: {
+            type: "object",
+            additionalProperties: false,
+            required: ["en", "vi"],
+            properties: { en: { type: "string" }, vi: { type: "string" } },
+          },
+        },
+      },
+    })
+    const value = response.output as Partial<StaticQuestionAnswerResult>
+    const explanation = value.explanation
+    if (typeof value.correctChoice !== "string" || typeof value.correctValue !== "string"
+      || !explanation || typeof explanation.en !== "string" || typeof explanation.vi !== "string"
+      || !explanation.en.trim() || !explanation.vi.trim())
+      throw new Error("AI returned an incomplete answer proposal.")
+    return {
+      correctChoice: value.correctChoice.trim(),
+      correctValue: value.correctValue.trim(),
+      explanation: { en: explanation.en.trim(), vi: explanation.vi.trim() },
+      model: response.model,
+    }
   }
 }

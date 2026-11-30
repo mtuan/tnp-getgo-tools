@@ -26,6 +26,7 @@ type Copy = InlineQuestionEditorCopy & MatchDetailsCopy & {
   originalContentDifferentDescription: string; englishLanguage: string; vietnameseLanguage: string;
   originalContentPresentationMatchedDescription: string;
   aiInstruction: string; aiInstructionDescription: string; aiInstructionPlaceholder: string;
+  aiInstructionUseLatex: string; aiInstructionUseLatexDescription: string;
   aiInstructionSave: string; aiInstructionClear: string;
   aiInstructionIgnoreImage: string; aiInstructionIgnoreImageDescription: string;
   aiInstructionFixTranslation: string; aiInstructionFixTranslationDescription: string;
@@ -63,6 +64,7 @@ export function QuizDynamicReviewPanel({ locale, record, generated, staticQuesti
   const [instructionDraft, setInstructionDraft] = useState(record.aiInstruction?.text ?? "");
   const [instructionIgnoreImage, setInstructionIgnoreImage] = useState(Boolean(record.aiInstruction?.ignoreImage));
   const [instructionFixTranslation, setInstructionFixTranslation] = useState(Boolean(record.aiInstruction?.fixTranslation));
+  const [instructionUseLatex, setInstructionUseLatex] = useState(Boolean(record.aiInstruction?.useLatex));
   const [instructionSaving, setInstructionSaving] = useState(false);
   useEffect(() => {
     setInlineDraft(null); setCodeDraft(null); setDraftPreview(null); setDraftPreviewMode(null); setDraftJobId(null); setError(null);
@@ -70,12 +72,14 @@ export function QuizDynamicReviewPanel({ locale, record, generated, staticQuesti
     setInstructionDraft(record.aiInstruction?.text ?? "");
     setInstructionIgnoreImage(Boolean(record.aiInstruction?.ignoreImage));
     setInstructionFixTranslation(Boolean(record.aiInstruction?.fixTranslation));
+    setInstructionUseLatex(Boolean(record.aiInstruction?.useLatex));
   }, [record.question_no]);
   useEffect(() => {
     setInstructionDraft(record.aiInstruction?.text ?? "");
     setInstructionIgnoreImage(Boolean(record.aiInstruction?.ignoreImage));
     setInstructionFixTranslation(Boolean(record.aiInstruction?.fixTranslation));
-  }, [record.aiInstruction?.text, record.aiInstruction?.ignoreImage, record.aiInstruction?.fixTranslation]);
+    setInstructionUseLatex(Boolean(record.aiInstruction?.useLatex));
+  }, [record.aiInstruction?.text, record.aiInstruction?.ignoreImage, record.aiInstruction?.fixTranslation, record.aiInstruction?.useLatex]);
   useEffect(() => {
     if (busyMode !== "ai") { setAiElapsed(0); return; }
     const startedAt = Date.now();
@@ -191,10 +195,13 @@ export function QuizDynamicReviewPanel({ locale, record, generated, staticQuesti
   const savedInstruction = record.aiInstruction?.text?.trim() ?? "";
   const savedIgnoreImage = Boolean(record.aiInstruction?.ignoreImage);
   const savedFixTranslation = Boolean(record.aiInstruction?.fixTranslation);
+  const savedUseLatex = Boolean(record.aiInstruction?.useLatex);
+  const hasDraftInstruction = Boolean(instructionDraft.trim() || instructionIgnoreImage || instructionFixTranslation || instructionUseLatex);
   const hasAiInstruction = Boolean(record.aiInstruction);
   const instructionChanged = instructionDraft.trim() !== savedInstruction
     || instructionIgnoreImage !== savedIgnoreImage
-    || instructionFixTranslation !== savedFixTranslation;
+    || instructionFixTranslation !== savedFixTranslation
+    || instructionUseLatex !== savedUseLatex;
   return <section className="quiz-review-panel">
     <DynamicQuestionAi headless regenerateRequest={regenerateRequest}
       onBusyChange={(busy) => setBusyMode((current) => busy ? "ai" : current === "ai" ? null : current)}
@@ -217,7 +224,7 @@ export function QuizDynamicReviewPanel({ locale, record, generated, staticQuesti
           const saveInstruction = async (event: FormEvent) => {
             event.preventDefault();
             const text = instructionDraft.trim();
-            if ((!text && !instructionIgnoreImage && !instructionFixTranslation) || !instructionChanged || instructionSaving) return;
+            if (!hasDraftInstruction || !instructionChanged || instructionSaving) return;
             setInstructionSaving(true);
             try {
               await onSaveAiInstruction({
@@ -226,6 +233,7 @@ export function QuizDynamicReviewPanel({ locale, record, generated, staticQuesti
                   ...(text ? { text } : {}),
                   ...(instructionIgnoreImage ? { ignoreImage: true } : {}),
                   ...(instructionFixTranslation ? { fixTranslation: "static-first" as const } : {}),
+                  ...(instructionUseLatex ? { useLatex: true } : {}),
                   updatedAt: new Date().toISOString(),
                 },
               });
@@ -245,6 +253,7 @@ export function QuizDynamicReviewPanel({ locale, record, generated, staticQuesti
               setInstructionDraft("");
               setInstructionIgnoreImage(false);
               setInstructionFixTranslation(false);
+              setInstructionUseLatex(false);
               close();
             } catch {
               // The save owner reports the localized error toast.
@@ -262,18 +271,22 @@ export function QuizDynamicReviewPanel({ locale, record, generated, staticQuesti
             }, {
               name: "fixTranslation", type: "toggle", presentation: "row",
               label: copy.aiInstructionFixTranslation, helper: copy.aiInstructionFixTranslationDescription,
-            }]} values={{ instruction: instructionDraft, ignoreImage: instructionIgnoreImage, fixTranslation: instructionFixTranslation }} autoFocus
+            }, {
+              name: "useLatex", type: "toggle", presentation: "row",
+              label: copy.aiInstructionUseLatex, helper: copy.aiInstructionUseLatexDescription,
+            }]} values={{ instruction: instructionDraft, ignoreImage: instructionIgnoreImage, fixTranslation: instructionFixTranslation, useLatex: instructionUseLatex }} autoFocus
               onChange={(name, value) => {
                 if (name === "ignoreImage") setInstructionIgnoreImage(Boolean(value));
                 else if (name === "fixTranslation") setInstructionFixTranslation(Boolean(value));
+                else if (name === "useLatex") setInstructionUseLatex(Boolean(value));
                 else setInstructionDraft(String(value ?? ""));
               }} />
             <small>{copy.aiInstructionDescription}</small>
             <div className="question-ai-instruction-actions">
               {hasAiInstruction && <ui.Button type="button" variant="outline" color="danger" disabled={instructionSaving} onClick={() => void clearInstruction()}>{copy.aiInstructionClear}</ui.Button>}
               <span />
-              <ui.Button type="button" variant="outline" color="neutral" disabled={instructionSaving} onClick={() => { setInstructionDraft(savedInstruction); setInstructionIgnoreImage(savedIgnoreImage); setInstructionFixTranslation(savedFixTranslation); close(true); }}>{copy.cancelEdit}</ui.Button>
-              <ui.Button type="submit" variant="solid" color="primary" loading={instructionSaving} disabled={(!instructionDraft.trim() && !instructionIgnoreImage && !instructionFixTranslation) || !instructionChanged}>{copy.aiInstructionSave}</ui.Button>
+              <ui.Button type="button" variant="outline" color="neutral" disabled={instructionSaving} onClick={() => { setInstructionDraft(savedInstruction); setInstructionIgnoreImage(savedIgnoreImage); setInstructionFixTranslation(savedFixTranslation); setInstructionUseLatex(savedUseLatex); close(true); }}>{copy.cancelEdit}</ui.Button>
+              <ui.Button type="submit" variant="solid" color="primary" loading={instructionSaving} disabled={!hasDraftInstruction || !instructionChanged}>{copy.aiInstructionSave}</ui.Button>
             </div>
           </form>;
         }}</ui.Popover>
