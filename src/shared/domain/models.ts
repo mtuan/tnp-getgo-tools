@@ -294,6 +294,8 @@ export interface ContestQuizQuestionRecord extends QuestionRecordBase {
   aiInstruction?: {
     text?: string;
     ignoreImage?: boolean;
+    /** Prefer existing static Vietnamese; translate only fields that are missing. */
+    fixTranslation?: "static-first";
     updatedAt: string;
   };
   text_en?: unknown;

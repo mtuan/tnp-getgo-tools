@@ -602,6 +602,7 @@ test("v2 publishing excludes editor feedback", () => {
     aiInstruction: {
       text: "Preserve the original answer while varying the operands.",
       ignoreImage: true,
+      fixTranslation: "static-first",
       updatedAt: "2026-08-06T00:00:00.000Z",
     },
   });

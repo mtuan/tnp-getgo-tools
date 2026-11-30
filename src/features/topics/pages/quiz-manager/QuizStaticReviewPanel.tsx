@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { Pencil, Save, SlidersHorizontal, X } from "lucide-react";
+import { Pencil, RefreshCw, Save, SlidersHorizontal, X } from "lucide-react";
 import type { ContestQuizQuestionRecord } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
 import type { GeneratedQuestion } from "../../../quiz-editor/components/question-service";
 import { QuizReviewToggle } from "./QuizReviewToggle";
 import { QuestionInlinePreviewEditor, type InlineQuestionEditorCopy } from "./QuestionInlinePreviewEditor";
+import { reflectDynamicIntoExistingStaticFields } from "../../../quiz-editor/domain/reflect-dynamic-static-fields";
 
 type StaticReviewCopy = InlineQuestionEditorCopy & {
   staticQuestion: string;
@@ -15,12 +16,14 @@ type StaticReviewCopy = InlineQuestionEditorCopy & {
   discardInlineEdit: string;
   saveInlineEdit: string;
   advancedEdit: string;
+  reflectDynamicQuestion: string;
 };
 
 export function QuizStaticReviewPanel({
   locale,
   record,
   preview,
+  dynamicPreview,
   manifestPath,
   hasSourcePdf,
   supportedLanguages,
@@ -34,6 +37,7 @@ export function QuizStaticReviewPanel({
   locale: "en" | "vi";
   record: ContestQuizQuestionRecord;
   preview: GeneratedQuestion;
+  dynamicPreview?: GeneratedQuestion;
   manifestPath: string;
   hasSourcePdf: boolean;
   supportedLanguages: Array<"en" | "vi">;
@@ -52,6 +56,15 @@ export function QuizStaticReviewPanel({
     setError(null);
   }, [record.question_no]);
   const dirty = Boolean(draft && JSON.stringify(draft) !== JSON.stringify(record));
+  const reflectDynamic = () => {
+    if (!dynamicPreview) return;
+    setDraft((current) => reflectDynamicIntoExistingStaticFields(
+      record,
+      current ?? structuredClone(record),
+      dynamicPreview.question,
+    ));
+    setError(null);
+  };
   const save = async (next: ContestQuizQuestionRecord) => {
     setSaving(true);
     setError(null);
@@ -72,6 +85,7 @@ export function QuizStaticReviewPanel({
           {draft ? (
             <>
               <ui.Button variant="icon" title={copy.discardInlineEdit} aria-label={copy.discardInlineEdit} icon={<X size={16} />} disabled={saving} onClick={() => { setDraft(null); setError(null); }} />
+              <ui.Button variant="icon" title={copy.reflectDynamicQuestion} aria-label={copy.reflectDynamicQuestion} icon={<RefreshCw size={16} />} disabled={saving || !dynamicPreview} onClick={reflectDynamic} />
               <ui.Button variant="icon" title={copy.advancedEdit} aria-label={copy.advancedEdit} icon={<SlidersHorizontal size={16} />} disabled={saving} onClick={() => onAdvancedEdit(draft)} />
               <ui.Button variant="icon" color="primary" title={copy.saveInlineEdit} aria-label={copy.saveInlineEdit} icon={<Save size={16} />} loading={saving} disabled={!dirty} onClick={() => void save(draft)} />
             </>

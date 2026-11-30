@@ -13,6 +13,7 @@ export type CompareCopy = {
   generateQuestion: string;
   reflectStaticQuestion: string;
   reflectStaticFailed: string;
+  reflectDynamicQuestion: string;
   editQuestion: string;
   editAction: string;
   questionLabel: string;
@@ -114,6 +115,8 @@ export type CompareCopy = {
   aiInstructionSaveFailed: string;
   aiInstructionIgnoreImage: string;
   aiInstructionIgnoreImageDescription: string;
+  aiInstructionFixTranslation: string;
+  aiInstructionFixTranslationDescription: string;
 };
 type PreviewResult = {
   record: ContestQuizQuestionRecord;
@@ -326,6 +329,7 @@ export function QuizCompareTab({
             locale={locale}
             record={activePreview.record}
             preview={activePreview.staticGenerated}
+            dynamicPreview={activePreview.generatedMode === "original" ? activePreview.generated : undefined}
             manifestPath={manifestPath}
             hasSourcePdf={hasSourcePdf}
             supportedLanguages={supportedLanguages}
