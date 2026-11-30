@@ -4,6 +4,7 @@ import {
   questionContentDifferences,
   questionContentMatchResult,
   questionContentMatches,
+  normalizedRawRenderedText,
   type ComparableQuestion,
 } from "../src/features/quiz-editor/domain/question-comparison";
 
@@ -136,6 +137,25 @@ test("an English mismatch is not a partial match when static Vietnamese is unava
     { english: false, vietnamese: false },
   );
   assert.equal(questionContentMatches(dynamicBilingual, staticEnglishOnly, identity), false);
+});
+
+test("latex presentation-only changes are a partial raw-render match", () => {
+  const numeral = (value: string) => `#math:${JSON.stringify({ latex: `\\overline{${value}}`, inline: true })}#`;
+  const staticQuestion: ComparableQuestion = {
+    ...baseQuestion,
+    text_en: "It is known that ab is a 2-digit number. The number ab1 follows it.",
+    text_vn: undefined,
+  };
+  const dynamicQuestion: ComparableQuestion = {
+    ...baseQuestion,
+    text_en: `It is known that ${numeral("ab")} is a 2-digit number. The number ${numeral("ab1")} follows it.`,
+  };
+  assert.equal(normalizedRawRenderedText(dynamicQuestion.text_en), staticQuestion.text_en);
+  assert.deepEqual(
+    questionContentMatchResult(dynamicQuestion, staticQuestion, identity),
+    { english: false, vietnamese: false, presentationOnly: true },
+  );
+  assert.equal(questionContentMatches(dynamicQuestion, staticQuestion, identity), false);
 });
 
 test("localized matches require the shared answer and media to match", () => {

@@ -28,6 +28,7 @@ export function ActionMenu({
   variant = "outline",
   color = "neutral",
   iconOnly = false,
+  compact = false,
   buttonClassName = "",
   triggerIcon,
   triggerTabIndex,
@@ -38,6 +39,7 @@ export function ActionMenu({
   variant?: ButtonVariant;
   color?: ButtonColor;
   iconOnly?: boolean;
+  compact?: boolean;
   buttonClassName?: string;
   triggerIcon?: ReactNode;
   triggerTabIndex?: number;
@@ -49,8 +51,8 @@ export function ActionMenu({
     color,
     disabled,
     tabIndex: triggerTabIndex,
-    "aria-label": iconOnly ? label : undefined,
-    title: iconOnly ? label : undefined,
+    "aria-label": iconOnly || compact ? label : undefined,
+    title: iconOnly || compact ? label : undefined,
     "aria-haspopup": "menu" as const,
     "aria-controls": menuId,
     "aria-expanded": dropdown.open,
@@ -67,6 +69,10 @@ export function ActionMenu({
     <div className="ui-action-menu-trigger" ref={dropdown.ref}>
       {iconOnly ? (
         <TableActionButton {...triggerProps} variant={variant} icon={triggerIcon ?? <MoreHorizontal />} />
+      ) : compact ? (
+        <Button {...triggerProps} variant={variant} icon={triggerIcon ?? <MoreHorizontal />}>
+          <ChevronDown size={14} />
+        </Button>
       ) : (
         <Button {...triggerProps} variant={variant}>
           {triggerIcon}

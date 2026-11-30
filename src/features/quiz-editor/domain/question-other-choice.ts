@@ -28,6 +28,9 @@ function searchableChoiceText(value: unknown): string {
 export function detectOtherChoiceKey(answer: ChoiceAnswer): string | undefined {
   const choices = answer.choices;
   if (!choices || typeof choices !== "object" || Array.isArray(choices)) return undefined;
+  const currentKey = typeof answer.otherChoiceKey === "string" && answer.otherChoiceKey in choices
+    ? answer.otherChoiceKey
+    : undefined;
   const candidates = Object.entries(choices)
     .filter(([, value]) => {
       const text = searchableChoiceText(value);
@@ -35,9 +38,9 @@ export function detectOtherChoiceKey(answer: ChoiceAnswer): string | undefined {
     })
     .map(([key]) => key);
   if (candidates.length === 1) return candidates[0];
-  return typeof answer.otherChoiceKey === "string" && candidates.includes(answer.otherChoiceKey)
-    ? answer.otherChoiceKey
-    : undefined;
+  if (candidates.length > 1)
+    return currentKey && candidates.includes(currentKey) ? currentKey : undefined;
+  return currentKey;
 }
 
 export function normalizeOtherChoiceAnswer<T extends ChoiceAnswer>(answer: T): T {

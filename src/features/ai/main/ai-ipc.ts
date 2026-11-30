@@ -71,6 +71,11 @@ export function registerAiIpc(ipcMain: IpcMain, localAi: LocalAiService, jobs: A
     if (typeof id !== "string") throw new Error("Invalid dynamic question AI job ID.");
     return questionJobs.get(id);
   });
+  ipcMain.handle("ai:question-job:resolve-draft", (_event, id: unknown, resolution: unknown) => {
+    if (typeof id !== "string" || !(["saved", "discarded"] as unknown[]).includes(resolution))
+      throw new Error("Invalid dynamic question AI draft resolution.");
+    return questionJobs.resolveDraft(id, resolution as "saved" | "discarded");
+  });
   ipcMain.handle("ai-migration:start", (_event, input: unknown) => {
     if (!input || typeof input !== "object") throw new Error("Invalid AI migration job.");
     const value = input as Record<string, unknown>;

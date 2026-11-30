@@ -466,6 +466,19 @@ export function renderQuizOverview(context: QuizOverviewContext) {
             sharedCode={quiz.sharedCode}
             supportedLanguages={quiz.supportedLanguages ?? ["en", "vi"]}
             copy={compareCopy}
+            aiContext={{
+              topicId: quiz.contest,
+              quizId: quiz.id,
+              title: quiz.title,
+              year: quiz.year,
+              grade: quiz.grade,
+              round: quiz.round,
+            }}
+            dynamicEditRoute={(record) =>
+              `/v2/topics/content/${encodeURIComponent(quiz.contest)}`
+              + `/quizzes/${encodeURIComponent(quiz.id)}`
+              + `/${encodeURIComponent(questionRouteId(record))}/dynamic`
+            }
             onToggleReviewed={async (record, stage, reviewed) => {
               const currentStages = record.reviewStages ?? {
                 static: record.status === "verified",

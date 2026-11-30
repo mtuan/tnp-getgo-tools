@@ -165,6 +165,7 @@ export function AdvancedQuestionEditor({
   aiLeadingActions,
   aiTrailingActions,
   aiRoute,
+  onAiDraftJobChange,
 }: {
   record: ContestQuizQuestionRecord;
   path: string;
@@ -185,6 +186,7 @@ export function AdvancedQuestionEditor({
   aiLeadingActions?: ReactNode;
   aiTrailingActions?: ReactNode;
   aiRoute?: string;
+  onAiDraftJobChange?(jobId: string): void;
 }) {
   const compareCopy = (locale === "vi" ? vi : en).quizCompare;
   const [errors, setErrors] = useState<GenerationErrorDetail[]>([]);
@@ -528,6 +530,7 @@ export function AdvancedQuestionEditor({
       )}
       onApply={applyAiChanges}
       onHistoryOpen={() => setAiHistoryOpen(true)}
+      onDraftJobChange={onAiDraftJobChange}
       promptless={aiPromptless}
       leadingActions={aiLeadingActions}
       trailingActions={aiTrailingActions}

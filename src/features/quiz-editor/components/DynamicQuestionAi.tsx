@@ -58,6 +58,22 @@ const builder = createDynamicQuestionBuildService({
 });
 const elapsedLabel = (seconds: number) =>
   `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+export function DynamicQuestionAiProcessing({
+  label,
+  elapsed,
+  onCancel,
+}: {
+  label: string;
+  elapsed: number;
+  onCancel?(): void;
+}) {
+  return <div className="ai-generator-processing">
+    <span className="mini-spinner" />
+    <strong>{label}</strong>
+    <time>{elapsedLabel(elapsed)}</time>
+    {onCancel && <ui.Button color="danger" onClick={onCancel}>Cancel</ui.Button>}
+  </div>;
+}
 const hasExplanationContent = (value: unknown): boolean => {
   if (typeof value === "string") return value.trim().length > 0;
   if (Array.isArray(value)) return value.some(hasExplanationContent);
@@ -152,6 +168,10 @@ export function DynamicQuestionAi({
   leadingActions,
   trailingActions,
   route,
+  headless = false,
+  regenerateRequest = 0,
+  onBusyChange,
+  onDraftJobChange,
 }: {
   record: ContestQuizQuestionRecord;
   context: Record<string, unknown>;
@@ -167,6 +187,10 @@ export function DynamicQuestionAi({
   leadingActions?: ReactNode;
   trailingActions?: ReactNode;
   route: string;
+  headless?: boolean;
+  regenerateRequest?: number;
+  onBusyChange?(busy: boolean): void;
+  onDraftJobChange?(jobId: string): void;
 }) {
   const toast = useToast();
   const previewCopy = (locale === "vi" ? vi : en).aiFixPreview;
@@ -204,6 +228,7 @@ export function DynamicQuestionAi({
   const requestInFlight = useRef(false);
   const activeJobId = useRef<string | null>(null);
   const handledJobIds = useRef(new Set<string>());
+  const handledRegenerateRequest = useRef(regenerateRequest);
   useEffect(
     () => () => {
       requestVersion.current += 1;
@@ -219,9 +244,10 @@ export function DynamicQuestionAi({
     const requestedJobId = url.searchParams.get("aiJob");
     const version = ++requestVersion.current;
     void (async () => {
-      const jobId = requestedJobId ?? (await window.getgo.getDynamicQuestionAiJobs()).jobs.find((job) =>
-        ["queued", "running"].includes(job.status) && job.input.route === url.pathname
-      )?.id;
+      const jobs = (await window.getgo.getDynamicQuestionAiJobs()).jobs;
+      const jobId = requestedJobId
+        ?? jobs.find((job) => ["queued", "running"].includes(job.status) && job.input.route === url.pathname)?.id
+        ?? jobs.find((job) => job.status === "completed" && job.draftStatus === "pending" && job.input.route === url.pathname)?.id;
       if (!jobId || handledJobIds.current.has(jobId)) return;
       handledJobIds.current.add(jobId);
       activeJobId.current = jobId;
@@ -245,6 +271,7 @@ export function DynamicQuestionAi({
           version,
           job.operation === "regenerate",
         );
+      onDraftJobChange?.(job.id);
       toast.show({
         title: job.operation === "fix" ? editorCopy.aiFixLoaded : editorCopy.aiProposalLoaded,
         description: editorCopy.aiDraftResultDescription,
@@ -287,6 +314,15 @@ export function DynamicQuestionAi({
     );
     return () => window.clearInterval(timer);
   }, [busy]);
+  useEffect(() => {
+    onBusyChange?.(busy);
+  }, [busy, onBusyChange]);
+  useEffect(() => {
+    if (!regenerateRequest || regenerateRequest === handledRegenerateRequest.current)
+      return;
+    handledRegenerateRequest.current = regenerateRequest;
+    void submit(undefined, true);
+  }, [regenerateRequest]);
   useEffect(() => {
     const input = instructionsRef.current;
     if (!input) return;
@@ -518,6 +554,7 @@ export function DynamicQuestionAi({
         clearLastAiAttempt(attemptStorageKey);
         setLastAttemptError(null);
       }
+      onDraftJobChange?.(completed.id);
       setInstructions("");
     } catch (cause) {
       if (version !== requestVersion.current) return;
@@ -632,6 +669,7 @@ export function DynamicQuestionAi({
             : "aiRequestFix"
       ]
     : "";
+  if (headless) return null;
   return (
     <ui.Panel
       className={`ai-generator-panel ai-generator-compact ${busy ? "is-processing" : ""}`}
@@ -641,20 +679,15 @@ export function DynamicQuestionAi({
         onSubmit={withinForm ? undefined : submit}
       >
         {busy ? (
-          <div className="ai-generator-processing">
-            <span className="mini-spinner" />
-            <strong>
-              {mode === "generate"
-                ? "Generating question code…"
-                : regenerationIntent
-                  ? "Regenerating question code…"
+          <DynamicQuestionAiProcessing
+            label={mode === "generate"
+              ? "Generating question code…"
+              : regenerationIntent
+                ? "Regenerating question code…"
                 : "Fixing question code…"}
-            </strong>
-            <time>{elapsedLabel(elapsed)}</time>
-            <ui.Button color="danger" onClick={cancel}>
-              Cancel
-            </ui.Button>
-          </div>
+            elapsed={elapsed}
+            onCancel={cancel}
+          />
         ) : (
           <>
             <div className="ai-generator-input-row">

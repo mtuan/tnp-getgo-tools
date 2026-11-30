@@ -1,5 +1,6 @@
 import { staticAnswerType } from "./answer-types.js";
 import { displayQuestionValue } from "./question-value-display.js";
+import { parseMathText } from "@tnp/getgo-logics/quiz-builder";
 
 type ChoiceFormatter = (answer: object, value: unknown) => unknown;
 
@@ -34,26 +35,49 @@ export function renderedTextMatches(left: unknown, right: unknown): boolean {
   return normalizedRenderedText(left) === normalizedRenderedText(right);
 }
 
+function rawLatexValue(latex: string): string {
+  let value = latex;
+  let previous = "";
+  while (value !== previous) {
+    previous = value;
+    value = value.replace(/\\(?:overline|underline|mathrm|mathbf|mathit|mathsf|mathtt|text)\s*\{([^{}]*)\}/g, "$1");
+  }
+  return value.replace(/[{}]/g, "").replace(/\\[,;! ]/g, "").trim();
+}
+
+/** Flattens non-semantic math presentation while retaining the rendered value. */
+export function normalizedRawRenderedText(value: unknown): string {
+  return parseMathText(displayQuestionValue(value)).map((segment) => {
+    if (segment.type === "math") return rawLatexValue(segment.value.latex);
+    if (segment.type === "markdown") return segment.value.markdown;
+    return segment.value;
+  }).join("")
+    .replace(/\r\n?/g, "\n")
+    .replace(/[ \t]+(?=\n|$)/g, "")
+    .trim();
+}
+
 function normalizedAsset(reference: unknown): string {
   return normalizedRenderedText(reference).split(/[?#]/, 1)[0] ?? "";
 }
 
-function normalizedValue(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(normalizedValue);
+function normalizedValue(value: unknown, normalizeText = normalizedRenderedText): unknown {
+  if (Array.isArray(value)) return value.map((child) => normalizedValue(child, normalizeText));
   if (value && typeof value === "object") {
     return Object.fromEntries(
       Object.entries(value)
         .filter(([, child]) => child !== undefined && typeof child !== "function")
         .sort(([left], [right]) => left.localeCompare(right))
-        .map(([key, child]) => [key, normalizedValue(child)]),
+        .map(([key, child]) => [key, normalizedValue(child, normalizeText)]),
     );
   }
-  return normalizedRenderedText(value);
+  return normalizeText(value);
 }
 
 function comparableAnswer(
   question: ComparableQuestion,
   formatChoice: ChoiceFormatter,
+  normalizeText = normalizedRenderedText,
 ): Record<string, unknown> {
   const answer = question.answer;
   const type = staticAnswerType(
@@ -66,21 +90,22 @@ function comparableAnswer(
           label,
           normalizedValue(
             label === answer.otherChoiceKey ? value : formatChoice(answer, value),
+            normalizeText,
           ),
         ]),
       )
     : undefined;
   return {
     type,
-    correct: normalizedValue(answer.correct),
+    correct: normalizedValue(answer.correct, normalizeText),
     ...(choices ? { choices } : {}),
     ...(answer.otherChoiceKey ? { otherChoiceKey: answer.otherChoiceKey } : {}),
     ...(type === "multiple_answer"
       ? { separator: answer.separator || ";" }
       : {}),
-    ...(answer.unit ? { unit: normalizedRenderedText(answer.unit) } : {}),
+    ...(answer.unit ? { unit: normalizeText(answer.unit) } : {}),
     ...(answer.solutionRequired === true ? { solutionRequired: true } : {}),
-    ...(answer.inputs ? { inputs: normalizedValue(answer.inputs) } : {}),
+    ...(answer.inputs ? { inputs: normalizedValue(answer.inputs, normalizeText) } : {}),
   };
 }
 
@@ -101,6 +126,7 @@ export function questionContentMatches(
 export interface QuestionContentMatchResult {
   english: boolean;
   vietnamese: boolean;
+  presentationOnly?: boolean;
 }
 
 export type QuestionContentDifference = {
@@ -169,14 +195,35 @@ export function questionContentMatchResult(
     && normalizedRenderedText(dynamicQuestion.text_en) === staticEnglish;
   const vietnameseMatches = commonMatches
     && normalizedRenderedText(dynamicQuestion.text_vn) === staticVietnamese;
+  let exact: QuestionContentMatchResult;
   if (staticEnglish && !staticVietnamese)
-    return { english: englishMatches, vietnamese: englishMatches };
-  if (!staticEnglish && staticVietnamese)
-    return { english: vietnameseMatches, vietnamese: vietnameseMatches };
-  if (!staticEnglish && !staticVietnamese)
-    return { english: commonMatches, vietnamese: commonMatches };
-  return {
+    exact = { english: englishMatches, vietnamese: englishMatches };
+  else if (!staticEnglish && staticVietnamese)
+    exact = { english: vietnameseMatches, vietnamese: vietnameseMatches };
+  else if (!staticEnglish && !staticVietnamese)
+    exact = { english: commonMatches, vietnamese: commonMatches };
+  else exact = {
     english: englishMatches,
     vietnamese: vietnameseMatches,
   };
+  if (exact.english && exact.vietnamese) return exact;
+
+  const rawCommon = (question: ComparableQuestion) => ({
+    images: (question.image_datas ?? []).map(normalizedAsset),
+    answer: comparableAnswer(question, formatChoice, normalizedRawRenderedText),
+  });
+  const rawCommonMatches = JSON.stringify(rawCommon(dynamicQuestion))
+    === JSON.stringify(rawCommon(staticQuestion));
+  const rawEnglishMatches = rawCommonMatches
+    && normalizedRawRenderedText(dynamicQuestion.text_en) === normalizedRawRenderedText(staticQuestion.text_en);
+  const rawVietnameseMatches = rawCommonMatches
+    && normalizedRawRenderedText(dynamicQuestion.text_vn) === normalizedRawRenderedText(staticQuestion.text_vn);
+  const presentationOnly = staticEnglish && !staticVietnamese
+    ? rawEnglishMatches
+    : !staticEnglish && staticVietnamese
+      ? rawVietnameseMatches
+      : !staticEnglish && !staticVietnamese
+        ? rawCommonMatches
+        : rawEnglishMatches && rawVietnameseMatches;
+  return presentationOnly ? { ...exact, presentationOnly: true } : exact;
 }

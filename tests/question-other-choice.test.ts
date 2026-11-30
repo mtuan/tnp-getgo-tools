@@ -22,6 +22,32 @@ test("repairs a missing or incorrect otherChoiceKey", () => {
   );
 });
 
+test("preserves an explicitly selected valid other choice", () => {
+  assert.equal(
+    normalizeOtherChoiceAnswer({
+      choices: { A: "Aaron", B: "Bertha", C: "Cindy", D: "None of them" },
+      otherChoiceKey: "D",
+    }).otherChoiceKey,
+    "D",
+  );
+  assert.equal(
+    normalizeOtherChoiceAnswer({
+      choices: { A: "Alpha", D: "A custom fallback" },
+      otherChoiceKey: "D",
+    }).otherChoiceKey,
+    "D",
+  );
+});
+
+test("does not infer an other choice from unregistered text", () => {
+  assert.equal(
+    normalizeOtherChoiceAnswer({
+      choices: { A: "Aaron", B: "Bertha", C: "Cindy", D: "None of them" },
+    }).otherChoiceKey,
+    undefined,
+  );
+});
+
 test("does not guess when catch-all detection is ambiguous", () => {
   const answer = { choices: { D: "All of the above", E: "None of the above" } };
   assert.equal(detectOtherChoiceKey(answer), undefined);

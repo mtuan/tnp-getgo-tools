@@ -11,6 +11,7 @@ export type MatchCopy = {
   originalContentDifferentDescription: string;
   englishLanguage: string;
   vietnameseLanguage: string;
+  originalContentPresentationMatchedDescription: string;
 };
 
 export function QuestionMatchIndicator({ result, copy, onClick }: {
@@ -21,13 +22,15 @@ export function QuestionMatchIndicator({ result, copy, onClick }: {
   if (!result) return null;
   const state = result.english && result.vietnamese
     ? "full"
-    : result.english || result.vietnamese
+    : result.english || result.vietnamese || result.presentationOnly
       ? "partial"
       : "none";
   const language = result.english ? copy.englishLanguage : copy.vietnameseLanguage;
   const description = state === "full"
     ? copy.originalContentMatchedDescription
-    : state === "partial"
+    : result.presentationOnly
+      ? copy.originalContentPresentationMatchedDescription
+      : state === "partial"
       ? copy.originalContentPartiallyMatchedDescription.replace("{language}", language)
       : copy.originalContentDifferentDescription;
   const label = state === "full"

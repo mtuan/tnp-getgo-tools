@@ -49,6 +49,7 @@ export function V2DynamicQuestionEditPage({
   const [originalPreviewRevision, setOriginalPreviewRevision] = useState(0);
   const [previewImageReference, setPreviewImageReference] = useState<string | null>(null);
   const [addImagesOpen, setAddImagesOpen] = useState(false);
+  const [aiDraftJobId, setAiDraftJobId] = useState<string | null>(null);
 
   const reviewRoute = routeInfo
     ? `/v2/topics/content/${encodeURIComponent(routeInfo.topicId)}/quizzes/${encodeURIComponent(routeInfo.quizId)}${loaded
@@ -67,6 +68,7 @@ export function V2DynamicQuestionEditPage({
     setError(null);
     setPreviewImageReference(null);
     setAddImagesOpen(false);
+    setAiDraftJobId(null);
     void loadV2QuestionEdit({
       routeInfo,
       locale,
@@ -126,6 +128,9 @@ export function V2DynamicQuestionEditPage({
         candidate,
       );
       const saved = toManagerQuestion(stored) as ContestQuizQuestionRecord;
+      if (aiDraftJobId)
+        await window.getgo.resolveDynamicQuestionAiJobDraft(aiDraftJobId, "saved");
+      setAiDraftJobId(null);
       setLoaded((current) => current ? {
         ...current,
         stored,
@@ -151,7 +156,7 @@ export function V2DynamicQuestionEditPage({
     } finally {
       setSaving(false);
     }
-  }, [copy, dirty, draft, loaded, locale, routeInfo, saving, toast]);
+  }, [aiDraftJobId, copy, dirty, draft, loaded, locale, routeInfo, saving, toast]);
   const save = useCallback(
     () => persist(false, true),
     [persist],
@@ -163,7 +168,16 @@ export function V2DynamicQuestionEditPage({
   if (!loaded || !draft)
     return <ui.PageLoading label={copy.dynamicPageLoading} />;
 
-  const discard = () => setDraft(structuredClone(initialDraft!));
+  const discard = async () => {
+    try {
+      if (aiDraftJobId)
+        await window.getgo.resolveDynamicQuestionAiJobDraft(aiDraftJobId, "discarded");
+      setAiDraftJobId(null);
+      setDraft(structuredClone(initialDraft!));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : copy.dynamicSaveFailed);
+    }
+  };
   const dynamicReviewed = Boolean(draft.reviewStages?.dynamic);
   const resetDynamicCode = async () => {
     if (!window.confirm(copy.resetDynamicCodeConfirmation)) return;
@@ -292,7 +306,7 @@ export function V2DynamicQuestionEditPage({
           icon={<RotateCcw />}
           disabled={!dirty || saving}
           title={copy.discardDynamicEdit}
-          onClick={discard}
+          onClick={() => void discard()}
         >{copy.discardAction}</ui.Button>
         <ui.Button
           variant="solid"
@@ -331,6 +345,7 @@ export function V2DynamicQuestionEditPage({
           dynamic: false,
         },
       }, "pending"))}
+      onAiDraftJobChange={setAiDraftJobId}
       onSave={() => void save()}
       onPreviewImageClick={setPreviewImageReference}
       onAddQuestionImages={() => setAddImagesOpen(true)}

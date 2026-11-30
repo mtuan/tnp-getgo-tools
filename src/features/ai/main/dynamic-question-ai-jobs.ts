@@ -69,6 +69,16 @@ export class DynamicQuestionAiJobManager {
     return job ? structuredClone(job) : null;
   }
 
+  async resolveDraft(id: string, resolution: "saved" | "discarded") {
+    await this.ensureLoaded();
+    const job = this.jobs.find((item) => item.id === id);
+    if (!job || job.status !== "completed" || job.draftStatus !== "pending")
+      return job ? structuredClone(job) : null;
+    job.draftStatus = resolution;
+    await this.persist();
+    return structuredClone(job);
+  }
+
   async start(input: DynamicQuestionAiJobInput) {
     await this.ensureLoaded();
     const active = this.jobs.find((job) =>
@@ -113,7 +123,7 @@ export class DynamicQuestionAiJobManager {
   async delete(id: string) {
     await this.ensureLoaded();
     const job = this.jobs.find((item) => item.id === id);
-    if (!job || ["queued", "running", "paused"].includes(job.status)) return this.snapshot();
+    if (!job || ["queued", "running", "paused"].includes(job.status) || job.draftStatus === "pending") return this.snapshot();
     this.jobs = this.jobs.filter((item) => item.id !== id);
     await this.persist();
     return this.snapshot();
@@ -121,7 +131,7 @@ export class DynamicQuestionAiJobManager {
 
   async clearFinished() {
     await this.ensureLoaded();
-    this.jobs = this.jobs.filter((job) => ["queued", "running", "paused"].includes(job.status));
+    this.jobs = this.jobs.filter((job) => ["queued", "running", "paused"].includes(job.status) || job.draftStatus === "pending");
     await this.persist();
     return this.snapshot();
   }
@@ -159,7 +169,14 @@ export class DynamicQuestionAiJobManager {
             instructions: input.instructions || undefined,
             provider: "codex-cli",
           });
-      if (job.status === "running") job.status = "completed";
+      if (job.status === "running") {
+        job.status = "completed";
+        for (const previous of this.jobs) {
+          if (previous.id !== job.id && previous.input.route === job.input.route && previous.draftStatus === "pending")
+            previous.draftStatus = "superseded";
+        }
+        job.draftStatus = "pending";
+      }
     } catch (cause) {
       if ((job.status as string) !== "cancelled") {
         job.status = "failed";

@@ -14,9 +14,13 @@ test("dynamic-question AI work is queued and only returned as an editor draft", 
   assert.match(editor, /getDynamicQuestionAiJobs\(\)/);
   assert.match(editor, /getDynamicQuestionAiJob\(jobId\)/);
   assert.match(editor, /job\.input\.route === url\.pathname/);
+  assert.match(editor, /job\.draftStatus === "pending"/);
   assert.match(editor, /onApply\(/);
   assert.doesNotMatch(manager, /saveQuestion|writeQuestion|updateQuestion/);
   assert.match(manager, /dynamic-question-ai-jobs\.json/);
+  assert.match(manager, /job\.draftStatus = "pending"/);
+  assert.match(manager, /resolveDraft\(id: string, resolution: "saved" \| "discarded"\)/);
+  assert.match(manager, /job\.draftStatus === "pending"/);
   assert.match(jobs, /aiJob=\$\{encodeURIComponent\(job\.id\)\}/);
   assert.match(page, /copy\.viewResult/);
   assert.match(page, /onNavigate\(job\.route!\)/);

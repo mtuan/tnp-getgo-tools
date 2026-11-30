@@ -330,6 +330,8 @@ const api: DesktopApi = {
   startDynamicQuestionAiJob: (input) => ipcRenderer.invoke("ai:question-job:start", input),
   getDynamicQuestionAiJobs: () => ipcRenderer.invoke("ai:question-job:list"),
   getDynamicQuestionAiJob: (jobId) => ipcRenderer.invoke("ai:question-job:get", jobId),
+  resolveDynamicQuestionAiJobDraft: (jobId, resolution) =>
+    ipcRenderer.invoke("ai:question-job:resolve-draft", jobId, resolution),
   getBackgroundJobs: () => ipcRenderer.invoke("jobs:list"),
   startDeployment: (operation, component, target, product) =>
     ipcRenderer.invoke("deployment:start", operation, component, target, product),

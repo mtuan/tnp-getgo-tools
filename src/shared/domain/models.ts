@@ -651,6 +651,7 @@ export interface DynamicQuestionAiJob {
   finishedAt?: string;
   error?: string;
   result?: DynamicQuestionProposalResult | DynamicQuestionFixResult;
+  draftStatus?: "pending" | "saved" | "discarded" | "superseded";
 }
 export interface DynamicQuestionAiJobsSnapshot { jobs: DynamicQuestionAiJob[]; }
 
@@ -1210,6 +1211,7 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   startDynamicQuestionAiJob(input: DynamicQuestionAiJobInput): Promise<DynamicQuestionAiJob>;
   getDynamicQuestionAiJobs(): Promise<DynamicQuestionAiJobsSnapshot>;
   getDynamicQuestionAiJob(jobId: string): Promise<DynamicQuestionAiJob | null>;
+  resolveDynamicQuestionAiJobDraft(jobId: string, resolution: "saved" | "discarded"): Promise<DynamicQuestionAiJob | null>;
   getBackgroundJobs(): Promise<BackgroundJobsSnapshot>;
   startDeployment(operation: DeploymentOperation, component: DeploymentComponent, target: WebDeploymentTarget, product?: DeploymentProduct): Promise<BackgroundJobsSnapshot>; getDeploymentState(target: WebDeploymentTarget): Promise<DeploymentStateSnapshot>;
   runReleaseDoctor(target: Exclude<WebDeploymentTarget, "development">): Promise<ReleaseDoctorSnapshot>; startRelease(target: Exclude<WebDeploymentTarget, "development">, scope: ReleaseScope): Promise<BackgroundJobsSnapshot>; getWebBuildReadiness(): Promise<WebBuildReadiness>; startWebBuild(note?: string): Promise<BackgroundJobsSnapshot>; clearFailedWebBuilds(): Promise<BackgroundJobsSnapshot>; listWebReleases(): Promise<WebReleaseSummary[]>; getWebReleaseReadiness(target: Exclude<WebDeploymentTarget, "development">, releaseId: string): Promise<WebReleaseReadiness>; configureAppleIapSecret(target: Exclude<WebDeploymentTarget, "development">): Promise<void>; configureGooglePlayIapSecret(target: Exclude<WebDeploymentTarget, "development">): Promise<void>; activateWebRelease(target: Exclude<WebDeploymentTarget, "development">, releaseId: string, bypassChecklist?: boolean): Promise<BackgroundJobsSnapshot>; promoteWebRelease(releaseId: string): Promise<BackgroundJobsSnapshot>; deleteWebRelease(releaseId: string): Promise<WebReleaseSummary[]>; rollbackWebRelease(target: Exclude<WebDeploymentTarget, "development">, releaseId: string): Promise<BackgroundJobsSnapshot>;

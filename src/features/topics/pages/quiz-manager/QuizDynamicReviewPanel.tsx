@@ -1,160 +1,219 @@
-import { useEffect, useState } from "react";
-import { History, Pencil, RefreshCw, Save, SlidersHorizontal, X, Zap } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { History, Pencil, RefreshCcw, RefreshCw, Save, SlidersHorizontal, Sparkles, X, Zap } from "lucide-react";
 import type { ContestQuizQuestionRecord } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
-import type { GeneratedQuestion, RuntimeQuestion } from "../../../quiz-editor/components/question-service";
-import type { QuestionContentMatchResult } from "../../../quiz-editor/domain/question-comparison";
+import { DynamicQuestionAi, DynamicQuestionAiProcessing } from "../../../quiz-editor/components/DynamicQuestionAi";
+import { formatAuthoringChoice, questionService, type GeneratedQuestion, type RuntimeQuestion } from "../../../quiz-editor/components/question-service";
+import { questionContentMatchResult, type QuestionContentMatchResult } from "../../../quiz-editor/domain/question-comparison";
+import { formatQuestionCode } from "../../../quiz-editor/domain/question-dynamics";
+import { withQuestionStatus } from "../../../quiz-editor/domain/question-status";
+import { applyDynamicInlineEdits } from "../../../quiz-editor/domain/dynamic-inline-edit";
 import { QuestionMatchIndicator } from "../../../quiz-editor/components/QuestionMatchIndicator";
 import { QuestionMatchDetailsDialog, type MatchDetailsCopy } from "../../../quiz-editor/components/QuestionMatchDetailsDialog";
 import { QuizReviewToggle } from "./QuizReviewToggle";
 import { QuestionInlinePreviewEditor, type InlineQuestionEditorCopy } from "./QuestionInlinePreviewEditor";
 
 type Copy = InlineQuestionEditorCopy & MatchDetailsCopy & {
-  dynamicQuestion: string;
-  editQuestion: string;
-  discardInlineEdit: string;
-  saveInlineEdit: string;
-  advancedEdit: string;
-  dynamicEditTitle: string;
-  saveDynamicEdit: string;
-  cancelEdit: string;
-  questionLabel: string;
-  questionFailed: string;
-  generateOriginal: string;
-  generateQuestion: string;
-  reflectStaticQuestion: string;
-  markDynamicReviewed: string;
-  markDynamicPending: string;
-  originalContentMatched: string;
-  originalContentPartiallyMatched: string;
-  originalContentDifferent: string;
-  originalContentMatchedDescription: string;
-  originalContentPartiallyMatchedDescription: string;
-  originalContentDifferentDescription: string;
-  englishLanguage: string;
-  vietnameseLanguage: string;
+  dynamicQuestion: string; editAction: string; quickEdit: string; advancedEdit: string;
+  aiRegenerate: string; resetCodeAction: string; resetDynamicCodeConfirmation: string;
+  reflectStaticQuestion: string; reflectStaticFailed: string;
+  discardInlineEdit: string; saveInlineEdit: string; discardDynamicEdit: string;
+  saveDynamicEdit: string; questionLabel: string; questionFailed: string;
+  generateOriginal: string; generateQuestion: string; markDynamicReviewed: string;
+  markDynamicPending: string; originalContentMatched: string;
+  originalContentPartiallyMatched: string; originalContentDifferent: string;
+  originalContentMatchedDescription: string; originalContentPartiallyMatchedDescription: string;
+  originalContentDifferentDescription: string; englishLanguage: string; vietnameseLanguage: string;
+  originalContentPresentationMatchedDescription: string;
 };
 
-export function QuizDynamicReviewPanel({
-  locale,
-  record,
-  generated,
-  staticQuestion,
-  matchResult,
-  generationError,
-  manifestPath,
-  hasSourcePdf,
-  supportedLanguages,
-  copy,
-  reviewPending,
-  reviewDisabled,
-  generationMode,
-  onToggleReviewed,
-  onGenerate,
-  onReflectStatic,
-  onEdit,
-  onSaveInline,
+export function QuizDynamicReviewPanel({ locale, record, generated, staticQuestion,
+  matchResult, generationError, manifestPath, hasSourcePdf, supportedLanguages,
+  copy, reviewPending, reviewDisabled, onToggleReviewed, onEdit, onSaveInline,
+  onSaveDraft, onGenerateDraft, aiContext, aiRoute,
 }: {
-  locale: "en" | "vi";
-  record: ContestQuizQuestionRecord;
-  generated?: GeneratedQuestion;
-  staticQuestion: RuntimeQuestion;
-  matchResult: QuestionContentMatchResult | null;
-  generationError?: string;
-  manifestPath: string;
-  hasSourcePdf: boolean;
-  supportedLanguages: Array<"en" | "vi">;
-  copy: Copy;
-  reviewPending: boolean;
-  reviewDisabled: boolean;
-  generationMode?: "original" | "dynamic" | "reflect";
-  onToggleReviewed(): void;
-  onGenerate(mode: "original" | "dynamic"): void;
-  onReflectStatic(): void;
-  onEdit(): void;
+  locale: "en" | "vi"; record: ContestQuizQuestionRecord; generated?: GeneratedQuestion;
+  staticQuestion: RuntimeQuestion; matchResult: QuestionContentMatchResult | null;
+  generationError?: string; manifestPath: string; hasSourcePdf: boolean;
+  supportedLanguages: Array<"en" | "vi">; copy: Copy; reviewPending: boolean;
+  reviewDisabled: boolean; onToggleReviewed(): void; onEdit(): void;
   onSaveInline(record: ContestQuizQuestionRecord, original: GeneratedQuestion): Promise<void>;
+  onSaveDraft(record: ContestQuizQuestionRecord): Promise<void>;
+  onGenerateDraft(record: ContestQuizQuestionRecord, mode: "original" | "dynamic"): Promise<GeneratedQuestion>;
+  aiContext: Record<string, unknown>; aiRoute: string;
 }) {
-  const [draft, setDraft] = useState<ContestQuizQuestionRecord | null>(null);
+  const [inlineDraft, setInlineDraft] = useState<ContestQuizQuestionRecord | null>(null);
+  const [codeDraft, setCodeDraft] = useState<ContestQuizQuestionRecord | null>(null);
+  const [draftPreview, setDraftPreview] = useState<GeneratedQuestion | null>(null);
+  const [draftPreviewMode, setDraftPreviewMode] = useState<"original" | "dynamic" | null>(null);
+  const [draftJobId, setDraftJobId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [busyMode, setBusyMode] = useState<"ai" | "original" | "dynamic" | "reflect" | "reset" | null>(null);
+  const [regenerateRequest, setRegenerateRequest] = useState(0);
+  const [aiElapsed, setAiElapsed] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [comparisonOpen, setComparisonOpen] = useState(false);
   useEffect(() => {
-    setDraft(null);
-    setError(null);
-    setComparisonOpen(false);
+    setInlineDraft(null); setCodeDraft(null); setDraftPreview(null); setDraftPreviewMode(null); setDraftJobId(null); setError(null);
+    setComparisonOpen(false); setBusyMode(null);
   }, [record.question_no]);
+  useEffect(() => {
+    if (busyMode !== "ai") { setAiElapsed(0); return; }
+    const startedAt = Date.now();
+    const timer = window.setInterval(() => setAiElapsed(Math.floor((Date.now() - startedAt) / 1000)), 250);
+    return () => window.clearInterval(timer);
+  }, [busyMode]);
+
+  const previewDraft = useCallback(async (draft: ContestQuizQuestionRecord, mode: "original" | "dynamic") => {
+    setBusyMode(mode); setError(null);
+    try { setDraftPreview(await onGenerateDraft(draft, mode)); setDraftPreviewMode(mode); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
+    finally { setBusyMode(null); }
+  }, [onGenerateDraft]);
+  const applyCodeDraft = useCallback((draft: ContestQuizQuestionRecord) => {
+    setCodeDraft(draft); setDraftPreview(null); setDraftPreviewMode(null); setError(null);
+    void previewDraft(draft, "original");
+  }, [previewDraft]);
   const beginInlineEdit = () => {
     if (!generated) return;
-    setDraft({
-      ...record,
-      ...generated.question,
-      advancedDynamic: record.advancedDynamic,
-    } as ContestQuizQuestionRecord);
+    setInlineDraft({ ...record, ...generated.question, advancedDynamic: record.advancedDynamic } as ContestQuizQuestionRecord);
     setError(null);
   };
-  const dirty = Boolean(draft && generated && JSON.stringify({
-    text_en: draft.text_en,
-    text_vn: draft.text_vn,
-    image_datas: draft.image_datas,
-    answer: draft.answer,
-    explanation: draft.explanation,
+  const inlineDirty = Boolean(inlineDraft && generated && JSON.stringify({
+    text_en: inlineDraft.text_en, text_vn: inlineDraft.text_vn, image_datas: inlineDraft.image_datas,
+    answer: inlineDraft.answer, explanation: inlineDraft.explanation,
   }) !== JSON.stringify({
-    text_en: generated.question.text_en,
-    text_vn: generated.question.text_vn,
-    image_datas: generated.question.image_datas,
-    answer: generated.question.answer,
+    text_en: generated.question.text_en, text_vn: generated.question.text_vn,
+    image_datas: generated.question.image_datas, answer: generated.question.answer,
     explanation: generated.question.explanation,
   }));
-  const save = async () => {
-    if (!draft || !generated || !dirty || saving) return;
-    setSaving(true);
-    setError(null);
+  const saveInline = async () => {
+    if (!inlineDraft || !generated || !inlineDirty || saving) return;
+    setSaving(true); setError(null);
+    try { await onSaveInline(inlineDraft, generated); setInlineDraft(null); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
+    finally { setSaving(false); }
+  };
+  const saveCodeDraft = useCallback(async () => {
+    if (!codeDraft || saving) return;
+    setSaving(true); setError(null);
     try {
-      await onSaveInline(draft, generated);
-      setDraft(null);
+      await onSaveDraft(codeDraft);
+      if (draftJobId) await window.getgo.resolveDynamicQuestionAiJobDraft(draftJobId, "saved");
+      setCodeDraft(null); setDraftPreview(null); setDraftPreviewMode(null); setDraftJobId(null);
+    }
+    catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
+    finally { setSaving(false); }
+  }, [codeDraft, draftJobId, onSaveDraft, saving]);
+  const discardCodeDraft = async () => {
+    try {
+      if (draftJobId) await window.getgo.resolveDynamicQuestionAiJobDraft(draftJobId, "discarded");
+      setCodeDraft(null); setDraftPreview(null); setDraftPreviewMode(null); setDraftJobId(null); setError(null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setSaving(false);
     }
   };
+  ui.useSaveShortcut({ enabled: Boolean((inlineDraft && inlineDirty) || (codeDraft && draftPreview)) && !saving, onSave: () => void (inlineDraft ? saveInline() : saveCodeDraft()) });
+
+  const reset = async () => {
+    if (!window.confirm(copy.resetDynamicCodeConfirmation)) return;
+    setBusyMode("reset"); setError(null);
+    try {
+      const { advancedDynamic: _advancedDynamic, ...staticRecord } = record;
+      const resetDraft = questionService.createDynamicDraft(staticRecord as ContestQuizQuestionRecord);
+      applyCodeDraft(await formatQuestionCode(withQuestionStatus({
+        ...resetDraft,
+        reviewStages: { static: Boolean(resetDraft.reviewStages?.static), dynamic: false },
+      }, "pending")) as ContestQuizQuestionRecord);
+    }
+    catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); setBusyMode(null); }
+  };
+  const reflectStatic = async () => {
+    if (!record.advancedDynamic || !generated) return;
+    setBusyMode("reflect"); setError(null);
+    try {
+      const staticExplanation = staticQuestion.explanation && typeof staticQuestion.explanation === "object"
+        ? staticQuestion.explanation as Record<string, unknown>
+        : {};
+      const originalExplanation = generated.question.explanation && typeof generated.question.explanation === "object"
+        ? generated.question.explanation as Record<string, unknown>
+        : {};
+      const reflected = await applyDynamicInlineEdits(record, generated, {
+        ...record,
+        ...staticQuestion,
+        text_en: staticQuestion.text_en || generated.question.text_en,
+        text_vn: staticQuestion.text_vn || generated.question.text_vn,
+        explanation: {
+          ...originalExplanation,
+          ...(staticExplanation.en ? { en: staticExplanation.en } : {}),
+          ...(staticExplanation.vi ? { vi: staticExplanation.vi } : {}),
+        },
+      } as ContestQuizQuestionRecord);
+      const candidate = withQuestionStatus({
+        ...reflected,
+        reviewStages: { static: Boolean(record.reviewStages?.static), dynamic: false },
+      }, "pending") as ContestQuizQuestionRecord;
+      const preview = await onGenerateDraft(candidate, "original");
+      const reflectedMatch = questionContentMatchResult(preview.question, staticQuestion, formatAuthoringChoice);
+      if (!reflectedMatch.english || !reflectedMatch.vietnamese)
+        throw new Error("The reflected dynamic question could not reproduce the static question. Nothing was applied.");
+      setCodeDraft(candidate); setDraftPreview(preview); setDraftPreviewMode("original"); setDraftJobId(null);
+    } catch (cause) {
+      setError(`${copy.reflectStaticFailed}: ${cause instanceof Error ? cause.message : String(cause)}`);
+    } finally {
+      setBusyMode(null);
+    }
+  };
+  const displayed = draftPreview ?? generated;
+  const displayedMatch = draftPreview && draftPreviewMode === "original"
+    ? questionContentMatchResult(draftPreview.question, staticQuestion, formatAuthoringChoice)
+    : draftPreview ? null : matchResult;
+  const anyBusy = Boolean(busyMode) || saving;
   return <section className="quiz-review-panel">
+    <DynamicQuestionAi headless regenerateRequest={regenerateRequest}
+      onBusyChange={(busy) => setBusyMode((current) => busy ? "ai" : current === "ai" ? null : current)}
+      onDraftJobChange={setDraftJobId}
+      record={record} context={aiContext} locale={locale} manifestPath={manifestPath}
+      supportedLanguages={supportedLanguages} diagnostics={[]} onApply={applyCodeDraft}
+      onHistoryOpen={() => undefined} route={aiRoute} />
     <header>
-      <h2 className="question-match-title">
-        <span>{copy.dynamicQuestion}</span>
-        <QuestionMatchIndicator
-          result={matchResult}
-          copy={copy}
-          onClick={generated && matchResult ? () => setComparisonOpen(true) : undefined}
-        />
+      <h2 className="question-match-title"><span>{copy.dynamicQuestion}</span>
+        <QuestionMatchIndicator result={displayedMatch} copy={copy}
+          onClick={displayed && displayedMatch ? () => setComparisonOpen(true) : undefined} />
       </h2>
       <span className="question-preview-actions">
-        {draft ? <>
-          <ui.Button variant="icon" title={copy.discardInlineEdit} aria-label={copy.discardInlineEdit} icon={<X size={16} />} disabled={saving} onClick={() => { setDraft(null); setError(null); }} />
-          <ui.Button variant="icon" title={copy.advancedEdit} aria-label={copy.advancedEdit} icon={<SlidersHorizontal size={16} />} disabled={saving} onClick={onEdit} />
-          <ui.Button variant="icon" color="primary" title={copy.saveInlineEdit} aria-label={copy.saveInlineEdit} icon={<Save size={16} />} loading={saving} disabled={!dirty} onClick={() => void save()} />
+        {inlineDraft ? <>
+          <ui.Button variant="icon" title={copy.discardInlineEdit} aria-label={copy.discardInlineEdit} icon={<X size={16} />} disabled={saving} onClick={() => { setInlineDraft(null); setError(null); }} />
+          <ui.Button variant="icon" color="primary" title={copy.saveInlineEdit} aria-label={copy.saveInlineEdit} icon={<Save size={16} />} loading={saving} disabled={!inlineDirty} onClick={() => void saveInline()} />
+        </> : codeDraft ? <>
+          <ui.Button variant="icon" title={copy.generateOriginal} aria-label={copy.generateOriginal} icon={<History size={16} />} loading={busyMode === "original"} disabled={anyBusy} onClick={() => void previewDraft(codeDraft, "original")} />
+          <ui.Button variant="icon" title={copy.generateQuestion} aria-label={copy.generateQuestion} icon={<Zap size={16} />} loading={busyMode === "dynamic"} disabled={anyBusy} onClick={() => void previewDraft(codeDraft, "dynamic")} />
+          <ui.Button variant="icon" title={copy.discardDynamicEdit} aria-label={copy.discardDynamicEdit} icon={<X size={16} />} disabled={anyBusy} onClick={() => void discardCodeDraft()} />
+          <ui.Button variant="icon" color="primary" title={copy.saveDynamicEdit} aria-label={copy.saveDynamicEdit} icon={<Save size={16} />} loading={saving} disabled={anyBusy || !draftPreview} onClick={() => void saveCodeDraft()} />
         </> : <>
           <QuizReviewToggle reviewed={Boolean(record.reviewStages?.dynamic)} pending={reviewPending} disabled={reviewDisabled} reviewedLabel={copy.markDynamicReviewed} pendingLabel={copy.markDynamicPending} onToggle={onToggleReviewed} />
-          <ui.Button variant="icon" color="primary" title={copy.editQuestion} aria-label={copy.editQuestion} icon={<Pencil size={16} />} disabled={!generated || generationMode !== undefined} onClick={beginInlineEdit} />
-          <ui.Button variant="icon" color="primary" title={copy.reflectStaticQuestion} aria-label={copy.reflectStaticQuestion} icon={<RefreshCw size={16} />} loading={generationMode === "reflect"} disabled={!record.advancedDynamic || !matchResult || (matchResult.english && matchResult.vietnamese) || Boolean(generationMode)} onClick={onReflectStatic} />
-          <ui.Button variant="icon" title={copy.generateOriginal} aria-label={copy.generateOriginal} icon={<History size={16} />} loading={generationMode === "original"} disabled={Boolean(generationMode)} onClick={() => onGenerate("original")} />
-          <ui.Button variant="icon" title={copy.generateQuestion} aria-label={copy.generateQuestion} icon={<Zap size={16} />} loading={generationMode === "dynamic"} disabled={Boolean(generationMode)} onClick={() => onGenerate("dynamic")} />
+          <ui.Button variant="icon" title={copy.generateOriginal} aria-label={copy.generateOriginal} icon={<History size={16} />} loading={busyMode === "original"} disabled={anyBusy} onClick={() => void previewDraft(record, "original")} />
+          <ui.Button variant="icon" title={copy.generateQuestion} aria-label={copy.generateQuestion} icon={<Zap size={16} />} loading={busyMode === "dynamic"} disabled={anyBusy} onClick={() => void previewDraft(record, "dynamic")} />
+          <ui.ActionMenu compact label={copy.editAction} triggerIcon={<Pencil size={16} />} disabled={anyBusy} items={[
+            { id: "quick", label: copy.quickEdit, icon: Pencil, disabled: !generated, onSelect: beginInlineEdit },
+            { id: "advanced", label: copy.advancedEdit, icon: SlidersHorizontal, onSelect: onEdit },
+            { id: "ai", label: copy.aiRegenerate, icon: Sparkles, onSelect: () => setRegenerateRequest((value) => value + 1) },
+            { id: "reflect", label: copy.reflectStaticQuestion, icon: RefreshCw, disabled: !record.advancedDynamic || !generated || Boolean(matchResult?.english && matchResult?.vietnamese), onSelect: () => void reflectStatic() },
+            { id: "separator", type: "separator" },
+            { id: "reset", label: copy.resetCodeAction, icon: RefreshCcw, onSelect: () => void reset() },
+          ]} />
         </>}
       </span>
     </header>
-    <div className="quiz-review-panel-content">
+    <div className={`quiz-review-panel-content${busyMode === "ai" && !codeDraft ? " is-ai-loading" : ""}`}>
       {error && <ui.ErrorFrame message={error} />}
-      {draft
-        ? <QuestionInlinePreviewEditor draft={draft} setDraft={setDraft} manifestPath={manifestPath} hasSourcePdf={hasSourcePdf} supportedLanguages={supportedLanguages} locale={locale} copy={copy} preserveDynamicLogic />
-        : generationError || !generated
-        ? <ui.ErrorFrame message={`${copy.questionFailed} ${generationError ?? ""}`.trim()} />
-        : <ui.QuestionPreview heading={copy.questionLabel.replace("{number}", String(record.question_no))} question={generated.question} params={generated.params} manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale} choiceLayout="horizontal" density="compact" />}
+      {inlineDraft ? <QuestionInlinePreviewEditor draft={inlineDraft} setDraft={setInlineDraft} manifestPath={manifestPath} hasSourcePdf={hasSourcePdf} supportedLanguages={supportedLanguages} locale={locale} copy={copy} preserveDynamicLogic />
+        : busyMode === "ai" && !codeDraft ? <div className="quiz-review-ai-processing"><DynamicQuestionAiProcessing label="Regenerating question code…" elapsed={aiElapsed} /></div>
+        : codeDraft && !draftPreview && busyMode ? <ui.PageLoading label={busyMode === "dynamic" ? copy.generateQuestion : copy.generateOriginal} />
+        : error && !displayed ? null
+        : (generationError && !codeDraft) || !displayed ? <ui.ErrorFrame message={`${copy.questionFailed} ${generationError ?? ""}`.trim()} />
+        : <ui.QuestionPreview heading={copy.questionLabel.replace("{number}", String(record.question_no))} question={displayed.question} params={displayed.params} manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale} choiceLayout="horizontal" density="compact" />}
     </div>
-    {comparisonOpen && generated && <QuestionMatchDetailsDialog
-      dynamicQuestion={generated.question}
-      staticQuestion={staticQuestion}
-      copy={copy}
-      onClose={() => setComparisonOpen(false)}
-    />}
+    {comparisonOpen && displayed && <QuestionMatchDetailsDialog dynamicQuestion={displayed.question} staticQuestion={staticQuestion} copy={copy} onClose={() => setComparisonOpen(false)} />}
   </section>;
 }
