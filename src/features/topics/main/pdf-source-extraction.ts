@@ -122,6 +122,17 @@ async function findPython(): Promise<string> {
   throw new Error("PDF extraction requires Python with PyMuPDF installed.");
 }
 
+export async function renderSourceFigures(root: string, pdf: string, extraction: string, groupsFile: string): Promise<
+  Array<{ anchor: string; element?: { id: string; type: "image"; asset: string; sha256: string; derivedFrom: string[] }; error?: string }>
+> {
+  const script = path.join(root, "tools", "pdf-source-extractor", "render_figures.py");
+  const { stdout } = await execFileAsync(await findPython(), [script, pdf, extraction, groupsFile], {
+    maxBuffer: 4 * 1024 * 1024,
+    timeout: 60_000,
+  });
+  return JSON.parse(stdout);
+}
+
 export async function createExtraction(root: string, sourcePdf: string, extractDirectory: string): Promise<void> {
   const scriptPath = path.join(root, "tools", "pdf-source-extractor", "extract.py");
   await fs.access(scriptPath).catch(() => { throw new Error("The PDF source extractor is not available in this quiz repository."); });

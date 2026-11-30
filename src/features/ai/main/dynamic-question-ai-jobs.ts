@@ -13,7 +13,7 @@ import { LocalAiService, type LocalAiConfiguration } from "./local-ai.js";
 import { CodexCliAiProvider } from "./codex-cli-ai.js";
 import { reimportPdfQuiz } from "./pdf-quiz-reimport.js";
 import type { DynamicPreviewValidator } from "./dynamic-preview-validation.js";
-import { hydrateV3MigrationTopicTitles, migrateContentV3 } from "./content-v3-migration.js";
+import { hydrateV3MigrationTopicTitles, hydrateV3QuizJobRoutes, migrateContentV3 } from "./content-v3-migration.js";
 import { pdfImportSteps, trackPdfImport } from "./pdf-import-progress.js";
 import { imageAssetPath } from "../../../shared/domain/image-asset-reference.js";
 import { v2StaticQuestionEditRoute } from "../../v2/domain/v2-static-question-route.js";
@@ -57,9 +57,13 @@ export class DynamicQuestionAiJobManager {
     } catch {
       this.jobs = [];
     }
-    if (this.repositoryRoot && this.jobs.some(job => job.operation === "content-v3-migration" && job.steps?.some(task => !task.topicTitle))) {
+    if (this.repositoryRoot && this.jobs.length) {
       const root = await this.repositoryRoot().catch(() => undefined);
-      if (root) await hydrateV3MigrationTopicTitles(root, this.jobs);
+      if (root) {
+        await hydrateV3MigrationTopicTitles(root, this.jobs);
+        await hydrateV3QuizJobRoutes(root, this.jobs).catch(error =>
+          console.error("Could not resolve renamed V3 quiz job routes", error));
+      }
     }
     await this.persist();
     this.schedule();

@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ContestQuizQuestionRecord } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
 import { formatAuthoringChoice, questionService, type GeneratedQuestion } from "../../../quiz-editor/components/question-service";
-import { questionHasDynamicParams } from "../../../quiz-editor/domain/question-dynamics";
 import { questionContentMatchResult } from "../../../quiz-editor/domain/question-comparison";
 import { QuizStaticReviewPanel } from "./QuizStaticReviewPanel";
 import { QuizDynamicReviewPanel } from "./QuizDynamicReviewPanel";
@@ -90,6 +89,7 @@ export type CompareCopy = {
   setOtherChoice: string;
   clearOtherChoice: string;
   chooseExtractedImage: string;
+  chooseImage: string;
   uploadImage: string;
   changeChoiceToValue: string;
   deleteImage: string;
@@ -137,27 +137,11 @@ async function generateQuestion(
   mode: CompareMode,
 ): Promise<GeneratedQuestion> {
   const original = mode === "original";
-  let generated: GeneratedQuestion;
   if (record.authoringMode === "reference")
-    generated = await questionService.generateReference(record, questions, sharedCode, original);
-  else if (questionHasDynamicParams(record.advancedDynamic))
-    generated = await questionService.generateDynamic(record, original, sharedCode);
-  else
-    generated = questionService.loadStatic(record);
-  const recordImages = Array.isArray(record.image_datas)
-    ? record.image_datas.filter((value): value is string => typeof value === "string")
-    : [];
-  if (!recordImages.length) return generated;
-  const generatedImages = Array.isArray(generated.question.image_datas)
-    ? generated.question.image_datas.filter((value): value is string => typeof value === "string")
-    : [];
-  return {
-    ...generated,
-    question: {
-      ...generated.question,
-      image_datas: Array.from(new Set([...generatedImages, ...recordImages])),
-    },
-  };
+    return questionService.generateReference(record, questions, sharedCode, original);
+  if (record.advancedDynamic)
+    return questionService.generateDynamic(record, original, sharedCode);
+  return questionService.loadStatic(record);
 }
 
 export function QuizCompareTab({

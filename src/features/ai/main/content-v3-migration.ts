@@ -1,11 +1,12 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import type { DynamicQuestionAiJob } from "../../../shared/domain/models.js";
-import { contentTopicsRoot, getGoContentSource } from "../../topics/repository/content-source.js";
+import { contentTopicsRoot, getGoContentSource, groupedContentTopics, withGroupedContentV3 } from "../../topics/repository/content-source.js";
 import { resolveContentV2QuizSourcePdf } from "../../topics/repository/content-v2-repository.js";
 import { createJobTask, finishJobTask, startJobTask } from "../../jobs/main/job-task-tracker.js";
 import type { DynamicPreviewValidator } from "./dynamic-preview-validation.js";
 import type { CodexCliAiProvider } from "./codex-cli-ai.js";
+import { planV3QuizIds } from "../domain/v3-quiz-identity.js";
 import { pdfImportSteps } from "./pdf-import-progress.js";
 import { reimportPdfQuiz } from "./pdf-quiz-reimport.js";
 import { generateV3DynamicQuestions, hasCompleteV3DynamicQuestions, validateV3DynamicQuestions } from "./content-v3-dynamic.js";
@@ -37,6 +38,51 @@ async function folders(directory: string) {
   return (await fs.readdir(directory, { withFileTypes: true }))
     .filter(entry => entry.isDirectory() && /^[a-z][a-z0-9_-]*$/.test(entry.name))
     .map(entry => entry.name).sort();
+}
+
+async function existingQuizIds(topicDirectory: string) {
+  const quizzesRoot = path.join(topicDirectory, "quizzes");
+  const ids = await folders(quizzesRoot).catch(error => {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  });
+  const entries = await Promise.all(ids.map(async id => {
+    const manifest = JSON.parse(await fs.readFile(path.join(quizzesRoot, id, "quiz.json"), "utf8"));
+    return [typeof manifest.v3SourceQuizId === "string" ? manifest.v3SourceQuizId : id, id] as const;
+  }));
+  return new Map(entries);
+}
+
+export async function hydrateV3QuizJobRoutes(root: string, jobs: DynamicQuestionAiJob[]) {
+  await withGroupedContentV3(root, async () => {
+    const byTopic = new Map<string, Promise<Map<string, string>>>();
+    const find = async (topic: string, quiz: string) => {
+      const directory = groupedContentTopics()?.get(topic);
+      if (!directory) return undefined;
+      if (!byTopic.has(topic))
+        byTopic.set(topic, existingQuizIds(directory).catch(() => new Map<string, string>()));
+      const destination = (await byTopic.get(topic))?.get(quiz);
+      return destination && destination !== quiz ? { directory, destination } : undefined;
+    };
+    await Promise.all(jobs.map(async job => {
+      if (job.operation === "content-v3-migration") {
+        await Promise.all((job.steps ?? []).map(async task => {
+          const [topic, quiz] = task.id.split("/");
+          if (!quiz || (!task.resultRoute && task.status !== "completed")) return;
+          const renamed = await find(topic, quiz);
+          if (renamed) task.resultRoute = `/v2/topics/content-v3/${topic}/quizzes/${renamed.destination}?tab=questions`;
+        }));
+        return;
+      }
+      const route = /^(\/v2\/topics\/content-v3\/([a-z0-9_-]+)\/quizzes\/)([a-z0-9_-]+)(?=\/|\?|$)/.exec(job.input.route);
+      if (!route) return;
+      const renamed = await find(route[2], route[3]);
+      if (!renamed) return;
+      job.input.route = route[1] + renamed.destination + job.input.route.slice(route[0].length);
+      if (job.input.manifestPath)
+        job.input.manifestPath = path.join(renamed.directory, "quizzes", renamed.destination, "quiz.json");
+    }));
+  });
 }
 
 async function groupedTopicDirectory(root: string, topic: string, contestId: unknown, moveLegacy = false) {
@@ -100,6 +146,7 @@ export async function migrateContentV3(
     });
     const topicTitle = topicDisplayTitle(metadata.title);
     let scanDestination: string | undefined;
+    let plannedIds: Map<string, string> | undefined;
     for (const quiz of quizzes) {
       if (cancelled()) return;
       const key = `${topic}/${quiz}`;
@@ -116,7 +163,16 @@ export async function migrateContentV3(
           continue;
         }
         scanDestination ??= await groupedTopicDirectory(destinationRoot, topic, metadata.contestId);
-        const destination = path.join(scanDestination, "quizzes", quiz);
+        if (!plannedIds) {
+          const sourceIds = await Promise.all(quizzes.map(async id => {
+            const source = await fs.readFile(path.join(directory, "quizzes", id, "quiz.json"), "utf8")
+              .then(value => JSON.parse(value)).catch(() => null);
+            return source?.deprecated === true ? [] : [id];
+          }));
+          plannedIds = planV3QuizIds(sourceIds.flat(), await existingQuizIds(scanDestination));
+        }
+        const destinationId = plannedIds.get(quiz)!;
+        const destination = path.join(scanDestination, "quizzes", destinationId);
         const existing = await fs.stat(path.join(destination, "quiz.json")).then(() => true, error => {
           if (error.code === "ENOENT") return false;
           throw error;
@@ -126,7 +182,7 @@ export async function migrateContentV3(
           continue;
         }
         entries.push({
-          topic, quiz, directory, manifest, existing, contestId: metadata.contestId,
+          topic, destinationId, directory, manifest, existing, contestId: metadata.contestId,
           task: { ...createJobTask(key, `${topic} / ${quiz}`), topicTitle },
         });
       } catch (error) {
@@ -143,7 +199,7 @@ export async function migrateContentV3(
   const phaseCount = staticPhases.length + 2;
   const copiedTopics = new Set<string>();
   const destinations = new Map<string, string>();
-  for (const { topic, quiz, directory, manifest, existing, contestId, task } of entries) {
+  for (const { topic, destinationId, directory, manifest, existing, contestId, task } of entries) {
     if (cancelled()) {
       if (task.status === "pending") finishJobTask(task, "skipped", ["Migration cancelled."]);
       continue;
@@ -160,7 +216,7 @@ export async function migrateContentV3(
         topicDestination = await groupedTopicDirectory(destinationRoot, topic, contestId, true);
         destinations.set(topic, topicDestination);
       }
-      const destination = path.join(topicDestination, "quizzes", quiz);
+      const destination = path.join(topicDestination, "quizzes", destinationId);
       startJobTask(task);
       task.total = 100;
       task.completed = 0;
@@ -230,7 +286,7 @@ export async function migrateContentV3(
         finishJobTask(task, "cancelled", task.details);
         continue;
       }
-      task.resultRoute = `/v2/topics/content-v3/${topic}/quizzes/${quiz}?tab=questions`;
+      task.resultRoute = `/v2/topics/content-v3/${topic}/quizzes/${destinationId}?tab=questions`;
       if (failures) throw new Error(`${failures} dynamic questions need review. Open the V3 quiz to see the saved validation errors.`);
       task.completed = task.total;
       finishJobTask(task, "completed", task.details);

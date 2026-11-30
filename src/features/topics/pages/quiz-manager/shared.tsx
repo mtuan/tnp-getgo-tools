@@ -171,6 +171,7 @@ export interface QuestionListItem {
   reviewed: boolean;
   staticVerified: boolean;
   dynamicVerified: boolean;
+  dynamicValidationError?: string;
   status: string;
   record: QuizQuestionRecord;
 }

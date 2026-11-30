@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from "react";
+import { Upload } from "lucide-react";
 import type { QuizSourceExtractImage, QuizSourceExtraction } from "../../../../shared/domain/pdf-source-extraction";
 import * as ui from "../../../../shared/ui";
 
@@ -70,6 +71,8 @@ export function PdfExtractedImagePickerDialog({
   targetReference,
   addImages,
   selectImage,
+  hasSourcePdf = true,
+  upload,
   copy,
   onClose,
 }: {
@@ -77,23 +80,28 @@ export function PdfExtractedImagePickerDialog({
   targetReference?: string;
   addImages?: (references: string[]) => Promise<void>;
   selectImage?: (reference: string) => Promise<void>;
+  hasSourcePdf?: boolean;
+  upload?: { title: string; label: string; failed: string; apply(file: File): Promise<void> };
   copy: PdfImagePickerCopy;
   onClose(): void;
 }) {
   const [extraction, setExtraction] = useState<QuizSourceExtraction | null>(null);
   const [selected, setSelected] = useState<QuizSourceExtractImage[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(hasSourcePdf);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const uploadInput = useRef<HTMLInputElement>(null);
+
   useEffect(() => {
+    if (!hasSourcePdf) return;
     let active = true;
     void window.getgo.ensureQuizSourceExtraction(manifestPath)
       .then((result) => { if (active) setExtraction(result); })
       .catch((cause) => { if (active) setError(cause instanceof Error ? cause.message : String(cause)); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [manifestPath]);
+  }, [hasSourcePdf, manifestPath]);
 
   const apply = async (event: FormEvent) => {
     event.preventDefault();
@@ -129,11 +137,24 @@ export function PdfExtractedImagePickerDialog({
     }
   };
 
+  const uploadFile = async (file?: File) => {
+    if (!file || !upload || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await upload.apply(file);
+      onClose();
+    } catch (cause) {
+      setError(`${upload.failed} ${cause instanceof Error ? cause.message : String(cause)}`.trim());
+      setBusy(false);
+    }
+  };
+
   return (
     <ui.DialogFrame
       presentation="modal"
       className="pdf-extracted-image-dialog"
-      title={targetReference || selectImage ? copy.title : copy.addTitle}
+      title={upload?.title ?? (targetReference || selectImage ? copy.title : copy.addTitle)}
       busy={busy}
       error={error}
       cancelLabel={copy.cancel}
@@ -142,6 +163,17 @@ export function PdfExtractedImagePickerDialog({
       onClose={onClose}
       onSubmit={apply}
     >
+      {upload && <ui.ControlGroup>
+        <ui.Button variant="outline" icon={<Upload />} disabled={busy} onClick={() => uploadInput.current?.click()}>
+          {upload.label}
+        </ui.Button>
+        <input ref={uploadInput} className="visually-hidden" type="file" accept="image/*" tabIndex={-1}
+          onChange={(event) => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = "";
+            void uploadFile(file);
+          }} />
+      </ui.ControlGroup>}
       {loading ? (
         <ui.PageLoading label={copy.loading} className="pdf-extracted-image-loading" />
       ) : extraction?.images.length ? (

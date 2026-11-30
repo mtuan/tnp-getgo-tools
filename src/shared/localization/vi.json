@@ -355,6 +355,8 @@
     "changeChoiceToValue": "Chuyển sang giá trị",
     "setOtherChoice": "Đặt làm lựa chọn khác",
     "clearOtherChoice": "Bỏ lựa chọn khác",
+    "dynamicNeedsReview": "Cần kiểm tra",
+    "chooseImage": "Chọn hình ảnh",
     "chooseExtractedImage": "Chọn hình ảnh đã trích xuất",
     "dynamicImageReplaceFailed": "Không thể thay hình ảnh",
     "dynamicImageReferenceNotFound": "Không tìm thấy tham chiếu hình ảnh đã chọn trong mã động.",

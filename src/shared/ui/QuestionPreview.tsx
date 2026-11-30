@@ -1,5 +1,5 @@
 import { Component, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
-import { Asterisk, Check, CheckCircle2, ImagePlus, Images, Tag, Trash2, Type, Upload } from "lucide-react";
+import { Asterisk, Check, CheckCircle2, ImagePlus, Images, Tag, Trash2, Type } from "lucide-react";
 import {
   formatAuthoringChoice,
   type RuntimeQuestion,
@@ -9,6 +9,7 @@ import { MathText } from "./MathText";
 import { localizedPreviewText } from "./question-preview-language";
 import type { GenerationPerformance } from "../../features/quiz-editor/domain/generation-performance";
 import { imageAssetLabel, parseImageAssetReference } from "../domain/image-asset-reference";
+import { Button } from "./Button";
 import { ActionMenu } from "./ActionMenu";
 import { imageAnswerPreviewValue } from "../../features/quiz-editor/domain/question-image-answer";
 import { renderedTextMatches } from "../../features/quiz-editor/domain/question-comparison";
@@ -32,8 +33,7 @@ export type QuestionPreviewEditor = {
     setCorrectChoice: string;
     setOtherChoice: string;
     clearOtherChoice: string;
-    chooseExtractedImage: string;
-    uploadImage: string;
+    chooseImage: string;
     changeChoiceToValue: string;
     deleteImage: string;
     editImageLabel: string;
@@ -43,14 +43,11 @@ export type QuestionPreviewEditor = {
   onChoiceChange(label: string, value: string): void;
   onSetCorrectChoice(label: string): void;
   onSetOtherChoice(label: string | undefined): void;
-  onChooseExtractedImage?(label: string): void;
-  onUploadImage(label: string): void;
-  onChooseExtractedQuestionImage?(index: number): void;
-  onUploadQuestionImage(index: number): void;
+  onChooseChoiceImage(label: string): void;
+  onChooseQuestionImage(index: number): void;
   onDeleteQuestionImage(index: number): void;
   onEditQuestionImageLabel?(index: number): void;
-  onAddExtractedQuestionImage?(): void;
-  onUploadNewQuestionImage(): void;
+  onAddQuestionImage(): void;
   canEditChoice?(label: string, value: unknown): boolean;
   allowChoiceStateChanges?: boolean;
   allowImageCollectionChanges?: boolean;
@@ -442,25 +439,21 @@ function QuestionPreviewContent({
                   triggerTabIndex={-1}
                   buttonClassName="question-preview-image-menu"
                   items={[
-                    ...(editor.onChooseExtractedQuestionImage ? [{ id: "extracted-image", label: editor.labels.chooseExtractedImage, icon: Images, onSelect: () => editor.onChooseExtractedQuestionImage?.(index) }] : []),
-                    { id: "upload-image", label: editor.labels.uploadImage, icon: Upload, onSelect: () => editor.onUploadQuestionImage(index) },
+                    { id: "choose-image", label: editor.labels.chooseImage, icon: Images, onSelect: () => editor.onChooseQuestionImage(index) },
                     ...(editor.onEditQuestionImageLabel && typeof image === "string" && image.startsWith("asset:") ? [{ id: "edit-label", label: editor.labels.editImageLabel, icon: Tag, onSelect: () => editor.onEditQuestionImageLabel?.(index) }] : []),
                     ...(editor.allowImageCollectionChanges === false && editor.allowImageDeletion !== true ? [] : [{ id: "delete-image", label: editor.labels.deleteImage, icon: Trash2, color: "danger", onSelect: () => editor.onDeleteQuestionImage(index) } as const]),
                   ]}
                 />}
               </div>
             ))}
-            {editor && editor.allowImageCollectionChanges !== false && <ActionMenu
-              iconOnly
+            {editor && editor.allowImageCollectionChanges !== false && <Button
               variant="icon"
               color="primary"
-              label={editor.labels.addImage}
-              triggerIcon={<ImagePlus />}
-              buttonClassName="question-preview-add-image"
-              items={[
-                ...(editor.onAddExtractedQuestionImage ? [{ id: "extracted-image", label: editor.labels.chooseExtractedImage, icon: Images, onSelect: editor.onAddExtractedQuestionImage }] : []),
-                { id: "upload-image", label: editor.labels.uploadImage, icon: Upload, onSelect: editor.onUploadNewQuestionImage },
-              ]}
+              aria-label={editor.labels.addImage}
+              title={editor.labels.addImage}
+              icon={<ImagePlus />}
+              className="question-preview-add-image"
+              onClick={editor.onAddQuestionImage}
             />}
           </div>
         )}
@@ -522,8 +515,7 @@ function QuestionPreviewContent({
                   triggerTabIndex={-1}
                   buttonClassName="question-preview-choice-menu"
                   items={[
-                    ...(canPickChoiceImage && editor.onChooseExtractedImage ? [{ id: "extracted-image", label: editor.labels.chooseExtractedImage, icon: Images, onSelect: () => editor.onChooseExtractedImage?.(label) }] : []),
-                    ...(canPickChoiceImage ? [{ id: "upload-image", label: editor.labels.uploadImage, icon: Upload, onSelect: () => editor.onUploadImage(label) }] : []),
+                    ...(canPickChoiceImage ? [{ id: "choose-image", label: editor.labels.chooseImage, icon: Images, onSelect: () => editor.onChooseChoiceImage(label) }] : []),
                     ...(imageChoice && editor.allowChoiceStateChanges !== false ? [{ id: "change-to-value", label: editor.labels.changeChoiceToValue, icon: Type, onSelect: () => editor.onChoiceChange(label, "") }] : []),
                     ...(editor.allowChoiceStateChanges === false ? [] : [
                       { id: "correct", label: editor.labels.setCorrectChoice, icon: CheckCircle2, trailingIcon: correct.includes(label) ? Check : undefined, onSelect: () => editor.onSetCorrectChoice(label) },

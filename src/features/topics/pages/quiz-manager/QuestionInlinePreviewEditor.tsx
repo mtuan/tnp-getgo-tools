@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import type { ContestQuizQuestionRecord } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
 import { questionService, type GeneratedQuestion } from "../../../quiz-editor/components/question-service";
@@ -19,7 +19,7 @@ export type InlineQuestionEditorCopy = {
   setCorrectChoice: string;
   setOtherChoice: string;
   clearOtherChoice: string;
-  chooseExtractedImage: string;
+  chooseImage: string;
   uploadImage: string;
   changeChoiceToValue: string;
   deleteImage: string;
@@ -83,19 +83,14 @@ export function QuestionInlinePreviewEditor({
   copy: InlineQuestionEditorCopy;
   preserveDynamicLogic?: boolean;
 }) {
-  const [error, setError] = useState<string | null>(null);
   const [extractedImageTarget, setExtractedImageTarget] = useState<DraftImageTarget | null>(null);
-  const [uploadImageTarget, setUploadImageTarget] = useState<DraftImageTarget | null>(null);
   const [imageLabelDraft, setImageLabelDraft] = useState<{ index: number; initial: string; value: string } | null>(null);
-  const uploadInput = useRef<HTMLInputElement>(null);
   const displayedPreview: GeneratedQuestion = questionService.loadStatic(
     withTrailingEmptyInlineChoice(draft),
   );
 
   useEffect(() => {
-    setError(null);
     setExtractedImageTarget(null);
-    setUploadImageTarget(null);
     setImageLabelDraft(null);
   }, [draft.question_no]);
 
@@ -160,30 +155,7 @@ export function QuestionInlinePreviewEditor({
     }
     return { ...current, answer };
   });
-  const chooseUpload = (target: DraftImageTarget) => {
-    setUploadImageTarget(target);
-    uploadInput.current?.click();
-  };
-  const applyUpload = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.currentTarget.files?.[0];
-    event.currentTarget.value = "";
-    if (!file || !uploadImageTarget) return;
-    try {
-      if (!file.type.startsWith("image/")) throw new Error(copy.imageUploadFailed);
-      const value = await readImage(file);
-      if (uploadImageTarget.kind === "choice") updateChoice(uploadImageTarget.label, value);
-      else updateQuestionImage(uploadImageTarget.index, value);
-      setError(null);
-    } catch (cause) {
-      setError(`${copy.imageUploadFailed} ${cause instanceof Error ? cause.message : String(cause)}`.trim());
-    } finally {
-      setUploadImageTarget(null);
-    }
-  };
-
   return <>
-    {error && <ui.ErrorFrame message={error} />}
-    <input ref={uploadInput} className="visually-hidden" type="file" accept="image/*" tabIndex={-1} onChange={(event) => void applyUpload(event)} />
     <ui.QuestionPreview
       heading={copy.questionLabel.replace("{number}", String(draft.question_no))}
       question={displayedPreview.question}
@@ -200,14 +172,13 @@ export function QuestionInlinePreviewEditor({
         onChoiceChange: updateChoice,
         onSetCorrectChoice: setCorrectChoice,
         onSetOtherChoice: setOtherChoice,
-        onChooseExtractedImage: hasSourcePdf ? (label) => setExtractedImageTarget({ kind: "choice", label }) : undefined,
-        onUploadImage: (label) => chooseUpload({ kind: "choice", label }),
-        onChooseExtractedQuestionImage: hasSourcePdf ? (index) => setExtractedImageTarget({ kind: "question", index }) : undefined,
-        onUploadQuestionImage: (index) => chooseUpload({ kind: "question", index }),
+        onChooseChoiceImage: (label) => setExtractedImageTarget({ kind: "choice", label }),
+        onChooseQuestionImage: (index) => setExtractedImageTarget({ kind: "question", index }),
         onDeleteQuestionImage: deleteQuestionImage,
         onEditQuestionImageLabel: editQuestionImageLabel,
-        onAddExtractedQuestionImage: hasSourcePdf ? () => setExtractedImageTarget({ kind: "question", index: Array.isArray(draft.image_datas) ? draft.image_datas.length : 0 }) : undefined,
-        onUploadNewQuestionImage: () => chooseUpload({ kind: "question", index: Array.isArray(draft.image_datas) ? draft.image_datas.length : 0 }),
+        onAddQuestionImage: () => setExtractedImageTarget({
+          kind: "question", index: Array.isArray(draft.image_datas) ? draft.image_datas.length : 0,
+        }),
         canEditChoice: preserveDynamicLogic ? (_label, value) => typeof value === "string" : undefined,
         allowChoiceStateChanges: !preserveDynamicLogic,
         allowImageCollectionChanges: !preserveDynamicLogic,
@@ -219,6 +190,18 @@ export function QuestionInlinePreviewEditor({
       selectImage={async (reference) => {
         if (extractedImageTarget.kind === "choice") updateChoice(extractedImageTarget.label, reference);
         else updateQuestionImage(extractedImageTarget.index, reference);
+      }}
+      hasSourcePdf={hasSourcePdf}
+      upload={{
+        title: copy.chooseImage,
+        label: copy.uploadImage,
+        failed: copy.imageUploadFailed,
+        apply: async (file) => {
+          if (!file.type.startsWith("image/")) throw new Error(copy.imageUploadFailed);
+          const value = await readImage(file);
+          if (extractedImageTarget.kind === "choice") updateChoice(extractedImageTarget.label, value);
+          else updateQuestionImage(extractedImageTarget.index, value);
+        },
       }}
       copy={copy.imagePicker}
       onClose={() => setExtractedImageTarget(null)}

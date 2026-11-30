@@ -1,11 +1,12 @@
 import type { Dispatch, SetStateAction } from "react";
-import { ArrowDown, ArrowUp, Check, Pencil, Zap } from "lucide-react";
-import type { QuizQuestionRecord, QuizSummary, RepositoryViewData } from "../../../../shared/domain/models";
+import { AlertTriangle, ArrowDown, ArrowUp, Check, Pencil, Zap } from "lucide-react";
+import type { ContestQuizQuestionRecord, QuizQuestionRecord, QuizSummary, RepositoryViewData } from "../../../../shared/domain/models";
 import { questionHasDynamicParams } from "../../../../features/quiz-editor/domain/question-dynamics";
 import { alphabetData } from "../../../../features/quiz-editor/domain/alphabet-question";
 import { relatedAlphabetWords } from "../../../../features/quiz-editor/domain/alphabet-letter";
 import { questionContainsImages } from "../../../../features/quiz-editor/domain/question-images";
 import { questionIsVerified, questionReviewStageIsVerified, questionStatus, withQuestionStatus } from "../../../../features/quiz-editor/domain/question-status";
+import * as ui from "../../../../shared/ui";
 import type { DataColumn } from "../../../../shared/ui/DataTable";
 import { TableActionButton } from "../../../../shared/ui/TableActionButton";
 import { preferredQuestionPrompt, type QuestionListItem } from "./shared";
@@ -92,24 +93,28 @@ export function renderQuizPage(context: QuizPageContext) {
     const quizContest = snapshot.contests.find(
       (contest) => contest.id === quiz.contest,
     );
-    const questions: QuestionListItem[] = questionRecords.map((record) => ({
-      number: String(record.question_no),
-      category: typeof record.category === "string" ? record.category : "—",
-      prompt: record.authoringMode === "reference" && record.reference
-        ? `References question ${record.reference.questionNo}`
-        : record.type === "pronunciation-sound"
-          ? record.title ?? `Pronunciation ${record.letter?.text ?? record.question_no}`
-        : preferredQuestionPrompt(record.text_en, record.text_vn),
-      dynamic: record.authoringMode === "reference"
-        || questionHasDynamicParams(record.advancedDynamic),
-      aiGenerated: wasGeneratedByCurrentCodexSkill(record),
-      hasImages: questionContainsImages(record),
-      reviewed: questionIsVerified(record),
-      staticVerified: questionReviewStageIsVerified(record, "static"),
-      dynamicVerified: questionReviewStageIsVerified(record, "dynamic"),
-      status: questionStatus(record),
-      record,
-    }));
+    const questions: QuestionListItem[] = questionRecords.map((record) => {
+      const validation = (record as ContestQuizQuestionRecord).dynamicValidation;
+      return {
+        number: String(record.question_no),
+        category: typeof record.category === "string" ? record.category : "—",
+        prompt: record.authoringMode === "reference" && record.reference
+          ? `References question ${record.reference.questionNo}`
+          : record.type === "pronunciation-sound"
+            ? record.title ?? `Pronunciation ${record.letter?.text ?? record.question_no}`
+          : preferredQuestionPrompt(record.text_en, record.text_vn),
+        dynamic: record.authoringMode === "reference"
+          || questionHasDynamicParams(record.advancedDynamic),
+        aiGenerated: wasGeneratedByCurrentCodexSkill(record),
+        hasImages: questionContainsImages(record),
+        reviewed: questionIsVerified(record),
+        staticVerified: questionReviewStageIsVerified(record, "static"),
+        dynamicVerified: questionReviewStageIsVerified(record, "dynamic"),
+        dynamicValidationError: validation?.status === "error" ? validation.diagnostics.join("\n") : undefined,
+        status: questionStatus(record),
+        record,
+      };
+    });
     const displayedQuestions = questionOrder
       ? questionOrder
           .map((number) =>
@@ -269,7 +274,11 @@ export function renderQuizPage(context: QuizPageContext) {
         title: `${compareCopy.dynamicQuestion} (${dynamicVerifiedCount}/${verificationTotal})`,
         width: 120,
         align: "center" as const,
-        render: (item: QuestionListItem) => (
+        render: (item: QuestionListItem) => item.dynamicValidationError ? (
+          <ui.StatusBadge tone="danger" title={item.dynamicValidationError}>
+            <AlertTriangle size={13} aria-hidden="true" />{compareCopy.dynamicNeedsReview}
+          </ui.StatusBadge>
+        ) : (
           <span
             className={`question-stage-verification ${item.dynamicVerified ? "is-verified" : "is-pending"}`}
             title={item.dynamicVerified ? compareCopy.verifiedAction : compareCopy.pendingAction}

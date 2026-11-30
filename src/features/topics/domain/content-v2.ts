@@ -341,6 +341,7 @@ const baseQuiz = {
   title: z.string().min(1),
   description: z.string().default(""),
   topicId: idSchema,
+  v3SourceQuizId: idSchema.optional(),
   sharedCode: z.string().default(""),
   deprecated: z.boolean().optional(),
 };
@@ -665,6 +666,7 @@ export function sanitizeContentV2Quiz(
   const {
     marketplace,
     deprecated: _deprecated,
+    v3SourceQuizId: _v3SourceQuizId,
     ...runtime
   } = withoutAuthoringMetadata(contentV2QuizSchema.parse(record));
   const normalizedMarketplace = enabledMarketplaceMetadata(marketplace);

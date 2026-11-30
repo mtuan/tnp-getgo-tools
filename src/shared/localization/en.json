@@ -356,6 +356,8 @@
     "changeChoiceToValue": "Change to value",
     "setOtherChoice": "Set as other choice",
     "clearOtherChoice": "Clear other choice",
+    "dynamicNeedsReview": "Needs review",
+    "chooseImage": "Choose image",
     "chooseExtractedImage": "Choose extracted image",
     "dynamicImageReplaceFailed": "Could not replace image",
     "dynamicImageReferenceNotFound": "The selected image reference was not found in the dynamic code.",
