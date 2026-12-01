@@ -1,3 +1,4 @@
+import { inlineImageAssetReferences } from "../domain/inline-image-asset";
 import { Component, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
 import { Asterisk, Check, CheckCircle2, ImagePlus, Images, Tag, Trash2, Type } from "lucide-react";
 import {
@@ -8,7 +9,7 @@ import { displayQuestionValue } from "../../features/quiz-editor/domain/question
 import { MathText } from "./MathText";
 import { localizedPreviewText } from "./question-preview-language";
 import type { GenerationPerformance } from "../../features/quiz-editor/domain/generation-performance";
-import { imageAssetLabel, parseImageAssetReference } from "../domain/image-asset-reference";
+import { imageAssetLabel, imageAssetPath, parseImageAssetReference } from "../domain/image-asset-reference";
 import { Button } from "./Button";
 import { ActionMenu } from "./ActionMenu";
 import { imageAnswerPreviewValue } from "../../features/quiz-editor/domain/question-image-answer";
@@ -117,11 +118,13 @@ function LocalizedPreviewText({
   textVn,
   supportedLanguages,
   editor,
+  manifestPath,
 }: {
   textEn: unknown;
   textVn: unknown;
   supportedLanguages: Array<"en" | "vi">;
   editor?: QuestionPreviewEditor;
+  manifestPath: string;
 }) {
   if (editor) return <>
     {supportedLanguages.includes("en") && <InlineEditableText spacedLines value={questionText(textEn)} label={editor.labels.englishQuestion} onChange={(value) => editor.onQuestionTextChange("en", value)} />}
@@ -129,12 +132,13 @@ function LocalizedPreviewText({
   </>;
   const text = localizedPreviewText(textEn, textVn, supportedLanguages);
   if (!text.primary) return null;
+  const renderAssetImage = (value: string, alt: string) => <PreviewAsset manifestPath={manifestPath} value={value} alt={alt} inline />;
   return (
     <>
-      <div><MathText value={text.primary} markdown spacedLines /></div>
+      <div><MathText value={text.primary} markdown spacedLines renderAssetImage={renderAssetImage} /></div>
       {text.secondary && (
         <div className="question-preview-translation">
-          <MathText value={text.secondary} markdown spacedLines />
+          <MathText value={text.secondary} markdown spacedLines renderAssetImage={renderAssetImage} />
         </div>
       )}
     </>
@@ -147,12 +151,14 @@ export function PreviewAsset({
   alt,
   onClick,
   actionLabel,
+  inline = false,
 }: {
   manifestPath: string;
   value: string;
   alt: string;
   onClick?: () => void;
   actionLabel?: string;
+  inline?: boolean;
 }) {
   const [source, setSource] = useState(
     value.startsWith("data:image/") ? value : "",
@@ -217,14 +223,22 @@ export function PreviewAsset({
       </span>
     );
   const displaySize = renderedSize ?? metadata;
-  const style = displaySize?.width && displaySize.height
+  const style = !inline && displaySize?.width && displaySize.height
     ? { width: `min(100%, ${displaySize.width}px)`, aspectRatio: `${displaySize.width} / ${displaySize.height}` } as CSSProperties
     : undefined;
+  const inlineHeightWidth = inline && metadata?.height && renderedSize?.height
+    ? metadata.height * renderedSize.width / renderedSize.height
+    : undefined;
+  const inlineWidth = inline && metadata?.width && inlineHeightWidth
+    ? Math.min(metadata.width, inlineHeightWidth)
+    : inline ? metadata?.width ?? inlineHeightWidth : undefined;
+  const useOriginalSize = inline && metadata?.originalSize && !inlineWidth;
   const content = <>
     {source && <img
       key={sourceRevision}
       src={source}
       alt={alt}
+      style={inlineWidth || useOriginalSize ? { width: inlineWidth, maxHeight: "none" } : undefined}
       className={loaded ? "is-loaded" : ""}
       onLoad={(event) => {
         setRenderedSize({
@@ -248,7 +262,7 @@ export function PreviewAsset({
       {content}
     </button>
   ) : (
-    <span className="question-preview-asset" style={style}>{content}</span>
+    <span className={inline ? "question-preview-asset is-inline" : "question-preview-asset"} style={style}>{content}</span>
   );
 }
 
@@ -402,6 +416,13 @@ function QuestionPreviewContent({
     && vietnameseExplanation.trim().length > 0
     && !(showEnglish && englishExplanation.trim().length > 0
       && renderedTextMatches(englishExplanation, vietnameseExplanation));
+  const localizedText = localizedPreviewText(question.text_en, question.text_vn, supportedLanguages);
+  const inlineAssets = new Set(
+    [localizedText.primary, localizedText.secondary].filter(Boolean)
+      .flatMap(value => inlineImageAssetReferences(String(value))).map(imageAssetPath),
+  );
+  const questionImages = (question.image_datas ?? []).filter(image =>
+    editor || typeof image !== "string" || !inlineAssets.has(imageAssetPath(image)));
   const hasExplanation =
     (showEnglish && englishExplanation.trim().length > 0) ||
     showVietnameseExplanation ||
@@ -411,14 +432,15 @@ function QuestionPreviewContent({
       <div className="question-preview-content">
         {heading && <div className="question-preview-heading">{heading}</div>}
         <LocalizedPreviewText
+          manifestPath={manifestPath}
           textEn={question.text_en}
           textVn={question.text_vn}
           supportedLanguages={supportedLanguages}
           editor={editor}
         />
-        {(Boolean(question.image_datas?.length) || editor) && (
+        {(Boolean(questionImages.length) || editor) && (
           <div className="question-preview-images">
-            {question.image_datas?.map((image, index) => (
+            {questionImages.map((image, index) => (
               <div
                 className="question-preview-image"
                 key={`${String(image)}-${index}`}
@@ -462,6 +484,7 @@ function QuestionPreviewContent({
             {inputParts.map((part, index) => (
               <section className="question-preview-input-part" key={index}>
                 <LocalizedPreviewText
+                  manifestPath={manifestPath}
                   textEn={indexedPartText(part.question_en, index)}
                   textVn={indexedPartText(part.question_vn, index)}
                   supportedLanguages={supportedLanguages}

@@ -1,3 +1,4 @@
+import { inlineImageAssetReferences } from "../../../shared/domain/inline-image-asset.js";
 import { promises as fs } from "node:fs";
 import { createHash } from "node:crypto";
 import path from "node:path";
@@ -836,7 +837,9 @@ function collectAssetReferences(
 ): Set<string> {
   if (typeof value === "string" && value.startsWith("asset:"))
     references.add(`asset:${imageAssetPath(value)}`);
-  else if (Array.isArray(value))
+  else if (typeof value === "string") {
+    for (const reference of inlineImageAssetReferences(value)) references.add(`asset:${imageAssetPath(reference)}`);
+  } else if (Array.isArray(value))
     for (const item of value) collectAssetReferences(item, references);
   else if (value && typeof value === "object")
     for (const item of Object.values(value as Record<string, unknown>))
@@ -851,10 +854,7 @@ export async function loadContentV2Assets(
   content: unknown,
   includeData = true,
 ): Promise<ContentV2Asset[]> {
-  const topicDirectory = path.join(
-    contentRoot(repositoryPath),
-    validateId(topicId, "Topic ID"),
-  );
+  const topicDirectory = contentTopicDirectory(repositoryPath, topicId);
   const quizDirectory = quizId
     ? path.join(topicDirectory, "quizzes", validateId(quizId, "Quiz ID"))
     : null;

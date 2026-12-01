@@ -1,7 +1,7 @@
-import { cloneElement, Fragment, isValidElement, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { cloneElement, createContext, Fragment, isValidElement, useContext, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import katex from "katex";
 import "katex/dist/katex.min.css";
-import ReactMarkdown from "react-markdown";
+import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markdown";
 import { parseMathText } from "@tnp/getgo-logics/quiz-builder";
 import { calculateMathFitScale, normalizeInlineFractionStyle } from "./mathFit";
 import { protectMarkdownMath, type ProtectedMarkdownMath } from "./markdownMath";
@@ -12,6 +12,7 @@ export type MathTextProps = {
   nowrap?: boolean;
   autoSize?: boolean;
   spacedLines?: boolean;
+  renderAssetImage?: (reference: string, alt: string) => ReactNode;
 };
 
 type MathPresentationProps = Pick<MathTextProps, "nowrap" | "autoSize">;
@@ -67,14 +68,37 @@ function logMathRender(source: string, markdown: boolean, mathTokens: number) {
   else console.info("[GetGo Tools][MathText] Rendering math tokens", details);
 }
 
-function MarkdownContent({ value, nowrap, autoSize, spacedLines }: { value: string; spacedLines?: boolean } & MathPresentationProps) {
+const MarkdownContext = createContext<({
+  protectedMath: ProtectedMarkdownMath;
+} & MathPresentationProps & Pick<MathTextProps, "spacedLines" | "renderAssetImage">) | null>(null);
+
+const markdownComponents: Components = {
+  p: function MarkdownParagraph({ children, node: _node, ...props }) {
+    const context = useContext(MarkdownContext);
+    return <p {...props}>{context ? <MarkdownChildren {...context}>{children}</MarkdownChildren> : children}</p>;
+  },
+  li: function MarkdownListItem({ children, node: _node, ...props }) {
+    const context = useContext(MarkdownContext);
+    return <li {...props}>{context ? <MarkdownChildren {...context}>{children}</MarkdownChildren> : children}</li>;
+  },
+  img: function MarkdownImage({ node: _node, src, alt, ...props }) {
+    const renderAssetImage = useContext(MarkdownContext)?.renderAssetImage;
+    return renderAssetImage && typeof src === "string" && src.startsWith("asset:")
+      ? <>{renderAssetImage(src, alt ?? "")}</>
+      : <img {...props} src={src} alt={alt} />;
+  },
+};
+
+function MarkdownContent({ value, ...presentation }: { value: string } & Pick<MathTextProps, "spacedLines" | "renderAssetImage"> & MathPresentationProps) {
   const protectedMath = protectMarkdownMath(value);
   logMathRender(value, true, protectedMath.formulas.size);
   return <div className="getgo-markdown">
-    <ReactMarkdown components={{
-      p: ({ children, ...props }) => <p {...props}><MarkdownChildren autoSize={autoSize} nowrap={nowrap} protectedMath={protectedMath} spacedLines={spacedLines}>{children}</MarkdownChildren></p>,
-      li: ({ children, ...props }) => <li {...props}><MarkdownChildren autoSize={autoSize} nowrap={nowrap} protectedMath={protectedMath} spacedLines={spacedLines}>{children}</MarkdownChildren></li>,
-    }}>{protectedMath.markdown}</ReactMarkdown>
+    <MarkdownContext.Provider value={{ ...presentation, protectedMath }}>
+      <ReactMarkdown
+        urlTransform={(url, key) => key === "src" && presentation.renderAssetImage && url.startsWith("asset:") ? url : defaultUrlTransform(url)}
+        components={markdownComponents}
+      >{protectedMath.markdown}</ReactMarkdown>
+    </MarkdownContext.Provider>
   </div>;
 }
 
@@ -133,6 +157,7 @@ export function MathText({
   nowrap = false,
   autoSize = false,
   spacedLines = false,
+  renderAssetImage,
 }: MathTextProps) {
   const source = String(value ?? "");
   // Markdown must own the complete document. Splitting it around inline math
@@ -140,16 +165,16 @@ export function MathText({
   // onto new lines. MarkdownChildren delegates each text node back here with
   // markdown disabled, where raw/canonical math is rendered inline.
   if (markdown && !source.includes("#md:"))
-    return <MarkdownContent autoSize={autoSize} nowrap={nowrap} spacedLines={spacedLines} value={source} />;
+    return <MarkdownContent renderAssetImage={renderAssetImage} autoSize={autoSize} nowrap={nowrap} spacedLines={spacedLines} value={source} />;
   const segments = parseMathText(value);
   logMathRender(source, markdown, segments.filter(segment => segment.type === "math").length);
   return <>{segments.map((segment, index) => {
     if (segment.type === "text") {
-      if (markdown) return <MarkdownContent autoSize={autoSize} key={`markdown-text-${index}`} nowrap={nowrap} spacedLines={spacedLines} value={segment.value} />;
+      if (markdown) return <MarkdownContent renderAssetImage={renderAssetImage} autoSize={autoSize} key={`markdown-text-${index}`} nowrap={nowrap} spacedLines={spacedLines} value={segment.value} />;
       return <span className="getgo-text-preserve-lines" key={`text-${index}`}>{segment.value}</span>;
     }
     if (segment.type === "markdown") {
-      return <MarkdownContent autoSize={autoSize} key={`markdown-${index}`} nowrap={nowrap} spacedLines={spacedLines} value={segment.value.markdown} />;
+      return <MarkdownContent renderAssetImage={renderAssetImage} autoSize={autoSize} key={`markdown-${index}`} nowrap={nowrap} spacedLines={spacedLines} value={segment.value.markdown} />;
     }
     const style: CSSProperties = {
       ...(segment.value.inline ? {} : { display: "block" }),

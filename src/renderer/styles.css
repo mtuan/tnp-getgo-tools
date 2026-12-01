@@ -13327,3 +13327,19 @@ body {
   .billing-order-status-stack { justify-content: flex-start; }
   .billing-order-status-label { text-align: left; padding-right: 0; }
 }
+
+.getgo-markdown .question-preview-asset.is-inline {
+  display: inline-flex;
+  width: auto;
+  min-width: 0;
+  min-height: 0;
+  vertical-align: middle;
+}
+.getgo-markdown .question-preview-asset.is-inline > img {
+  position: static;
+  display: inline-block;
+  width: auto;
+  height: auto;
+  max-height: 2.5em;
+  margin: 0;
+}

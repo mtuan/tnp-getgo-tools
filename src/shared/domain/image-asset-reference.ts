@@ -1,8 +1,11 @@
+import { inlineImageAssetReferences } from "./inline-image-asset.js";
+
 export interface ImageAssetReference {
   path: string
   width?: number
   height?: number
   label?: string
+  originalSize?: boolean
 }
 
 export function parseImageAssetReference(value: string): ImageAssetReference | null {
@@ -14,17 +17,20 @@ export function parseImageAssetReference(value: string): ImageAssetReference | n
   const query = new URLSearchParams(queryIndex < 0 ? "" : raw.slice(queryIndex + 1))
   const width = Number(query.get("width"))
   const height = Number(query.get("height"))
+  const originalSize = query.get("size") === "original"
   const label = query.get("label")?.trim()
   return {
     path,
     ...(Number.isInteger(width) && width > 0 ? { width } : {}),
     ...(Number.isInteger(height) && height > 0 ? { height } : {}),
     ...(label ? { label } : {}),
+    ...(originalSize ? { originalSize } : {}),
   }
 }
 
 function formatImageAssetReference(reference: ImageAssetReference): string {
   const query = new URLSearchParams()
+  if (reference.originalSize) query.set("size", "original")
   if (reference.width) query.set("width", String(Math.round(reference.width)))
   if (reference.height) query.set("height", String(Math.round(reference.height)))
   if (reference.label?.trim()) query.set("label", reference.label.trim())
@@ -53,7 +59,9 @@ export function imageAssetPath(value: string): string {
 const assetReferencePattern = /asset:[^'"`\s,\)\]\}]+/gi
 
 export function stripImageAssetDimensions(value: string): string {
+  const inlineAssets = new Set(inlineImageAssetReferences(value));
   return value.replace(assetReferencePattern, (candidate) => {
+    if (inlineAssets.has(candidate)) return candidate;
     const parsed = parseImageAssetReference(candidate)
     return parsed ? formatImageAssetReference({ path: parsed.path, label: parsed.label }) : candidate
   })
