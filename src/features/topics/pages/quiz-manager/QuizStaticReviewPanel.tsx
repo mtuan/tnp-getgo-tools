@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Eye, Pencil, RefreshCw, Save, SlidersHorizontal, Sparkles, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowUp, Pencil, RefreshCw, Save, SlidersHorizontal, Sparkles, X } from "lucide-react";
 import type { ContestQuizQuestionRecord, DynamicQuestionAiJob, StaticQuestionAnswerResult } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
 import type { GeneratedQuestion } from "../../../quiz-editor/components/question-service";
@@ -7,7 +7,10 @@ import { applyAiAnswer } from "../../../quiz-editor/domain/apply-ai-answer";
 import { QuizReviewToggle } from "./QuizReviewToggle";
 import { QuestionInlinePreviewEditor, type InlineQuestionEditorCopy } from "./QuestionInlinePreviewEditor";
 import { reflectDynamicIntoExistingStaticFields } from "../../../quiz-editor/domain/reflect-dynamic-static-fields";
-import { StaticQuestionAiResultDialog } from "./StaticQuestionAiResultDialog";
+import { QuestionAiConversation } from "./QuestionAiConversation";
+import en from "../../../../shared/localization/en.json";
+import vi from "../../../../shared/localization/vi.json";
+import { conversationCommands } from "../../../ai/domain/conversation-commands";
 
 type StaticReviewCopy = InlineQuestionEditorCopy & {
   staticQuestion: string;
@@ -94,16 +97,52 @@ export function QuizStaticReviewPanel({
   const [aiOptions, setAiOptions] = useState<ui.FormValues | null>(null);
   const [answering, setAnswering] = useState(false);
   const [answerJobId, setAnswerJobId] = useState<string | null>(null);
-  const [answerResultJob, setAnswerResultJob] = useState<DynamicQuestionAiJob | null>(null);
-  const [answerResultOpen, setAnswerResultOpen] = useState(false);
+  const [attachments, setAttachments] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [conversationJobs, setConversationJobs] = useState<DynamicQuestionAiJob[]>([]);
+  const appliedJobs = useRef(new Set<string>());
+  const [commandsDismissed, setCommandsDismissed] = useState(false);
+  const composerRef = useRef<HTMLDivElement>(null);
+  const insertCommand = (name: string) => {
+    setAiOptions(current => current ? { ...current, comment: `${name} ` } : current);
+    window.requestAnimationFrame(() => {
+      const input = composerRef.current?.querySelector("textarea");
+      if (!input) return;
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    });
+  };
+  const commandText = String(aiOptions?.comment ?? "");
+  const suggestedCommands = !commandsDismissed && /^\/[^\s]*$/.test(commandText)
+    ? conversationCommands.filter(command => command.name.startsWith(commandText)) : [];
+  useEffect(() => {
+    let active = true;
+    const refresh = () => void loadAnswerJobs().then(({ jobs }) => {
+      if (!active) return;
+      const matching = jobs.filter(job => job.operation === "answer" && job.input.route === aiRoute)
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+      setConversationJobs(matching);
+      const completed = matching.filter(job => job.status === "completed" && job.draftStatus === "pending" && job.result).at(-1);
+      if (completed && !appliedJobs.current.has(completed.id)) {
+        const next = applyAiAnswer(structuredClone(completed.input.question) as ContestQuizQuestionRecord, completed.result as StaticQuestionAnswerResult);
+        appliedJobs.current.add(completed.id);
+        setDraft(next);
+        setAnswerJobId(completed.id);
+        toast.show({ title: `${questionHeading} · ${(locale === "vi" ? vi : en).quizCompare.aiConversationDraftReady}`,
+          action: { label: copy.goToQuestion.replace("{question}", questionHeading), onSelect: onLocateQuestion } });
+      }
+    }).catch(cause => { if (active) setError(String(cause)); });
+    refresh();
+    const timer = window.setInterval(refresh, 1000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [aiRoute, loadAnswerJobs]);
   useEffect(() => {
     setDraft(null);
     setAiOptions(null);
     setError(null);
     setAnswerJobId(null);
-    setAnswerResultJob(null);
-    setAnswerResultOpen(false);
+    setAttachments([]);
+    setConversationJobs([]);
   }, [record.question_no]);
   useEffect(() => {
     let active = true;
@@ -117,7 +156,6 @@ export function QuizStaticReviewPanel({
       if (!job || job.operation !== "answer" || job.status !== "completed" || !job.result) return;
       setDraft(applyAiAnswer(structuredClone(record), job.result as StaticQuestionAnswerResult));
       setAnswerJobId(job.id);
-      setAnswerResultJob(job);
     }).catch(cause => {
       if (active) setError(cause instanceof Error ? cause.message : String(cause));
     });
@@ -138,7 +176,9 @@ export function QuizStaticReviewPanel({
     setError(null);
     try {
       await onSave(next);
-      if (answerJobId) await window.getgo.resolveDynamicQuestionAiJobDraft(answerJobId, "saved");
+      const jobToResolve = answerJobId ?? conversationJobs.at(-1)?.id;
+      if (jobToResolve) await window.getgo.resolveDynamicQuestionAiJobDraft(jobToResolve, "saved");
+      setConversationJobs([]);
       setDraft(null);
       setAnswerJobId(null);
     } catch (cause) {
@@ -150,11 +190,10 @@ export function QuizStaticReviewPanel({
   const answerWithAi = async () => {
     if (answering || !aiOptions) return;
     const { solveQuestion, updateText, fixImages, comment } = aiOptions;
-    const instructions = String(comment ?? "").trim();
+    const instructions = String(comment ?? "").trim() || (attachments.length ? "Please inspect the attached images in the context of this conversation." : "");
     const reviseText = updateText === true || (!solveQuestion && !fixImages && Boolean(instructions));
     if (!solveQuestion && !reviseText && !fixImages) return;
     const action = { label: copy.goToQuestion.replace("{question}", questionHeading), onSelect: onLocateQuestion };
-    setAiOptions(null);
     setAnswering(true);
     setError(null);
     try {
@@ -162,7 +201,9 @@ export function QuizStaticReviewPanel({
       const queued = await window.getgo.startDynamicQuestionAiJob({
         operation: "answer",
         question: base,
-        context: aiContext,
+        context: { ...aiContext, conversationMode: true, attachedImages: attachments, conversation: conversationJobs.map(job => ({
+          request: job.input.instructions, status: job.status, response: job.result, error: job.error,
+        })) },
         instructions,
         solveQuestion: solveQuestion === true,
         updateText: reviseText,
@@ -170,14 +211,20 @@ export function QuizStaticReviewPanel({
         route: aiRoute,
         manifestPath,
       });
+      setAiOptions(current => current ? { ...current, comment: "" } : current);
+      setAttachments([]);
+      setConversationJobs(current => [...current.filter(job => job.id !== queued.id), queued]);
       const completed = await waitForAiAnswer(queued.id);
       if (completed.status !== "completed" || !completed.result)
         throw new Error(completed.error ?? "AI answer job failed without a result.");
-      setDraft(applyAiAnswer(base, completed.result as StaticQuestionAnswerResult));
+      const next = applyAiAnswer(base, completed.result as StaticQuestionAnswerResult);
+      if (!appliedJobs.current.has(completed.id)) {
+        appliedJobs.current.add(completed.id);
+        setDraft(next);
+        toast.show({ title: `${questionHeading} · ${(locale === "vi" ? vi : en).quizCompare.aiConversationDraftReady}`, action });
+      }
       setAnswerJobId(completed.id);
-      setAnswerResultJob(completed);
-      setAnswerResultOpen(true);
-      if (fixImages === true) toast.show({ title: copy.aiFixImagesCompleted.replace("{question}", questionHeading), action });
+      setConversationJobs(current => [...current.filter(job => job.id !== completed.id), completed]);
     } catch (cause) {
       const description = cause instanceof Error ? cause.message : String(cause);
       setError(description);
@@ -189,18 +236,19 @@ export function QuizStaticReviewPanel({
   return (
     <section className="quiz-review-panel">
       <header>
-        <h2>{listMode ? questionHeading : copy.staticQuestion}</h2>
+        <h2>{listMode ? questionHeading : copy.staticQuestion}{(answering || conversationJobs.some(job => ["queued", "running"].includes(job.status))) && <span className="question-ai-heading-progress" role="status" aria-label={(locale === "vi" ? vi : en).quizCompare.aiConversationWorking}><span className="mini-spinner" aria-hidden="true" /></span>}</h2>
         <span className="question-preview-actions">
           {draft ? (
             <>
               <ui.Button variant="icon" title={copy.discardInlineEdit} aria-label={copy.discardInlineEdit} icon={<X size={16} />} disabled={saving} onClick={() => {
-                if (answerJobId) void window.getgo.resolveDynamicQuestionAiJobDraft(answerJobId, "discarded");
-                setDraft(null); setAnswerJobId(null); setAnswerResultJob(null); setAnswerResultOpen(false); setError(null);
+                const jobToResolve = answerJobId ?? conversationJobs.at(-1)?.id;
+                if (jobToResolve) void window.getgo.resolveDynamicQuestionAiJobDraft(jobToResolve, "discarded");
+                setConversationJobs([]);
+                setDraft(null); setAnswerJobId(null); setError(null);
               }} />
               <ui.Button variant="icon" title={copy.reflectDynamicQuestion} aria-label={copy.reflectDynamicQuestion} icon={<RefreshCw size={16} />} disabled={saving || !dynamicPreview} onClick={reflectDynamic} />
               <ui.Button variant="icon" title={copy.advancedEdit} aria-label={copy.advancedEdit} icon={<SlidersHorizontal size={16} />} disabled={saving} onClick={() => onAdvancedEdit(draft)} />
-              {answerResultJob && <ui.Button variant="icon" title={copy.aiViewResponse} aria-label={copy.aiViewResponse} icon={<Eye size={16} />} disabled={saving} onClick={() => setAnswerResultOpen(true)} />}
-              <ui.Button variant="icon" color="primary" title={copy.aiAnswer} aria-label={copy.aiAnswer} icon={<Sparkles size={16} />} loading={answering} disabled={saving} onClick={() => setAiOptions({ solveQuestion: false, updateText: false, fixImages: false, comment: "" })} />
+              <ui.Button variant="icon" color="primary" title={copy.aiAnswer} aria-label={copy.aiAnswer} icon={<Sparkles size={16} />} disabled={saving} onClick={() => setAiOptions({ comment: "" })} />
               <ui.Button variant="icon" color="primary" title={copy.saveInlineEdit} aria-label={copy.saveInlineEdit} icon={<Save size={16} />} loading={saving} disabled={!dirty} onClick={() => void save(draft)} />
             </>
           ) : (
@@ -217,25 +265,49 @@ export function QuizStaticReviewPanel({
           ? <QuestionInlinePreviewEditor showHeading={!listMode} draft={draft} setDraft={setDraft} manifestPath={manifestPath} hasSourcePdf={hasSourcePdf} supportedLanguages={supportedLanguages} locale={locale} copy={copy} />
           : <ui.QuestionPreview heading={listMode ? undefined : questionHeading} explanationPreferenceKey={listMode ? `static-review-explanation:${aiRoute}` : undefined} question={preview.question} params={preview.params} manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale} choiceLayout="horizontal" density="compact" />}
       </div>
-      {aiOptions && <ui.DialogFrame className="quiz-static-ai-dialog" presentation="modal" title={copy.aiAnswer} busy={false} error={null}
-        submitLabel={copy.aiRun} submitDisabled={!aiOptions.solveQuestion && !aiOptions.updateText && !aiOptions.fixImages && !String(aiOptions.comment ?? "").trim()}
-        onClose={() => setAiOptions(null)} onSubmit={() => void answerWithAi()}>
+      {aiOptions && <ui.DialogFrame className="question-ai-chat" presentation="drawer" title={`${questionHeading} · ${(locale === "vi" ? vi : en).quizCompare.aiConversationTitle}`} busy={false} error={error}
+        submitLabel={copy.aiRun} submitDisabled={answering || (!aiOptions.solveQuestion && !aiOptions.updateText && !aiOptions.fixImages && !String(aiOptions.comment ?? "").trim())}
+        onClose={() => setAiOptions(null)} onSubmit={() => void answerWithAi()}
+        footer={<div ref={composerRef} className="question-ai-composer" onKeyDown={event => {
+          if (event.target instanceof HTMLTextAreaElement && suggestedCommands.length) {
+            if (event.key === "Escape") { event.preventDefault(); setCommandsDismissed(true); return; }
+            if (event.key === "Tab" || (event.key === "Enter" && !event.metaKey && !event.nativeEvent.isComposing)) {
+              event.preventDefault();
+              insertCommand(suggestedCommands[0].name);
+              return;
+            }
+          }
+          if (event.target instanceof HTMLTextAreaElement && event.key === "Enter" && !event.nativeEvent.isComposing && !event.metaKey) {
+            event.preventDefault();
+            void answerWithAi();
+          }
+        }} onPaste={event => {
+          const files = Array.from(event.clipboardData.items).filter(item => item.type.startsWith("image/")).map(item => item.getAsFile()).filter((file): file is File => Boolean(file));
+          if (!files.length) return;
+          event.preventDefault();
+          for (const file of files.slice(0, 4)) {
+            if (file.size > 10 * 1024 * 1024) continue;
+            const reader = new FileReader();
+            reader.onload = () => setAttachments(current => [...current, String(reader.result)].slice(0, 4));
+            reader.readAsDataURL(file);
+          }
+        }}>
+        {suggestedCommands.length > 0 && <div className="question-ai-command-suggestions" role="list" aria-label={(locale === "vi" ? vi : en).quizCompare.aiCommands}>
+          {suggestedCommands.map(command => <ui.Button key={command.name} variant="outline" color="neutral" onClick={() => insertCommand(command.name)}>
+            <span>{command.name}</span><span>{command.description[locale]}</span>
+          </ui.Button>)}
+        </div>}
+        {attachments.length > 0 && <div className="question-ai-attachments">{attachments.map((source, index) => <div key={index}>
+          <ui.Image src={source} alt={copy.aiResponsePayload} />
+          <ui.Button variant="icon" title={copy.discardInlineEdit} aria-label={copy.discardInlineEdit} icon={<X size={14} />} onClick={() => setAttachments(current => current.filter((_, item) => item !== index))} />
+        </div>)}</div>}
         <ui.Form values={aiOptions} fields={[
-          { name: "comment", type: "textarea", label: copy.aiOptionalComment, autoCompact: true },
-          { name: "solveQuestion", type: "toggle", presentation: "row", label: copy.aiSolveQuestion, helper: copy.aiSolveQuestionHint },
-          { name: "updateText", type: "toggle", presentation: "row", label: copy.aiUpdateText, helper: copy.aiUpdateTextHint },
-          { name: "fixImages", type: "toggle", presentation: "row", label: copy.aiFixImages, helper: copy.aiFixImagesHint, disabled: !hasSourcePdf },
-        ]} onChange={(name, value) => setAiOptions(current => current ? { ...current, [name]: value } : current)} />
+          { name: "comment", type: "textarea", placeholder: copy.aiOptionalComment, autoCompact: true },
+        ]} onChange={(name, value) => { setCommandsDismissed(false); setAiOptions(current => current ? { ...current, [name]: value } : current); }} />
+        <ui.Button variant="icon" title={copy.aiRun} aria-label={copy.aiRun} icon={<ArrowUp size={20} />} loading={answering} disabled={answering || (!aiOptions.solveQuestion && !aiOptions.updateText && !aiOptions.fixImages && !String(aiOptions.comment ?? "").trim())} onClick={() => void answerWithAi()} />
+        </div>}>
+        <QuestionAiConversation locale={locale} jobs={conversationJobs} manifestPath={manifestPath} supportedLanguages={supportedLanguages}>{null}</QuestionAiConversation>
       </ui.DialogFrame>}
-      {answerResultOpen && answerResultJob && <StaticQuestionAiResultDialog
-        locale={locale}
-        job={answerResultJob}
-        responseLabel={copy.aiResponsePayload}
-        jsonLabel={copy.aiResponseJson}
-        successSummary={copy.aiResponseReceived}
-        operationLabel={copy.aiAnswer}
-        onClose={() => setAnswerResultOpen(false)}
-      />}
     </section>
   );
 }

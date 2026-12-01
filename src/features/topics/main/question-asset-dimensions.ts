@@ -2,7 +2,7 @@ import { inlineImageAssetReferences } from "../../../shared/domain/inline-image-
 import { promises as fs } from "node:fs"
 import path from "node:path"
 import { nativeImage } from "electron"
-import { imageAssetReference, parseImageAssetReference } from "../../../shared/domain/image-asset-reference.js"
+import { imageAssetReference, formatImageAssetReference, parseImageAssetReference } from "../../../shared/domain/image-asset-reference.js"
 import { readSourceAssetRegistry } from "./source-asset-registry.js"
 
 const referencePattern = /asset:[^'"`\s,\)\]\}]+/gi
@@ -36,13 +36,14 @@ export async function withQuestionAssetDimensions<T>(
         if (size) {
           const extraction = path.join(path.dirname(path.dirname(candidate)), "source-extract")
           const registered = (await readSourceAssetRegistry(extraction)).find(item => path.basename(item.asset) === parsed.path)
-          if (registered) return imageAssetReference(parsed.path, registered.displayWidth, registered.displayHeight, parsed.label)
+          if (registered) return formatImageAssetReference({ path: parsed.path, width: registered.displayWidth, height: registered.displayHeight, label: parsed.label, customSize: true })
           const document = await fs.readFile(path.join(extraction, "document.json"), "utf8").then(JSON.parse).catch(() => null)
           const element = document?.pages?.flatMap((page: { elements: Array<{ asset?: string; bbox?: number[] }> }) => page.elements)
             .find((item: { asset?: string }) => item.asset && path.basename(item.asset) === parsed.path)
           const bounds = element?.bbox
-          return imageAssetReference(parsed.path, bounds ? (bounds[2] - bounds[0]) * 4 / 3 : size.width,
-            bounds ? (bounds[3] - bounds[1]) * 4 / 3 : size.height, parsed.label)
+          return bounds ? formatImageAssetReference({ path: parsed.path, width: (bounds[2] - bounds[0]) * 4 / 3,
+            height: (bounds[3] - bounds[1]) * 4 / 3, customSize: true, label: parsed.label })
+            : imageAssetReference(parsed.path, size.width, size.height, parsed.label)
         }
       }
       return reference

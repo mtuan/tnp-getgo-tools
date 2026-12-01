@@ -345,7 +345,10 @@ function PreviewValue({
       actionLabel={imageActionLabel}
     />;
   }
-  return <MathText value={questionText(value)} markdown />;
+  return <MathText value={questionText(value)} markdown renderAssetImage={(reference, imageAlt) =>
+    <PreviewAsset manifestPath={manifestPath} value={reference} alt={imageAlt || alt} inline
+      onClick={onImageClick ? () => onImageClick(reference) : undefined} actionLabel={imageActionLabel} />
+  } />;
 }
 
 function CorrectAnswerPreview({ value, unit, answerType, manifestPath, label }: {

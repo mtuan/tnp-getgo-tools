@@ -649,7 +649,7 @@ export type DynamicQuestionAiJobOperation = "generate" | "regenerate" | "fix" | 
 export interface StaticQuestionAnswerResult {
   aiResponse?: string;
   imageRevision?: { body?: string[]; choices: Record<string, string>; imageOnly: boolean };
-  revision?: { textEn: string; textVi: string; unit: string; choices: Array<{ key: string; value: string }> };
+  revision?: { textEn: string; textVi: string; unit: string; bodyImages?: string[] | null; choices: Array<{ key: string; value: string }> };
   correctChoice: string;
   correctValue: string;
   explanation: {

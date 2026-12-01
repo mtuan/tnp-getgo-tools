@@ -55,7 +55,7 @@ export async function fixStaticQuestionImages(
         figures: { type: "array", items: figureSchema },
         explanation: { type: "string" },
       } },
-      payload: { task: "fix-static-question-images", currentDate: new Date().toISOString().slice(0, 10), context: { pdf, documentPath, pages: pages.map(page => page.number) },
+      payload: { task: "fix-static-question-images", currentDate: new Date().toISOString().slice(0, 10), context: { pdf, documentPath, pages: pages.map(page => page.number), conversation: input.context.conversation, attachedImages: input.context.attachedImages },
         question: { id: stored.id, text: stored.text, assets: input.question.image_datas, choices: originalChoices },
         administratorInstructions: [
           `Fix only the incorrect image extraction for question ${stored.id}. Match the complete figures in the source PDF. Leave all non-image content as it is.`,

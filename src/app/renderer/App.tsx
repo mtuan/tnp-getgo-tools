@@ -469,9 +469,9 @@ export function App() {
     quizBackAction.current = action;
     setCanNavigateBack(Boolean(action));
   }, []);
-  const goToRoute = useCallback((route: string) => {
+  const goToRoute = useCallback((route: string, options?: { reopen?: boolean }) => {
     const nextRoute = normalizedRoute(route);
-    if (nextRoute === currentRoute) {
+    if (nextRoute === currentRoute && !options?.reopen) {
       setRouteDraft(nextRoute);
       return;
     }
@@ -487,8 +487,10 @@ export function App() {
     setCurrentRoute(nextRoute);
     // Internal navigation updates the route without remounting the complete
     // page. The key is reserved for the explicit Refresh route action.
-    setRouteRequest((request) => ({ route: nextRoute, key: request.key }));
+    setRouteRequest((request) => ({ route: nextRoute, key: request.key + (options?.reopen ? 1 : 0) }));
   }, [currentRoute, updateQuizBackAction]);
+  const routeNavigation = useRef(goToRoute);
+  useEffect(() => { routeNavigation.current = goToRoute; }, [goToRoute]);
   const goBack = useCallback(() => {
     const previous = routeHistory.current.pop();
     if (!previous) return;
@@ -881,9 +883,9 @@ export function App() {
                     environment={settings.environment}
                     speechSettings={settings.speech}
                     initialRoute={legacyTopicsRouteFromV2(routeRequest.route)}
-                    onRouteChange={(route) => goToRoute(topicsDataset === "v3"
+                    onRouteChange={(route, options) => (options?.reopen ? routeNavigation.current : goToRoute)(topicsDataset === "v3"
                       ? route.replace(/^\/topics(?=\/|\?|$)/, "/v2/topics/content-v3")
-                      : v2TopicsRouteFromLegacy(route))}
+                      : v2TopicsRouteFromLegacy(route), options)}
                     onOpenJobs={() => goToRoute("/v2/jobs")}
                     onBackActionChange={updateQuizBackAction}
                     onSpeechSettingsChange={changeSpeechSettings}

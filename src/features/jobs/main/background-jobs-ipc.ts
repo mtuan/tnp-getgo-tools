@@ -39,9 +39,11 @@ export function registerBackgroundJobsIpc(
     const questionJobs = questionAi.jobs.map((job) => ({
       id: job.id,
       kind: "ai-question" as const,
-      name: job.operation === "content-v3-migration" ? "Migrate content to v3" : job.operation === "pdf-reimport" ? "Reimport source PDF" : job.operation === "revise-static" ? "Revise static question" : job.operation === "answer"
-        ? "Answer static question"
-        : `${job.operation === "fix" ? "Fix" : job.operation === "regenerate" ? "Regenerate" : "Generate"} dynamic question`,
+      name: (job.input.context.conversationMode ? "AI conversation" : job.operation === "content-v3-migration" ? "Migrate content to v3" : job.operation === "pdf-reimport" ? "Reimport source PDF" : job.operation === "revise-static" ? "Revise static question" : job.operation === "answer"
+        ? job.input.fixImages ? (job.input.solveQuestion === false ? "Fix question images" : "Fix images and solve question") : "Answer static question"
+        : `${job.operation === "fix" ? "Fix" : job.operation === "regenerate" ? "Regenerate" : "Generate"} dynamic question`)
+        + (!["content-v3-migration", "pdf-reimport"].includes(job.operation)
+          ? ` · ${String(job.input.context.title ?? job.input.context.quizId ?? "Quiz")} · Q${job.input.question.question_no}` : ""),
       description: job.operation === "content-v3-migration" ? String(job.input.context.title ?? "All topics") : job.operation === "pdf-reimport"
         ? String(job.input.context.title ?? "Quiz")
         : `Question ${String(job.input.question.question_no)} · ${String(job.input.context.title ?? job.input.context.quizId ?? "Quiz")}`,
@@ -66,6 +68,8 @@ export function registerBackgroundJobsIpc(
       cancellable: ["queued", "running"].includes(job.status),
       pausable: false,
       aiOperation: job.operation,
+      aiImageFix: job.operation === "answer" && job.input.fixImages
+        ? (job.input.solveQuestion === false ? "only" as const : "and-solve" as const) : undefined,
       aiQuestionNumber: String(job.input.question.question_no),
       aiQuizTitle: String(job.input.context.title ?? job.input.context.quizId ?? "Quiz"),
       retryable: ["failed", "cancelled"].includes(job.status),
@@ -122,6 +126,11 @@ export function registerBackgroundJobsIpc(
     return { aiConcurrency: migration.concurrency, jobs };
   };
   ipcMain.handle("jobs:list", snapshot);
+  ipcMain.handle("jobs:retry-task", async (_event, jobId: unknown, taskId: unknown) => {
+    if (typeof jobId !== "string" || typeof taskId !== "string") throw new Error("Invalid job or task ID.");
+    await dynamicQuestionAiJobs.retryMigrationTask(jobId, taskId);
+    return snapshot();
+  });
   ipcMain.handle("jobs:clear-finished", async () => {
     await Promise.all([
       aiMigrationJobs.clearFinished(),

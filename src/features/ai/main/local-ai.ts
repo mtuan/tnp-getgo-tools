@@ -1,3 +1,4 @@
+import { validateAiAssetFormat } from "../domain/validate-ai-assets.js";
 import {
   GetGoDynamicQuestionAiService,
   type GetGoDynamicQuestionSummary,
@@ -182,6 +183,7 @@ class LocalOpenAiProvider {
       logAiError(message, cause)
       throw new Error(message, { cause })
     }
+    validateAiAssetFormat(output);
     return {
       output,
       model,
@@ -259,16 +261,19 @@ export async function solveStaticQuestion(codex: CodexCliAiProvider, input: Stat
           ? "Regenerate the wording and bilingual solution from the supplied question and images. Correct any errors."
           : "Solve the question and provide bilingual explanations."),
         question: { ...toAiQuestion(input.question), ...(revise ? { explanation: input.question.explanation } : {}) },
-        context: { ...(input.context ?? {}), imagePaths: input.imagePaths ?? [] },
+        context: { ...(input.context ?? {}), imagePaths: input.imagePaths ?? [],
+          inlineImageInstructions: "Choice values support Markdown inline images mixed with text: ![label](asset:filename.png). Never output placeholders, drawing IDs, or invented filenames. In conversation mode, extract and register requested source artwork using context.assetWorkflow before returning its real references. Explain actual changes in aiResponse. For a question or discussion, preserve existing content and answer directly." },
       },
       outputSchema: {
         type: "object",
         additionalProperties: false,
-        required: ["correctChoice", "correctValue", "explanation", ...(revise ? ["revision"] : [])],
+        required: ["aiResponse", "correctChoice", "correctValue", "explanation", ...(revise ? ["revision"] : [])],
         properties: {
+          aiResponse: { type: "string", description: "A concise reply to the administrator's latest request explaining the proposed changes or answering their question. Use the conversation context. Keep this separate from the learner-facing solution." },
           ...(revise ? { revision: {
-            type: "object", additionalProperties: false, required: ["textEn", "textVi", "unit", "choices"],
+            type: "object", additionalProperties: false, required: ["textEn", "textVi", "unit", "choices", "bodyImages"],
             properties: {
+              bodyImages: { type: ["array", "null"], items: { type: "string" }, description: "Complete ordered replacement set of question body asset references when changing images; null preserves existing images. Use [] only to remove all body images. Return the actual change here, not just in aiResponse." },
               textEn: { type: "string" },
               textVi: { type: "string" },
               unit: { type: "string" },
@@ -298,12 +303,16 @@ export async function solveStaticQuestion(codex: CodexCliAiProvider, input: Stat
       || !explanation.en.trim() || !explanation.vi.trim())
       throw new Error("AI returned an incomplete answer proposal.")
     const revision = value.revision
+    if (revision?.bodyImages !== undefined && revision.bodyImages !== null && (!Array.isArray(revision.bodyImages)
+      || revision.bodyImages.some(reference => typeof reference !== "string" || !/^asset:[^\s]+$/.test(reference))))
+      throw new Error("AI returned invalid body image references.")
     if (revise && (!revision || typeof revision.textEn !== "string" || !revision.textEn.trim()
       || typeof revision.textVi !== "string" || !revision.textVi.trim() || typeof revision.unit !== "string" || !Array.isArray(revision.choices)
       || revision.choices.some(choice => !choice || typeof choice.key !== "string" || typeof choice.value !== "string" || !choice.value.trim())))
       throw new Error("AI returned an incomplete static question revision.")
     return {
       ...(revise ? { revision } : {}),
+      aiResponse: typeof value.aiResponse === "string" ? value.aiResponse.trim() : undefined,
       correctChoice: value.correctChoice.trim(),
       correctValue: value.correctValue.trim(),
       explanation: { en: explanation.en.trim(), vi: explanation.vi.trim() },

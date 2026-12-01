@@ -2,6 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { validateAiAssetFormat } from "../domain/validate-ai-assets.js";
 import type {
   GetGoStructuredAiRequest,
   GetGoStructuredAiResponse,
@@ -40,6 +41,10 @@ export class CodexEventCollector {
       this.threadId = event.thread_id;
     if (event.type === "error" && typeof event.message === "string")
       this.errorMessage = event.message;
+    if (event.type === "turn.failed" && event.error && typeof event.error === "object") {
+      const message = (event.error as Record<string, unknown>).message;
+      if (typeof message === "string") this.errorMessage = message;
+    }
     if (event.type === "turn.failed" && event.error && typeof event.error === "object") {
       const message = (event.error as Record<string, unknown>).message;
       if (typeof message === "string") this.errorMessage = message;
@@ -156,13 +161,24 @@ export class CodexCliAiProvider {
     const imagePaths = Array.isArray(rawImagePaths)
       ? rawImagePaths.filter((value): value is string => typeof value === "string")
       : [];
+    const attachments = (payloadContext as Record<string, unknown> | undefined)?.attachedImages;
+    if (Array.isArray(attachments)) {
+      if (attachments.length > 4) throw new Error("At most four image attachments are supported.");
+      for (const [index, attachment] of attachments.entries()) {
+        const match = typeof attachment === "string" && attachment.match(/^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/);
+        if (!match || match[2].length > 14 * 1024 * 1024) throw new Error("Invalid AI image attachment.");
+        const filename = path.join(temporaryDirectory, `attachment-${index}.${match[1]}`);
+        await fs.writeFile(filename, Buffer.from(match[2], "base64"));
+        imagePaths.push(filename);
+      }
+    }
     const initialPrompt = [
       ...(isStaticAnswer ? [] : ["$getgo-convert-static-quiz"]),
       ...(isStaticAnswer ? [
         isStaticRevision
           ? "Revise this selected static quiz question according to the administrator instructions. Use the attached image files as source evidence."
           : "Solve this selected static quiz question. Use the attached image files as primary question evidence when present.",
-        "Return only the answer proposal required by the output schema. Do not edit any repository file.",
+        "Return the response and proposal required by the output schema. When context.conversationMode is true, follow context.assetWorkflow: you may create the requested image assets and their provenance in the specified quiz directories, but never edit question JSON files. Otherwise do not edit repository files.",
       ] : [
       "This is a shared, quiz-scoped dynamic-question authoring session. Keep the inspected repository conventions and quiz context available for later selected questions in this same session.",
       isFix
@@ -172,7 +188,9 @@ export class CodexCliAiProvider {
         ? "Preserve correct existing behavior and change only what is required to resolve the requested problem."
         : "The administrator explicitly requested conversion of this selected question, including it when it is image-dependent; preserve every image asset reference and do not infer image geometry.",
       "Follow the named skill and the supplied GetGo generation contract. Inspect repository code and nearby questions when useful.",
-      "Do not edit, create, delete, or format any repository file. Return only the JSON proposal required by the output schema.",
+      (payloadContext as Record<string, unknown> | undefined)?.conversationMode
+        ? "Create only requested assets and their provenance inside context.quizDirectory. Never edit question JSON or unrelated files. Return the conversation reply and proposed question changes using the JSON schema."
+        : "Do not edit, create, delete, or format any repository file. Return only the JSON proposal required by the output schema.",
       ]),
       "",
       request.systemPrompt,
@@ -206,8 +224,18 @@ export class CodexCliAiProvider {
         id: result.sessionId,
         turns: sessionId ? (sharedSession?.turns ?? 0) + 1 : 1,
       });
+      let output: unknown = JSON.parse(result.output);
+      try { validateAiAssetFormat(output); }
+      catch (cause) {
+        onActivity?.("Repairing invalid AI image references before accepting the result.");
+        result = await this.runCodex(schemaPath, outputPath,
+          `${taskPrompt}\n\nThe previous output failed validation: ${String(cause)}\nReturn corrected complete JSON. Only use existing asset files. Never substitute descriptive placeholders for images.`,
+          result.sessionId, imagePaths, onActivity);
+        output = JSON.parse(result.output);
+        validateAiAssetFormat(output);
+      }
       return {
-        output: JSON.parse(result.output) as unknown,
+        output,
         model: "codex-cli",
         usage: {
           inputTokens: 0,
@@ -236,7 +264,7 @@ export class CodexCliAiProvider {
         ? ["exec", "resume", sessionId, ...sharedArguments]
         : [
             "exec",
-            "--sandbox", "read-only",
+            "--sandbox", prompt.includes('"conversationMode":true') ? "workspace-write" : "read-only",
             "--cd", this.workspacePath,
             "--add-dir", quizRepository,
             ...sharedArguments,
@@ -298,7 +326,11 @@ export class CodexCliAiProvider {
             sessionId: events.threadId ?? sessionId,
           });
         } catch (cause) {
-          if (code !== 0) return reject(new Error(stderr.trim() || events.errorMessage || `Codex CLI exited with code ${code}.`, { cause }));
+          if (code !== 0) return reject(new Error([
+            events.errorMessage || "Codex could not complete the request.",
+            `Exit code: ${code ?? "unknown"}${signal ? `; signal: ${signal}` : ""}`,
+            ...(stderr.trim() ? ["Diagnostic output:", stderr.trim()] : []),
+          ].join("\n"), { cause }));
           reject(new Error("Codex CLI did not return a dynamic-question proposal.", { cause }));
         }
       });

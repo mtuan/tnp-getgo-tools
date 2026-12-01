@@ -1,3 +1,4 @@
+import { v3FolderLabel } from "../../domain/content-v3-folders";
 import type { Dispatch, SetStateAction } from "react";
 import { CheckCheck, ExternalLink, FolderOpen, ListOrdered, Plus, RefreshCw, Sparkles, Trash2 } from "lucide-react";
 import type { ContestQuizQuestionRecord, QuizSummary } from "../../../../shared/domain/models";
@@ -25,6 +26,7 @@ import { confirmContentSafetyReview } from "../../../content-safety/components/c
 import type { QuestionEditorTab } from "../../../quiz-editor/components/QuestionEditorTabs";
 import { createQuizReviewSaveActions } from "./quiz-review-save-actions";
 import { PdfReimportAction } from "./PdfReimportAction";
+import { QuizAiJobs } from "../../../jobs/components/QuizAiJobs";
 
 type QuizOverviewContext = Record<string, any> & {
   questionRecords: import("../../../../shared/domain/models").QuizQuestionRecord[];
@@ -36,6 +38,8 @@ type QuizOverviewContext = Record<string, any> & {
   setQuestionEditorTab: Dispatch<SetStateAction<QuestionEditorTab>>;
   setSelectedQuestion: Dispatch<SetStateAction<number | null>>;
   version: "v1" | "v2";
+  parentFolder?: string;
+  openTopicList(folder?: string): void;
 };
 
 export function renderQuizOverview(context: QuizOverviewContext) {
@@ -86,6 +90,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
     version,
   } = context;
   const marketplaceCopy = (locale === "vi" ? vi : en).marketplaceManager;
+  const staticReview = version === "v2" && !standaloneReview;
   const compareCopy = (locale === "vi" ? vi : en).quizCompare;
   const contentCopy = (locale === "vi" ? vi : en).contentV2;
   const bulkAiCopy = (locale === "vi" ? vi : en).quizBulkAi;
@@ -130,8 +135,12 @@ export function renderQuizOverview(context: QuizOverviewContext) {
           breadcrumbs={[
             {
               label: isV3 ? "V3" : routeMode === "topics" ? "Topics" : "Contests",
-              onClick: () => setPage({ kind: "contests" }),
+              onClick: () => context.openTopicList(),
             },
+            ...(context.parentFolder ? [{
+              label: v3FolderLabel(context.parentFolder, (locale === "vi" ? vi : en).contentV3Folders.other),
+              onClick: () => context.openTopicList(context.parentFolder),
+            }] : []),
             {
               label: quizContest?.title ?? quiz.contest.toUpperCase(),
               onClick: goBack,
@@ -180,7 +189,11 @@ export function renderQuizOverview(context: QuizOverviewContext) {
             </>
           }
           navigation={quizTab === "review" && questions.length > 0 ? (
-            <QuestionNavigator
+            <div className="quiz-question-navigation-actions"><QuizAiJobs locale={locale} route={`/v2/topics/${isV3 ? "content-v3" : "content"}/${quiz.contest}/quizzes/${quiz.id}`} onNavigate={(route) => {
+              const number = new URL(route, "http://getgo.local").searchParams.get("question");
+              const index = questions.findIndex(question => question.number === number);
+              if (index >= 0) setCompareQuestionIndex(index);
+            }} /><QuestionNavigator
               value={String(compareQuestionIndex)}
               items={questions.map((question, index) => ({
                 value: String(index),
@@ -191,10 +204,10 @@ export function renderQuizOverview(context: QuizOverviewContext) {
                 description: question.category === "—"
                   ? undefined
                   : question.category,
-                reviewed: question.reviewed,
+                reviewed: staticReview ? question.staticVerified : question.reviewed,
               }))}
               onValueChange={(value) => setCompareQuestionIndex(Number(value))}
-            />
+            /></div>
           ) : undefined}
           actions={standaloneReview || isV3 ? undefined :
             <>
@@ -471,11 +484,22 @@ export function renderQuizOverview(context: QuizOverviewContext) {
         )}
         {quizTab === "review" && quiz.type === "contest" && (
           <QuizCompareTab
+            staticReview={staticReview}
             locale={locale}
             manifestPath={quiz.manifestPath}
             hasSourcePdf={quiz.hasSourcePdf}
             questions={questionRecords as ContestQuizQuestionRecord[]}
             activeQuestionNumber={questions[compareQuestionIndex]?.number}
+            onLocateStaticQuestion={(record, card) => {
+              const number = String(record.question_no);
+              const index = questions.findIndex(question => question.number === number);
+              if (card?.isConnected && index >= 0) {
+                setCompareQuestionIndex(index);
+                card.scrollIntoView({ block: "start", inline: "nearest" });
+                return;
+              }
+              onRouteChange(`${contestRoute(quiz.contest)}/quizzes/${encodeURIComponent(quiz.id)}?tab=review&question=${encodeURIComponent(number)}`, { reopen: true });
+            }}
             sharedCode={quiz.sharedCode}
             supportedLanguages={quiz.supportedLanguages ?? ["en", "vi"]}
             copy={compareCopy}

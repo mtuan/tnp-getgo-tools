@@ -52,10 +52,9 @@ export function applyAiAnswer(record: ContestQuizQuestionRecord, result: StaticQ
   for (const choice of revision?.choices ?? []) {
     const original = updatedChoices && Object.hasOwn(updatedChoices, choice.key) ? updatedChoices[choice.key] : undefined;
     const value = choice.value.trim();
-    const imageReference = /^(asset:|data:image\/)/i;
-    if (!updatedChoices || !value || imageReference.test(value))
+    if (!updatedChoices || !Object.hasOwn(updatedChoices, choice.key) || !value)
       throw new Error(`AI returned an invalid edit for choice “${choice.key}”.`);
-    if (typeof original === "string" && !imageReference.test(original)) {
+    if (typeof original === "string") {
       updatedChoices[choice.key] = value;
     } else if (typeof original === "number" && Number.isFinite(Number(value))) {
       updatedChoices[choice.key] = Number(value);
@@ -70,6 +69,7 @@ export function applyAiAnswer(record: ContestQuizQuestionRecord, result: StaticQ
   }
   return {
     ...record,
+    ...(Array.isArray(revision?.bodyImages) ? { image_datas: revision.bodyImages } : {}),
     ...(revision ? { text_en: normalizeQuestionText(revision.textEn.trim()), text_vn: normalizeQuestionText(revision.textVi.trim()) } : {}),
     answer: revisedAnswer,
     explanation: { ...currentExplanation, en: result.explanation.en, vi: result.explanation.vi },
