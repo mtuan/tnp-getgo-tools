@@ -1,6 +1,28 @@
+import { inlineImageAssetReferences } from "../../../shared/domain/inline-image-asset.js";
+import { imageAssetPath } from "../../../shared/domain/image-asset-reference.js";
+import { normalizeQuestionText } from "@tnp/getgo-logics/quiz-builder";
 import type { ContestQuizQuestionRecord, StaticQuestionAnswerResult } from "../../../shared/domain/models.js";
 
 export function applyAiAnswer(record: ContestQuizQuestionRecord, result: StaticQuestionAnswerResult): ContestQuizQuestionRecord {
+  if (result.imageRevision) {
+    const { body, choices: replacements, imageOnly } = result.imageRevision;
+    const answer = record.answer as Record<string, unknown> | undefined;
+    const choices = answer?.choices as Record<string, unknown> | undefined;
+    const oldBody = Array.isArray(record.image_datas) ? record.image_datas : [];
+    const updateInline = (value: unknown) => {
+      if (typeof value !== "string" || !body || body.length !== oldBody.length) return value;
+      return inlineImageAssetReferences(value).reduce((text, reference) => {
+        const index = oldBody.findIndex(item => typeof item === "string" && imageAssetPath(item) === imageAssetPath(reference));
+        return index < 0 ? text : text.replaceAll(`(${reference})`, `(${body[index]})`);
+      }, value);
+    };
+    const updated = {
+      ...record,
+      ...(body === undefined ? {} : { image_datas: body, text_en: updateInline(record.text_en), text_vn: updateInline(record.text_vn) }),
+      ...(Object.keys(replacements).length ? { answer: { ...answer, type: "image_choice", choices: { ...choices, ...replacements } } } : {}),
+    };
+    return imageOnly ? updated : applyAiAnswer(updated, { ...result, imageRevision: undefined });
+  }
   const answer = record.answer && typeof record.answer === "object" && !Array.isArray(record.answer)
     ? record.answer as Record<string, unknown>
     : null;
@@ -48,7 +70,7 @@ export function applyAiAnswer(record: ContestQuizQuestionRecord, result: StaticQ
   }
   return {
     ...record,
-    ...(revision ? { text_en: revision.textEn.trim(), text_vn: revision.textVi.trim() } : {}),
+    ...(revision ? { text_en: normalizeQuestionText(revision.textEn.trim()), text_vn: normalizeQuestionText(revision.textVi.trim()) } : {}),
     answer: revisedAnswer,
     explanation: { ...currentExplanation, en: result.explanation.en, vi: result.explanation.vi },
   };

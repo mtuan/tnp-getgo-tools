@@ -75,6 +75,11 @@ export function registerAiIpc(ipcMain: IpcMain, localAi: LocalAiService, jobs: A
       throw new Error("The quiz manifest path is required to answer a static question.");
     if (value.operation === "fix" && (!value.currentSummary || typeof value.currentSummary !== "object" || Array.isArray(value.currentSummary)))
       throw new Error("The current dynamic-question summary is required for a fix.");
+    if (["fixImages", "solveQuestion", "updateText"].some(key => value[key] !== undefined && (value.operation !== "answer" || typeof value[key] !== "boolean"))
+      || (value.operation === "answer" && value.solveQuestion !== true && value.fixImages !== true
+        && value.updateText !== true && !String(value.instructions).trim()))
+      throw new Error("Select a valid question AI action.");
+    if (value.migrationTaskId !== undefined) throw new Error("Use the failed task retry action.");
     return questionJobs.start(value as unknown as Parameters<typeof questionJobs.start>[0]);
   });
   ipcMain.handle("ai:question-job:list", () => questionJobs.list());

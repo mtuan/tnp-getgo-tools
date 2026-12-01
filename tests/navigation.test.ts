@@ -164,10 +164,15 @@ test("v2 topics owns its landing route and detailed workspace", () => {
   assert.doesNotMatch(review, /ImagePlus|onImageClick=/);
   assert.match(staticReview, /<QuestionInlinePreviewEditor/);
   assert.match(inlinePreview, /editor=\{\{/);
-  assert.doesNotMatch(staticReview, /StaticQuestionEditor|DialogFrame|presentation="drawer"/);
+  assert.doesNotMatch(staticReview, /StaticQuestionEditor|presentation="drawer"/);
   assert.match(staticReview, /onClick=\{\(\) => onAdvancedEdit\(draft\)\}/);
   assert.match(staticReview, /discardInlineEdit/);
   assert.match(staticReview, /saveInlineEdit/);
+  assert.match(staticReview, /name: "updateText", type: "toggle"/);
+  assert.match(staticReview, /!String\(aiOptions\.comment \?\? ""\)\.trim\(\)/);
+  assert.match(staticReview, /const reviseText = updateText === true \|\| \(!solveQuestion && !fixImages && Boolean\(instructions\)\)/);
+  assert.match(staticReview, /setAnswerResultOpen\(true\)/);
+  assert.match(staticReview, /<StaticQuestionAiResultDialog/);
   assert.match(inlinePreview, /onSetCorrectChoice/);
   assert.match(inlinePreview, /onSetOtherChoice/);
   assert.match(dynamicReview, /<ui\.ActionMenu[\s\S]*triggerIcon=\{<Pencil size=\{16\} \/>\}/);

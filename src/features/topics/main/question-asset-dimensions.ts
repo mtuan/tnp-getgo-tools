@@ -1,7 +1,9 @@
+import { inlineImageAssetReferences } from "../../../shared/domain/inline-image-asset.js"
 import { promises as fs } from "node:fs"
 import path from "node:path"
 import { nativeImage } from "electron"
 import { imageAssetReference, parseImageAssetReference } from "../../../shared/domain/image-asset-reference.js"
+import { readSourceAssetRegistry } from "./source-asset-registry.js"
 
 const referencePattern = /asset:[^'"`\s,\)\]\}]+/gi
 
@@ -20,7 +22,7 @@ export async function withQuestionAssetDimensions<T>(
   const cache = new Map<string, Promise<string>>()
   const decorate = (reference: string): Promise<string> => {
     const parsed = parseImageAssetReference(reference)
-    if (!parsed || (parsed.width && parsed.height)) return Promise.resolve(reference)
+    if (!parsed || parsed.customSize || parsed.originalSize || parsed.scale || parsed.width || parsed.height) return Promise.resolve(reference)
     const cacheKey = `${parsed.path}\u0000${parsed.label ?? ""}`
     const existing = cache.get(cacheKey)
     if (existing) return existing
@@ -31,7 +33,17 @@ export async function withQuestionAssetDimensions<T>(
       ]
       for (const candidate of candidates) {
         const size = await dimensions(candidate)
-        if (size) return imageAssetReference(parsed.path, size.width, size.height, parsed.label)
+        if (size) {
+          const extraction = path.join(path.dirname(path.dirname(candidate)), "source-extract")
+          const registered = (await readSourceAssetRegistry(extraction)).find(item => path.basename(item.asset) === parsed.path)
+          if (registered) return imageAssetReference(parsed.path, registered.displayWidth, registered.displayHeight, parsed.label)
+          const document = await fs.readFile(path.join(extraction, "document.json"), "utf8").then(JSON.parse).catch(() => null)
+          const element = document?.pages?.flatMap((page: { elements: Array<{ asset?: string; bbox?: number[] }> }) => page.elements)
+            .find((item: { asset?: string }) => item.asset && path.basename(item.asset) === parsed.path)
+          const bounds = element?.bbox
+          return imageAssetReference(parsed.path, bounds ? (bounds[2] - bounds[0]) * 4 / 3 : size.width,
+            bounds ? (bounds[3] - bounds[1]) * 4 / 3 : size.height, parsed.label)
+        }
       }
       return reference
     })()
@@ -40,7 +52,8 @@ export async function withQuestionAssetDimensions<T>(
   }
   const visit = async (item: unknown): Promise<unknown> => {
     if (typeof item === "string") {
-      const matches = [...item.matchAll(referencePattern)]
+      const inline = new Set(inlineImageAssetReferences(item))
+      const matches = [...item.matchAll(referencePattern)].filter(match => !inline.has(match[0]))
       let next = item
       for (const match of matches) next = next.replace(match[0], await decorate(match[0]))
       return next

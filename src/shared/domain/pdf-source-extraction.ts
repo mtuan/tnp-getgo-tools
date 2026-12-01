@@ -5,6 +5,9 @@ export interface QuizSourceExtractImage {
   width?: number;
   height?: number;
   sha256?: string;
+  displayWidth?: number;
+  displayHeight?: number;
+  sourceElementIds?: string[];
 }
 
 export interface QuizSourceExtraction {

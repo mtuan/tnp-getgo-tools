@@ -6,6 +6,8 @@ export interface ImageAssetReference {
   height?: number
   label?: string
   originalSize?: boolean
+  customSize?: boolean
+  scale?: number
 }
 
 export function parseImageAssetReference(value: string): ImageAssetReference | null {
@@ -18,6 +20,8 @@ export function parseImageAssetReference(value: string): ImageAssetReference | n
   const width = Number(query.get("width"))
   const height = Number(query.get("height"))
   const originalSize = query.get("size") === "original"
+  const customSize = query.get("size") === "custom"
+  const scale = Number(query.get("scale"))
   const label = query.get("label")?.trim()
   return {
     path,
@@ -25,12 +29,16 @@ export function parseImageAssetReference(value: string): ImageAssetReference | n
     ...(Number.isInteger(height) && height > 0 ? { height } : {}),
     ...(label ? { label } : {}),
     ...(originalSize ? { originalSize } : {}),
+    ...(customSize ? { customSize } : {}),
+    ...(Number.isFinite(scale) && scale > 0 ? { scale } : {}),
   }
 }
 
-function formatImageAssetReference(reference: ImageAssetReference): string {
+export function formatImageAssetReference(reference: ImageAssetReference): string {
   const query = new URLSearchParams()
   if (reference.originalSize) query.set("size", "original")
+  else if (reference.customSize) query.set("size", "custom")
+  if (reference.scale) query.set("scale", String(reference.scale))
   if (reference.width) query.set("width", String(Math.round(reference.width)))
   if (reference.height) query.set("height", String(Math.round(reference.height)))
   if (reference.label?.trim()) query.set("label", reference.label.trim())
@@ -63,7 +71,8 @@ export function stripImageAssetDimensions(value: string): string {
   return value.replace(assetReferencePattern, (candidate) => {
     if (inlineAssets.has(candidate)) return candidate;
     const parsed = parseImageAssetReference(candidate)
-    return parsed ? formatImageAssetReference({ path: parsed.path, label: parsed.label }) : candidate
+    return parsed && !parsed.customSize && !parsed.originalSize && !parsed.scale
+      ? formatImageAssetReference({ path: parsed.path, label: parsed.label }) : candidate
   })
 }
 

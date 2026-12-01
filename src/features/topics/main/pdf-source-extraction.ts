@@ -4,6 +4,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { nativeImage } from "electron";
+import { readSourceAssetRegistry, registerSourceAsset } from "./source-asset-registry.js";
 import type { QuizSourceExtractImage, QuizSourceExtraction } from "../../../shared/domain/pdf-source-extraction.js";
 import { imageAssetPath, imageAssetReference } from "../../../shared/domain/image-asset-reference.js";
 import { contentTopicsRoot } from "../repository/content-source.js";
@@ -98,6 +99,7 @@ async function loadExtraction(sourcePdf: string, extractDirectory: string): Prom
       });
     }
   }
+  images.push(...await readSourceAssetRegistry(extractDirectory));
   return {
     sourceSha256: document.source?.sha256 ?? await fileSha256(sourcePdf),
     summary: {
@@ -123,7 +125,7 @@ async function findPython(): Promise<string> {
 }
 
 export async function renderSourceFigures(root: string, pdf: string, extraction: string, groupsFile: string, scanRegions = false): Promise<
-  Array<{ anchor: string; element?: { id: string; type: "image"; asset: string; sha256: string; derivedFrom: string[] }; error?: string }>
+  Array<{ anchor: string; element?: { id: string; type: "image"; asset: string; sha256: string; derivedFrom: string[]; bbox?: number[] }; error?: string }>
 > {
   const script = path.join(root, "tools", "pdf-source-extractor", "render_figures.py");
   const { stdout } = await execFileAsync(await findPython(), [script, pdf, extraction, groupsFile, ...(scanRegions ? ["--scan-regions"] : [])], {
@@ -136,13 +138,30 @@ export async function renderSourceFigures(root: string, pdf: string, extraction:
 export async function createExtraction(root: string, sourcePdf: string, extractDirectory: string): Promise<void> {
   const scriptPath = path.join(root, "tools", "pdf-source-extractor", "extract.py");
   await fs.access(scriptPath).catch(() => { throw new Error("The PDF source extractor is not available in this quiz repository."); });
+  const timeout = 5 * 60_000;
   const temporaryDirectory = path.join(path.dirname(sourcePdf), `.source-extract-${process.pid}-${Date.now()}`);
   try {
     const python = await findPython();
-    await execFileAsync(python, [scriptPath, sourcePdf, temporaryDirectory], {
-      maxBuffer: 20 * 1024 * 1024,
-      timeout: 5 * 60_000,
-    });
+    try {
+      await execFileAsync(python, [scriptPath, sourcePdf, temporaryDirectory], {
+        maxBuffer: 20 * 1024 * 1024,
+        timeout,
+      });
+    } catch (cause) {
+      const failure = cause as NodeJS.ErrnoException & {
+        killed?: boolean; signal?: NodeJS.Signals; stderr?: string; stdout?: string;
+      };
+      const reason = failure.killed
+        ? `PDF extraction timed out after ${timeout / 60_000} minutes.`
+        : `PDF extraction failed${failure.code === undefined ? "" : ` (exit ${failure.code})`}.`;
+      const diagnostics = [
+        failure.signal && `Signal: ${failure.signal}`,
+        `Source: ${sourcePdf}`,
+        failure.stderr?.trim() && `Extractor stderr:\n${failure.stderr.trim().slice(-16_000)}`,
+        failure.stdout?.trim() && `Extractor stdout:\n${failure.stdout.trim().slice(-4_000)}`,
+      ].filter(Boolean);
+      throw new Error([reason, ...diagnostics, failure.message].filter(Boolean).join("\n"), { cause });
+    }
     await fs.rename(temporaryDirectory, extractDirectory);
   } finally {
     await fs.rm(temporaryDirectory, { recursive: true, force: true });
@@ -220,12 +239,22 @@ export async function addQuizAssetFromSourceExtract(
   if (image.isEmpty())
     throw new Error("The selected extracted image is invalid.");
   const size = image.getSize();
-  const filename = `source-${createHash("sha256").update(bytes).digest("hex").slice(0, 16)}${extension}`;
+  const extraction = await loadExtraction(sourcePdf, extractDirectory);
+  const source = extraction.images.find(item => item.asset === sourceAssetValue);
+  const document = JSON.parse(await fs.readFile(path.join(extractDirectory, "document.json"), "utf8")) as ExtractDocument;
+  const element = document.pages?.flatMap(page => page.elements ?? []).find(item => item.asset === sourceAssetValue);
+  const bounds = element?.bbox as number[] | undefined;
+  const displayWidth = source?.displayWidth ?? (bounds ? Math.round((bounds[2] - bounds[0]) * 4 / 3) : size.width);
+  const displayHeight = source?.displayHeight ?? (bounds ? Math.round((bounds[3] - bounds[1]) * 4 / 3) : size.height);
+  const registered = await registerSourceAsset(extractDirectory, image.toPNG(), {
+    ...size, displayWidth, displayHeight, page: source?.page ?? 1, sourceElementIds: source ? [source.id] : [],
+  }, "selected");
+  const filename = path.basename(registered.asset);
   const assetsDirectory = path.join(path.dirname(manifestPath), "assets");
   await fs.mkdir(assetsDirectory, { recursive: true });
-  await fs.writeFile(path.join(assetsDirectory, filename), bytes);
+  await fs.writeFile(path.join(assetsDirectory, filename), image.toPNG());
   return {
-    reference: imageAssetReference(filename, size.width, size.height),
+    reference: imageAssetReference(filename, displayWidth, displayHeight),
     preview: `data:${mimeType};base64,${bytes.toString("base64")}`,
   };
 }

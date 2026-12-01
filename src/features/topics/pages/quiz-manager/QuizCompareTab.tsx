@@ -14,6 +14,21 @@ export type CompareCopy = {
   reflectStaticFailed: string;
   reflectDynamicQuestion: string;
   aiAnswer: string;
+  aiSolveQuestion: string;
+  aiUpdateText: string;
+  aiFixImages: string;
+  aiSolveQuestionHint: string;
+  aiUpdateTextHint: string;
+  aiFixImagesHint: string;
+  aiFixImagesCompleted: string;
+  aiFixImagesFailed: string;
+  goToQuestion: string;
+  aiOptionalComment: string;
+  aiRun: string;
+  aiViewResponse: string;
+  aiResponseReceived: string;
+  aiResponsePayload: string;
+  aiResponseJson: string;
   editQuestion: string;
   editAction: string;
   questionLabel: string;
@@ -95,6 +110,14 @@ export type CompareCopy = {
   deleteImage: string;
   imageUploadFailed: string;
   editImageLabel: string;
+  insertInlineImage: string;
+  imageProperties: string;
+  imageWidth: string;
+  imageHeight: string;
+  imageScale: string;
+  imageOriginalSize: string;
+  imageScaleHint: string;
+  saveImageProperties: string;
   imageLabelTitle: string;
   imageLabelField: string;
   imageLabelPlaceholder: string;
@@ -145,6 +168,7 @@ async function generateQuestion(
 }
 
 export function QuizCompareTab({
+  staticReview,
   locale,
   manifestPath,
   hasSourcePdf,
@@ -162,7 +186,9 @@ export function QuizCompareTab({
   supportedLanguages,
   aiContext,
   dynamicEditRoute,
+  onLocateStaticQuestion,
 }: {
+  staticReview: boolean;
   locale: "en" | "vi";
   manifestPath: string;
   hasSourcePdf: boolean;
@@ -179,10 +205,17 @@ export function QuizCompareTab({
   onEditDynamicQuestion(record: ContestQuizQuestionRecord): void;
   supportedLanguages: Array<"en" | "vi">;
   aiContext: Record<string, unknown>;
+  onLocateStaticQuestion(record: ContestQuizQuestionRecord, card?: HTMLElement): void;
   dynamicEditRoute(record: ContestQuizQuestionRecord): string;
 }) {
   const [previews, setPreviews] = useState<PreviewResult[] | null>(null);
-  const [pendingReviewStage, setPendingReviewStage] = useState<"static" | "dynamic" | null>(null);
+  const staticList = useRef<HTMLDivElement>(null);
+  const selectedStaticCard = useRef<HTMLDivElement>(null);
+  const [pendingReview, setPendingReview] = useState<{ question: string; stage: "static" | "dynamic" } | null>(null);
+  const loadAnswerJobs = useMemo(() => {
+    let pending: ReturnType<typeof window.getgo.getDynamicQuestionAiJobs> | undefined;
+    return () => pending ??= window.getgo.getDynamicQuestionAiJobs().finally(() => { pending = undefined; });
+  }, []);
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [pdfError, setPdfError] = useState<string | null>(null);
   const generationVersions = useRef(new Map<string, number>());
@@ -234,20 +267,40 @@ export function QuizCompareTab({
       ? activeRecord.src
       : null;
   const sourceAvailable = hasSourcePdf || Boolean(sourceUrl);
-  const panelCount = sourceAvailable ? 3 : 2;
+  const panelCount = (sourceAvailable ? 1 : 0) + (staticReview ? 1 : 2);
   const activePreview = previews?.find(
     (preview) => String(preview.record.question_no) === String(activeRecord?.question_no),
   ) ?? previews?.[0];
-  const toggleReviewed = async (stage: "static" | "dynamic") => {
-    if (!activePreview || pendingReviewStage) return;
-    const reviewed = Boolean(activePreview.record.reviewStages?.[stage]);
-    setPendingReviewStage(stage);
+  const selectedNumber = activePreview?.record.question_no;
+  useEffect(() => {
+    if (staticReview && selectedNumber !== undefined)
+      selectedStaticCard.current?.scrollIntoView({ block: "start", inline: "nearest" });
+  }, [selectedNumber, staticReview]);
+
+  const toggleReviewed = async (record: ContestQuizQuestionRecord, stage: "static" | "dynamic") => {
+    if (pendingReview) return;
+    const reviewed = Boolean(record.reviewStages?.[stage]);
+    setPendingReview({ stage, question: String(record.question_no) });
     try {
-      await onToggleReviewed(activePreview.record, stage, !reviewed);
+      await onToggleReviewed(record, stage, !reviewed);
     } finally {
-      setPendingReviewStage(null);
+      setPendingReview(null);
     }
   };
+
+  const previousCommit = useRef<{ record?: ContestQuizQuestionRecord; preview?: PreviewResult; questions: ContestQuizQuestionRecord[] } | null>(null);
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    const previous = previousCommit.current;
+    previousCommit.current = { record: activeRecord, preview: activePreview, questions };
+    console.info(`[GetGo Tools][Question review] committed ${JSON.stringify({
+      question: activeRecord?.question_no,
+      quiz: manifestPath,
+      recordChanged: previous?.record !== activeRecord,
+      previewChanged: previous?.preview !== activePreview,
+      questionsChanged: previous?.questions !== questions,
+    })}`);
+  });
 
   useEffect(() => {
     let active = true;
@@ -268,6 +321,8 @@ export function QuizCompareTab({
       const existing = previousPreviews.get(key);
       if (!sharedCodeChanged && previousRecords.get(key) === record && existing)
         return { ...existing, record };
+      if (import.meta.env.DEV)
+        console.info(`[GetGo Tools][Question review] generating original preview ${JSON.stringify({ quiz: manifestPath, question: key, sharedCodeChanged })}`);
       generationVersions.current.set(key, (generationVersions.current.get(key) ?? 0) + 1);
       try {
         return {
@@ -289,10 +344,10 @@ export function QuizCompareTab({
       setPreviews(result);
     });
     return () => { active = false; };
-  }, [sharedCode, sortedQuestions]);
+  }, [manifestPath, sharedCode, sortedQuestions]);
 
   return (
-    <div className="quiz-review-workspace">
+    <div className={`quiz-review-workspace${staticReview ? " is-static-review" : ""}`}>
       {!previews ? (
         <ui.PageLoading label={copy.loading} className="quiz-compare-loading" />
       ) : !activePreview ? (
@@ -313,51 +368,73 @@ export function QuizCompareTab({
               )}
             </div>
           </section>}
-          <QuizStaticReviewPanel
-            locale={locale}
-            record={activePreview.record}
-            preview={activePreview.staticGenerated}
-            dynamicPreview={activePreview.generatedMode === "original" ? activePreview.generated : undefined}
-            manifestPath={manifestPath}
-            hasSourcePdf={hasSourcePdf}
-            supportedLanguages={supportedLanguages}
-            aiContext={aiContext}
-            aiRoute={dynamicEditRoute(activePreview.record).replace(/\/dynamic$/, "")}
-            copy={copy}
-            reviewPending={pendingReviewStage === "static"}
-            reviewDisabled={pendingReviewStage !== null}
-            onToggleReviewed={() => void toggleReviewed("static")}
-            onSave={onSaveStaticQuestion}
-            onAdvancedEdit={onEditStaticQuestion}
-          />
-          <QuizDynamicReviewPanel
-            locale={locale}
-            record={activePreview.record}
-            generated={activePreview.generated}
-            staticQuestion={activePreview.staticGenerated.question}
-            matchResult={activePreview.generated && activePreview.generatedMode === "original" && !activePreview.error
-              ? questionContentMatchResult(
-                  activePreview.generated.question,
-                  activePreview.staticGenerated.question,
-                  formatAuthoringChoice,
-                )
-              : null}
-            generationError={activePreview.error}
-            manifestPath={manifestPath}
-            hasSourcePdf={hasSourcePdf}
-            supportedLanguages={supportedLanguages}
-            copy={copy}
-            reviewPending={pendingReviewStage === "dynamic"}
-            reviewDisabled={pendingReviewStage !== null}
-            onToggleReviewed={() => void toggleReviewed("dynamic")}
-            onEdit={() => onEditDynamicQuestion(activePreview.record)}
-            onSaveInline={(edited, original) => onSaveDynamicQuestion(activePreview.record, original, edited)}
-            onSaveDraft={onSaveReflectedQuestion}
-            onSaveAiInstruction={onSaveAiInstruction}
-            onGenerateDraft={(draft, mode) => generateQuestion(draft, sortedQuestions, sharedCode, mode)}
-            aiContext={aiContext}
-            aiRoute={dynamicEditRoute(activePreview.record)}
-          />
+          <div ref={staticList} className={`quiz-review-static-list${staticReview ? "" : " is-compare"}`}>
+            {(staticReview ? previews : [activePreview]).map(item => (
+              <div
+                className="quiz-review-static-slot"
+                key={String(item.record.question_no)}
+                data-question-number={item.record.question_no}
+                ref={staticReview && item === activePreview ? selectedStaticCard : undefined}
+              >
+                <QuizStaticReviewPanel
+                  locale={locale}
+                  record={item.record}
+                  preview={item.staticGenerated}
+                  dynamicPreview={item.generatedMode === "original" ? item.generated : undefined}
+                  manifestPath={manifestPath}
+                  hasSourcePdf={hasSourcePdf}
+                  supportedLanguages={supportedLanguages}
+                  aiContext={aiContext}
+                  aiRoute={dynamicEditRoute(item.record).replace(/\/dynamic$/, "")}
+                  copy={copy}
+                  listMode={staticReview}
+                  loadAnswerJobs={loadAnswerJobs}
+                  reviewPending={pendingReview?.stage === "static" && pendingReview.question === String(item.record.question_no)}
+                  reviewDisabled={pendingReview !== null}
+                  onToggleReviewed={() => void toggleReviewed(item.record, "static")}
+                  onSave={onSaveStaticQuestion}
+                  onAdvancedEdit={onEditStaticQuestion}
+                  onLocateQuestion={() => {
+                    const card = Array.from(staticList.current?.children ?? []).find(
+                      (element): element is HTMLElement => element instanceof HTMLElement
+                        && element.dataset.questionNumber === String(item.record.question_no),
+                    );
+                    onLocateStaticQuestion(item.record, card);
+                  }}
+                />
+              </div>
+            ))}
+          </div>
+          {!staticReview && (
+            <QuizDynamicReviewPanel
+              locale={locale}
+              record={activePreview.record}
+              generated={activePreview.generated}
+              staticQuestion={activePreview.staticGenerated.question}
+              matchResult={activePreview.generated && activePreview.generatedMode === "original" && !activePreview.error
+                ? questionContentMatchResult(
+                    activePreview.generated.question,
+                    activePreview.staticGenerated.question,
+                    formatAuthoringChoice,
+                  )
+                : null}
+              generationError={activePreview.error}
+              manifestPath={manifestPath}
+              hasSourcePdf={hasSourcePdf}
+              supportedLanguages={supportedLanguages}
+              copy={copy}
+              reviewPending={pendingReview?.stage === "dynamic" && pendingReview.question === String(activePreview.record.question_no)}
+              reviewDisabled={pendingReview !== null}
+              onToggleReviewed={() => void toggleReviewed(activePreview.record, "dynamic")}
+              onEdit={() => onEditDynamicQuestion(activePreview.record)}
+              onSaveInline={(edited, original) => onSaveDynamicQuestion(activePreview.record, original, edited)}
+              onSaveDraft={onSaveReflectedQuestion}
+              onSaveAiInstruction={onSaveAiInstruction}
+              onGenerateDraft={(draft, mode) => generateQuestion(draft, sortedQuestions, sharedCode, mode)}
+              aiContext={aiContext}
+              aiRoute={dynamicEditRoute(activePreview.record)}
+            />
+          )}
         </div>
       )}
     </div>

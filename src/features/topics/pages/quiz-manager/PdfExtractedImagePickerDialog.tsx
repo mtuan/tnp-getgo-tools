@@ -62,6 +62,7 @@ function ExtractedImageThumbnail({
         )}
       </span>
       <span>{copy.page.replace("{page}", String(image.page))}</span>
+      <span>{image.id}</span>
     </button>
   );
 }

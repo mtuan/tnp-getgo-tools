@@ -176,6 +176,8 @@ export interface ContentV2QuizSummary {
   marketplace?: import("../../features/topics/domain/content-v2.js").MarketplaceTopicMetadataInput;
   questionCount: number;
   reviewedQuestionCount: number;
+  staticReviewedQuestionCount?: number;
+  dynamicReviewedQuestionCount?: number;
   dynamic: boolean;
   deprecated?: boolean;
   grade?: string;
@@ -645,6 +647,8 @@ export interface AiMigrationJobsSnapshot {
 
 export type DynamicQuestionAiJobOperation = "generate" | "regenerate" | "fix" | "answer" | "revise-static" | "pdf-reimport" | "content-v3-migration";
 export interface StaticQuestionAnswerResult {
+  aiResponse?: string;
+  imageRevision?: { body?: string[]; choices: Record<string, string>; imageOnly: boolean };
   revision?: { textEn: string; textVi: string; unit: string; choices: Array<{ key: string; value: string }> };
   correctChoice: string;
   correctValue: string;
@@ -657,10 +661,14 @@ export interface StaticQuestionAnswerResult {
 export interface DynamicQuestionAiJobInput {
   operation: DynamicQuestionAiJobOperation;
   question: QuizQuestionRecord;
+  migrationTaskId?: string;
   currentSummary?: GetGoDynamicQuestionSummary;
   context: Record<string, unknown>;
   diagnostics?: string[];
   regenerateStatic?: boolean;
+  fixImages?: boolean;
+  solveQuestion?: boolean;
+  updateText?: boolean;
   instructions: string;
   route: string;
   manifestPath?: string;
@@ -790,6 +798,7 @@ export interface BackgroundJob {
   cancellable: boolean;
   pausable?: boolean;
   aiOperation?: DynamicQuestionAiJobOperation;
+  aiImageFix?: "only" | "and-solve";
   aiQuestionNumber?: string;
   aiQuizTitle?: string;
   retryable?: boolean;
@@ -1256,6 +1265,7 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   cancelBackgroundJob(jobId: string): Promise<BackgroundJobsSnapshot>;
   pauseBackgroundJob(jobId: string): Promise<BackgroundJobsSnapshot>;
   resumeBackgroundJob(jobId: string): Promise<BackgroundJobsSnapshot>;
+  retryBackgroundJobTask(jobId: string, taskId: string): Promise<BackgroundJobsSnapshot>;
   retryBackgroundJob(jobId: string): Promise<BackgroundJobsSnapshot>;
   deleteBackgroundJob(jobId: string): Promise<BackgroundJobsSnapshot>;
   clearFinishedBackgroundJobs(): Promise<BackgroundJobsSnapshot>;

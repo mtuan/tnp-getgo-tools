@@ -1,6 +1,6 @@
 import { inlineImageAssetReferences } from "../domain/inline-image-asset";
 import { Component, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
-import { Asterisk, Check, CheckCircle2, ImagePlus, Images, Tag, Trash2, Type } from "lucide-react";
+import { Asterisk, Check, CheckCircle2, ImagePlus, Images, SlidersHorizontal, Tag, Trash2, Type } from "lucide-react";
 import {
   formatAuthoringChoice,
   type RuntimeQuestion,
@@ -11,6 +11,7 @@ import { localizedPreviewText } from "./question-preview-language";
 import type { GenerationPerformance } from "../../features/quiz-editor/domain/generation-performance";
 import { imageAssetLabel, imageAssetPath, parseImageAssetReference } from "../domain/image-asset-reference";
 import { Button } from "./Button";
+import { AccordionSection } from "./Accordion";
 import { ActionMenu } from "./ActionMenu";
 import { imageAnswerPreviewValue } from "../../features/quiz-editor/domain/question-image-answer";
 import { renderedTextMatches } from "../../features/quiz-editor/domain/question-comparison";
@@ -38,6 +39,8 @@ export type QuestionPreviewEditor = {
     changeChoiceToValue: string;
     deleteImage: string;
     editImageLabel: string;
+    insertInlineImage?: string;
+    imageProperties?: string;
   };
   onQuestionTextChange(language: "en" | "vi", value: string): void;
   onExplanationChange(language: "en" | "vi", value: string): void;
@@ -48,6 +51,7 @@ export type QuestionPreviewEditor = {
   onChooseQuestionImage(index: number): void;
   onDeleteQuestionImage(index: number): void;
   onEditQuestionImageLabel?(index: number): void;
+  onEditImageProperties?(target: { kind: "question"; index: number } | { kind: "choice"; label: string }): void;
   onAddQuestionImage(): void;
   canEditChoice?(label: string, value: unknown): boolean;
   allowChoiceStateChanges?: boolean;
@@ -70,15 +74,30 @@ function setInlineEditableValue(element: HTMLDivElement, value: string, spacedLi
   });
 }
 
-function InlineEditableText({ value, label, className = "", spacedLines = false, onChange }: {
+type QuestionTextCaret = {
+  language: "en" | "vi";
+  element: HTMLDivElement;
+  range: Range;
+};
+
+function InlineEditableText({ value, label, className = "", spacedLines = false, onChange, onCaret }: {
   value: string;
   label: string;
   className?: string;
   spacedLines?: boolean;
   onChange(value: string): void;
+  onCaret?(element: HTMLDivElement, range: Range): void;
 }) {
   const element = useRef<HTMLDivElement>(null);
   const preserveSelectionOnMouseUp = useRef(false);
+  const rememberCaret = (field: HTMLDivElement) => {
+    const selection = window.getSelection();
+    if (!onCaret || !selection?.focusNode || !field.contains(selection.focusNode)) return;
+    const caret = document.createRange();
+    caret.setStart(selection.focusNode, selection.focusOffset);
+    caret.collapse(true);
+    onCaret(field, caret);
+  };
   useLayoutEffect(() => {
     if (!element.current || document.activeElement === element.current) return;
     if (element.current.innerText !== value) setInlineEditableValue(element.current, value, spacedLines);
@@ -96,20 +115,29 @@ function InlineEditableText({ value, label, className = "", spacedLines = false,
       preserveSelectionOnMouseUp.current = document.activeElement !== event.currentTarget;
     }}
     onFocus={(event) => {
+      if (onCaret && preserveSelectionOnMouseUp.current) return;
       const selection = window.getSelection();
       if (!selection) return;
       const range = document.createRange();
       range.selectNodeContents(event.currentTarget);
       selection.removeAllRanges();
       selection.addRange(range);
+      rememberCaret(event.currentTarget);
     }}
     onMouseUp={(event) => {
-      if (!preserveSelectionOnMouseUp.current) return;
-      event.preventDefault();
+      if (!onCaret && preserveSelectionOnMouseUp.current) event.preventDefault();
+      preserveSelectionOnMouseUp.current = false;
+      rememberCaret(event.currentTarget);
+    }}
+    onKeyUp={(event) => rememberCaret(event.currentTarget)}
+    onBlur={(event) => {
+      rememberCaret(event.currentTarget);
       preserveSelectionOnMouseUp.current = false;
     }}
-    onBlur={() => { preserveSelectionOnMouseUp.current = false; }}
-    onInput={(event) => onChange(event.currentTarget.innerText)}
+    onInput={(event) => {
+      rememberCaret(event.currentTarget);
+      onChange(event.currentTarget.innerText);
+    }}
   />;
 }
 
@@ -119,16 +147,18 @@ function LocalizedPreviewText({
   supportedLanguages,
   editor,
   manifestPath,
+  onQuestionCaret,
 }: {
   textEn: unknown;
   textVn: unknown;
   supportedLanguages: Array<"en" | "vi">;
   editor?: QuestionPreviewEditor;
   manifestPath: string;
+  onQuestionCaret?(caret: QuestionTextCaret): void;
 }) {
   if (editor) return <>
-    {supportedLanguages.includes("en") && <InlineEditableText spacedLines value={questionText(textEn)} label={editor.labels.englishQuestion} onChange={(value) => editor.onQuestionTextChange("en", value)} />}
-    {supportedLanguages.includes("vi") && <InlineEditableText spacedLines className="question-preview-translation" value={questionText(textVn)} label={editor.labels.vietnameseQuestion} onChange={(value) => editor.onQuestionTextChange("vi", value)} />}
+    {supportedLanguages.includes("en") && <InlineEditableText spacedLines value={questionText(textEn)} label={editor.labels.englishQuestion} onChange={(value) => editor.onQuestionTextChange("en", value)} onCaret={onQuestionCaret ? (element, range) => onQuestionCaret({ language: "en", element, range }) : undefined} />}
+    {supportedLanguages.includes("vi") && <InlineEditableText spacedLines className="question-preview-translation" value={questionText(textVn)} label={editor.labels.vietnameseQuestion} onChange={(value) => editor.onQuestionTextChange("vi", value)} onCaret={onQuestionCaret ? (element, range) => onQuestionCaret({ language: "vi", element, range }) : undefined} />}
   </>;
   const text = localizedPreviewText(textEn, textVn, supportedLanguages);
   if (!text.primary) return null;
@@ -203,6 +233,8 @@ export function PreviewAsset({
       };
     }
     setSource("");
+    if (import.meta.env.DEV && inline)
+      console.info(`[GetGo Tools][Question review] loading inline asset ${JSON.stringify({ quiz: manifestPath, asset: value })}`);
     void window.getgo
       .readQuizAsset(manifestPath, value)
       .then((result) => {
@@ -215,30 +247,37 @@ export function PreviewAsset({
       active = false;
       window.removeEventListener("getgo:quiz-asset-updated", assetUpdated);
     };
-  }, [manifestPath, value]);
+  }, [inline, manifestPath, value]);
   if (failed)
     return (
       <span className="question-preview-asset-error">
         Could not load {value}
       </span>
     );
-  const displaySize = renderedSize ?? metadata;
-  const style = !inline && displaySize?.width && displaySize.height
-    ? { width: `min(100%, ${displaySize.width}px)`, aspectRatio: `${displaySize.width} / ${displaySize.height}` } as CSSProperties
-    : undefined;
-  const inlineHeightWidth = inline && metadata?.height && renderedSize?.height
+  const displaySize = metadata?.width && metadata?.height && !metadata.customSize && !metadata.originalSize && !metadata.scale
+    ? metadata : renderedSize ?? metadata;
+  const explicitSizing = inline || metadata?.customSize || metadata?.originalSize || metadata?.scale;
+  const widthFromHeight = explicitSizing && metadata?.height && renderedSize?.height
     ? metadata.height * renderedSize.width / renderedSize.height
     : undefined;
-  const inlineWidth = inline && metadata?.width && inlineHeightWidth
-    ? Math.min(metadata.width, inlineHeightWidth)
-    : inline ? metadata?.width ?? inlineHeightWidth : undefined;
-  const useOriginalSize = inline && metadata?.originalSize && !inlineWidth;
+  const scaledWidth = metadata?.scale && renderedSize ? metadata.scale * renderedSize.width : undefined;
+  const widths = [explicitSizing ? metadata?.width : undefined, widthFromHeight, scaledWidth]
+    .filter((width): width is number => width !== undefined);
+  const requestedWidth = widths.length ? Math.min(...widths) : undefined;
+  const style: CSSProperties | undefined = !inline && displaySize?.width && displaySize.height
+    ? { width: `min(100%, ${requestedWidth ?? displaySize.width}px)`, aspectRatio: `${displaySize.width} / ${displaySize.height}`,
+        minWidth: 0, minHeight: 0 }
+    : undefined;
+  const imageStyle: CSSProperties | undefined = inline && (requestedWidth || metadata?.originalSize)
+    ? { width: requestedWidth, maxHeight: "none" }
+    : !inline && explicitSizing && style ? { width: "100%", maxHeight: "none" }
+    : !inline && style ? { width: "100%", height: "100%", objectFit: "fill", maxHeight: "none" } : undefined;
   const content = <>
     {source && <img
       key={sourceRevision}
       src={source}
       alt={alt}
-      style={inlineWidth || useOriginalSize ? { width: inlineWidth, maxHeight: "none" } : undefined}
+      style={imageStyle}
       className={loaded ? "is-loaded" : ""}
       onLoad={(event) => {
         setRenderedSize({
@@ -343,6 +382,7 @@ type QuestionPreviewProps = {
   onImageClick?: (value: string) => void;
   imageActionLabel?: string;
   editor?: QuestionPreviewEditor;
+  explanationPreferenceKey?: string;
 };
 
 class QuestionPreviewErrorBoundary extends Component<{
@@ -391,7 +431,30 @@ function QuestionPreviewContent({
   onImageClick,
   imageActionLabel,
   editor,
+  explanationPreferenceKey,
 }: QuestionPreviewProps) {
+  const questionCaret = useRef<QuestionTextCaret | null>(null);
+  const [hasQuestionCaret, setHasQuestionCaret] = useState(false);
+  const rememberQuestionCaret = (caret: QuestionTextCaret) => {
+    questionCaret.current = caret;
+    setHasQuestionCaret(true);
+  };
+  const insertInlineImage = (reference: string) => {
+    const caret = questionCaret.current;
+    if (!editor || !caret?.element.isConnected || !caret.element.contains(caret.range.startContainer)) return;
+    const { element, range, language } = caret;
+    const label = (imageAssetLabel(reference) || (language === "vi" ? "Hình" : "Figure")).replace(/[\[\]\r\n]/g, " ");
+    const node = document.createTextNode(`![${label}](${reference})`);
+    range.insertNode(node);
+    range.setStartAfter(node);
+    range.collapse(true);
+    editor.onQuestionTextChange(language, element.innerText);
+    element.focus();
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    questionCaret.current = caret;
+  };
   const previewCopy = (locale === "vi" ? vi : en).quizCompare;
   const indexedPartText = (value: unknown, index: number) => {
     const text = questionText(value).replace(/^\s*(?:[a-z]|\d+)[.)]\s*/i, "");
@@ -427,6 +490,32 @@ function QuestionPreviewContent({
     (showEnglish && englishExplanation.trim().length > 0) ||
     showVietnameseExplanation ||
     explanationImages.length > 0;
+  const explanationContent = hasExplanation ? <>
+    {showEnglish && englishExplanation.trim() && (editor
+      ? <InlineEditableText className="question-preview-explanation-text" value={englishExplanation} label={editor.labels.englishExplanation} onChange={(value) => editor.onExplanationChange("en", value)} />
+      : <div className="question-preview-explanation-text"><MathText value={englishExplanation} markdown /></div>
+    )}
+    {showVietnameseExplanation && (editor
+      ? <InlineEditableText className={showEnglish && englishExplanation.trim() ? "question-preview-explanation-text question-preview-translation" : "question-preview-explanation-text"} value={vietnameseExplanation} label={editor.labels.vietnameseExplanation} onChange={(value) => editor.onExplanationChange("vi", value)} />
+      : (
+      <div className={showEnglish && englishExplanation.trim()
+        ? "question-preview-explanation-text question-preview-translation"
+        : "question-preview-explanation-text"}
+      >
+        <MathText value={vietnameseExplanation} markdown />
+      </div>
+      ))}
+    {explanationImages.length > 0 && <div className="question-preview-explanation-images">
+      {explanationImages.map((image, index) => <PreviewValue
+        key={`${image}-${index}`}
+        manifestPath={manifestPath}
+        value={image}
+        alt={`Explanation illustration ${index + 1}`}
+        onImageClick={onImageClick}
+        imageActionLabel={imageActionLabel}
+      />)}
+    </div>}
+  </> : null;
   return (
     <div className={`question-preview is-choice-layout-${choiceLayout} is-density-${density}${editor ? " is-editing" : ""}`}>
       <div className="question-preview-content">
@@ -437,6 +526,7 @@ function QuestionPreviewContent({
           textVn={question.text_vn}
           supportedLanguages={supportedLanguages}
           editor={editor}
+          onQuestionCaret={editor?.labels.insertInlineImage ? rememberQuestionCaret : undefined}
         />
         {(Boolean(questionImages.length) || editor) && (
           <div className="question-preview-images">
@@ -462,6 +552,12 @@ function QuestionPreviewContent({
                   buttonClassName="question-preview-image-menu"
                   items={[
                     { id: "choose-image", label: editor.labels.chooseImage, icon: Images, onSelect: () => editor.onChooseQuestionImage(index) },
+                    ...(editor.onEditImageProperties && editor.labels.imageProperties && typeof image === "string" && image.startsWith("asset:")
+                      ? [{ id: "image-properties", label: editor.labels.imageProperties, icon: SlidersHorizontal, onSelect: () => editor.onEditImageProperties?.({ kind: "question", index }) }]
+                      : []),
+                    ...(editor.labels.insertInlineImage && typeof image === "string" && image.startsWith("asset:")
+                      ? [{ id: "insert-inline-image", label: editor.labels.insertInlineImage, icon: ImagePlus, disabled: !hasQuestionCaret, onSelect: () => insertInlineImage(image) }]
+                      : []),
                     ...(editor.onEditQuestionImageLabel && typeof image === "string" && image.startsWith("asset:") ? [{ id: "edit-label", label: editor.labels.editImageLabel, icon: Tag, onSelect: () => editor.onEditQuestionImageLabel?.(index) }] : []),
                     ...(editor.allowImageCollectionChanges === false && editor.allowImageDeletion !== true ? [] : [{ id: "delete-image", label: editor.labels.deleteImage, icon: Trash2, color: "danger", onSelect: () => editor.onDeleteQuestionImage(index) } as const]),
                   ]}
@@ -539,6 +635,9 @@ function QuestionPreviewContent({
                   buttonClassName="question-preview-choice-menu"
                   items={[
                     ...(canPickChoiceImage ? [{ id: "choose-image", label: editor.labels.chooseImage, icon: Images, onSelect: () => editor.onChooseChoiceImage(label) }] : []),
+                    ...(editor.onEditImageProperties && editor.labels.imageProperties && typeof value === "string" && value.startsWith("asset:")
+                      ? [{ id: "image-properties", label: editor.labels.imageProperties, icon: SlidersHorizontal, onSelect: () => editor.onEditImageProperties?.({ kind: "choice", label }) }]
+                      : []),
                     ...(imageChoice && editor.allowChoiceStateChanges !== false ? [{ id: "change-to-value", label: editor.labels.changeChoiceToValue, icon: Type, onSelect: () => editor.onChoiceChange(label, "") }] : []),
                     ...(editor.allowChoiceStateChanges === false ? [] : [
                       { id: "correct", label: editor.labels.setCorrectChoice, icon: CheckCircle2, trailingIcon: correct.includes(label) ? Check : undefined, onSelect: () => editor.onSetCorrectChoice(label) },
@@ -565,34 +664,11 @@ function QuestionPreviewContent({
             <strong>{previewCopy.solutionRequiredState}</strong>
           </div>
         )}
-        {hasExplanation && (
-          <section className="question-preview-explanation">
-            <strong>Explanation</strong>
-            {showEnglish && englishExplanation.trim() && (editor
-              ? <InlineEditableText className="question-preview-explanation-text" value={englishExplanation} label={editor.labels.englishExplanation} onChange={(value) => editor.onExplanationChange("en", value)} />
-              : <div className="question-preview-explanation-text"><MathText value={englishExplanation} markdown /></div>
-            )}
-            {showVietnameseExplanation && (editor
-              ? <InlineEditableText className={showEnglish && englishExplanation.trim() ? "question-preview-explanation-text question-preview-translation" : "question-preview-explanation-text"} value={vietnameseExplanation} label={editor.labels.vietnameseExplanation} onChange={(value) => editor.onExplanationChange("vi", value)} />
-              : (
-              <div className={showEnglish && englishExplanation.trim()
-                ? "question-preview-explanation-text question-preview-translation"
-                : "question-preview-explanation-text"}
-              >
-                <MathText value={vietnameseExplanation} markdown />
-              </div>
-              ))}
-            {explanationImages.length > 0 && <div className="question-preview-explanation-images">
-              {explanationImages.map((image, index) => <PreviewValue
-                key={`${image}-${index}`}
-                manifestPath={manifestPath}
-                value={image}
-                alt={`Explanation illustration ${index + 1}`}
-                onImageClick={onImageClick}
-                imageActionLabel={imageActionLabel}
-              />)}
-            </div>}
-          </section>
+        {hasExplanation && (explanationPreferenceKey && !editor
+          ? <AccordionSection className="question-preview-explanation-disclosure" variant="inline" title={previewCopy.explanation} expanded={false} preferenceKey={explanationPreferenceKey}>
+              {explanationContent}
+            </AccordionSection>
+          : <section className="question-preview-explanation"><strong>Explanation</strong>{explanationContent}</section>
         )}
       </div>
       {params && (

@@ -1,4 +1,12 @@
 {
+  "contentV3Folders": {
+    "folders": "Contest folders",
+    "folder": "Folder",
+    "topics": "Topics",
+    "empty": "No V3 topics yet.",
+    "other": "Other topics",
+    "topicCount": "Topics in this folder ({count})"
+  },
   "contentV3Migration": {
     "workspaceUnavailable": "V3 requires a restart of GetGo Tools. If a migration is running, let it finish first.",
     "all": "Migrate all topics to v3",
@@ -65,6 +73,8 @@
     "iosSimulatorDescription": "Run the iOS app in Apple Simulator.", "androidSimulatorDescription": "Run the Android app in an emulator.", "connectedDeviceDescription": "Build, install, and launch on a connected device.",
     "runSimulator": "Run simulator", "runDevice": "Run on device", "testFlight": "Deploy to TestFlight", "internalTesting": "Deploy to Internal testing", "running": "Running", "otherNativeRunning": "Another native job is running. These actions will unlock when it finishes.",
     "testFlightDescription": "Create and upload the production iOS test build to App Store Connect.", "internalTestingDescription": "Create and upload the production Android test build to Google Play Internal testing.", "storeBuildNote": "Uses the production environment and store signing configuration.",
+    "aiFixImagesJob": "Fix question images",
+    "aiFixImagesAndSolveJob": "Fix images and solve question",
     "jobsTitle": "v2 jobs", "jobsDescription": "Monitor and control local, environment, topic, iOS, and Android work from one job queue.", "target": "Target", "refresh": "Refresh", "cancelJob": "Cancel job", "retryJob": "Retry job", "deleteJob": "Delete job", "viewResult": "View result", "aiQuestionJob": "{operation} question", "aiQuestionJobDescription": "Question {number} · {quiz}", "aiFixOperation": "Fix dynamic", "aiRegenerateOperation": "Regenerate dynamic", "aiGenerateOperation": "Generate dynamic", "aiReviseStaticOperation": "Revise static", "aiAnswerOperation": "Answer static",
     "productionDeployConfirm": "Deploy {job} to production? This changes the live environment.", "productionTopicConfirm": "Deploy this topic and its reviewed quizzes to production Firebase?", "storeDeployConfirm": "Start the production-signed upload to {destination}?"
   },
@@ -157,6 +167,24 @@
     "clearFailed": "Could not clear reviews"
   },
   "quizCompare": {
+    "aiSolveQuestion": "Solve question",
+    "aiUpdateText": "Update text",
+    "aiFixImages": "Fix images",
+    "aiSolveQuestionHint": "Find the answer and write an explanation.",
+    "aiUpdateTextHint": "Revise the question text, choices, answer, and explanation using the comment.",
+    "aiFixImagesHint": "Recover complete figures from the source PDF.",
+    "aiFixImagesCompleted": "{question} · Image fixes ready to review",
+    "aiFixImagesFailed": "{question} · Image fix failed",
+    "goToQuestion": "Go to {question}",
+    "aiOptionalComment": "Comment (optional)",
+    "aiRun": "Run AI",
+    "aiViewResponse": "View AI response",
+    "aiResponseReceived": "The AI response is ready. Review it together with the proposed question changes.",
+    "aiResponsePayload": "AI response",
+    "aiResponseJson": "Raw response JSON",
+    "staticReviewColumn": "Static review",
+    "dynamicReviewColumn": "Dynamic review",
+    "explanation": "Explanation",
     "tab": "Review",
     "generateOriginal": "Generate original question",
     "generateQuestion": "Generate another question",
@@ -363,6 +391,14 @@
     "dynamicImageReferenceNotFound": "The selected image reference was not found in the dynamic code.",
     "uploadImage": "Upload image",
     "deleteImage": "Delete image",
+    "imageProperties": "Image properties",
+    "imageWidth": "Width (px)",
+    "imageHeight": "Height (px)",
+    "imageScale": "Scale",
+    "imageOriginalSize": "Use original size",
+    "imageScaleHint": "Scale is relative to the original image. Width and height limit the result.",
+    "saveImageProperties": "Apply properties",
+    "insertInlineImage": "Insert inline image",
     "editImageLabel": "Edit label",
     "imageLabelTitle": "Image label",
     "imageLabelField": "Label",
@@ -840,6 +876,10 @@
     "save": "Save settings"
   },
   "jobs": {
+    "retryTaskFailed": "Could not retry task",
+    "retryTask": "Retry task",
+    "taskDetails": "Task details",
+    "close": "Close",
     "eyebrow": "Background work",
     "title": "Jobs",
     "pageDescription": "AI migrations, publishing, and other background operations.",

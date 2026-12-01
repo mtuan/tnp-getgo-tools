@@ -1,3 +1,4 @@
+import { fixStaticQuestionImages } from "./fix-static-question-images.js";
 import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
@@ -134,6 +135,7 @@ export class DynamicQuestionAiJobManager {
       ["queued", "running", "paused"].includes(job.status)
       && job.input.route === input.route
       && (input.operation !== "content-v3-migration" || (job.operation === input.operation
+        && job.input.migrationTaskId === input.migrationTaskId
         && JSON.stringify(job.input.context.topicIds) === JSON.stringify(input.context.topicIds)))
     );
     if (active) return structuredClone(active);
@@ -168,8 +170,35 @@ export class DynamicQuestionAiJobManager {
   async retry(id: string) {
     await this.ensureLoaded();
     const job = this.jobs.find((item) => item.id === id);
-    if (job && ["failed", "cancelled"].includes(job.status)) await this.start(job.input);
+    if (job && ["failed", "cancelled"].includes(job.status)) {
+      let input = job.input;
+      if (input.operation === "answer" && input.fixImages && input.manifestPath && this.repositoryRoot
+        && input.route.startsWith("/v2/topics/content/")) {
+        const manifest = path.relative(await this.repositoryRoot(), input.manifestPath);
+        if (manifest.split(path.sep)[0] === "content-v3")
+          input = { ...input, route: input.route.replace("/v2/topics/content/", "/v2/topics/content-v3/") };
+      }
+      await this.start(input);
+    }
     return this.snapshot();
+  }
+
+  async retryMigrationTask(id: string, taskId: string) {
+    await this.ensureLoaded();
+    const job = this.jobs.find(item => item.id === id);
+    const task = job?.steps?.find(step => step.id === taskId);
+    if (!job || job.operation !== "content-v3-migration" || job.status !== "running" || !task)
+      throw new Error("The migration job is no longer running or the task could not be found.");
+    if (task.status !== "failed" || !task.finishedAt)
+      throw new Error("Only a task that has stopped with an error can be retried.");
+    task.status = "pending";
+    task.startedAt = undefined;
+    task.finishedAt = undefined;
+    task.durationMs = undefined;
+    task.completed = 0;
+    task.details = [];
+    (job.logs ??= []).push({ timestamp: new Date().toISOString(), stream: "system", message: `${taskId}: Retry queued.` });
+    await this.persist();
   }
 
   async delete(id: string) {
@@ -199,8 +228,16 @@ export class DynamicQuestionAiJobManager {
 
   private async run(job: DynamicQuestionAiJob) {
     const service = new LocalAiService(this.configuration);
-    const codex = new CodexCliAiProvider(this.configuration.workspacePath ?? process.cwd());
-    this.runtimes.set(job.id, () => { service.cancelDynamicQuestionAi(); codex.cancel(); });
+    const providers = new Set<CodexCliAiProvider>();
+    const createCodex = () => {
+      const provider = new CodexCliAiProvider(this.configuration.workspacePath ?? process.cwd());
+      providers.add(provider);
+      return provider;
+    };
+    this.runtimes.set(job.id, () => {
+      service.cancelDynamicQuestionAi();
+      for (const provider of providers) provider.cancel();
+    });
     job.status = "running";
     job.startedAt = new Date().toISOString();
     job.finishedAt = undefined;
@@ -215,27 +252,40 @@ export class DynamicQuestionAiJobManager {
         if (!match || !this.repositoryRoot) throw new Error("The source topic route is invalid.");
         const selected = input.context.topicIds as string[] | undefined;
         if (!this.validatePreview) throw new Error("Dynamic question preview validation is unavailable.");
-        await migrateContentV3(await this.repositoryRoot(), match[1] ? [match[1]] : selected, job, codex, this.validatePreview, () => this.persist());
+        await migrateContentV3(await this.repositoryRoot(), match[1] ? [match[1]] : selected, job, createCodex, this.validatePreview, () => this.persist());
         if (job.status === "running") job.status = "completed";
         return;
       }
       if (input.operation === "pdf-reimport") {
         if (!input.manifestPath || !this.repositoryRoot) throw new Error("Quiz repository is unavailable.");
-        const result = await reimportPdfQuiz(await this.repositoryRoot(), input.manifestPath, job.id, codex, () => job.status !== "running", progress!);
+        const result = await reimportPdfQuiz(await this.repositoryRoot(), input.manifestPath, job.id, createCodex(), () => job.status !== "running", progress!);
         job.resultRoute = result.route;
         job.status = "completed";
         return;
       }
-      job.result = input.operation === "answer" || input.operation === "revise-static"
+      let imageResult: StaticQuestionAnswerResult | undefined;
+      if (input.operation === "answer" && input.fixImages) {
+        if (!this.repositoryRoot) throw new Error("Quiz repository is unavailable.");
+        imageResult = await fixStaticQuestionImages(await this.repositoryRoot(), input, createCodex(), () => job.status !== "running", message => {
+          (job.logs ??= []).push({ timestamp: new Date().toISOString(), stream: "system", message });
+          void this.persist().catch(cause => console.error("Could not save image repair progress", cause));
+        });
+      }
+      const answerInput = imageResult
+        ? { ...input, question: applyAiAnswer(input.question as ContestQuizQuestionRecord, imageResult) }
+        : input;
+      job.result = imageResult && input.solveQuestion === false && input.updateText !== true ? imageResult
+        : input.operation === "answer" || input.operation === "revise-static"
         ? await service.answerStaticQuestion({
-            question: input.question,
+            question: answerInput.question,
             context: input.context,
-            imagePaths: await this.resolveQuestionImages(input),
+            imagePaths: await this.resolveQuestionImages(answerInput),
+            comment: input.operation === "answer" ? input.instructions : undefined,
             revisionInstruction: input.operation === "revise-static"
               ? input.regenerateStatic
                 ? ["Regenerate the wording and bilingual solution from the supplied question and images. Correct any errors.", input.instructions].filter(Boolean).join("\n\n")
                 : input.instructions
-              : undefined,
+              : input.updateText === true ? input.instructions : undefined,
           })
         : input.operation === "fix"
         ? await service.fixDynamicQuestion({
@@ -253,6 +303,8 @@ export class DynamicQuestionAiJobManager {
             instructions: input.instructions || undefined,
             provider: "codex-cli",
           });
+      if (imageResult?.imageRevision && (input.solveQuestion !== false || input.updateText === true))
+        job.result = { ...job.result as StaticQuestionAnswerResult, imageRevision: { ...imageResult.imageRevision, imageOnly: false } };
       if (input.operation === "revise-static")
         applyAiAnswer(input.question as ContestQuizQuestionRecord, job.result as StaticQuestionAnswerResult);
       if (job.status === "running") {
@@ -283,7 +335,7 @@ export class DynamicQuestionAiJobManager {
     const references = Array.isArray(input.question.image_datas)
       ? input.question.image_datas.filter((value): value is string => typeof value === "string" && value.startsWith("asset:"))
       : [];
-    if (input.operation === "revise-static") {
+    if (input.operation === "revise-static" || input.operation === "answer") {
       const answer = input.question.answer as { choices?: Record<string, unknown> } | undefined;
       for (const value of Object.values(answer?.choices ?? {})) {
         if (typeof value === "string" && value.startsWith("asset:")) references.push(value);
