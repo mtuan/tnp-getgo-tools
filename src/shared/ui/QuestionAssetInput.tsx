@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent } from "react"
 import { FolderOpen, ImagePlus, LoaderCircle, X } from "lucide-react"
 import { Button } from "./Button"
+import { Input } from "./Input"
 
 const supported = /^image\/(?:avif|gif|jpeg|png|svg\+xml|webp)$/
 
@@ -23,6 +24,7 @@ export function QuestionAssetInput({ manifestPath, suggestedName, value, label, 
   onChange(value: string): void
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
+  const referenceRef = useRef<HTMLInputElement>(null)
   const [preview, setPreview] = useState("")
   const [busy, setBusy] = useState(false)
   const [dragging, setDragging] = useState(false)
@@ -65,10 +67,12 @@ export function QuestionAssetInput({ manifestPath, suggestedName, value, label, 
     event.preventDefault(); setDragging(false)
     void save(event.dataTransfer.files[0])
   }
-  return <div className={`question-asset-input ${dragging ? "dragging" : ""}`} tabIndex={disabled ? -1 : 0} role="group" aria-label={label} aria-disabled={disabled || undefined} onClick={event => event.currentTarget.focus()} onPaste={pastedFile} onDragEnter={event => { event.preventDefault(); if (!disabled) setDragging(true) }} onDragOver={event => event.preventDefault()} onDragLeave={() => setDragging(false)} onDrop={droppedFile}>
+  return <div className={`question-asset-input ${dragging ? "dragging" : ""}`} role="group" aria-label={label} aria-disabled={disabled || undefined} onClick={event => {
+    if (event.target instanceof Element && !event.target.closest("button,input")) referenceRef.current?.focus()
+  }} onPaste={pastedFile} onDragEnter={event => { event.preventDefault(); if (!disabled) setDragging(true) }} onDragOver={event => event.preventDefault()} onDragLeave={() => setDragging(false)} onDrop={droppedFile}>
     <div className="question-asset-value">
       {busy ? <LoaderCircle className="spin" /> : preview ? <img src={preview} alt={label} /> : <ImagePlus />}
-      <span>{value || "Focus here to paste, or drop an image"}</span>
+      <Input ref={referenceRef} variant="plain" className="question-asset-reference" readOnly disabled={disabled} aria-label={label} value={value ?? ""} placeholder="Focus here to paste, or drop an image" title={value} />
     </div>
     <Button variant="icon" color="primary" icon={<FolderOpen />} title={`Browse ${label}`} aria-label={`Browse ${label}`} disabled={busy || disabled} onClick={event => { event.stopPropagation(); inputRef.current?.click() }} />
     {value && <Button variant="icon" color="danger" icon={<X />} title={`Remove ${label}`} aria-label={`Remove ${label}`} disabled={disabled} onClick={() => { setPreview(""); onChange("") }} />}

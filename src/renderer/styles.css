@@ -7019,6 +7019,17 @@ tbody tr:hover {
   border-color: #818cf8;
   box-shadow: 0 0 0 3px #6366f11f;
 }
+.ui-input.is-plain > input {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  box-shadow: none;
+  cursor: text;
+}
 .ui-input.has-left-icon > input {
   padding-left: 34px;
 }
@@ -8707,10 +8718,9 @@ button.danger svg {
   flex: 0 0 30px;
   object-fit: contain;
 }
-.question-asset-value span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.question-asset-reference {
+  flex: 1;
+  min-width: 0;
 }
 .question-asset-input > .button {
   align-self: stretch;
