@@ -1,10 +1,11 @@
+import { inlineImageAssetReferences } from "../../../../shared/domain/inline-image-asset";
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import type { ContestQuizQuestionRecord } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
 import { questionService, type GeneratedQuestion } from "../../../quiz-editor/components/question-service";
 import { withTrailingEmptyInlineChoice } from "../../../quiz-editor/domain/inline-choice-editor";
 import { PdfExtractedImagePickerDialog, type PdfImagePickerCopy } from "./PdfExtractedImagePickerDialog";
-import { imageAssetLabel, withImageAssetLabel } from "../../../../shared/domain/image-asset-reference";
+import { formatImageAssetReference, imageAssetLabel, imageAssetPath, parseImageAssetReference, withImageAssetLabel } from "../../../../shared/domain/image-asset-reference";
 
 export type InlineQuestionEditorCopy = {
   questionLabel: string;
@@ -24,6 +25,14 @@ export type InlineQuestionEditorCopy = {
   changeChoiceToValue: string;
   deleteImage: string;
   editImageLabel: string;
+  insertInlineImage: string;
+  imageProperties: string;
+  imageWidth: string;
+  imageHeight: string;
+  imageScale: string;
+  imageOriginalSize: string;
+  imageScaleHint: string;
+  saveImageProperties: string;
   imageLabelTitle: string;
   imageLabelField: string;
   imageLabelPlaceholder: string;
@@ -72,6 +81,7 @@ export function QuestionInlinePreviewEditor({
   supportedLanguages,
   locale,
   copy,
+  showHeading = true,
   preserveDynamicLogic = false,
 }: {
   draft: ContestQuizQuestionRecord;
@@ -81,9 +91,11 @@ export function QuestionInlinePreviewEditor({
   supportedLanguages: Array<"en" | "vi">;
   locale: "en" | "vi";
   copy: InlineQuestionEditorCopy;
+  showHeading?: boolean;
   preserveDynamicLogic?: boolean;
 }) {
   const [extractedImageTarget, setExtractedImageTarget] = useState<DraftImageTarget | null>(null);
+  const [imageProperties, setImageProperties] = useState<{ target: DraftImageTarget; values: ui.FormValues } | null>(null);
   const [imageLabelDraft, setImageLabelDraft] = useState<{ index: number; initial: string; value: string } | null>(null);
   const displayedPreview: GeneratedQuestion = questionService.loadStatic(
     withTrailingEmptyInlineChoice(draft),
@@ -92,6 +104,7 @@ export function QuestionInlinePreviewEditor({
   useEffect(() => {
     setExtractedImageTarget(null);
     setImageLabelDraft(null);
+    setImageProperties(null);
   }, [draft.question_no]);
 
   const updateText = (language: "en" | "vi", value: string) => setDraft((current) => current
@@ -139,6 +152,67 @@ export function QuestionInlinePreviewEditor({
     });
     setImageLabelDraft(null);
   };
+  const editImageProperties = (target: DraftImageTarget) => {
+    const reference = target.kind === "question"
+      ? (Array.isArray(draft.image_datas) ? draft.image_datas[target.index] : undefined)
+      : (answerOf(draft).choices as Record<string, unknown> | undefined)?.[target.label];
+    if (typeof reference !== "string") return;
+    const parsed = parseImageAssetReference(reference);
+    if (!parsed) return;
+    const inline = target.kind === "question"
+      ? [draft.text_en, draft.text_vn].filter((text): text is string => typeof text === "string")
+        .flatMap(inlineImageAssetReferences).find(asset => imageAssetPath(asset) === parsed.path)
+      : undefined;
+    const settings = inline ? parseImageAssetReference(inline) ?? parsed : parsed;
+    const authoredSize = Boolean(inline || settings.customSize || settings.originalSize || settings.scale);
+    setImageProperties({ target, values: {
+      label: parsed.label ?? "", width: authoredSize ? settings.width : undefined,
+      height: authoredSize ? settings.height : undefined, scale: settings.scale,
+      originalSize: Boolean(settings.originalSize),
+    } });
+  };
+  const applyImageProperties = () => {
+    if (!imageProperties) return;
+    const { target, values } = imageProperties;
+    const width = Number(values.width) || undefined;
+    const height = Number(values.height) || undefined;
+    const scale = Number(values.scale) || undefined;
+    const originalSize = values.originalSize === true;
+    const label = String(values.label ?? "");
+    const format = (reference: string) => formatImageAssetReference({
+      path: imageAssetPath(reference), label, width, height, scale, originalSize,
+      customSize: !originalSize && Boolean(width || height),
+    });
+    if (target.kind === "choice") {
+      const reference = (answerOf(draft).choices as Record<string, unknown> | undefined)?.[target.label];
+      if (typeof reference === "string" && reference.startsWith("asset:")) updateChoice(target.label, format(reference));
+    } else {
+      setDraft(current => {
+        if (!current || !Array.isArray(current.image_datas)) return current;
+        const reference = current.image_datas[target.index];
+        if (typeof reference !== "string" || !reference.startsWith("asset:")) return current;
+        const images = [...current.image_datas];
+        images[target.index] = format(reference);
+        const changeInline = (value: unknown) => {
+          if (typeof value !== "string") return value;
+          let text = value;
+          for (const inline of new Set(inlineImageAssetReferences(text))) {
+            if (imageAssetPath(inline) === imageAssetPath(reference))
+              text = text.replaceAll(`(${inline})`, `(${format(inline)})`);
+          }
+          return text;
+        };
+        return { ...current, image_datas: images, text_en: changeInline(current.text_en), text_vn: changeInline(current.text_vn) };
+      });
+    }
+    setImageProperties(null);
+  };
+  const invalidImageProperties = imageProperties !== null && ["width", "height", "scale"].some(key => {
+    const value = imageProperties.values[key];
+    if (value === undefined || value === null || value === "") return false;
+    const number = Number(value);
+    return !Number.isFinite(number) || number <= 0 || (key !== "scale" && !Number.isInteger(number));
+  });
   const setCorrectChoice = (label: string) => setDraft((current) => current
     ? { ...current, answer: { ...answerOf(current), correct: label } }
     : current);
@@ -157,7 +231,7 @@ export function QuestionInlinePreviewEditor({
   });
   return <>
     <ui.QuestionPreview
-      heading={copy.questionLabel.replace("{number}", String(draft.question_no))}
+      heading={showHeading ? copy.questionLabel.replace("{number}", String(draft.question_no)) : undefined}
       question={displayedPreview.question}
       params={displayedPreview.params}
       manifestPath={manifestPath}
@@ -166,7 +240,7 @@ export function QuestionInlinePreviewEditor({
       choiceLayout="horizontal"
       density="compact"
       editor={{
-        labels: copy,
+        labels: { ...copy, insertInlineImage: preserveDynamicLogic ? undefined : copy.insertInlineImage },
         onQuestionTextChange: updateText,
         onExplanationChange: updateExplanation,
         onChoiceChange: updateChoice,
@@ -176,6 +250,7 @@ export function QuestionInlinePreviewEditor({
         onChooseQuestionImage: (index) => setExtractedImageTarget({ kind: "question", index }),
         onDeleteQuestionImage: deleteQuestionImage,
         onEditQuestionImageLabel: editQuestionImageLabel,
+        onEditImageProperties: editImageProperties,
         onAddQuestionImage: () => setExtractedImageTarget({
           kind: "question", index: Array.isArray(draft.image_datas) ? draft.image_datas.length : 0,
         }),
@@ -206,6 +281,18 @@ export function QuestionInlinePreviewEditor({
       copy={copy.imagePicker}
       onClose={() => setExtractedImageTarget(null)}
     />}
+    {imageProperties && <ui.DialogFrame presentation="modal" title={copy.imageProperties} busy={false} error={null}
+      submitLabel={copy.saveImageProperties} submitDisabled={invalidImageProperties}
+      onClose={() => setImageProperties(null)} onSubmit={applyImageProperties}>
+      <ui.Form fields={[
+        { name: "label", type: "text", label: copy.imageLabelField, placeholder: copy.imageLabelPlaceholder },
+        { name: "width", type: "number", label: copy.imageWidth, min: 1 },
+        { name: "height", type: "number", label: copy.imageHeight, min: 1 },
+        { name: "scale", type: "number", label: copy.imageScale, min: 0.01, step: 0.01, helper: copy.imageScaleHint },
+        { name: "originalSize", type: "checkbox", label: copy.imageOriginalSize },
+      ]} values={imageProperties.values} autoFocus
+        onChange={(name, value) => setImageProperties(current => current ? { ...current, values: { ...current.values, [name]: value } } : current)} />
+    </ui.DialogFrame>}
     {imageLabelDraft && <ui.DialogFrame presentation="modal" title={copy.imageLabelTitle} busy={false} error={null}
       submitLabel={copy.saveImageLabel}
       submitDisabled={imageLabelDraft.value.trim() === imageLabelDraft.initial}

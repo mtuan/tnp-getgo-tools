@@ -42,6 +42,8 @@ import {
   saveRecentActivity,
 } from "../domain/recent-activity";
 
+import { v3TopicFolder } from "../domain/content-v3-folders";
+
 export type { QuizManagerApi } from "./quiz-manager/shared";
 export function QuizManager({
   locale,
@@ -293,10 +295,17 @@ export function QuizManager({
   ]);
   useEffect(() => {
     let active = true;
+    let previousJobs = "[]";
     const load = async () => {
       try {
         const next = await managerApi.getAiMigrationJobs();
-        if (active) setMigrationJobs(next.jobs);
+        if (!active) return;
+        const signature = JSON.stringify(next.jobs);
+        if (signature === previousJobs) return;
+        previousJobs = signature;
+        if (import.meta.env.DEV)
+          console.info(`[GetGo Tools][Question review] migration jobs changed ${JSON.stringify({ jobs: next.jobs.length })}`);
+        setMigrationJobs(next.jobs);
       } catch (cause) {
         console.error("[GetGo Tools][Quiz migration status]", cause);
       }
@@ -407,12 +416,33 @@ export function QuizManager({
     toast,
   ]);
 
+  const topicFolders = useMemo(() => {
+    const folders = new Map<string, number>();
+    if (dataset === "v3") for (const topic of snapshot.contentV2.topics) {
+      const folder = v3TopicFolder(topic.filePath);
+      folders.set(folder, (folders.get(folder) ?? 0) + 1);
+    }
+    return folders;
+  }, [dataset, snapshot.contentV2.topics]);
+  const requestedFolder = dataset === "v3"
+    ? /^\/topics\/folders\/([A-Za-z0-9_-]+)\/?(?:[?#]|$)/.exec(initialRoute ?? "")?.[1]
+    : undefined;
+  const folderRoute = (folder: string) => `${rootRoute}/folders/${folder}`;
+  const topicId = page.kind === "contest" ? page.contest : page.kind === "quiz" ? page.quiz.contest : undefined;
+  const selectedTopicFolder = topicId && dataset === "v3"
+    ? snapshot.contentV2.topics.find(topic => topic.id === topicId)
+    : undefined;
+  const parentFolder = selectedTopicFolder ? v3TopicFolder(selectedTopicFolder.filePath) : undefined;
+
   const contests = useMemo(() => {
-    return snapshot.contests.map((contest) => ({
+    const folderTopicIds = requestedFolder
+      ? new Set(snapshot.contentV2.topics.filter(topic => v3TopicFolder(topic.filePath) === requestedFolder).map(topic => topic.id))
+      : null;
+    return snapshot.contests.filter(contest => !folderTopicIds || folderTopicIds.has(contest.id)).map((contest) => ({
       ...contest,
       quizzes: snapshot.quizzes.filter((quiz) => quiz.contest === contest.id),
     }));
-  }, [snapshot]);
+  }, [snapshot, requestedFolder]);
   const syncPlan = useMemo(() => marketplaceSyncPlan(snapshot.contentV2.topics, snapshot.contentV2.quizzes), [snapshot.contentV2.quizzes, snapshot.contentV2.topics]);
   const selectedContest =
     page.kind === "contest"
@@ -492,7 +522,7 @@ export function QuizManager({
 
   useEffect(() => {
     if (page.kind === "contests") {
-      onRouteChange(rootRoute);
+      if (dataset !== "v3") onRouteChange(rootRoute);
       if (pendingQuestionNo) setPendingQuestionNo(null);
     }
     if (page.kind === "contest") {
@@ -524,6 +554,7 @@ export function QuizManager({
     }
   }, [
     alphabetEditorTab,
+    dataset,
     onRouteChange,
     page,
     pendingQuestionNo,
@@ -630,7 +661,7 @@ export function QuizManager({
     setQuestionOrder(null);
     setQuestionRecords([]);
     setSourceError(null);
-    setQuizTab(quiz.type === "alphabet" ? "alphabets" : "questions");
+    setQuizTab(quiz.type === "contest" ? "review" : quiz.type === "alphabet" ? "alphabets" : "questions");
     setStandaloneReview(false);
     setPage({ kind: "quiz", quiz });
   }, []);
@@ -639,13 +670,16 @@ export function QuizManager({
     if (page.kind === "quiz") {
       setContestTab("quizzes");
       setPage({ kind: "contest", contest: page.quiz.contest });
-    } else setPage({ kind: "contests" });
-  }, [page]);
+    } else {
+      if (dataset === "v3") onRouteChange(parentFolder ? `${rootRoute}/folders/${parentFolder}` : rootRoute);
+      setPage({ kind: "contests" });
+    }
+  }, [dataset, onRouteChange, page, parentFolder, rootRoute]);
 
   useEffect(() => {
     const action =
       page.kind === "contests"
-        ? null
+        ? requestedFolder ? goBack : null
         : page.kind === "quiz" && selectedQuestion !== null ? backToQuestions
         : page.kind === "quiz" && standaloneReview ? backFromStandaloneReview
           : goBack;
@@ -657,6 +691,7 @@ export function QuizManager({
     goBack,
     onBackActionChange,
     page.kind,
+    requestedFolder,
     selectedQuestion,
     standaloneReview,
   ]);
@@ -687,6 +722,11 @@ export function QuizManager({
       buttonAction,
       compareQuestionIndex,
       contestRoute,
+      parentFolder,
+      openTopicList: (folder?: string) => {
+        if (dataset === "v3") onRouteChange(folder ? folderRoute(folder) : rootRoute);
+        setPage({ kind: "contests" });
+      },
       draftMatchesSelection,
       goBack,
       lastSavedQuestion,
@@ -743,6 +783,10 @@ export function QuizManager({
   return renderManagerPage({
     version,
     dataset,
+    requestedFolder,
+    parentFolder,
+    folderRoute,
+    topicFolders,
     allLegacyQuizCount,
     buttonAction,
     contestDialog,

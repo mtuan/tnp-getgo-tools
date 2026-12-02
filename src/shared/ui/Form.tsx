@@ -323,7 +323,7 @@ export function FormControl({ field, values, onChange, autoFocus = false }: { fi
   if (field.type === "asset-list") return <AssetListField value={value} manifestPath={field.manifestPath} suggestedName={field.suggestedName} itemLabel={field.itemLabel} addLabel={field.addLabel} disabled={disabled} onChange={next => onChange(field.name, next)} />
   if (field.type === "number") {
     const numericValue = typeof value === "number" ? value : Number(value)
-    return <input name={field.name} type="number" min={field.min} max={field.max} step={field.step} placeholder={field.placeholder} value={value === undefined || value === null || value === "" || !Number.isFinite(numericValue) ? "" : numericValue} disabled={disabled} readOnly={field.readOnly} autoFocus={autoFocus} onChange={event => onChange(field.name, event.target.value === "" ? undefined : Number(event.target.value))} />
+    return <input name={field.name} type="number" aria-label={typeof field.label === "string" ? field.label : undefined} min={field.min} max={field.max} step={field.step} placeholder={field.placeholder} value={value === undefined || value === null || value === "" || !Number.isFinite(numericValue) ? "" : numericValue} disabled={disabled} readOnly={field.readOnly} autoFocus={autoFocus} onChange={event => onChange(field.name, event.target.value === "" ? undefined : Number(event.target.value))} />
   }
   return <input name={field.name} type={field.type} autoComplete={field.autoComplete} placeholder={field.placeholder} value={String(value ?? "")} disabled={disabled} readOnly={field.readOnly} autoFocus={autoFocus} onChange={event => onChange(field.name, field.transformInput?.(event.target.value) ?? event.target.value)} />
 }

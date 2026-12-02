@@ -42,7 +42,12 @@ test("a static revision can update text and numeric choices without overwriting 
   assert.deepEqual(applyAiAnswer(question, result).answer, {
     type: "image_choice", correct: "B", choices: { A: "New text", B: "asset:figure.png", C: 12 },
   });
-  assert.throws(() => applyAiAnswer(question, {
-    ...result, revision: { ...result.revision, choices: [{ key: "B", value: "Overwritten" }] },
-  }), /invalid edit/);
+  const replaced = applyAiAnswer(question, {
+    ...result, revision: { ...result.revision, choices: [{ key: "B", value: "![Repaired figure](asset:repaired.png?width=80&height=40&size=custom)" }] },
+  });
+  assert.equal((replaced.answer as typeof question.answer).choices.B, "![Repaired figure](asset:repaired.png?width=80&height=40&size=custom)");
+  for (const choice of [{ key: "B", value: "" }, { key: "F", value: "Unknown choice" }])
+    assert.throws(() => applyAiAnswer(question, {
+      ...result, revision: { ...result.revision, choices: [choice] },
+    }), /invalid edit/);
 });

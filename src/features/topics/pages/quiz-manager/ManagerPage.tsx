@@ -1,9 +1,11 @@
-import { FolderOpen, Trash2 } from "lucide-react";
+import { v3FolderLabel } from "../../domain/content-v3-folders";
+import { Folder, FolderOpen, Trash2 } from "lucide-react";
 import type { QuizCrudInput, RepositoryViewData } from "../../../../shared/domain/models";
 import { QuizCrudDialog } from "../../components/CrudDialogs";
 import { ContestSettingsDialog } from "../../components/ContestSettingsDialog";
 import { MigrationResultsDrawer } from "../../components/MigrationResultsDrawer";
 import { Button } from "../../../../shared/ui/Button";
+import { DataTable } from "../../../../shared/ui/DataTable";
 import { PageHeader } from "../../../../shared/ui/PageHeader";
 import { Tabs } from "../../../../shared/ui/Tabs";
 import { AccordionGroup } from "../../../../shared/ui/Accordion";
@@ -43,6 +45,10 @@ export function renderManagerPage(context: ManagerPageContext) {
     page,
     quizDialog,
     rootRoute,
+    requestedFolder,
+    parentFolder,
+    folderRoute,
+    topicFolders,
     routeMode,
     runButtonAction,
     selectedContest,
@@ -61,6 +67,33 @@ export function renderManagerPage(context: ManagerPageContext) {
   } = context;
   const isContest = page.kind === "contest";
   const topicMode = routeMode === "topics";
+  const folderCopy = (locale === "vi" ? vi : en).contentV3Folders;
+  const folderLabel = (name: string) => v3FolderLabel(name, folderCopy.other);
+  if (isV3 && !isContest && !requestedFolder) {
+    const rows = [...(topicFolders as Map<string, number>)]
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([name, count]) => ({ name, count }));
+    return (
+      <section className="manager">
+        <PageHeader eyebrow="Quiz manager" title="V3" />
+        <DataTable
+          rows={rows}
+          rowKey={row => row.name}
+          ariaLabel={folderCopy.folders}
+          emptyText={folderCopy.empty}
+          onRowClick={row => onRouteChange(folderRoute(row.name))}
+          columns={[
+            { key: "folder", title: folderCopy.folder, render: row =>
+              <Button variant="text" icon={<Folder size={17} />} onClick={event => {
+                event.stopPropagation();
+                onRouteChange(folderRoute(row.name));
+              }}>{folderLabel(row.name)}</Button> },
+            { key: "topics", title: folderCopy.topics, render: row => row.count },
+          ]}
+        />
+      </section>
+    );
+  }
   const marketplaceCopy = (locale === "vi" ? vi : en).marketplaceManager;
   const selectedTopic = isContest
     ? snapshot.contentV2.topics.find((topic) => topic.id === page.contest)
@@ -92,22 +125,33 @@ export function renderManagerPage(context: ManagerPageContext) {
             ? [
                 {
                   label: isV3 ? "V3" : topicMode ? "Topics" : "Contests",
-                  onClick: () => setPage({ kind: "contests" }),
+                  onClick: () => {
+                    if (isV3) onRouteChange(rootRoute);
+                    setPage({ kind: "contests" });
+                  },
                 },
+                ...(parentFolder ? [{
+                  label: folderLabel(parentFolder),
+                  onClick: () => {
+                    onRouteChange(folderRoute(parentFolder));
+                    setPage({ kind: "contests" });
+                  },
+                }] : []),
               ]
-            : undefined
+            : requestedFolder ? [{ label: "V3", onClick: () => onRouteChange(rootRoute) }] : undefined
         }
         title={
           isContest
             ? (selectedContest?.title ?? page.contest.toUpperCase())
             : topicMode
-              ? isV3 ? "V3" : context.version === "v2" ? "V2" : "Topics"
+              ? isV3 ? folderLabel(requestedFolder) : context.version === "v2" ? "V2" : "Topics"
               : "Contests"
         }
         description={
           isContest
             ? `${selectedContest?.quizzes.length ?? 0} quizzes in this ${topicMode ? "topic" : "contest"}`
-            : `${contests.length} ${topicMode ? "topics" : "contests"} across the local repository`
+            : requestedFolder ? folderCopy.topicCount.replace("{count}", String(contests.length))
+              : `${contests.length} ${topicMode ? "topics" : "contests"} across the local repository`
         }
         titleAction={
           isContest && selectedContest ? (

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowUpRight, Copy, RotateCcw, Square } from "lucide-react";
+import { ArrowUpRight, Copy, FileText, RotateCcw, Square } from "lucide-react";
 import type { AppSettings, BackgroundJob } from "../../../shared/domain/models";
 import { localizedText } from "../../../shared/domain/localized-text";
 import * as ui from "../../../shared/ui";
@@ -21,7 +21,10 @@ export function JobDetailPage({ id, locale, onNavigate, routeBase = "/jobs" }: {
 }) {
   const copy = (locale === "vi" ? vi : en).jobs;
   const [job, setJob] = useState<BackgroundJob | null | undefined>();
+  const toast = ui.useToast();
+  const [retryingTask, setRetryingTask] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [detailTaskId, setDetailTaskId] = useState<string | null>(null);
   const load = useCallback(() => void window.getgo.getBackgroundJobs().then(value => setJob(value.jobs.find(item => item.id === id) ?? null)), [id]);
   const pollingActive = Boolean(job && activeJob(job));
   useEffect(() => { load(); }, [load]);
@@ -33,6 +36,17 @@ export function JobDetailPage({ id, locale, onNavigate, routeBase = "/jobs" }: {
   if (job === null) return <ui.ErrorFrame message={copy.notFound} />;
   const act = async (action: "cancel" | "retry") => { setBusy(true); try { const next = action === "cancel" ? await window.getgo.cancelBackgroundJob(job.id) : await window.getgo.retryBackgroundJob(job.id); setJob(next.jobs.find(item => item.id === id) ?? job); } finally { setBusy(false); } };
   const migration = job.aiOperation === "content-v3-migration";
+  const retryTask = async (taskId: string) => {
+    setRetryingTask(taskId);
+    try {
+      const next = await window.getgo.retryBackgroundJobTask(job.id, taskId);
+      setJob(next.jobs.find(item => item.id === id) ?? job);
+    } catch (error) {
+      toast.show({ title: copy.retryTaskFailed, description: error instanceof Error ? error.message : String(error), variant: "error" });
+    } finally {
+      setRetryingTask(null);
+    }
+  };
   const tasks = (job.report?.steps ?? []).filter(task => !migration || task.status !== "skipped" ||
     !task.details.some(detail => ["Deprecated quiz.", "No source PDF.", "Already migrated to content-v3."].includes(detail)));
   const percentFormatter = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 });
@@ -42,6 +56,11 @@ export function JobDetailPage({ id, locale, onNavigate, routeBase = "/jobs" }: {
     ? migrationTasks.reduce((sum, task) => sum + (taskProgress(task) ?? 0), 0) / migrationTasks.length
     : undefined;
   const logs = job.logs ?? [];
+  const detailTask = tasks.find(task => task.id === detailTaskId);
+  const taskLogs = detailTask ? logs.filter(entry => entry.message.startsWith(`${detailTask.id}: `)) : [];
+  const taskDetail = taskLogs.length
+    ? taskLogs.map(entry => `[${entry.timestamp}] ${entry.message.slice(detailTask!.id.length + 2)}`).join("\n")
+    : detailTask?.details.join("\n") ?? "";
   const logText = logs.map(entry => `[${entry.timestamp}] ${entry.message}`).join("\n");
   return <section className="job-detail-page">
     <ui.PageHeader eyebrow={copy.eyebrow} title={job.name} breadcrumbs={[{ label: copy.title, onClick: () => onNavigate(routeBase) }]} description={`${job.kind} · ${job.id}`} actions={<ui.ControlGroup>{activeJob(job) && <ui.Button color="danger" icon={<Square />} loading={busy} onClick={() => void act("cancel")}>{copy.cancel}</ui.Button>}{job.retryable && <ui.Button color="primary" icon={<RotateCcw />} loading={busy} onClick={() => void act("retry")}>{copy.retry}</ui.Button>}{job.route && <ui.Button variant="solid" color="primary" icon={<ArrowUpRight />} onClick={() => onNavigate(job.route!)}>{copy.viewResult}</ui.Button>}</ui.ControlGroup>} />
@@ -66,6 +85,13 @@ export function JobDetailPage({ id, locale, onNavigate, routeBase = "/jobs" }: {
               <small aria-label={copy.time}>{jobDuration({ createdAt: task.startedAt, finishedAt: task.finishedAt })}</small>}
             {progress !== undefined && <small aria-label={`${copy.progress} ${percent(progress)}`}>{percent(progress)}</small>}
             <JobTaskStatusBadge status={task.status} locale={locale} />
+            {task.status === "failed" && <ui.Button variant="icon" icon={<FileText size={16} />}
+              title={copy.taskDetails} aria-label={`${copy.taskDetails} · ${label}`}
+              onClick={() => setDetailTaskId(task.id)} />}
+            {migration && job.status === "running" && task.status === "failed" && task.finishedAt && <ui.Button variant="icon" icon={<RotateCcw size={16} />}
+              title={copy.retryTask} aria-label={`${copy.retryTask} · ${label}`}
+              disabled={retryingTask !== null} loading={retryingTask === task.id}
+              onClick={() => void retryTask(task.id)} />}
             {resultRoute && <ui.Button variant="icon" icon={<ArrowUpRight size={16} />}
               title={copy.viewResult} aria-label={`${copy.viewResult} · ${label}`}
               onClick={() => onNavigate(resultRoute)} />}
@@ -76,5 +102,14 @@ export function JobDetailPage({ id, locale, onNavigate, routeBase = "/jobs" }: {
       })}</ul>
     </ui.AccordionSection>}
     <ui.AccordionSection preferenceKey="job-detail:logs" title={copy.logs} expanded={false} actions={<ui.Button icon={<Copy />} disabled={!logText} onClick={() => void window.getgo.copyText(logText)}>{copy.copyLogs}</ui.Button>}><pre className="job-detail-logs">{logText || copy.noLogs}</pre></ui.AccordionSection>
+    {detailTask && <ui.DialogFrame presentation="modal" title={copy.taskDetails} busy={false} error={null}
+      onClose={() => setDetailTaskId(null)} onSubmit={event => event.preventDefault()}
+      footer={<>
+        <ui.Button variant="outline" onClick={() => setDetailTaskId(null)}>{copy.close}</ui.Button>
+        <ui.Button icon={<Copy />} disabled={!taskDetail} onClick={() => void window.getgo.copyText(taskDetail)}>{copy.copyLogs}</ui.Button>
+      </>}>
+      <strong>{detailTask.label}</strong>
+      <pre className="job-detail-logs">{taskDetail || copy.noLogs}</pre>
+    </ui.DialogFrame>}
   </section>;
 }

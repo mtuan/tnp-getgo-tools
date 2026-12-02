@@ -1,0 +1,13 @@
+export function adjacentQuestionValue(
+  items: readonly { value: string; reviewed?: boolean }[],
+  value: string,
+  direction: -1 | 1,
+  unreviewedOnly = false,
+): string | undefined {
+  const current = items.findIndex(item => item.value === value);
+  if (current < 0) return undefined;
+  for (let index = current + direction; index >= 0 && index < items.length; index += direction) {
+    if (!unreviewedOnly || !items[index].reviewed) return items[index].value;
+  }
+  return undefined;
+}

@@ -40,7 +40,10 @@ export function renderManagerList(context: ManagerListContext) {
     visibleContests,
     visibleQuizzes,
   } = context;
-  const marketplaceCopy = (locale === "vi" ? vi : en).marketplaceManager;
+  const strings = locale === "vi" ? vi : en;
+  const marketplaceCopy = strings.marketplaceManager;
+  const stageColumns = context.dataset === "v3" && topicMode && isContest;
+  const stageLabels = [strings.quizCompare.staticReviewColumn, strings.quizCompare.dynamicReviewColumn];
   const aiQuizKeys = aiGeneratedQuizKeys(snapshot.contentV2.questions);
   return (
     <>
@@ -54,7 +57,7 @@ export function renderManagerList(context: ManagerListContext) {
                     <col />
                     <col style={{ width: 100 }} />
                     <col style={{ width: 148 }} />
-                    <col style={{ width: 136 }} />
+                    {stageColumns ? <><col style={{ width: 112 }} /><col style={{ width: 112 }} /></> : <col style={{ width: 136 }} />}
                     <col style={{ width: 112 }} />
                     <col style={{ width: 92 }} />
                     <col style={{ width: 144 }} />
@@ -67,7 +70,9 @@ export function renderManagerList(context: ManagerListContext) {
                         <th>Quiz</th>
                         <th className="manager-column-centered">Type</th>
                         <th className="manager-column-centered">{marketplaceCopy.columns.access}</th>
-                        <th className="manager-column-centered">Review</th>
+                        {stageColumns ? stageLabels.map(label =>
+                          <th key={label} scope="col" className="manager-column-centered">{label}</th>)
+                          : <th className="manager-column-centered">Review</th>}
                         <th className="manager-column-centered">State</th>
                         <th className="manager-column-centered">{marketplaceCopy.columns.preview}</th>
                         <th className="manager-column-centered">Sync status</th>
@@ -161,7 +166,18 @@ export function renderManagerList(context: ManagerListContext) {
                                 )}
                               />
                             </td>
-                            <td className="manager-status-cell">
+                            {stageColumns ? [
+                              contentQuiz?.staticReviewedQuestionCount ?? review.reviewed,
+                              contentQuiz?.dynamicReviewedQuestionCount ?? review.reviewed,
+                            ].map((count, index) => (
+                              <td key={stageLabels[index]} className="manager-status-cell">
+                                <StatusBadge
+                                  tone={review.total && count === review.total ? "success" : count > 0 ? "warning" : "neutral"}
+                                  ariaLabel={`${stageLabels[index]} · ${count}/${review.total}`}
+                                  onClick={() => openQuiz(quiz)}
+                                >{count}/{review.total}</StatusBadge>
+                              </td>
+                            )) : <td className="manager-status-cell">
                               <StatusBadge
                                 tone={
                                   review.kind === "full"
@@ -177,7 +193,7 @@ export function renderManagerList(context: ManagerListContext) {
                               >
                                 {review.reviewed}/{review.total}
                               </StatusBadge>
-                            </td>
+                            </td>}
                             <td className="manager-status-cell manager-market-state-table-cell">
                               {(() => {
                                 const state = marketplaceStateLabel(quiz.marketplace).state;

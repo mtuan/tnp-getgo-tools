@@ -1,4 +1,5 @@
 import { fixStaticQuestionImages } from "./fix-static-question-images.js";
+import { completeAiImageDimensions, completeAiSiblingChoiceDimensions } from "../domain/ai-image-dimensions.js";
 import { conversationCommandInstruction } from "../domain/conversation-commands.js";
 import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
@@ -328,13 +329,9 @@ export class DynamicQuestionAiJobManager {
         }
         for (const element of registry) if (!dimensions.has(path.basename(element.asset)))
           dimensions.set(path.basename(element.asset), [element.displayWidth, element.displayHeight]);
-        job.result = JSON.parse(JSON.stringify(job.result, (key, value) => {
-          if (key === "aiResponse" || typeof value !== "string") return value;
-          return value.replace(/asset:([^\s"'`?\\)\]}]+)(\?[^\s"'`\\)\]}]+)?/g, (full, filename, query) => {
-            const size = dimensions.get(filename);
-            return !query && size ? `asset:${filename}?width=${Math.round(size[0])}&height=${Math.round(size[1])}&size=custom` : full;
-          });
-        }));
+        job.result = input.operation === "answer" || input.operation === "revise-static"
+          ? completeAiSiblingChoiceDimensions(job.result as StaticQuestionAnswerResult, input.question as ContestQuizQuestionRecord, dimensions)
+          : completeAiImageDimensions(job.result, dimensions);
         const references = [...JSON.stringify(job.result, (key, value) => key === "aiResponse" ? undefined : value).matchAll(/asset:([^\s"'`?\\)\]}]+)/g)].map(match => match[1]);
         for (const asset of new Set(references)) {
           if (path.isAbsolute(asset) || asset.split(/[\\/]/).includes(".."))

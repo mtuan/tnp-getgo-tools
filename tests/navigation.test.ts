@@ -164,15 +164,16 @@ test("v2 topics owns its landing route and detailed workspace", () => {
   assert.doesNotMatch(review, /ImagePlus|onImageClick=/);
   assert.match(staticReview, /<QuestionInlinePreviewEditor/);
   assert.match(inlinePreview, /editor=\{\{/);
-  assert.doesNotMatch(staticReview, /StaticQuestionEditor|presentation="drawer"/);
+  assert.doesNotMatch(staticReview, /StaticQuestionEditor/);
+  assert.match(staticReview, /className="question-ai-chat" presentation="drawer"/);
   assert.match(staticReview, /onClick=\{\(\) => onAdvancedEdit\(draft\)\}/);
   assert.match(staticReview, /discardInlineEdit/);
   assert.match(staticReview, /saveInlineEdit/);
-  assert.match(staticReview, /name: "updateText", type: "toggle"/);
+  assert.doesNotMatch(staticReview, /name: "updateText", type: "toggle"/);
   assert.match(staticReview, /!String\(aiOptions\.comment \?\? ""\)\.trim\(\)/);
   assert.match(staticReview, /const reviseText = updateText === true \|\| \(!solveQuestion && !fixImages && Boolean\(instructions\)\)/);
-  assert.match(staticReview, /setAnswerResultOpen\(true\)/);
-  assert.match(staticReview, /<StaticQuestionAiResultDialog/);
+  assert.match(staticReview, /setAiOptions\(\{ comment: "" \}\)/);
+  assert.match(staticReview, /<QuestionAiConversation/);
   assert.match(inlinePreview, /onSetCorrectChoice/);
   assert.match(inlinePreview, /onSetOtherChoice/);
   assert.match(dynamicReview, /<ui\.ActionMenu[\s\S]*triggerIcon=\{<Pencil size=\{16\} \/>\}/);
@@ -251,13 +252,13 @@ test("v2 topics owns its landing route and detailed workspace", () => {
   assert.match(dynamicQuestionAi, /record\.aiResponse \|\| record\.aiFixHistory\?\.length/);
   assert.match(dynamicQuestionAi, /editorCopy\.lastAiResult/);
   assert.match(dynamicQuestionAi, /lastAttemptError \|\| hasStoredResult/);
-  assert.match(dynamicQuestionAi, /<ui\.DialogFrame[\s\S]*editorCopy\.aiErrorDetails/);
+  assert.match(dynamicQuestionAi, /<QuestionAiResultDialog[\s\S]*error=\{lastAttemptError\.message\} detail=\{lastAttemptError\.detail\}/);
   assert.match(dynamicQuestionAi, /lastAiAttemptStorageKey\(context, record\.question_no\)/);
   assert.match(dynamicQuestionAi, /loadLastAiAttempt\(attemptStorageKey\)/);
   assert.match(dynamicQuestionAi, /saveLastAiAttempt\(attemptStorageKey, failedAttempt\)/);
   assert.match(dynamicQuestionAi, /requestInstructions/);
   assert.match(dynamicQuestionAi, /retryLastAttempt/);
-  assert.match(dynamicQuestionAi, /editorCopy\.retryAiRequest/);
+  assert.match(dynamicQuestionAi, /onRetry=\{retryLastAttempt\}/);
   assert.match(dynamicQuestionAi, /class AiSourceSyntaxError extends Error/);
   assert.match(dynamicQuestionAi, /formatDynamicCodeExpression\(source\)/);
   assert.match(dynamicQuestionAi, /formatSnippet\(`\(\$\{source\}\)`\)[\s\S]*replace\(\/\^;\\s\*\//);
@@ -369,8 +370,8 @@ test("v2 topics owns its landing route and detailed workspace", () => {
   assert.doesNotMatch(page, /\/v2\/import\//);
   assert.match(app, /legacyTopicsRouteFromV2/);
   assert.match(app, /v2TopicsRouteFromLegacy/);
-  assert.match(app, /if \(nextRoute === currentRoute\)/);
-  assert.match(app, /setRouteRequest\(\(request\) => \(\{ route: nextRoute, key: request\.key \}\)\)/);
+  assert.match(app, /if \(nextRoute === currentRoute && !options\?\.reopen\)/);
+  assert.match(app, /setRouteRequest\(\(request\) => \(\{ route: nextRoute, key: request\.key \+ \(options\?\.reopen \? 1 : 0\) \}\)\)/);
 });
 
 test("v2 adopts the reference shell without replacing the v1 header path", () => {

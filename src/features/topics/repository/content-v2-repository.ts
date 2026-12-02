@@ -404,6 +404,12 @@ export async function loadContentV2WorkspaceFromFiles(
         reviewedQuestionCount: quizQuestions.filter(
           (item) => item.record.status === "reviewed",
         ).length,
+        ...(quiz.type === "competition-paper" ? {
+          staticReviewedQuestionCount: quizQuestions.filter(({ record }) =>
+            record.type === "competition-question" && (record.reviewStages?.static ?? record.status === "reviewed")).length,
+          dynamicReviewedQuestionCount: quizQuestions.filter(({ record }) =>
+            record.type === "competition-question" && (record.reviewStages?.dynamic ?? record.status === "reviewed")).length,
+        } : {}),
         dynamic: quizQuestions.some((item) =>
           item.record.type === "competition-question"
           && (item.record.authoringMode === "advanced-dynamic" || Boolean(item.record.dynamic)),

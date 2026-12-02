@@ -269,7 +269,7 @@ export async function reimportPdfQuiz(
         elementIds.push(elementId);
         if (element.text?.trim()) sourceText.push(element.text);
 
-        if (element.type !== "image" || !element.asset || element.role === "scanned-page") continue;
+        if (element.type !== "image" || !element.asset || element.role === "scanned-page" || element.role === "bitmap-fragment") continue;
         const imagePath = path.resolve(extraction, element.asset);
         if (!imagePath.startsWith(extraction + path.sep)) throw new Error("Invalid extracted image path.");
         const bytes = await fs.readFile(imagePath).catch(() => null);

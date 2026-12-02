@@ -25,8 +25,8 @@ export function parseImageAssetReference(value: string): ImageAssetReference | n
   const label = query.get("label")?.trim()
   return {
     path,
-    ...(Number.isInteger(width) && width > 0 ? { width } : {}),
-    ...(Number.isInteger(height) && height > 0 ? { height } : {}),
+    ...(Number.isFinite(width) && width > 0 ? { width } : {}),
+    ...(Number.isFinite(height) && height > 0 ? { height } : {}),
     ...(label ? { label } : {}),
     ...(originalSize ? { originalSize } : {}),
     ...(customSize ? { customSize } : {}),

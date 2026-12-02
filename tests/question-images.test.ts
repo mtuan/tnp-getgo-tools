@@ -32,6 +32,14 @@ test("image asset references preserve dimensions without changing the storage pa
   assert.equal(imageAssetPath("asset:legacy.png"), "legacy.png")
 })
 
+test("fractional PDF display dimensions remain explicit instead of falling back to text-height inline images", () => {
+  assert.deepEqual(parseImageAssetReference("asset:choice-a.png?width=106.669&height=116.025&size=custom"), {
+    path: "choice-a.png", width: 106.669, height: 116.025, customSize: true,
+  })
+  assert.equal(parseImageAssetReference("asset:a.png?width=Infinity&height=-1")?.width, undefined)
+  assert.equal(parseImageAssetReference("asset:a.png?width=Infinity&height=-1")?.height, undefined)
+})
+
 test("image labels remain metadata while path logic uses only the asset path", () => {
   const labelled = withImageAssetLabel("asset:question-2.png?width=640&height=480", "Figure 1")
   assert.equal(labelled, "asset:question-2.png?width=640&height=480&label=Figure+1")

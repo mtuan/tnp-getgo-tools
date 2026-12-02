@@ -1,3 +1,4 @@
+import { v3FolderLabel, v3TopicFolder } from "../../topics/domain/content-v3-folders";
 import type { AppSettings, ContestQuizQuestionRecord } from "../../../shared/domain/models";
 import type { BreadcrumbItem } from "../../../shared/ui";
 import type { ContentV2Question, ContentV2Quiz } from "../../topics/domain/content-v2";
@@ -56,7 +57,9 @@ export async function loadV2QuestionEdit({
   const stored = storedQuestions.find((item) => item.id === questionSummary.id);
   if (!stored || stored.type !== "competition-question") throw new Error(loadFailed);
   const record = toManagerQuestion(stored) as ContestQuizQuestionRecord;
-  const copy = (locale === "vi" ? vi : en).v2Dashboard;
+  const translations = locale === "vi" ? vi : en;
+  const copy = translations.v2Dashboard;
+  const folder = routeInfo.dataset === "v3" && topicSummary ? v3TopicFolder(topicSummary.filePath) : undefined;
   const base = routeInfo.dataset === "v3" ? "/v2/topics/content-v3" : "/v2/topics/content";
   const topicRoute = `${base}/${encodeURIComponent(routeInfo.topicId)}`;
   const quizRoute = `${topicRoute}/quizzes/${encodeURIComponent(routeInfo.quizId)}`;
@@ -69,6 +72,10 @@ export async function loadV2QuestionEdit({
     questionNumber: Number(record.question_no),
     breadcrumbs: [
       { label: routeInfo.dataset === "v3" ? "V3" : copy.topics, onClick: () => onNavigate(base) },
+      ...(folder ? [{
+        label: v3FolderLabel(folder, translations.contentV3Folders.other),
+        onClick: () => onNavigate(`${base}/folders/${folder}`),
+      }] : []),
       {
         label: topicSummary
           ? localizedText(topicSummary.localizedTitle ?? topicSummary.title, locale)

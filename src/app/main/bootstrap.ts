@@ -216,7 +216,7 @@ async function createWindow(): Promise<void> {
   };
   mainWindow.webContents.on("console-message", event => {
     const { level, message, lineNumber, sourceId } = event;
-    if (level === "error" || message.startsWith("[GetGo Tools][Renderer startup]"))
+    if (level === "error" || message.startsWith("[GetGo Tools][Renderer startup]") || message.startsWith("[GetGo Tools][Question review]"))
       startupLog("Renderer console", { level, message, line: lineNumber, sourceId });
   });
   mainWindow.webContents.once("did-finish-load", () => {

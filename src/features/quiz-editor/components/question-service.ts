@@ -5,6 +5,7 @@ import {
 } from "@tnp/getgo-logics/authoring";
 import {
   QuizBuilder,
+  normalizeQuestionText,
   QuizValueSerializer,
 } from "@tnp/getgo-logics/quiz-builder";
 import { staticAnswerType } from "../../../features/quiz-editor/domain/answer-types";
@@ -535,6 +536,12 @@ class QuestionService {
     shuffleChoices = false,
     current?: RuntimeQuestion,
   ): GeneratedQuestion {
+    const normalize = (text: unknown) => typeof text === "string" ? normalizeQuestionText(text) : text;
+    const normalizedRecord = {
+      ...record,
+      text_en: normalize(record.text_en),
+      text_vn: normalize(record.text_vn),
+    };
     const sourceAnswer =
       record.answer &&
       typeof record.answer === "object" &&
@@ -554,7 +561,7 @@ class QuestionService {
     ) {
       return {
         question: {
-          ...record,
+          ...normalizedRecord,
           answer: { ...sourceAnswer, type: answerType },
         } as unknown as RuntimeQuestion,
       };
@@ -593,7 +600,7 @@ class QuestionService {
         : (correctLabels[0] ?? ""),
       ...(otherChoiceKey ? { otherChoiceKey } : {}),
     };
-    return { question: { ...record, answer } as unknown as RuntimeQuestion };
+    return { question: { ...normalizedRecord, answer } as unknown as RuntimeQuestion };
   }
 
   async generateDynamic(

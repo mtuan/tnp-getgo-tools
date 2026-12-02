@@ -11,7 +11,7 @@ type Props = {
   environment: AppSettings["environment"];
   speechSettings: AppSettings["speech"];
   initialRoute: string;
-  onRouteChange(route: string): void;
+  onRouteChange(route: string, options?: { reopen?: boolean }): void;
   onOpenJobs(): void;
   onBackActionChange(action: (() => void) | null): void;
   onSpeechSettingsChange(language: SpeechLanguage, settings: SpeechLanguageSettings): Promise<void>;
@@ -37,7 +37,9 @@ function topicIdFromRoute(route: string): string | undefined {
 
 export function FilesystemContentV2Manager(props: Props) {
   const dataset = props.dataset ?? "v2";
-  const initialTopicId = topicIdFromRoute(props.initialRoute);
+  const initialTopicId = dataset === "v3" && props.initialRoute.startsWith("/topics/folders/")
+    ? undefined
+    : topicIdFromRoute(props.initialRoute);
   const url = new URL(props.initialRoute, "https://getgo.local");
   const pdfImport = url.searchParams.get("pdfImport");
   const requestedQuizId = /^\/topics\/[^/]+\/quizzes\/([^/]+)/.exec(url.pathname)?.[1];

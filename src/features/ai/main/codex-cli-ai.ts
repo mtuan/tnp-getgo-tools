@@ -173,7 +173,8 @@ export class CodexCliAiProvider {
       }
     }
     const initialPrompt = [
-      ...(isStaticAnswer ? [] : ["$getgo-convert-static-quiz"]),
+      ...(isStaticAnswer ? ["$getgo-pdf-quiz-import",
+        "Read and follow the current PDF-import skill for this request. Its image completeness, sibling consistency, display geometry, provenance and Markdown requirements are mandatory acceptance criteria. A requested fix must be implemented in the returned proposal, not deferred in aiResponse. Inspect every sibling image choice, including unchanged choices; return all required dimensioned references. Preserve explicit user sizing. Keep author-facing responses concise and describe the actual proposal, not a hypothetical future correction."] : ["$getgo-convert-static-quiz"]),
       ...(isStaticAnswer ? [
         isStaticRevision
           ? "Revise this selected static quiz question according to the administrator instructions. Use the attached image files as source evidence."

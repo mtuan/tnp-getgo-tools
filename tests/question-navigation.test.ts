@@ -1,0 +1,24 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { adjacentQuestionValue } from "../src/shared/ui/question-navigation.js";
+
+const items = [
+  { value: "q1", reviewed: false }, { value: "q2", reviewed: true },
+  { value: "q3", reviewed: true }, { value: "q4", reviewed: false },
+  { value: "q5", reviewed: true },
+];
+test("ordinary arrows move one question regardless of review state", () => {
+  assert.equal(adjacentQuestionValue(items, "q1", 1), "q2");
+  assert.equal(adjacentQuestionValue(items, "q4", -1), "q3");
+});
+test("unreviewed navigation skips reviewed questions in either direction", () => {
+  assert.equal(adjacentQuestionValue(items, "q1", 1, true), "q4");
+  assert.equal(adjacentQuestionValue(items, "q4", -1, true), "q1");
+  assert.equal(adjacentQuestionValue(items, "q3", 1, true), "q4");
+});
+test("unreviewed navigation stops at boundaries instead of wrapping or falling back", () => {
+  assert.equal(adjacentQuestionValue(items, "q4", 1, true), undefined);
+  assert.equal(adjacentQuestionValue(items, "q1", -1, true), undefined);
+  assert.equal(adjacentQuestionValue(items, "missing", 1, true), undefined);
+  assert.equal(adjacentQuestionValue([], "q1", 1, true), undefined);
+});

@@ -42,22 +42,17 @@ export function replaceDynamicQuestionAssetReference(
   if (!record.advancedDynamic || !currentReference || currentReference === nextReference) {
     return { record, replacements: 0 };
   }
-  const exactMatches = dynamicCodeFields.reduce((count, field) => (
-    count + (record.advancedDynamic![field].split(currentReference).length - 1)
-  ), 0);
+  const hasExactMatch = dynamicCodeFields.some(field =>
+    [...record.advancedDynamic![field].matchAll(assetReferencePattern)].some(match => match[0] === currentReference),
+  );
   const currentIdentity = assetIdentity(currentReference);
   let replacements = 0;
   const advancedDynamic = { ...record.advancedDynamic };
   for (const field of dynamicCodeFields) {
-    const source = advancedDynamic[field];
-    if (exactMatches) {
-      replacements += source.split(currentReference).length - 1;
-      advancedDynamic[field] = source.replaceAll(currentReference, nextReference);
-      continue;
-    }
-    advancedDynamic[field] = source.replace(assetReferencePattern, (candidate) => {
-      if (assetIdentity(candidate) !== currentIdentity) return candidate;
-      replacements += 1;
+    advancedDynamic[field] = advancedDynamic[field].replace(assetReferencePattern, candidate => {
+      if (hasExactMatch ? candidate !== currentReference : assetIdentity(candidate) !== currentIdentity)
+        return candidate;
+      if (candidate !== nextReference) replacements += 1;
       return nextReference;
     });
   }

@@ -1,6 +1,6 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import type { DynamicQuestionAiJob } from "../../../shared/domain/models.js";
+import type { DeploymentJobReportStep, DynamicQuestionAiJob } from "../../../shared/domain/models.js";
 import { contentTopicsRoot, getGoContentSource, groupedContentTopics, withGroupedContentV3 } from "../../topics/repository/content-source.js";
 import { resolveContentV2QuizSourcePdf } from "../../topics/repository/content-v2-repository.js";
 import { createJobTask, finishJobTask, startJobTask } from "../../jobs/main/job-task-tracker.js";
@@ -115,7 +115,7 @@ async function groupedTopicDirectory(root: string, topic: string, contestId: unk
 
 export async function migrateContentV3(
   root: string, topicIds: string[] | undefined, job: DynamicQuestionAiJob,
-  codex: CodexCliAiProvider, validatePreview: DynamicPreviewValidator, persist: () => Promise<void>,
+  createCodex: () => CodexCliAiProvider, validatePreview: DynamicPreviewValidator, persist: () => Promise<void>,
 ) {
   if (getGoContentSource() !== "content-v2")
     throw new Error("V3 migration requires content-v2 as the configured source.");
@@ -123,15 +123,23 @@ export async function migrateContentV3(
   const destinationRoot = path.join(root, "content-v3");
   const cancelled = () => job.status !== "running";
   const completedTasks = (job.steps ?? []).filter(task => task.status === "completed");
-  job.steps = completedTasks;
+  const stoppedTasks = (job.steps ?? []).filter(task => task.status === "failed");
+  const stoppedById = new Map(stoppedTasks.map(task => [task.id, task]));
   job.logs ??= [];
   const log = (message: string, stream: "system" | "stderr" = "system") =>
     job.logs!.push({ timestamp: new Date().toISOString(), stream, message });
   log("Scanning topics and quizzes for source PDFs.");
   await persist();
-  const entries = [];
+  const entries: Array<{
+    topic: string;
+    destinationId: string;
+    directory: string;
+    manifest: string;
+    contestId: unknown;
+    task: DeploymentJobReportStep;
+  }> = [];
   const completedIds = new Set(completedTasks.map(task => task.id));
-  let failed = 0;
+  let eligibilityFailures = 0;
   for (const topic of topicIds ?? await folders(sourceRoot)) {
     if (cancelled()) return;
     const directory = path.join(sourceRoot, topic);
@@ -150,7 +158,7 @@ export async function migrateContentV3(
     for (const quiz of quizzes) {
       if (cancelled()) return;
       const key = `${topic}/${quiz}`;
-      if (completedIds.has(key)) continue;
+      if (completedIds.has(key) || (job.input.migrationTaskId && job.input.migrationTaskId !== key)) continue;
       const manifest = path.join(directory, "quizzes", quiz, "quiz.json");
       try {
         const quizMetadata = JSON.parse(await fs.readFile(manifest, "utf8")) as { deprecated?: boolean };
@@ -182,11 +190,11 @@ export async function migrateContentV3(
           continue;
         }
         entries.push({
-          topic, destinationId, directory, manifest, existing, contestId: metadata.contestId,
-          task: { ...createJobTask(key, `${topic} / ${quiz}`), topicTitle },
+          topic, destinationId, directory, manifest, contestId: metadata.contestId,
+          task: stoppedById.get(key) ?? { ...createJobTask(key, `${topic} / ${quiz}`), topicTitle },
         });
       } catch (error) {
-        failed++;
+        eligibilityFailures++;
         log(`${key}: eligibility check failed. ${error instanceof Error ? error.message : String(error)}`, "stderr");
       }
     }
@@ -197,27 +205,39 @@ export async function migrateContentV3(
   await persist();
   const staticPhases = pdfImportSteps();
   const phaseCount = staticPhases.length + 2;
-  const copiedTopics = new Set<string>();
-  const destinations = new Map<string, string>();
-  for (const { topic, destinationId, directory, manifest, existing, contestId, task } of entries) {
-    if (cancelled()) {
-      if (task.status === "pending") finishJobTask(task, "skipped", ["Migration cancelled."]);
-      continue;
-    }
+  const topicDestinations = new Map<string, Promise<string>>();
+  const migrateQuiz = async ({ topic, destinationId, directory, manifest, contestId, task }: typeof entries[number], codex: CodexCliAiProvider) => {
     const key = task.id;
+    startJobTask(task);
     const note = async (message: string) => {
       task.details.push(message);
       log(`${key}: ${message}`);
       await persist();
     };
     try {
-      let topicDestination = destinations.get(topic);
-      if (!topicDestination) {
-        topicDestination = await groupedTopicDirectory(destinationRoot, topic, contestId, true);
-        destinations.set(topic, topicDestination);
+      let preparingTopic = topicDestinations.get(topic);
+      if (!preparingTopic) {
+        preparingTopic = (async () => {
+          const target = await groupedTopicDirectory(destinationRoot, topic, contestId, true);
+          await fs.mkdir(path.join(target, "quizzes"), { recursive: true });
+          for (const entry of await fs.readdir(directory, { withFileTypes: true })) {
+            if (["quizzes", "publish-state.json"].includes(entry.name) || entry.name.startsWith(".") || entry.isSymbolicLink()) continue;
+            await fs.cp(path.join(directory, entry.name), path.join(target, entry.name), {
+              recursive: true, force: false, errorOnExist: false,
+              filter: async source => !(await fs.lstat(source)).isSymbolicLink(),
+            });
+          }
+          return target;
+        })();
+        topicDestinations.set(topic, preparingTopic);
       }
+      const topicDestination = await preparingTopic;
+      if (cancelled()) return;
       const destination = path.join(topicDestination, "quizzes", destinationId);
-      startJobTask(task);
+      const existing = await fs.stat(path.join(destination, "quiz.json")).then(() => true, error => {
+        if (error.code === "ENOENT") return false;
+        throw error;
+      });
       task.total = 100;
       task.completed = 0;
       let phaseIndex = 0;
@@ -226,17 +246,6 @@ export async function migrateContentV3(
         task.completed = Math.max(task.completed ?? 0, Math.min(99, percent));
       };
       await note(existing ? "Using existing v3 quiz to fill missing dynamic code." : "Starting fresh PDF import.");
-      await fs.mkdir(path.dirname(destination), { recursive: true });
-      if (!copiedTopics.has(topic)) {
-        for (const entry of await fs.readdir(directory, { withFileTypes: true })) {
-          if (["quizzes", "publish-state.json"].includes(entry.name) || entry.name.startsWith(".") || entry.isSymbolicLink()) continue;
-          await fs.cp(path.join(directory, entry.name), path.join(topicDestination, entry.name), {
-            recursive: true, force: false, errorOnExist: false,
-            filter: async source => !(await fs.lstat(source)).isSymbolicLink(),
-          });
-        }
-        copiedTopics.add(topic);
-      }
       if (!existing) await reimportPdfQuiz(root, manifest, job.id, codex, cancelled, {
         start: phase => {
           phaseIndex = staticPhases.findIndex(step => step.id === phase);
@@ -259,7 +268,7 @@ export async function migrateContentV3(
       }, destination);
       if (cancelled()) {
         finishJobTask(task, "cancelled", task.details);
-        continue;
+        return;
       }
       updateProgress(staticPhases.length);
       await note("Static phase complete. Starting dynamic generation in batches of up to five questions.");
@@ -273,7 +282,7 @@ export async function migrateContentV3(
       });
       if (cancelled()) {
         finishJobTask(task, "cancelled", task.details);
-        continue;
+        return;
       }
       const validationPhase = staticPhases.length + 1;
       updateProgress(validationPhase);
@@ -284,7 +293,7 @@ export async function migrateContentV3(
       });
       if (cancelled()) {
         finishJobTask(task, "cancelled", task.details);
-        continue;
+        return;
       }
       task.resultRoute = `/v2/topics/content-v3/${topic}/quizzes/${destinationId}?tab=questions`;
       if (failures) throw new Error(`${failures} dynamic questions need review. Open the V3 quiz to see the saved validation errors.`);
@@ -293,11 +302,35 @@ export async function migrateContentV3(
       await note(`Saved to ${path.relative(root, destination)}.`);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      if (!cancelled()) failed++;
       finishJobTask(task, cancelled() ? "cancelled" : "failed", [...task.details, message]);
       log(`${key}: ${message}`, "stderr");
       await persist();
     }
+  };
+
+  const workerCount = Math.min(2, entries.length);
+  let nextQuiz = 0;
+  const workers = Array.from({ length: workerCount }, async () => {
+    const codex = createCodex();
+    while (!cancelled() && nextQuiz < entries.length) {
+      const entry = entries[nextQuiz++];
+      if (entry.task.status === "pending") await migrateQuiz(entry, codex);
+    }
+    while (!cancelled()) {
+      const retry = entries.find(entry => entry.task.status === "pending");
+      if (!retry) return;
+      await migrateQuiz(retry, codex);
+    }
+  });
+  const results = await Promise.allSettled(workers);
+  if (cancelled()) {
+    for (const { task } of entries)
+      if (task.status === "pending") finishJobTask(task, "skipped", ["Migration cancelled."]);
+    await persist();
+    return;
   }
+  const rejected = results.find(result => result.status === "rejected");
+  if (rejected) throw rejected.reason;
+  const failed = eligibilityFailures + entries.filter(entry => entry.task.status === "failed").length;
   if (failed) throw new Error(`${failed} quizzes failed. See the job logs for details. Successful imports are available in content-v3.`);
 }

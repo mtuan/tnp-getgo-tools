@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 import { nativeImage } from "electron";
 import { readSourceAssetRegistry, registerSourceAsset } from "./source-asset-registry.js";
 import type { QuizSourceExtractImage, QuizSourceExtraction } from "../../../shared/domain/pdf-source-extraction.js";
-import { imageAssetPath, imageAssetReference } from "../../../shared/domain/image-asset-reference.js";
+import { imageAssetPath, formatImageAssetReference } from "../../../shared/domain/image-asset-reference.js";
 import { contentTopicsRoot } from "../repository/content-source.js";
 import { resolveContentV2QuizSourcePdf } from "../repository/content-v2-repository.js";
 
@@ -86,7 +86,7 @@ async function loadExtraction(sourcePdf: string, extractDirectory: string): Prom
   const images: QuizSourceExtractImage[] = [];
   for (const page of document.pages) {
     for (const element of page.elements ?? []) {
-      if (element.type !== "image" || element.role === "scanned-page" || typeof element.id !== "string" || typeof element.asset !== "string" || typeof element.page !== "number") continue;
+      if (element.type !== "image" || element.role === "scanned-page" || element.role === "bitmap-fragment" || typeof element.id !== "string" || typeof element.asset !== "string" || typeof element.page !== "number") continue;
       const assetPath = safeChild(extractDirectory, element.asset, "extracted image path");
       await fs.access(assetPath);
       images.push({
@@ -95,6 +95,8 @@ async function loadExtraction(sourcePdf: string, extractDirectory: string): Prom
         asset: element.asset,
         ...(typeof element.width === "number" ? { width: element.width } : {}),
         ...(typeof element.height === "number" ? { height: element.height } : {}),
+        ...(typeof element.displayWidth === "number" ? { displayWidth: element.displayWidth } : {}),
+        ...(typeof element.displayHeight === "number" ? { displayHeight: element.displayHeight } : {}),
         ...(typeof element.sha256 === "string" ? { sha256: element.sha256 } : {}),
       });
     }
@@ -117,7 +119,7 @@ async function findPython(): Promise<string> {
     : ["python3", "/opt/homebrew/Caskroom/miniconda/base/bin/python3", "python"];
   for (const candidate of candidates) {
     try {
-      await execFileAsync(candidate, ["-c", "import fitz"], { timeout: 10_000 });
+      await execFileAsync(candidate, ["-c", "import fitz; import PIL"], { timeout: 10_000 });
       return candidate;
     } catch { /* Try the next configured Python binary. */ }
   }
@@ -254,7 +256,7 @@ export async function addQuizAssetFromSourceExtract(
   await fs.mkdir(assetsDirectory, { recursive: true });
   await fs.writeFile(path.join(assetsDirectory, filename), image.toPNG());
   return {
-    reference: imageAssetReference(filename, displayWidth, displayHeight),
+    reference: formatImageAssetReference({ path: filename, width: displayWidth, height: displayHeight, customSize: true }),
     preview: `data:${mimeType};base64,${bytes.toString("base64")}`,
   };
 }

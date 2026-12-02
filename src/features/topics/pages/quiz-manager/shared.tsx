@@ -36,7 +36,7 @@ export interface QuizManagerProps {
   snapshot: RepositoryViewData;
   initialRoute?: string;
   onSnapshotChange(snapshot: RepositoryViewData): void;
-  onRouteChange(route: string): void;
+  onRouteChange(route: string, options?: { reopen?: boolean }): void;
   onOpenJobs(): void;
   onBackActionChange(action: (() => void) | null): void;
   onSpeechSettingsChange(

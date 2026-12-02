@@ -523,6 +523,9 @@ export function renderQuizPage(context: QuizPageContext) {
     });
     if (activePage) return activePage;
     return renderQuizOverview({
+      dataset: context.dataset,
+      parentFolder: context.parentFolder,
+      openTopicList: context.openTopicList,
       alphabetColumns,
       buttonAction,
       compareQuestionIndex,

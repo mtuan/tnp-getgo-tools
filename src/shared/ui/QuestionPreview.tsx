@@ -254,10 +254,10 @@ export function PreviewAsset({
         Could not load {value}
       </span>
     );
-  const displaySize = metadata?.width && metadata?.height && !metadata.customSize && !metadata.originalSize && !metadata.scale
+  const displaySize = metadata?.width && metadata?.height && !metadata.originalSize && !metadata.scale
     ? metadata : renderedSize ?? metadata;
   const explicitSizing = inline || metadata?.customSize || metadata?.originalSize || metadata?.scale;
-  const widthFromHeight = explicitSizing && metadata?.height && renderedSize?.height
+  const widthFromHeight = explicitSizing && !metadata?.width && metadata?.height && renderedSize?.height
     ? metadata.height * renderedSize.width / renderedSize.height
     : undefined;
   const scaledWidth = metadata?.scale && renderedSize ? metadata.scale * renderedSize.width : undefined;
@@ -269,9 +269,10 @@ export function PreviewAsset({
         minWidth: 0, minHeight: 0 }
     : undefined;
   const imageStyle: CSSProperties | undefined = inline && (requestedWidth || metadata?.originalSize)
-    ? { width: requestedWidth, maxHeight: "none" }
-    : !inline && explicitSizing && style ? { width: "100%", maxHeight: "none" }
-    : !inline && style ? { width: "100%", height: "100%", objectFit: "fill", maxHeight: "none" } : undefined;
+    ? { width: requestedWidth, maxHeight: "none", ...(metadata?.width && metadata?.height
+        ? { aspectRatio: `${metadata.width} / ${metadata.height}`, objectFit: "fill" as const } : {}) }
+    : !inline && style && displaySize ? { width: "100%", height: "auto",
+        aspectRatio: `${displaySize.width} / ${displaySize.height}`, objectFit: "fill", maxHeight: "none" } : undefined;
   const content = <>
     {source && <img
       key={sourceRevision}
@@ -612,7 +613,8 @@ function QuestionPreviewContent({
             {choices.map(([label, value]) => {
               const otherChoice = label === question.answer.otherChoiceKey;
               const imageChoice = typeof value === "string" && (value.startsWith("asset:") || value.startsWith("data:image/"));
-              const editableChoice = Boolean(editor && !imageChoice && (editor.canEditChoice?.(label, value) ?? true));
+              const inlineImageChoice = typeof value === "string" && inlineImageAssetReferences(value).length > 0;
+              const editableChoice = Boolean(editor && !imageChoice && !inlineImageChoice && (editor.canEditChoice?.(label, value) ?? true));
               const showChoiceMenu = Boolean(editor && (imageChoice || editor.allowChoiceStateChanges !== false));
               const canPickChoiceImage = imageChoice || (!otherChoice && editor?.allowChoiceStateChanges !== false);
               return (
