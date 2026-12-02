@@ -21,6 +21,7 @@ This desktop repository follows the same engineering principles as `tnp-getgo-we
 - Start the renderer through the package scripts, which force Vite dependency optimization. Do not replace them with a raw `vite` invocation after a same-version local Logics refresh.
 - Remove unused imports, locals, and parameters in every changed file. TypeScript's `noUnusedLocals` and `noUnusedParameters` checks are mandatory and must not be disabled or bypassed to complete a refactor.
 - Preserve unrelated user changes in a dirty worktree.
+- For Git checkpoint requests, follow `.codex/skills/getgo-commit/SKILL.md`: this user's "commit" requests include pushing every involved repository to its configured upstream unless explicitly local-only.
 
 ## Professional conduct and change discipline
 
