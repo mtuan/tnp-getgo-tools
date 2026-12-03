@@ -74,7 +74,7 @@
     },
     {
       "filePath": "file:///node_modules/@tnp/getgo-logics/quiz-builder/normalize-question-text.d.ts",
-      "content": "/** Keep single line breaks in question wording, including inside QB.md tokens. */\nexport declare function normalizeQuestionText(value: string): string;\n"
+      "content": "/** Normalize question wording while preserving Markdown list boundaries, including inside QB.md tokens. */\nexport declare function normalizeQuestionText(value: string): string;\n"
     },
     {
       "filePath": "file:///node_modules/@tnp/getgo-logics/quiz-builder/LatexHelper.d.ts",

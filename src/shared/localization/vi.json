@@ -188,6 +188,8 @@
     "aiConversationDraftReady": "Đã cập nhật bản nháp AI",
     "aiConversationQueued": "Đang chờ bắt đầu…",
     "aiConversationWorking": "Đang xử lý yêu cầu của bạn…",
+    "aiConversationStop": "Dừng công việc",
+    "aiConversationStopped": "Đã dừng công việc.",
     "staticReviewColumn": "Duyệt tĩnh",
     "dynamicReviewColumn": "Duyệt động",
     "explanation": "Lời giải",

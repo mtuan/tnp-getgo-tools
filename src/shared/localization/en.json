@@ -189,6 +189,8 @@
     "aiConversationDraftReady": "AI draft updated",
     "aiConversationQueued": "Waiting to start…",
     "aiConversationWorking": "Working on your request…",
+    "aiConversationStop": "Stop job",
+    "aiConversationStopped": "Job stopped.",
     "staticReviewColumn": "Static review",
     "dynamicReviewColumn": "Dynamic review",
     "explanation": "Explanation",

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, Pencil, RefreshCw, Save, SlidersHorizontal, Sparkles, X } from "lucide-react";
+import { ArrowUp, Pencil, RefreshCw, Save, SlidersHorizontal, Sparkles, Square, X } from "lucide-react";
 import type { ContestQuizQuestionRecord, DynamicQuestionAiJob, StaticQuestionAnswerResult } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
 import type { GeneratedQuestion } from "../../../quiz-editor/components/question-service";
@@ -96,10 +96,13 @@ export function QuizStaticReviewPanel({
   const [saving, setSaving] = useState(false);
   const [aiOptions, setAiOptions] = useState<ui.FormValues | null>(null);
   const [answering, setAnswering] = useState(false);
+  const [stoppingJob, setStoppingJob] = useState(false);
   const [answerJobId, setAnswerJobId] = useState<string | null>(null);
   const [attachments, setAttachments] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [conversationJobs, setConversationJobs] = useState<DynamicQuestionAiJob[]>([]);
+  const activeConversationJob = conversationJobs.filter(job => ["queued", "running", "paused"].includes(job.status)).at(-1);
+  const conversationCopy = (locale === "vi" ? vi : en).quizCompare;
   const appliedJobs = useRef(new Set<string>());
   const [commandsDismissed, setCommandsDismissed] = useState(false);
   const composerRef = useRef<HTMLDivElement>(null);
@@ -188,7 +191,7 @@ export function QuizStaticReviewPanel({
     }
   };
   const answerWithAi = async () => {
-    if (answering || !aiOptions) return;
+    if (answering || stoppingJob || activeConversationJob || !aiOptions) return;
     const { solveQuestion, updateText, fixImages, comment } = aiOptions;
     const instructions = String(comment ?? "").trim() || (attachments.length ? "Please inspect the attached images in the context of this conversation." : "");
     const reviseText = updateText === true || (!solveQuestion && !fixImages && Boolean(instructions));
@@ -215,6 +218,7 @@ export function QuizStaticReviewPanel({
       setAttachments([]);
       setConversationJobs(current => [...current.filter(job => job.id !== queued.id), queued]);
       const completed = await waitForAiAnswer(queued.id);
+      if (completed.status === "cancelled") return;
       if (completed.status !== "completed" || !completed.result)
         throw new Error(completed.error ?? "AI answer job failed without a result.");
       const next = applyAiAnswer(base, completed.result as StaticQuestionAnswerResult);
@@ -231,6 +235,20 @@ export function QuizStaticReviewPanel({
       if (fixImages === true) toast.show({ title: copy.aiFixImagesFailed.replace("{question}", questionHeading), description, variant: "error", action });
     } finally {
       setAnswering(false);
+    }
+  };
+  const stopConversationJob = async (id: string) => {
+    if (stoppingJob) return;
+    setStoppingJob(true);
+    setError(null);
+    try {
+      await window.getgo.cancelBackgroundJob(id);
+      const job = await window.getgo.getDynamicQuestionAiJob(id);
+      if (job) setConversationJobs(current => current.map(item => item.id === id ? job : item));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setStoppingJob(false);
     }
   };
   return (
@@ -266,7 +284,7 @@ export function QuizStaticReviewPanel({
           : <ui.QuestionPreview heading={listMode ? undefined : questionHeading} explanationPreferenceKey={listMode ? `static-review-explanation:${aiRoute}` : undefined} question={preview.question} params={preview.params} manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale} choiceLayout="horizontal" density="compact" />}
       </div>
       {aiOptions && <ui.DialogFrame className="question-ai-chat" presentation="drawer" title={`${questionHeading} · ${(locale === "vi" ? vi : en).quizCompare.aiConversationTitle}`} busy={false} error={error}
-        submitLabel={copy.aiRun} submitDisabled={answering || (!aiOptions.solveQuestion && !aiOptions.updateText && !aiOptions.fixImages && !String(aiOptions.comment ?? "").trim())}
+        submitLabel={copy.aiRun} submitDisabled={answering || Boolean(activeConversationJob) || stoppingJob || (!aiOptions.solveQuestion && !aiOptions.updateText && !aiOptions.fixImages && !String(aiOptions.comment ?? "").trim())}
         onClose={() => setAiOptions(null)} onSubmit={() => void answerWithAi()}
         footer={<div ref={composerRef} className="question-ai-composer" onKeyDown={event => {
           if (event.target instanceof HTMLTextAreaElement && suggestedCommands.length) {
@@ -304,7 +322,14 @@ export function QuizStaticReviewPanel({
         <ui.Form values={aiOptions} fields={[
           { name: "comment", type: "textarea", placeholder: copy.aiOptionalComment, autoCompact: true },
         ]} onChange={(name, value) => { setCommandsDismissed(false); setAiOptions(current => current ? { ...current, [name]: value } : current); }} />
-        <ui.Button variant="icon" title={copy.aiRun} aria-label={copy.aiRun} icon={<ArrowUp size={20} />} loading={answering} disabled={answering || (!aiOptions.solveQuestion && !aiOptions.updateText && !aiOptions.fixImages && !String(aiOptions.comment ?? "").trim())} onClick={() => void answerWithAi()} />
+        <ui.Button
+          variant="icon"
+          title={activeConversationJob ? conversationCopy.aiConversationStop : copy.aiRun}
+          aria-label={activeConversationJob ? conversationCopy.aiConversationStop : copy.aiRun}
+          icon={activeConversationJob ? <Square size={20} /> : <ArrowUp size={20} />}
+          disabled={activeConversationJob ? stoppingJob : answering || stoppingJob || (!aiOptions.solveQuestion && !aiOptions.updateText && !aiOptions.fixImages && !String(aiOptions.comment ?? "").trim())}
+          onClick={() => void (activeConversationJob ? stopConversationJob(activeConversationJob.id) : answerWithAi())}
+        />
         </div>}>
         <QuestionAiConversation locale={locale} jobs={conversationJobs} manifestPath={manifestPath} supportedLanguages={supportedLanguages}>{null}</QuestionAiConversation>
       </ui.DialogFrame>}

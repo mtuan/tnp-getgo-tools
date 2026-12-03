@@ -37,7 +37,8 @@ export function QuestionAiConversation({ locale, jobs, children, manifestPath, s
         {pending ? <div className="question-ai-progress" role="status" aria-live="polite">
           <span className="mini-spinner" aria-hidden="true" />
           <span>{job.status === "queued" ? copy.aiConversationQueued : copy.aiConversationWorking}</span>
-        </div> : job.error ? <ui.ErrorFrame message={job.error} detailsLabel={copy.aiErrorDetails} /> : <p>{response || copy.aiResponseReceived}</p>}
+        </div> : job.status === "cancelled" ? <p role="status">{copy.aiConversationStopped}</p>
+          : job.error ? <ui.ErrorFrame message={job.error} detailsLabel={copy.aiErrorDetails} /> : <p>{response || copy.aiResponseReceived}</p>}
         {proposed && <details><summary>{copy.aiConversationProposal}</summary>
           <ui.QuestionPreview question={questionService.loadStatic(proposed).question} manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale} density="compact" />
         </details>}
