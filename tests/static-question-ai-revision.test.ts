@@ -4,7 +4,22 @@ import { solveStaticQuestion } from "../src/features/ai/main/local-ai.js";
 import type { CodexCliAiProvider } from "../src/features/ai/main/codex-cli-ai.js";
 import { applyAiAnswer } from "../src/features/quiz-editor/domain/apply-ai-answer.js";
 import { findConversationCommand } from "../src/features/ai/domain/conversation-commands.js";
+import { setStaticAnswer } from "../src/features/ai/domain/set-static-answer.js";
 import { parseConversationImageRevision } from "../src/features/ai/main/conversation-image-revision.js";
+
+test("an explicit static answer command preserves the rest of the question", () => {
+  const question = {
+    question_no: 1,
+    text_en: "Which figure?",
+    answer: { type: "image_choice", correct: "A", choices: { A: "asset:a.png", B: "asset:b.png" } },
+    explanation: { en: "The solution.", vi: "Lời giải." },
+  };
+  const input = { operation: "answer", context: {}, question, route: "/quiz/q1", instructions: "/set-answer b" } as const;
+  const result = setStaticAnswer(input);
+  assert.equal(result.model, "getgo-set-static-answer");
+  assert.deepEqual(applyAiAnswer(question, result), { ...question, answer: { ...question.answer, correct: "B" } });
+  assert.throws(() => setStaticAnswer({ ...input, instructions: "/set-answer F" }), /no choice F/);
+});
 
 test("a static revision carries guidance and images and produces an editable draft", async () => {
   const question = {

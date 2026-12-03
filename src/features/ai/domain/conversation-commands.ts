@@ -18,6 +18,13 @@ export function clearsConversation(message: string): boolean {
 }
 
 export const conversationCommands: readonly ConversationCommand[] = [{
+  name: "/set-answer",
+  description: {
+    en: "Set the correct choice by letter, e.g. /set-answer C",
+    vi: "Đặt phương án đúng theo chữ cái, ví dụ /set-answer C",
+  },
+  instruction: "",
+}, {
   name: "/missing-image",
   description: {
     en: "Find and extract missing artwork from the source PDF",

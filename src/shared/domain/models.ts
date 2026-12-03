@@ -647,6 +647,7 @@ export interface AiMigrationJobsSnapshot {
 
 export type DynamicQuestionAiJobOperation = "generate" | "regenerate" | "fix" | "answer" | "revise-static" | "pdf-reimport" | "content-v3-migration";
 export interface StaticQuestionAnswerResult {
+  answerOnly?: true;
   aiResponse?: string;
   availableImages?: string[];
   imageRevision?: { body?: string[]; choices: Record<string, string>; imageOnly: boolean; inlineText?: { en?: string; vi?: string } };

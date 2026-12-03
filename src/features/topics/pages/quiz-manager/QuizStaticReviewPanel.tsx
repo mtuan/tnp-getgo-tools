@@ -220,7 +220,7 @@ export function QuizStaticReviewPanel({
       const queued = await window.getgo.startDynamicQuestionAiJob({
         operation: "answer",
         question: base,
-        context: { ...aiContext, conversationMode: true, attachedImages: attachments, conversation: visibleConversationJobs.map(job => ({
+        context: { ...aiContext, conversationMode: true, locale, attachedImages: attachments, conversation: visibleConversationJobs.map(job => ({
           request: job.input.instructions, status: job.status, response: job.result, error: job.error,
         })) },
         instructions,

@@ -1,6 +1,6 @@
 import { fixStaticQuestionImages } from "./fix-static-question-images.js";
 import { completeAiImageDimensions, completeAiSiblingChoiceDimensions, questionImageFilenames } from "../domain/ai-image-dimensions.js";
-import { fixedNumericOptions } from "../domain/fixed-numeric-options.js";
+import { setStaticAnswer } from "../domain/set-static-answer.js";
 import { findConversationCommand } from "../domain/conversation-commands.js";
 import { createHash, randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
@@ -88,6 +88,7 @@ export class DynamicQuestionAiJobManager {
     }
     await Promise.all(this.jobs.map(async job => {
       if (job.status !== "completed" || job.draftStatus !== "pending" || !job.result || !job.input.manifestPath
+        || (job.result as StaticQuestionAnswerResult).answerOnly
         || !job.input.context.conversationMode || !findConversationCommand(job.input.instructions)) return;
       const dimensions = await readSourceDisplayDimensions(job.input.manifestPath);
       job.result = completeAiImageDimensions(job.result, dimensions, questionImageFilenames(job.input.question as ContestQuizQuestionRecord));
@@ -323,8 +324,10 @@ export class DynamicQuestionAiJobManager {
         job.status = "completed";
         return;
       }
+      const localAnswer = input.operation === "answer" && command?.name === "/set-answer"
+        ? setStaticAnswer(input) : undefined;
       let imageResult: StaticQuestionAnswerResult | undefined;
-      if (input.operation === "answer" && input.fixImages && !command?.imageAction) {
+      if (!localAnswer && input.operation === "answer" && input.fixImages && !command?.imageAction) {
         if (!this.repositoryRoot) throw new Error("Quiz repository is unavailable.");
         imageResult = await fixStaticQuestionImages(await this.repositoryRoot(), input, createCodex(), () => job.status !== "running", message => {
           (job.logs ??= []).push({ timestamp: new Date().toISOString(), stream: "system", message });
@@ -334,7 +337,7 @@ export class DynamicQuestionAiJobManager {
       const answerInput = imageResult
         ? { ...input, question: applyAiAnswer(input.question as ContestQuizQuestionRecord, imageResult) }
         : input;
-      job.result = imageResult && input.solveQuestion === false && input.updateText !== true ? imageResult
+      job.result = localAnswer ?? (imageResult && input.solveQuestion === false && input.updateText !== true ? imageResult
         : input.operation === "answer" || input.operation === "revise-static"
         ? await service.answerStaticQuestion({
             question: answerInput.question,
@@ -353,7 +356,7 @@ export class DynamicQuestionAiJobManager {
               : input.updateText === true ? input.instructions : undefined,
           })
         : input.operation === "fix"
-        ? fixedNumericOptions(input) ?? await service.fixDynamicQuestion({
+        ? await service.fixDynamicQuestion({
             originalQuestion: input.question,
             currentCode: input.question.advancedDynamic!,
             currentSummary: input.currentSummary!,
@@ -367,10 +370,10 @@ export class DynamicQuestionAiJobManager {
             context: input.context,
             instructions: input.instructions || undefined,
             provider: "codex-cli",
-          });
+          }));
       if (imageResult?.imageRevision && (input.solveQuestion !== false || input.updateText === true))
         job.result = { ...job.result as StaticQuestionAnswerResult, imageRevision: { ...imageResult.imageRevision, imageOnly: false } };
-      if (input.manifestPath && job.result) {
+      if (!localAnswer && input.manifestPath && job.result) {
         const dimensions = await readSourceDisplayDimensions(input.manifestPath);
         job.result = !command?.imageAction && (input.operation === "answer" || input.operation === "revise-static")
           ? completeAiSiblingChoiceDimensions(job.result as StaticQuestionAnswerResult, input.question as ContestQuizQuestionRecord, dimensions)

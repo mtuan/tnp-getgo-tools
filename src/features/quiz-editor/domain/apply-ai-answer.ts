@@ -47,6 +47,7 @@ export function applyAiAnswer(record: ContestQuizQuestionRecord, result: StaticQ
     if (numeric && !Number.isFinite(correct))
       throw new Error(`AI returned “${result.correctValue}”, which is not a valid number.`);
   }
+  if (result.answerOnly) return { ...record, answer: { ...answer, correct } };
   const currentExplanation = record.explanation && typeof record.explanation === "object" && !Array.isArray(record.explanation)
     ? record.explanation as Record<string, unknown>
     : {};
