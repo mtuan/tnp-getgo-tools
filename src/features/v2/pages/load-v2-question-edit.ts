@@ -22,6 +22,7 @@ export async function loadV2QuestionEdit({
   routeInfo,
   locale,
   stage,
+  includeNavigation = true,
   onNavigate,
   loadFailed,
   questionLabel,
@@ -29,6 +30,7 @@ export async function loadV2QuestionEdit({
   routeInfo: QuestionEditRouteInfo;
   locale: AppSettings["locale"];
   stage: "static" | "dynamic";
+  includeNavigation?: boolean;
   onNavigate(route: string): void;
   loadFailed: string;
   questionLabel: string;
@@ -50,7 +52,7 @@ export async function loadV2QuestionEdit({
   if (!quizSummary || !questionSummary) throw new Error(loadFailed);
   const [quiz, ...storedQuestions] = await Promise.all([
     window.getgo.loadContentV2Quiz(routeInfo.topicId, routeInfo.quizId, routeInfo.dataset),
-    ...summaries.map((item) => window.getgo.loadContentV2Question(
+    ...(includeNavigation ? summaries : [questionSummary]).map((item) => window.getgo.loadContentV2Question(
       routeInfo.topicId, routeInfo.quizId, item.id, routeInfo.dataset,
     )),
   ]);
@@ -85,7 +87,7 @@ export async function loadV2QuestionEdit({
       { label: quiz.title, onClick: () => onNavigate(`${quizRoute}?tab=questions`) },
       { label: questionLabel.replace("{number}", String(record.question_no)), onClick: () => onNavigate(detailRoute) },
     ],
-    navigationItems: summaries.map((item, index) => {
+    navigationItems: includeNavigation ? summaries.map((item, index) => {
       const navigationQuestion = storedQuestions[index];
       return {
         value: item.id,
@@ -94,6 +96,6 @@ export async function loadV2QuestionEdit({
         reviewed: navigationQuestion?.type === "competition-question"
           && Boolean(navigationQuestion.reviewStages?.[stage]),
       };
-    }),
+    }) : [],
   };
 }

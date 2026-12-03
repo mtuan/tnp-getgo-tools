@@ -1,5 +1,5 @@
 import { readPreference, writePreference } from "../../../shared/ui/preferences";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, Copy, History, ImagePlus, RotateCcw, Zap } from "lucide-react";
 import { QuizTsService } from "@tnp/getgo-logics/authoring";
 import type {
@@ -25,6 +25,7 @@ import {
   originParamsEditorSource,
   originParamsValueFromEditor,
   quizSharedEditorContext,
+  questionHasDynamicParams,
 } from "../domain/question-dynamics";
 import {
   generationErrorDetail,
@@ -203,7 +204,7 @@ export function AdvancedQuestionEditor({
   const compareCopy = (locale === "vi" ? vi : en).quizCompare;
   const [errors, setErrors] = useState<GenerationErrorDetail[]>([]);
   const [errorSourceKey, setErrorSourceKey] = useState<string | null>(null);
-  const [preview, setPreview] = useState<{
+  const [generatedPreview, setPreview] = useState<{
     question: RuntimeQuestion;
     params: Record<string, unknown>;
   }>(() => ({
@@ -239,11 +240,13 @@ export function AdvancedQuestionEditor({
     pendingDynamicChangeRef.current = false;
   }
   const aiToggleKey = `dynamic-ai-open:${new URL(aiRoute ?? "", "app://getgo").pathname}`;
-  const [aiConversationOpen, setAiConversationOpen] = useState<boolean>(() => aiPromptless && readPreference<boolean>(aiToggleKey, aiConversationDefaultOpen));
+  const [aiView, setAiView] = useState<{ key: string; open: boolean }>();
+  const aiConversationOpen = aiPromptless && (aiView?.key === aiToggleKey
+    ? aiView.open : readPreference<boolean>(aiToggleKey, aiConversationDefaultOpen));
   const toggleAiConversation = () => {
     const next = !aiConversationOpen;
     writePreference(aiToggleKey, next);
-    setAiConversationOpen(next);
+    setAiView({ key: aiToggleKey, open: next });
   };
   const [aiConversationTarget, setAiConversationTarget] = useState<HTMLDivElement | null>(null);
   const [aiHistoryOpen, setAiHistoryOpen] = useState(false);
@@ -381,14 +384,16 @@ export function AdvancedQuestionEditor({
     previewGenerationRef.current += 1;
     if (signatureSyncTimerRef.current !== null)
       window.clearTimeout(signatureSyncTimerRef.current);
-  }, []);
+  }, [path]);
   useEffect(() => {
-    const generationKey = `${layout}:${String(record.question_no)}`;
+    const generationKey = `${layout}:${path}:${String(record.question_no)}`;
     if (generatedQuestionRef.current === generationKey) return;
     generatedQuestionRef.current = generationKey;
     setComparisonOpen(false);
+    setAiHistoryOpen(false);
+    setPreviewPerformance(undefined);
     void generate(layout === "comparison");
-  }, [layout, record.question_no]);
+  }, [layout, path, record.question_no]);
   useEffect(() => {
     if (originalPreviewRevisionRef.current === originalPreviewRevision) return;
     originalPreviewRevisionRef.current = originalPreviewRevision;
@@ -421,7 +426,11 @@ export function AdvancedQuestionEditor({
   const currentGeneratorSourceKey = generatorSourceKey(latestRecordRef.current);
   const currentErrors = errorSourceKey === currentGeneratorSourceKey ? errors : [];
   const staticQuestion = questionService.loadStatic(record).question;
-  const originalContentMatch = previewMode === "original"
+  const previewIsCurrent = String(generatedPreview.question.question_no) === String(record.question_no);
+  const preview = previewIsCurrent ? generatedPreview : { question: staticQuestion, params: {} };
+  const paramsSource = editorDynamic?.paramsGeneratorTs;
+  const hasDynamicParams = useMemo(() => questionHasDynamicParams({ paramsGeneratorTs: paramsSource }), [paramsSource]);
+  const originalContentMatch = previewIsCurrent && previewMode === "original"
     ? questionContentMatchResult(preview.question, staticQuestion, formatAuthoringChoice)
     : null;
   const editorFields = (
@@ -548,6 +557,7 @@ export function AdvancedQuestionEditor({
   };
   const aiGenerator = (
     <DynamicQuestionAi
+      key={path}
       record={record}
       context={context}
       locale={locale}
@@ -725,8 +735,9 @@ export function AdvancedQuestionEditor({
                 ) : null}
                 <Button
                   variant="icon"
-                  title="Regenerate question"
-                  aria-label="Regenerate question"
+                  className={hasDynamicParams ? "dynamic-preview-generate is-active" : undefined}
+                  title={compareCopy.generateQuestion}
+                  aria-label={compareCopy.generateQuestion}
                   icon={<Zap size={16} />}
                   onClick={() => void generate()}
                 />
@@ -747,7 +758,7 @@ export function AdvancedQuestionEditor({
               supportedLanguages={supportedLanguages}
               locale={locale}
               params={preview.params}
-              generationPerformance={previewPerformance}
+              generationPerformance={previewIsCurrent ? previewPerformance : undefined}
               manifestPath={manifestPath}
               onImageClick={onPreviewImageClick}
               imageActionLabel={onPreviewImageClick ? compareCopy.chooseExtractedImage : undefined}

@@ -184,6 +184,7 @@
     "aiResponseJson": "Raw response JSON",
     "aiConversationProposal": "Proposed question",
     "aiDynamicOptionsContentChanged": "The result changed the question content or parameters. Only answer choices can change with /dynamic-options.",
+    "aiDynamicOptionsNoDistractors": "The generated choices only reorder the existing options. The draft needs new distractors.",
     "aiDynamicOptionsMismatch": "The generated options differ from the static option count or other-choice status.",
     "aiCodeView": "Code",
     "aiConversationTitle": "AI conversation",

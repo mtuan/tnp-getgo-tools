@@ -91,12 +91,11 @@ export function V2DynamicQuestionEditPage({
     setError(null);
     setPreviewImageReference(null);
     setAddImagesOpen(false);
-    setAiDraftJobId(null);
-    setBeforeAiDraft(null);
     void loadV2QuestionEdit({
       routeInfo,
       locale,
       stage: "dynamic",
+      includeNavigation: !embedded,
       onNavigate,
       loadFailed: copy.dynamicPageLoadFailed,
       questionLabel: copy.questionLabel,
@@ -104,6 +103,8 @@ export function V2DynamicQuestionEditPage({
       if (!active) return;
       const nextDraft = await loadDynamicReviewDraft(result.record, result.quiz.sharedCode);
       if (!active) return;
+      setAiDraftJobId(null);
+      setBeforeAiDraft(null);
       setLoaded(result);
       setLoadedRoute(route);
       setDraft(structuredClone(nextDraft));
@@ -113,7 +114,7 @@ export function V2DynamicQuestionEditPage({
       if (active) setLoadingQuestion(false);
     });
     return () => { active = false; };
-  }, [copy.dynamicPageLoadFailed, copy.questionLabel, locale, onNavigate, route, routeInfo]);
+  }, [copy.dynamicPageLoadFailed, copy.questionLabel, embedded, locale, onNavigate, route, routeInfo]);
 
   const persistedRecord = loaded
     ? toManagerQuestion(loaded.stored) as ContestQuizQuestionRecord
@@ -130,8 +131,9 @@ export function V2DynamicQuestionEditPage({
     return () => onDirtyChange?.(false);
   }, [dirty, onDirtyChange]);
 
+  const switchingQuestion = loadedRoute !== route;
   const persist = useCallback(async (dynamicReviewed: boolean, requireDirty: boolean) => {
-    if (!routeInfo || !loaded || !draft || requireDirty && !dirty || saving) return;
+    if (!routeInfo || !loaded || !draft || switchingQuestion || requireDirty && !dirty || saving) return;
     setSaving(true);
     setError(null);
     try {
@@ -187,16 +189,16 @@ export function V2DynamicQuestionEditPage({
     } finally {
       setSaving(false);
     }
-  }, [aiDraftJobId, copy, dirty, draft, loaded, locale, onQuestionSaved, routeInfo, saving, toast]);
+  }, [aiDraftJobId, copy, dirty, draft, loaded, locale, onQuestionSaved, routeInfo, saving, switchingQuestion, toast]);
   const save = useCallback(
     () => persist(false, true),
     [persist],
   );
-  ui.useSaveShortcut({ enabled: dirty && !saving, onSave: () => void save() });
+  ui.useSaveShortcut({ enabled: dirty && !saving && !switchingQuestion, onSave: () => void save() });
 
-  if (!routeInfo || error && (!loaded || loadedRoute !== route))
+  if (!routeInfo || error && (!loaded || !embedded && switchingQuestion))
     return <ui.ErrorFrame message={error ?? copy.dynamicPageLoadFailed} />;
-  if (!loaded || !draft || loadedRoute !== route)
+  if (!loaded || !draft || !embedded && switchingQuestion)
     return <ui.PageLoading label={copy.dynamicPageLoading} />;
 
   const discard = async () => {
@@ -305,7 +307,8 @@ export function V2DynamicQuestionEditPage({
     onValueChange={navigateQuestion}
   />;
 
-  return <section className="question-detail-page v2-dynamic-question-edit-page">
+  return <section className="question-detail-page v2-dynamic-question-edit-page"
+    aria-busy={loadingQuestion} inert={embedded && switchingQuestion && !error}>
     {!embedded && <ui.PageHeader
       className="quiz-compare-page-header"
       eyebrow={contentCopy.questionDetail}
@@ -317,8 +320,8 @@ export function V2DynamicQuestionEditPage({
     />}
     {error && <ui.ErrorFrame message={error} />}
     <AdvancedQuestionEditor
-      key={`${loaded.manifestPath}:${loaded.stored.id}`}
-      aiRoute={route}
+      key={embedded ? loaded.manifestPath : `${loaded.manifestPath}:${loaded.stored.id}`}
+      aiRoute={loadedRoute ?? route}
       layout="comparison"
       originalPreviewRevision={originalPreviewRevision}
       codeRevision={originalPreviewRevision}

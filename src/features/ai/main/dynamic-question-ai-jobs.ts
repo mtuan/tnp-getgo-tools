@@ -1,5 +1,6 @@
 import { fixStaticQuestionImages } from "./fix-static-question-images.js";
 import { completeAiImageDimensions, completeAiSiblingChoiceDimensions, questionImageFilenames } from "../domain/ai-image-dimensions.js";
+import { fixedNumericOptions } from "../domain/fixed-numeric-options.js";
 import { findConversationCommand } from "../domain/conversation-commands.js";
 import { createHash, randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
@@ -352,7 +353,7 @@ export class DynamicQuestionAiJobManager {
               : input.updateText === true ? input.instructions : undefined,
           })
         : input.operation === "fix"
-        ? await service.fixDynamicQuestion({
+        ? fixedNumericOptions(input) ?? await service.fixDynamicQuestion({
             originalQuestion: input.question,
             currentCode: input.question.advancedDynamic!,
             currentSummary: input.currentSummary!,

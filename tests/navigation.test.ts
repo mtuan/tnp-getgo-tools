@@ -306,7 +306,9 @@ test("v2 topics owns its landing route and detailed workspace", () => {
   assert.match(manager, /searchParams\.get\("question"\)/);
   assert.match(manager, /\?tab=\$\{page\.quiz\.type === "alphabet" \? alphabetEditorTab : questionEditorTab\}/);
   assert.match(dynamicEditPage, /<AdvancedQuestionEditor[\s\S]*layout="comparison"/);
-  assert.match(dynamicEditPage, /key=\{\x60\$\{loaded\.manifestPath\}:\$\{loaded\.stored\.id\}\x60\}/);
+  assert.match(dynamicEditPage, /key=\{embedded \? loaded\.manifestPath : \x60\$\{loaded\.manifestPath\}:\$\{loaded\.stored\.id\}\x60\}/);
+  assert.match(dynamicEditPage, /includeNavigation: !embedded/);
+  assert.match(dynamicEditPage, /if \(!loaded \|\| !draft \|\| !embedded && switchingQuestion\)/);
   assert.match(advancedEditor, /generation !== previewGenerationRef\.current/);
   assert.match(
     readFileSync(new URL("../src/features/quiz-editor/components/QuizCodeEditor.tsx", import.meta.url), "utf8"),

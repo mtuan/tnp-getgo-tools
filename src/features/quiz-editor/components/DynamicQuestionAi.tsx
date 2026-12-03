@@ -1,3 +1,4 @@
+import { fixedNumericOptionsModel } from "../../ai/domain/fixed-numeric-options";
 import { questionService, type RuntimeQuestion } from "./question-service";
 import { ConversationTurn } from "../../ai/components/ConversationTurn";
 import { ConversationCommandSuggestions } from "../../ai/components/ConversationCommandSuggestions";
@@ -44,6 +45,12 @@ const sourceKeys = [
 ] as const;
 type SourceKey = (typeof sourceKeys)[number];
 
+function jobProcessingTime(job: DynamicQuestionAiJob): number | undefined {
+  if (!job.startedAt || !job.finishedAt) return;
+  const elapsed = Date.parse(job.finishedAt) - Date.parse(job.startedAt);
+  return Number.isFinite(elapsed) && elapsed >= 0 ? elapsed : undefined;
+}
+
 function changedSourceKeys(previous: ContestQuizQuestionRecord, next: ContestQuizQuestionRecord): SourceKey[] {
   return sourceKeys.filter(key =>
     (previous.advancedDynamic?.[key] ?? "").trim() !== (next.advancedDynamic?.[key] ?? "").trim());
@@ -62,6 +69,12 @@ function unchangedQuestionContent(before: RuntimeQuestion, after: RuntimeQuestio
       ? Object.fromEntries(Object.entries(value).sort(([left], [right]) => left.localeCompare(right)))
       : value);
   return canonical(before) === canonical(after);
+}
+
+function hasNewDistractor(before: RuntimeQuestion["answer"], after: RuntimeQuestion["answer"]): boolean {
+  const previous = new Set(Object.values(before.choices ?? {}).map(value => JSON.stringify(value)));
+  return Object.entries(after.choices ?? {}).some(([key, value]) =>
+    key !== after.correct && key !== after.otherChoiceKey && !previous.has(JSON.stringify(value)));
 }
 
 const hasExplanationContent = (value: unknown): boolean => {
@@ -170,7 +183,7 @@ export function DynamicQuestionAi({
   const conversationKey = `dynamic-ai-conversation:${new URL(route, "app://getgo").pathname}`;
   const isConversation = Boolean(conversation);
   const clearKey = `${conversationKey}:cleared`;
-  const [turns, setTurns] = useState<Array<{ request: string; jobId?: string; reply?: string; changedFields?: SourceKey[] }>>(
+  const [turns, setTurns] = useState<Array<{ request: string; jobId?: string; reply?: string; changedFields?: SourceKey[]; durationMs?: number }>>(
     () => isConversation ? readPreference(conversationKey, []) : [],
   );
   useEffect(() => {
@@ -179,15 +192,16 @@ export function DynamicQuestionAi({
   const completeRestoredTurn = (job: DynamicQuestionAiJob, reply: string, changedFields?: SourceKey[]) => {
     if (job.input.context.dynamicCodeConversation !== true
       || Date.parse(job.createdAt) <= readPreference(clearKey, 0)) return;
+    const durationMs = jobProcessingTime(job);
     setTurns(current => {
       const linked = current.findIndex(turn => turn.jobId === job.id);
       const fromEnd = current.slice().reverse().findIndex(turn =>
         !turn.jobId && (!turn.reply || changedFields !== undefined) && turn.request === job.input.instructions);
       const index = linked >= 0 ? linked : fromEnd >= 0 ? current.length - 1 - fromEnd : -1;
       if (index < 0) return changedFields === undefined ? current : [
-        ...current, { request: job.input.instructions, jobId: job.id, reply, changedFields },
+        ...current, { request: job.input.instructions, jobId: job.id, reply, changedFields, durationMs },
       ];
-      return current.map((turn, i) => i === index ? { ...turn, jobId: job.id, reply, changedFields } : turn);
+      return current.map((turn, i) => i === index ? { ...turn, jobId: job.id, reply, changedFields, durationMs } : turn);
     });
   };
   const conversationEnd = useRef<HTMLDivElement>(null);
@@ -236,8 +250,14 @@ export function DynamicQuestionAi({
     void (async () => {
       const jobs = (await window.getgo.getDynamicQuestionAiJobs()).jobs;
       if (version !== requestVersion.current) return;
-      for (const job of jobs) {
-        if (job.input.route !== url.pathname) continue;
+      const questionJobs = jobs.filter(job => job.input.route === url.pathname);
+      const completedJobs = new Map(questionJobs.filter(job => job.status === "completed")
+        .map(job => [job.id, job]));
+      setTurns(current => current.map(turn => {
+        const job = turn.jobId ? completedJobs.get(turn.jobId) : undefined;
+        return job && turn.durationMs === undefined ? { ...turn, durationMs: jobProcessingTime(job) } : turn;
+      }));
+      for (const job of questionJobs) {
         if (job.status === "failed") completeRestoredTurn(job, job.error ?? editorCopy.aiResultLoadFailed);
         if (job.status === "cancelled") completeRestoredTurn(job, editorCopy.aiConversationStopped);
       }
@@ -408,6 +428,7 @@ export function DynamicQuestionAi({
   ) {
     const result = job.result as DynamicQuestionFixResult;
     const optionsOnly = findDynamicConversationCommand(job.input.instructions)?.name === "/dynamic-options";
+    const localOptions = optionsOnly && result.model === fixedNumericOptionsModel;
     const history = Array.isArray(previous.aiFixHistory) ? previous.aiFixHistory : [];
     const currentProposal = history.at(-1)?.proposal ?? previous.aiResponse?.proposal ?? {
       ...previous.advancedDynamic!,
@@ -422,10 +443,11 @@ export function DynamicQuestionAi({
       ])));
       if (version !== requestVersion.current) return;
       if (optionsOnly && result.changes.some(({ field }) =>
-        field !== "questionGeneratorTs" && changed[field] !== previous.advancedDynamic?.[field]?.trim()))
+        field !== "questionGeneratorTs" && !(localOptions && field === "paramsGeneratorTs") && changed[field] !== previous.advancedDynamic?.[field]?.trim()))
         throw new Error(editorCopy.aiDynamicOptionsContentChanged);
       const advancedDynamic = optionsOnly
-        ? { ...previous.advancedDynamic!, questionGeneratorTs: changed.questionGeneratorTs ?? previous.advancedDynamic!.questionGeneratorTs }
+        ? { ...previous.advancedDynamic!, ...(localOptions ? { paramsGeneratorTs: changed.paramsGeneratorTs } : {}),
+          questionGeneratorTs: changed.questionGeneratorTs ?? previous.advancedDynamic!.questionGeneratorTs }
         : { ...previous.advancedDynamic!, ...changed };
       const proposal = { ...currentProposal, ...advancedDynamic, ...result.summary };
       const candidate = withQuestionStatus({
@@ -455,6 +477,8 @@ export function DynamicQuestionAi({
           const original = await questionService.generateDynamic(baseline, true, quizSharedCode);
           if (!unchangedQuestionContent(original.question, generated.question))
             throw new Error(editorCopy.aiDynamicOptionsContentChanged);
+          if (!useOrigin && !hasNewDistractor(original.question.answer, generated.question.answer))
+            throw new Error(editorCopy.aiDynamicOptionsNoDistractors);
         }
       }
     } catch (cause) {
@@ -485,7 +509,8 @@ export function DynamicQuestionAi({
         ...previous,
         advancedDynamic: {
           ...previous.advancedDynamic,
-          ...Object.fromEntries(optionsOnly ? formatted.filter(([key]) => key === "questionGeneratorTs") : formatted),
+          ...Object.fromEntries(optionsOnly && (job.result as DynamicQuestionFixResult).model !== fixedNumericOptionsModel
+            ? formatted.filter(([key]) => key === "questionGeneratorTs") : formatted),
         } as NonNullable<ContestQuizQuestionRecord["advancedDynamic"]>,
       };
       const displayed = optionsOnly ? next : await formatQuestionCode(next) as ContestQuizQuestionRecord;
@@ -569,9 +594,9 @@ export function DynamicQuestionAi({
       setTurns(current => [...current, { request: requestInstructions }]);
       setInstructions("");
     }
-    const reply = (message: string, changedFields?: SourceKey[]) => {
+    const reply = (message: string, changedFields?: SourceKey[], durationMs?: number) => {
       if (conversationTurn >= 0) setTurns(current => current.map((turn, index) =>
-        index === conversationTurn ? { ...turn, reply: message, changedFields } : turn));
+        index === conversationTurn ? { ...turn, reply: message, changedFields, durationMs } : turn));
     };
     requestInFlight.current = true;
     const startedAt = Date.now();
@@ -597,6 +622,7 @@ export function DynamicQuestionAi({
         context: conversation ? {
           ...context,
           dynamicCodeConversation: true,
+          locale,
           ...(command ? { dynamicConversationInstruction: command.instruction } : {}),
           ...(command?.regenerate ? { staticExplanation: questionService.loadStatic(record).question.explanation } : {}),
           recentConversation: turns.slice(-4).map(turn => ({
@@ -630,7 +656,7 @@ export function DynamicQuestionAi({
           originParamsTs: result.proposal.originParamsTs,
         };
         const changes = await applyGenerated(result, startedAt, version, regenerate);
-        reply(result.proposal.explanation || editorCopy.aiConversationDraftReady, changes);
+        reply(result.proposal.explanation || editorCopy.aiConversationDraftReady, changes, jobProcessingTime(completed));
         if (version !== requestVersion.current) return;
         toast.show({
           title: regenerate ? "Question regenerated" : "AI proposal applied",
@@ -643,7 +669,7 @@ export function DynamicQuestionAi({
         const result = completed.result as DynamicQuestionFixResult;
         if (version !== requestVersion.current) return;
         const changes = await applyFixed(completed, startedAt, version, record);
-        reply(result.explanation || editorCopy.aiConversationDraftReady, changes);
+        reply(result.explanation || editorCopy.aiConversationDraftReady, changes, jobProcessingTime(completed));
         toast.show({
           title: "AI fix applied",
           description: result.summary.warnings[0] ?? result.explanation,
@@ -749,7 +775,11 @@ export function DynamicQuestionAi({
     <ui.Panel className="dynamic-code-ai-panel" title={editorCopy.aiConversationTitle}>
       <ui.PanelBody className="dynamic-code-ai-log" role="log" aria-live="polite">
         <div className="question-ai-messages">
-          {turns.map((turn, index) => <ConversationTurn key={index} request={<p>{turn.request}</p>}>
+          {turns.map((turn, index) => {
+            const viewJobId = turn.changedFields?.length ? turn.jobId : undefined;
+            const discardDraft = turn.jobId && turn.jobId === context.previousDynamicDraftJobId
+              ? conversation.discardDraft : undefined;
+            return <ConversationTurn key={index} request={<p>{turn.request}</p>}>
               {turn.reply ? <p>{turn.reply}</p> : <div className="question-ai-progress">
                 <span className="mini-spinner" aria-hidden="true" />
                 <span role="status">{reviewing ? editorCopy.aiConversationWorking
@@ -764,16 +794,25 @@ export function DynamicQuestionAi({
                   {turn.changedFields.map(key => sourceLabels[key]).join(", ")}
                 </p>
                 : <p>{editorCopy.aiDynamicNoChanges}</p>)}
-              {turn.jobId && Boolean(turn.changedFields?.length) && <ui.Button variant="text"
-                onClick={() => turn.jobId && void showCodeChanges(turn.jobId)}>{editorCopy.aiViewCodeChanges}</ui.Button>}
-              {conversation.discardDraft && turn.jobId && turn.jobId === context.previousDynamicDraftJobId
-                && <ui.Button variant="text" color="neutral" disabled={busy || discardingDraft}
+              {turn.reply && turn.changedFields && turn.durationMs !== undefined && <div className="question-ai-progress">
+                <ui.StatusBadge tone="success">{(locale === "vi" ? vi : en).jobs.statuses.completed}</ui.StatusBadge>
+                <time dateTime={`PT${turn.durationMs / 1000}S`}>
+                  {turn.durationMs < 1000 ? `${turn.durationMs} ms` : elapsedLabel(Math.floor(turn.durationMs / 1000))}
+                </time>
+              </div>}
+              {(viewJobId || discardDraft) && <div className="question-ai-reply-actions">
+                {viewJobId && <ui.Button variant="outline" onClick={() => void showCodeChanges(viewJobId)}>
+                  {editorCopy.aiViewCodeChanges}
+                </ui.Button>}
+                {discardDraft && <ui.Button variant="outline" color="neutral" disabled={busy || discardingDraft}
                   loading={discardingDraft} onClick={async () => {
                     setDiscardingDraft(true);
-                    try { await conversation.discardDraft?.(); }
+                    try { await discardDraft(); }
                     finally { setDiscardingDraft(false); }
                   }}>{editorCopy.aiDiscardDraft}</ui.Button>}
-          </ConversationTurn>)}
+              </div>}
+            </ConversationTurn>;
+          })}
           <div ref={conversationEnd} />
         </div>
       </ui.PanelBody>

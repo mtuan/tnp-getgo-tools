@@ -183,6 +183,7 @@
     "aiResponseJson": "JSON phản hồi thô",
     "aiConversationProposal": "Câu hỏi được đề xuất",
     "aiDynamicOptionsContentChanged": "Kết quả đã thay đổi nội dung hoặc tham số câu hỏi. Lệnh /dynamic-options chỉ được thay đổi các phương án.",
+    "aiDynamicOptionsNoDistractors": "Các phương án tạo ra chỉ đổi thứ tự. Bản nháp cần có phương án nhiễu mới.",
     "aiDynamicOptionsMismatch": "Các phương án tạo ra khác đề tĩnh về số lượng hoặc phương án khác.",
     "aiCodeView": "Mã",
     "aiConversationTitle": "Trò chuyện với AI",
