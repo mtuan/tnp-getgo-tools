@@ -8,6 +8,8 @@ import {
 import type { DynamicQuestionFixResult, DynamicQuestionProposalResult, QuizQuestionRecord, StaticQuestionAnswerResult } from "../../../shared/domain/models.js"
 import { sanitizeQuestionForAi } from "../../../features/ai/domain/ai-question-sanitizer.js"
 import { CodexCliAiProvider } from "./codex-cli-ai.js"
+import type { ConversationImageAction } from "../domain/conversation-commands.js"
+import { conversationImageSchema, parseConversationImageRevision } from "./conversation-image-revision.js"
 
 const FAST_GENERATION_PROMPT = `You generate a GetGo QuizBuilder dynamic question from the supplied saved question. Preserve its meaning, correct answer, locales, and original values while introducing only safe, useful variation.
 
@@ -245,9 +247,24 @@ export class LocalAiService {
   }
 }
 
-type StaticAnswerInput = { question: QuizQuestionRecord; context?: Record<string, unknown>; imagePaths?: string[]; revisionInstruction?: string; comment?: string }
+type StaticAnswerInput = { question: QuizQuestionRecord; context?: Record<string, unknown>; imagePaths?: string[]; revisionInstruction?: string; comment?: string; imageAction?: ConversationImageAction }
 
 export async function solveStaticQuestion(codex: CodexCliAiProvider, input: StaticAnswerInput): Promise<StaticQuestionAnswerResult> {
+    if (input.imageAction) {
+      const response = await codex.generate({
+        promptCacheKey: "getgo-static-revision-image-v1",
+        systemPrompt: "Repair only the selected question's source artwork according to context.commandInstruction. The administrator's message may include additional guidance after the slash command. Use context.assetWorkflow and the quiz repository's tools/pdf-source-extractor/README.md to extract and register real image assets. Use the new crop's registered display dimensions. Never copy a previous image's width, height, or scale to a different file. Do not solve, translate, or rewrite the question. Return artwork changes in the structured fields, preserving all unaffected content. If no reliable edit can be made, return null for the body and text fields and an empty choice list, and explain why in aiResponse.",
+        payload: {
+          task: input.imageAction,
+          currentDate: new Date().toISOString().slice(0, 10),
+          administratorInstructions: input.comment?.trim() || input.revisionInstruction?.trim() || "",
+          question: toAiQuestion(input.question),
+          context: { ...input.context, imagePaths: input.imagePaths ?? [] },
+        },
+        outputSchema: conversationImageSchema,
+      });
+      return parseConversationImageRevision(input.question, input.imageAction, response.output, response.model);
+    }
     const revise = input.revisionInstruction !== undefined
     const response = await codex.generate({
       promptCacheKey: revise ? "getgo-static-revision-v1" : "getgo-static-answer-v1",

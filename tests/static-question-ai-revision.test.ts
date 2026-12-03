@@ -3,6 +3,8 @@ import test from "node:test";
 import { solveStaticQuestion } from "../src/features/ai/main/local-ai.js";
 import type { CodexCliAiProvider } from "../src/features/ai/main/codex-cli-ai.js";
 import { applyAiAnswer } from "../src/features/quiz-editor/domain/apply-ai-answer.js";
+import { findConversationCommand } from "../src/features/ai/domain/conversation-commands.js";
+import { parseConversationImageRevision } from "../src/features/ai/main/conversation-image-revision.js";
 
 test("a static revision carries guidance and images and produces an editable draft", async () => {
   const question = {
@@ -50,4 +52,82 @@ test("a static revision can update text and numeric choices without overwriting 
     assert.throws(() => applyAiAnswer(question, {
       ...result, revision: { ...result.revision, choices: [choice] },
     }), /invalid edit/);
+});
+
+test("the combine command replaces standalone and inline art with one figure", () => {
+  const question = {
+    question_no: 4,
+    text_en: "Use ![Left](asset:left.png) and ![Right](asset:right.png).",
+    text_vn: "Dùng ![Trái](asset:left.png) và ![Phải](asset:right.png).",
+    image_datas: ["asset:left.png", "asset:right.png"],
+    answer: { type: "text_choice", correct: "A", choices: { A: "3" } },
+    explanation: { en: "Solution", vi: "Lời giải" },
+  };
+  const response = {
+    aiResponse: "Combined the artwork.",
+    bodyImages: ["asset:combined.png"],
+    textEn: "Use and. ![Artwork](asset:combined.png)",
+    textVi: "Dùng và. ![Hình](asset:combined.png)",
+    choices: [],
+  };
+  const result = parseConversationImageRevision(question, "combine-body", response, "test");
+  const draft = applyAiAnswer(question, result);
+  assert.deepEqual(draft.image_datas, ["asset:combined.png"]);
+  assert.equal(draft.text_en, response.textEn);
+  assert.equal(draft.text_vn, response.textVi);
+  assert.deepEqual(draft.answer, question.answer);
+  assert.deepEqual(draft.explanation, question.explanation);
+  assert.throws(() => parseConversationImageRevision(question, "combine-body", {
+    ...response, textEn: null,
+  }, "test"), /exactly one combined/);
+});
+
+test("the option command replaces a combined sheet and preserves text-only and mixed choices", () => {
+  const question = { question_no: 1, text_en: "Which figure?",
+    image_datas: ["asset:options-sheet.png", "asset:body.png"],
+    answer: { type: "image_choice", correct: "B", otherChoiceKey: "C", choices: { A: "(A)", B: "Blue", C: "None" } },
+  };
+  const response = { aiResponse: "Split the choices.", bodyImages: ["asset:body.png"], textEn: null, textVi: null,
+    choices: [{ key: "A", value: "asset:option-a.png" }, { key: "B", value: "Blue ![Figure](asset:option-b.png)" }],
+  };
+  const draft = applyAiAnswer(question, parseConversationImageRevision(question, "split-choices", response, "test"));
+  assert.deepEqual(draft.image_datas, ["asset:body.png"]);
+  assert.deepEqual(draft.answer, {
+    ...question.answer, choices: { A: "asset:option-a.png", B: "Blue ![Figure](asset:option-b.png)", C: "None" },
+  });
+  const reExtract = findConversationCommand("/re-extract-images")?.imageAction;
+  assert.equal(reExtract, "re-extract");
+  const fullDraft = applyAiAnswer(question, parseConversationImageRevision(question, reExtract, {
+    ...response, bodyImages: ["asset:re-extracted-body.png"],
+  }, "test"));
+  assert.deepEqual(fullDraft.image_datas, ["asset:re-extracted-body.png"]);
+  assert.deepEqual(fullDraft.answer, draft.answer);
+  assert.throws(() => parseConversationImageRevision(question, "split-choices", {
+    ...response, choices: [response.choices[0], { key: "B", value: "Blue ![Figure](asset:option-a.png)" }],
+  }, "test"), /reused artwork/);
+});
+
+test("cleanup forwards the direction after its command and returns an image-only proposal", async () => {
+  const message = "/clean-image at the sides of option A";
+  const command = findConversationCommand(message);
+  assert.equal(command?.imageAction, "clean");
+  assert.equal(findConversationCommand("/clean-images"), undefined);
+  const question = { question_no: 1, text_en: "Which figure?", image_datas: ["asset:body.png"],
+    answer: { type: "image_choice", correct: "A", choices: { A: "asset:original.png" } },
+  };
+  const provider = { async generate(request) {
+    assert.equal(request.payload.administratorInstructions, message);
+    assert.equal(request.payload.context.commandInstruction, command?.instruction);
+    return { model: "test", output: {
+      aiResponse: "Cleaned option A.", bodyImages: null, textEn: null, textVi: null,
+      choices: [{ key: "A", value: "asset:clean.png" }],
+    } };
+  } } as Pick<CodexCliAiProvider, "generate">;
+  const result = await solveStaticQuestion(provider as CodexCliAiProvider, {
+    question, comment: message, context: { commandInstruction: command?.instruction }, imageAction: command?.imageAction,
+  });
+  assert.deepEqual(applyAiAnswer(question, result), { ...question, answer: { ...question.answer, choices: { A: "asset:clean.png" } } });
+  assert.throws(() => parseConversationImageRevision(question, "clean", {
+    aiResponse: "Cleaned.", bodyImages: null, textEn: "Another question?", textVi: null, choices: [],
+  }, "test"), /changed the question wording/);
 });

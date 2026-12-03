@@ -47,7 +47,9 @@ isContest,
     treeTopicQuizzes,
     visibleContests
   } = context;
-  const marketplaceCopy = (locale === "vi" ? vi : en).marketplaceManager;
+  const strings = locale === "vi" ? vi : en;
+  const marketplaceCopy = strings.marketplaceManager;
+  const showReviewStages = context.dataset === "v3" && Boolean(context.requestedFolder);
   const aiQuizKeys = aiGeneratedQuizKeys(snapshot.contentV2.questions);
   return (
     <>
@@ -93,11 +95,39 @@ isContest,
                     : [];
                 },
               );
+              const stageCounts = (row: TopicTreeRow, stage: "static" | "dynamic") => {
+                const topicId = row.kind === "topic" ? row.summary.id : row.quiz.contest;
+                return snapshot.contentV2.quizzes.reduce((counts, quiz) => {
+                  if (quiz.topicId !== topicId || (row.kind === "quiz" && quiz.id !== row.quiz.id)) return counts;
+                  const reviewed = stage === "static" ? quiz.staticReviewedQuestionCount : quiz.dynamicReviewedQuestionCount;
+                  counts.reviewed += Math.min(quiz.questionCount, reviewed ?? quiz.reviewedQuestionCount);
+                  counts.total += quiz.questionCount;
+                  return counts;
+                }, { reviewed: 0, total: 0 });
+              };
+              const stageColumns: DataColumn<TopicTreeRow>[] = (["static", "dynamic"] as const).map(stage => {
+                const title = stage === "static" ? strings.quizCompare.staticReviewColumn : strings.quizCompare.dynamicReviewColumn;
+                return {
+                  key: `${stage}-review`,
+                  title,
+                  width: 112,
+                  align: "center",
+                  render: row => {
+                    const { reviewed, total } = stageCounts(row, stage);
+                    return <StatusBadge tone={total > 0 && reviewed === total ? "success" : reviewed > 0 ? "warning" : "neutral"}
+                      ariaLabel={`${title} · ${reviewed}/${total}`}>{reviewed}/{total}</StatusBadge>;
+                  },
+                  sortValue: row => {
+                    const { reviewed, total } = stageCounts(row, stage);
+                    return total ? reviewed / total : 0;
+                  },
+                };
+              });
               const columns: DataColumn<TopicTreeRow>[] = [
                 {
                   key: "identity",
                   title: "Topic / quiz",
-                  width: "calc(100% - 732px)",
+                  width: showReviewStages ? "calc(100% - 820px)" : "calc(100% - 732px)",
                   render: () => null,
                   sortValue: (row) => row.kind === "topic" ? row.contest.title : row.quiz.title,
                 },
@@ -147,7 +177,7 @@ isContest,
                     return marketplaceContentAccess(row.quiz.marketplace, marketplaceContentAccess(topic?.marketplace));
                   },
                 },
-                {
+                ...(showReviewStages ? stageColumns : [{
                   key: "publish",
                   title: "Review",
                   width: 136,
@@ -181,7 +211,7 @@ isContest,
                     const { reviewed, total } = contentV2TopicReviewCounts(snapshot, row.summary.id);
                     return total ? reviewed / total : 0;
                   },
-                },
+                } satisfies DataColumn<TopicTreeRow>]),
                 {
                   key: "state",
                   title: "State",

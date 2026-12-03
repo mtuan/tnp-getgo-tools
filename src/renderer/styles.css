@@ -13466,7 +13466,7 @@ body {
 .quiz-ai-jobs-list > .ui-button:hover { background: var(--soft); }
 .quiz-ai-jobs-list > .ui-button > .ui-button-content { width: 100%; display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; }
 .quiz-ai-jobs-list .ui-button-content > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; font-size: 13px; }
-.question-ai-command-suggestions { grid-column: 1 / -1; grid-row: 1; display: grid; gap: 6px; min-width: 0; }
+.question-ai-command-suggestions { grid-column: 1 / -1; grid-row: 1; display: grid; gap: 6px; min-width: 0; max-height: min(240px, 30vh); overflow-y: auto; }
 .question-ai-command-suggestions .ui-button { justify-content: flex-start; flex-wrap: wrap; height: auto; text-align: left; gap: 8px; }
 .question-ai-command-suggestions .ui-button span:last-child { color: var(--muted); font-size: 12px; white-space: normal; }
 .question-ai-composer:has(.question-ai-command-suggestions) .question-ai-attachments { grid-row: 2; }

@@ -25,3 +25,18 @@ test("label metadata does not bypass geometry and inline Markdown is preserved",
   assert.equal(completeAiImageDimensions(explicit, new Map([["a.png", [40, 40]]])), explicit);
   assert.deepEqual(completeAiImageDimensions({ aiResponse: source }, new Map([["a.png", [40, 40]]])), { aiResponse: source });
 });
+
+test("new artwork uses its own source geometry while an existing image keeps its custom size", () => {
+  const existing = "asset:smiley-old.png?width=189&height=199&size=custom";
+  const proposed = "asset:smiley-new.png?width=189&height=199&size=custom";
+  const dimensions = new Map([["smiley-old.png", [160, 170]], ["smiley-new.png", [188.64, 176.64]]]);
+  const question = { question_no: 2, image_datas: [existing] };
+  const result = {
+    correctChoice: "", correctValue: "", model: "test", explanation: { en: "", vi: "" },
+    imageRevision: { body: [proposed, existing], choices: {}, imageOnly: true },
+  };
+  assert.deepEqual(completeAiSiblingChoiceDimensions(result, question, dimensions).imageRevision?.body, [
+    "asset:smiley-new.png?width=189&height=177&size=custom",
+    existing,
+  ]);
+});

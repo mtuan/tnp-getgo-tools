@@ -1,6 +1,6 @@
 import { fixStaticQuestionImages } from "./fix-static-question-images.js";
-import { completeAiImageDimensions, completeAiSiblingChoiceDimensions } from "../domain/ai-image-dimensions.js";
-import { conversationCommandInstruction } from "../domain/conversation-commands.js";
+import { completeAiImageDimensions, completeAiSiblingChoiceDimensions, questionImageFilenames } from "../domain/ai-image-dimensions.js";
+import { findConversationCommand } from "../domain/conversation-commands.js";
 import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
@@ -19,10 +19,25 @@ import type { DynamicPreviewValidator } from "./dynamic-preview-validation.js";
 import { hydrateV3MigrationTopicTitles, hydrateV3QuizJobRoutes, migrateContentV3 } from "./content-v3-migration.js";
 import { pdfImportSteps, trackPdfImport } from "./pdf-import-progress.js";
 import { imageAssetPath } from "../../../shared/domain/image-asset-reference.js";
+import { inlineImageAssetReferences } from "../../../shared/domain/inline-image-asset.js";
 import { v2StaticQuestionEditRoute } from "../../v2/domain/v2-static-question-route.js";
 import { contentTopicsRoot, withContentDataset } from "../../topics/repository/content-source.js";
 import { contentTopicDirectory, markContentV2QuizDeprecated } from "../../topics/repository/content-v2-repository.js";
 import { resolveQuizSourcePdfPath } from "../../topics/main/pdf-source-extraction.js";
+
+async function readSourceDisplayDimensions(manifestPath: string) {
+  const directory = path.join(path.dirname(manifestPath), "source-extract");
+  const document = await fs.readFile(path.join(directory, "document.json"), "utf8").then(JSON.parse).catch(() => null);
+  const registry = await fs.readFile(path.join(directory, "derived-assets.json"), "utf8").then(JSON.parse).catch(() => []);
+  const dimensions = new Map<string, number[]>();
+  for (const page of document?.pages ?? []) for (const element of page.elements ?? []) {
+    if (element.type === "image" && element.asset && element.bbox) dimensions.set(path.basename(element.asset),
+      [(element.bbox[2] - element.bbox[0]) * 4 / 3, (element.bbox[3] - element.bbox[1]) * 4 / 3]);
+  }
+  for (const element of registry) if (!dimensions.has(path.basename(element.asset)))
+    dimensions.set(path.basename(element.asset), [element.displayWidth, element.displayHeight]);
+  return dimensions;
+}
 
 type StoredState = { jobs: DynamicQuestionAiJob[] };
 
@@ -68,6 +83,12 @@ export class DynamicQuestionAiJobManager {
           console.error("Could not resolve renamed V3 quiz job routes", error));
       }
     }
+    await Promise.all(this.jobs.map(async job => {
+      if (job.status !== "completed" || job.draftStatus !== "pending" || !job.result || !job.input.manifestPath
+        || !job.input.context.conversationMode || !findConversationCommand(job.input.instructions)) return;
+      const dimensions = await readSourceDisplayDimensions(job.input.manifestPath);
+      job.result = completeAiImageDimensions(job.result, dimensions, questionImageFilenames(job.input.question as ContestQuizQuestionRecord));
+    })).catch(error => console.error("Could not refresh pending AI draft image sizes", error));
     await this.persist();
     this.schedule();
   }
@@ -256,6 +277,7 @@ export class DynamicQuestionAiJobManager {
     await this.persist();
     try {
       const input = job.input;
+      const command = input.context.conversationMode ? findConversationCommand(input.instructions) : undefined;
       if (input.operation === "content-v3-migration") {
         const match = /^\/v2\/topics\/content(?:\/([a-z][a-z0-9_-]*)|\?scope=filtered)?$/.exec(input.route);
         if (!match || !this.repositoryRoot) throw new Error("The source topic route is invalid.");
@@ -273,7 +295,7 @@ export class DynamicQuestionAiJobManager {
         return;
       }
       let imageResult: StaticQuestionAnswerResult | undefined;
-      if (input.operation === "answer" && input.fixImages) {
+      if (input.operation === "answer" && input.fixImages && !command?.imageAction) {
         if (!this.repositoryRoot) throw new Error("Quiz repository is unavailable.");
         imageResult = await fixStaticQuestionImages(await this.repositoryRoot(), input, createCodex(), () => job.status !== "running", message => {
           (job.logs ??= []).push({ timestamp: new Date().toISOString(), stream: "system", message });
@@ -287,12 +309,13 @@ export class DynamicQuestionAiJobManager {
         : input.operation === "answer" || input.operation === "revise-static"
         ? await service.answerStaticQuestion({
             question: answerInput.question,
-            context: { ...input.context, commandInstruction: conversationCommandInstruction(input.instructions), ...(input.context.conversationMode && input.manifestPath ? {
+            imageAction: command?.imageAction,
+            context: { ...input.context, commandInstruction: command?.instruction, ...(input.context.conversationMode && input.manifestPath ? {
               quizDirectory: path.dirname(input.manifestPath),
               sourcePdf: await resolveQuizSourcePdfPath(await this.repositoryRoot!(), input.manifestPath).catch(() => undefined),
               assetWorkflow: "Follow the latest request as a conversation. Answer questions directly in aiResponse; only propose changes when requested. You may inspect the PDF and extraction manifest and create needed image assets in this quiz's assets/ and source-extract/ directories. Render actual PDF artwork using the extraction scripts; do not invent images or placeholders. Register derived assets in source-extract/derived-assets.json with source IDs, page, pixel dimensions, PDF display dimensions at 96/72 scale, and SHA-256. Return real Markdown ![label](asset:filename.png) in mixed text choices. Preserve question JSON files; return changes through the result schema. Do not ask the user to extract assets for you. Preserve existing fields when answering a conversational question.",
             } : {}) },
-            imagePaths: await this.resolveQuestionImages(answerInput),
+            imagePaths: await this.resolveQuestionImages(answerInput, Boolean(command?.imageAction)),
             comment: input.operation === "answer" ? input.instructions : undefined,
             revisionInstruction: input.operation === "revise-static"
               ? input.regenerateStatic
@@ -319,19 +342,11 @@ export class DynamicQuestionAiJobManager {
       if (imageResult?.imageRevision && (input.solveQuestion !== false || input.updateText === true))
         job.result = { ...job.result as StaticQuestionAnswerResult, imageRevision: { ...imageResult.imageRevision, imageOnly: false } };
       if (input.manifestPath && job.result) {
-        const directory = path.join(path.dirname(input.manifestPath), "source-extract");
-        const document = await fs.readFile(path.join(directory, "document.json"), "utf8").then(JSON.parse).catch(() => null);
-        const registry = await fs.readFile(path.join(directory, "derived-assets.json"), "utf8").then(JSON.parse).catch(() => []);
-        const dimensions = new Map<string, number[]>();
-        for (const page of document?.pages ?? []) for (const element of page.elements ?? []) {
-          if (element.type === "image" && element.asset && element.bbox) dimensions.set(path.basename(element.asset),
-            [(element.bbox[2] - element.bbox[0]) * 4 / 3, (element.bbox[3] - element.bbox[1]) * 4 / 3]);
-        }
-        for (const element of registry) if (!dimensions.has(path.basename(element.asset)))
-          dimensions.set(path.basename(element.asset), [element.displayWidth, element.displayHeight]);
-        job.result = input.operation === "answer" || input.operation === "revise-static"
+        const dimensions = await readSourceDisplayDimensions(input.manifestPath);
+        job.result = !command?.imageAction && (input.operation === "answer" || input.operation === "revise-static")
           ? completeAiSiblingChoiceDimensions(job.result as StaticQuestionAnswerResult, input.question as ContestQuizQuestionRecord, dimensions)
-          : completeAiImageDimensions(job.result, dimensions);
+          : completeAiImageDimensions(job.result, dimensions, command?.imageAction
+            ? questionImageFilenames(input.question as ContestQuizQuestionRecord) : undefined);
         const references = [...JSON.stringify(job.result, (key, value) => key === "aiResponse" ? undefined : value).matchAll(/asset:([^\s"'`?\\)\]}]+)/g)].map(match => match[1]);
         for (const asset of new Set(references)) {
           if (path.isAbsolute(asset) || asset.split(/[\\/]/).includes(".."))
@@ -367,7 +382,7 @@ export class DynamicQuestionAiJobManager {
     }
   }
 
-  private async resolveQuestionImages(input: DynamicQuestionAiJobInput): Promise<string[]> {
+  private async resolveQuestionImages(input: DynamicQuestionAiJobInput, repairingArtwork = false): Promise<string[]> {
     if (!input.manifestPath) return [];
     const references = Array.isArray(input.question.image_datas)
       ? input.question.image_datas.filter((value): value is string => typeof value === "string" && value.startsWith("asset:"))
@@ -376,7 +391,11 @@ export class DynamicQuestionAiJobManager {
       const answer = input.question.answer as { choices?: Record<string, unknown> } | undefined;
       for (const value of Object.values(answer?.choices ?? {})) {
         if (typeof value === "string" && value.startsWith("asset:")) references.push(value);
+        else if (repairingArtwork && typeof value === "string") references.push(...inlineImageAssetReferences(value));
       }
+    }
+    if (repairingArtwork) for (const wording of [input.question.text_en, input.question.text_vn]) {
+      if (typeof wording === "string") references.push(...inlineImageAssetReferences(wording));
     }
     let quizDirectory = path.dirname(input.manifestPath);
     if (input.operation === "revise-static") {
@@ -401,9 +420,9 @@ export class DynamicQuestionAiJobManager {
       const found = await Promise.all(candidates.map(async candidate =>
         fs.access(candidate).then(() => candidate).catch(() => null)));
       const imagePath = found.find((candidate): candidate is string => Boolean(candidate));
-      if (!imagePath) throw new Error(`Question image was not found: ${reference}`);
-      resolved.push(imagePath);
+      if (imagePath) resolved.push(imagePath);
+      else if (!repairingArtwork) throw new Error(`Question image was not found: ${reference}`);
     }
-    return resolved;
+    return [...new Set(resolved)];
   }
 }

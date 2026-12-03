@@ -5,7 +5,7 @@ import type { ContestQuizQuestionRecord, StaticQuestionAnswerResult } from "../.
 
 export function applyAiAnswer(record: ContestQuizQuestionRecord, result: StaticQuestionAnswerResult): ContestQuizQuestionRecord {
   if (result.imageRevision) {
-    const { body, choices: replacements, imageOnly } = result.imageRevision;
+    const { body, choices: replacements, imageOnly, inlineText } = result.imageRevision;
     const answer = record.answer as Record<string, unknown> | undefined;
     const choices = answer?.choices as Record<string, unknown> | undefined;
     const oldBody = Array.isArray(record.image_datas) ? record.image_datas : [];
@@ -18,7 +18,10 @@ export function applyAiAnswer(record: ContestQuizQuestionRecord, result: StaticQ
     };
     const updated = {
       ...record,
-      ...(body === undefined ? {} : { image_datas: body, text_en: updateInline(record.text_en), text_vn: updateInline(record.text_vn) }),
+      ...(body === undefined ? {} : { image_datas: body }),
+      ...(inlineText
+        ? { ...(inlineText.en === undefined ? {} : { text_en: inlineText.en }), ...(inlineText.vi === undefined ? {} : { text_vn: inlineText.vi }) }
+        : body === undefined ? {} : { text_en: updateInline(record.text_en), text_vn: updateInline(record.text_vn) }),
       ...(Object.keys(replacements).length ? { answer: { ...answer, type: "image_choice", choices: { ...choices, ...replacements } } } : {}),
     };
     return imageOnly ? updated : applyAiAnswer(updated, { ...result, imageRevision: undefined });
