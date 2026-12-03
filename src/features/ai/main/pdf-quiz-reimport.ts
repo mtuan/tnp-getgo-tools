@@ -218,42 +218,32 @@ export async function reimportPdfQuiz(
             return undefined;
           });
           type RawQuestion = { question_no: number; image_datas?: unknown[]; answer?: { choices?: Record<string, unknown> } };
-          const rawByNumber = new Map<number, RawQuestion>(
-            ((raw?.questions ?? []) as RawQuestion[]).map(row => [row.question_no, row]));
-          const verifiedCrop = async (reference: unknown, embedded: unknown) => {
-            if (typeof reference !== "string" || !/^asset:[a-z0-9_-]+\.png$/i.test(reference)
-              || typeof embedded !== "string" || !embedded.startsWith("data:image/png;base64,")) return undefined;
-            const file = path.join(legacy, "assets", imageAssetPath(reference));
-            const bytes = await fs.readFile(file).catch((error: NodeJS.ErrnoException) => {
-              if (error.code !== "ENOENT") throw error;
-              return undefined;
-            });
-            return bytes?.equals(Buffer.from(embedded.slice("data:image/png;base64,".length), "base64")) ? bytes : undefined;
+          const exportedCrop = (value: unknown): Buffer | undefined => {
+            if (typeof value !== "string") return undefined;
+            const match = /^data:image\/png;base64,([a-z0-9+/]+={0,2})$/i.exec(value);
+            if (!match) return undefined;
+            const bytes = Buffer.from(match[1], "base64");
+            return bytes.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex")) ? bytes : undefined;
           };
-          for (const [number, inventory] of expected) {
-            const record = await read(path.join(legacy, "questions", `q${number}.json`)).catch((error: NodeJS.ErrnoException) => {
-              if (error.code !== "ENOENT") throw error;
-              return undefined;
-            });
-            inventory.body ||= Boolean(record?.image_datas?.length);
-            const current = await read(path.join(directory, `q${number}.json`));
-            const originalRow = rawByNumber.get(number);
-            const body: Buffer[] = [];
+          for (const row of (raw?.questions ?? []) as RawQuestion[]) {
+            const number = row.question_no;
+            if (!Number.isSafeInteger(number) || number < 1) continue;
+            const known = expected.get(number);
+            const savedChoices = known
+              ? (await read(path.join(directory, `q${number}.json`))).answer?.choices ?? {} : {};
+            const inventory: { body: boolean; choices: string[]; choiceCount: number } =
+              known ?? { body: false, choices: [], choiceCount: Object.keys(row.answer?.choices ?? {}).length };
+            inventory.body ||= Boolean(row.image_datas?.length);
+            const body = (row.image_datas ?? []).map(exportedCrop);
             const choices = new Map<string, Buffer>();
-            for (const [index, reference] of (record?.image_datas ?? []).entries()) {
-              const verified = await verifiedCrop(reference, originalRow?.image_datas?.[index]);
-              if (verified) body.push(verified);
+            for (const [key, value] of Object.entries(row.answer?.choices ?? {})) {
+              const crop = exportedCrop(value);
+              if (!crop || (!inventory.choices.includes(key) && String(savedChoices[key] ?? "").trim())) continue;
+              if (!inventory.choices.includes(key)) inventory.choices.push(key);
+              choices.set(key, crop);
             }
-            for (const [key, value] of Object.entries(record?.answer?.choices ?? {})) {
-              if (typeof value === "string" && value.startsWith("asset:")
-                && !String(current.answer?.choices?.[key] ?? "").trim()
-                && !inventory.choices.includes(key)) inventory.choices.push(key);
-              if (inventory.choices.includes(key)) {
-                const verified = await verifiedCrop(value, originalRow?.answer?.choices?.[key]);
-                if (verified) choices.set(key, verified);
-              }
-            }
-            legacyArtwork.set(number, { body: body.length === record?.image_datas?.length ? body : [], choices });
+            expected.set(number, inventory);
+            legacyArtwork.set(number, { body: body.every((crop): crop is Buffer => Boolean(crop)) ? body : [], choices });
           }
         }
       }

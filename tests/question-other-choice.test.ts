@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   detectOtherChoiceKey,
+  normalizeGeneratedOtherChoice,
   normalizeOtherChoiceAnswer,
 } from "../src/features/quiz-editor/domain/question-other-choice";
 
@@ -54,3 +55,19 @@ test("does not guess when catch-all detection is ambiguous", () => {
   assert.equal(normalizeOtherChoiceAnswer(answer).otherChoiceKey, undefined);
 });
 
+test("marks a source catch-all while preserving its wording, order, and answer key", () => {
+  const answer = {
+    type: "text_choice",
+    choices: { A: "40 cm", B: "48 cm", C: "60 cm", D: "It is impossible to determine" },
+    correct: "C",
+  };
+  const generated = { question: { answer } };
+  assert.deepEqual(normalizeGeneratedOtherChoice(generated), {
+    question: { answer: { ...answer, otherChoiceKey: "D" } },
+  });
+  assert.equal(detectOtherChoiceKey({ choices: { A: "2", B: "Impossible to tell." } }), "B");
+  assert.equal(detectOtherChoiceKey({ choices: { A: "2", B: "Cannot be determined/không xác định được" } }), "B");
+  assert.equal(detectOtherChoiceKey({ choices: { A: "2", B: { vi: "Không đủ dữ kiện." } } }), "B");
+  assert.equal(detectOtherChoiceKey({ choices: { A: "2", B: "Some other number" } }), "B");
+  assert.equal(detectOtherChoiceKey({ choices: { A: "Ben cannot drive/Ben không thể lái xe", B: "Chris can drive" } }), undefined);
+});
