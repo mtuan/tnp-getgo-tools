@@ -334,14 +334,14 @@ test("v2 topics owns its landing route and detailed workspace", () => {
   assert.match(app, /isCanonicalV2QuestionDetailRedirect\(currentRoute, nextRoute\)/);
   assert.match(manager, /&question=\$\{encodeURIComponent\(String\(reviewQuestion\)\)\}/);
   assert.match(manager, /\$\{encodeURIComponent\(reviewQuestionRouteId\)\}/);
-  assert.match(manager, /restoredPage\(snapshot, initialRoute, routeMode, version\)/);
+  assert.match(manager, /restoredPage\(snapshot, initialRoute, routeMode, version, dataset\)/);
   assert.match(dynamicEditPage, /encodeURIComponent\(loaded\.stored\.id\)/);
   assert.doesNotMatch(dynamicEditPage, /\?tab=review/);
   assert.match(overview, /setStandaloneReview\(true\)[\s\S]*setQuizTab\("review"\)/);
   assert.match(overview, /!standaloneReview && <Tabs<QuizDetailTab>/);
-  assert.match(manager, /quizTab === "review" && restored\.reviewQuestionNo && !questionRecords\.length/);
+  assert.match(manager, /singleQuestionTab && restored\.reviewQuestionNo && !questionRecords\.length/);
   assert.match(manager, /setCompareQuestionIndex\(reviewIndex\)[\s\S]*setQuestionRecords\(records\)/);
-  assert.match(shared, /: quizTab === "review" \? url\.searchParams\.get\("question"\) : null/);
+  assert.match(shared, /: quizTab === "review" \|\| quizTab === "dynamic" \? url\.searchParams\.get\("question"\) : null/);
   assert.match(shared, /const isStandaloneReview = isCanonicalQuestionRoute[\s\S]*isLegacyQuestionRoute && parts\[questionIndex \+ 1\] === "review"/);
   assert.match(dynamicReview, /heading=\{copy\.questionLabel/);
   const enLocale = readFileSync(new URL("../src/shared/localization/en.json", import.meta.url), "utf8");
@@ -460,4 +460,19 @@ test("Firebase sign-in uses the shared modal and identifies its target project",
   assert.match(dialog, /<ProviderIcon provider="apple"/);
   assert.match(styles, /\.auth-providers button > \.ui-button-icon\s*\{[^}]*position:\s*absolute;[^}]*left:\s*12px/s);
   assert.doesNotMatch(styles, /\.crud-dialog\.auth-dialog > header/);
+});
+
+test("v3 quiz review links distinguish static and dynamic tabs and keep old links", () => {
+  const snapshot = {
+    contests: [{ id: "maths" }],
+    quizzes: [{ id: "quiz-1", key: "maths/quiz-1", contest: "maths", type: "contest" }],
+    contentV2: { questions: [] },
+  } as never;
+  for (const tab of ["static", "review", "dynamic"] as const) {
+    const route = "/topics/maths/quizzes/quiz-1?tab=" + tab + "&question=16";
+    const result = restoredPage(snapshot, route, "topics", "v2", "v3");
+    assert.equal(result.quizTab, tab === "dynamic" ? "dynamic" : "review");
+    assert.equal(result.reviewQuestionNo, "16");
+    assert.equal(result.standaloneReview, false);
+  }
 });

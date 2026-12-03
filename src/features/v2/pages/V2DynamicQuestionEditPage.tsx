@@ -27,15 +27,25 @@ import { loadV2QuestionEdit, type LoadedV2QuestionEdit } from "./load-v2-questio
 type Props = {
   locale: AppSettings["locale"];
   route: string;
-  onNavigate(route: string): void;
-  onBackActionChange(action: (() => void) | null): void;
+  onNavigate?(route: string): void;
+  onBackActionChange?(action: (() => void) | null): void;
+  embedded?: boolean;
+  onBusyChange?(busy: boolean): void;
+  onQuestionSaved?(record: ContestQuizQuestionRecord): void;
+  onDirtyChange?(dirty: boolean): void;
 };
+
+const noNavigation = () => {};
 
 export function V2DynamicQuestionEditPage({
   locale,
   route,
-  onNavigate,
+  onNavigate = noNavigation,
   onBackActionChange,
+  embedded = false,
+  onBusyChange,
+  onQuestionSaved,
+  onDirtyChange,
 }: Props) {
   const copy = (locale === "vi" ? vi : en).quizCompare;
   const contentCopy = (locale === "vi" ? vi : en).contentV2;
@@ -52,12 +62,18 @@ export function V2DynamicQuestionEditPage({
   const [addImagesOpen, setAddImagesOpen] = useState(false);
   const [aiDraftJobId, setAiDraftJobId] = useState<string | null>(null);
 
+  useEffect(() => {
+    onBusyChange?.(saving || loadingQuestion);
+    return () => onBusyChange?.(false);
+  }, [onBusyChange, saving, loadingQuestion]);
+
   const reviewRoute = routeInfo
     ? `${contentBase}/${encodeURIComponent(routeInfo.topicId)}/quizzes/${encodeURIComponent(routeInfo.quizId)}${loaded
       ? `/${encodeURIComponent(loaded.stored.id)}`
       : "?tab=questions"}`
     : contentBase;
   useEffect(() => {
+    if (!onBackActionChange) return;
     const back = () => onNavigate(reviewRoute);
     onBackActionChange(back);
     return () => onBackActionChange(null);
@@ -103,6 +119,10 @@ export function V2DynamicQuestionEditPage({
     : null;
   const dirty = Boolean(draft && initialDraft
     && JSON.stringify(draft) !== JSON.stringify(initialDraft));
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+    return () => onDirtyChange?.(false);
+  }, [dirty, onDirtyChange]);
 
   const persist = useCallback(async (dynamicReviewed: boolean, requireDirty: boolean) => {
     if (!routeInfo || !loaded || !draft || requireDirty && !dirty || saving) return;
@@ -130,6 +150,7 @@ export function V2DynamicQuestionEditPage({
         routeInfo.dataset,
       );
       const saved = toManagerQuestion(stored) as ContestQuizQuestionRecord;
+      onQuestionSaved?.(saved);
       if (aiDraftJobId)
         await window.getgo.resolveDynamicQuestionAiJobDraft(aiDraftJobId, "saved");
       setAiDraftJobId(null);
@@ -158,7 +179,7 @@ export function V2DynamicQuestionEditPage({
     } finally {
       setSaving(false);
     }
-  }, [aiDraftJobId, copy, dirty, draft, loaded, locale, routeInfo, saving, toast]);
+  }, [aiDraftJobId, copy, dirty, draft, loaded, locale, onQuestionSaved, routeInfo, saving, toast]);
   const save = useCallback(
     () => persist(false, true),
     [persist],
@@ -254,37 +275,33 @@ export function V2DynamicQuestionEditPage({
     setOriginalPreviewRevision((current) => current + 1);
   };
 
+  const verifyAction = <ui.Button
+    variant="outline"
+    color="neutral"
+    className={`dynamic-review-action${dynamicReviewed ? " is-reviewed" : ""}`}
+    icon={<Check />}
+    loading={saving}
+    disabled={saving}
+    title={dynamicReviewed ? copy.unverifyDynamicQuestion : copy.verifyDynamicQuestion}
+    onClick={() => void persist(!dynamicReviewed, false)}
+  >{dynamicReviewed ? copy.verifiedAction : copy.verifyAction}</ui.Button>;
+  const questionNavigation = <ui.QuestionNavigator
+    value={loaded.stored.id}
+    items={loaded.navigationItems ?? []}
+    disabled={saving || loadingQuestion}
+    onValueChange={navigateQuestion}
+  />;
+
   return <section className="question-detail-page v2-dynamic-question-edit-page">
-    <ui.PageHeader
+    {!embedded && <ui.PageHeader
       className="quiz-compare-page-header"
       eyebrow={contentCopy.questionDetail}
       breadcrumbs={loaded.breadcrumbs}
       title={copy.dynamicEditPageTitle}
-      description={copy.dynamicEditPageDescription.replace(
-        "{number}",
-        String(loaded.questionNumber),
-      )}
-      actions={
-        <ui.Button
-          variant="outline"
-          color="neutral"
-          className={`dynamic-review-action${dynamicReviewed ? " is-reviewed" : ""}`}
-          icon={<Check />}
-          loading={saving}
-          disabled={saving}
-          title={dynamicReviewed ? copy.unverifyDynamicQuestion : copy.verifyDynamicQuestion}
-          onClick={() => void persist(!dynamicReviewed, false)}
-        >{dynamicReviewed ? copy.verifiedAction : copy.verifyAction}</ui.Button>
-      }
-      navigation={
-        <ui.QuestionNavigator
-          value={loaded.stored.id}
-          items={loaded.navigationItems ?? []}
-          disabled={saving || loadingQuestion}
-          onValueChange={navigateQuestion}
-        />
-      }
-    />
+      description={copy.dynamicEditPageDescription.replace("{number}", String(loaded.questionNumber))}
+      actions={verifyAction}
+      navigation={questionNavigation}
+    />}
     {error && <ui.ErrorFrame message={error} />}
     <AdvancedQuestionEditor
       key={loaded.stored.id}
@@ -302,6 +319,7 @@ export function V2DynamicQuestionEditPage({
         onClick={() => void resetDynamicCode()}
       >{copy.resetCodeAction}</ui.Button>}
       aiTrailingActions={<>
+        {embedded && verifyAction}
         <ui.Button
           variant="outline"
           color="neutral"

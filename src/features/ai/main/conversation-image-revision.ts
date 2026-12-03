@@ -57,6 +57,10 @@ export function parseConversationImageRevision(
 
   const inlineText: { en?: string; vi?: string } = {};
   const revision: NonNullable<StaticQuestionAnswerResult["imageRevision"]> = { imageOnly: true, choices: {}, inlineText };
+  const availableImages = new Map<string, string>();
+  const collectArtwork = (value: unknown) => {
+    for (const reference of artworkReferences(value)) availableImages.set(imageAssetPath(reference), reference);
+  };
   if (result.bodyImages !== null) {
     if (!Array.isArray(result.bodyImages) || result.bodyImages.some(value => typeof value !== "string" || !assetReference.test(value)))
       throw new Error("AI returned invalid body image references.");
@@ -67,8 +71,10 @@ export function parseConversationImageRevision(
     ["vi", question.text_vn, result.textVi],
   ] as const) {
     if (updated === null || updated === original) continue;
-    if (typeof updated !== "string" || withoutArtwork(updated) !== withoutArtwork(original))
-      throw new Error("AI changed the question wording during an image revision.");
+    if (typeof updated !== "string" || withoutArtwork(updated) !== withoutArtwork(original)) {
+      collectArtwork(updated);
+      continue;
+    }
     inlineText[language] = updated;
   }
 
@@ -84,8 +90,10 @@ export function parseConversationImageRevision(
     const oldText = typeof original === "string" && (assetReference.test(original) || original.startsWith("data:image/"))
       ? "" : withoutArtwork(original);
     const newText = assetReference.test(edit.value) ? "" : withoutArtwork(edit.value);
-    if (oldText !== newText && !(extractingOptions && oldText.replace(/[().]/g, "") === edit.key && !newText))
-      throw new Error("AI changed option wording during an image revision.");
+    if (oldText !== newText && !(extractingOptions && oldText.replace(/[().]/g, "") === edit.key && !newText)) {
+      collectArtwork(edit.value);
+      continue;
+    }
     revision.choices[edit.key] = newText ? edit.value : artworkReferences(edit.value)[0];
   }
 
@@ -96,18 +104,29 @@ export function parseConversationImageRevision(
   const enReferences = artworkReferences(inlineText.en ?? question.text_en);
   const viReferences = artworkReferences(inlineText.vi ?? question.text_vn);
   const bodyAssets = new Set([...bodyReferences, ...enReferences, ...viReferences].map(imageAssetPath));
-  if (action === "combine-body" && bodyChanged && (bodyAssets.size !== 1
-    || [bodyReferences, enReferences, viReferences].some(references => references.length > 1)))
-    throw new Error("AI did not return exactly one combined question image.");
-  if (action === "clean" && (body.length !== originalBody.length
+  const invalidCombination = action === "combine-body" && bodyChanged && (bodyAssets.size !== 1
+    || [bodyReferences, enReferences, viReferences].some(references => references.length > 1));
+  const invalidCleanup = action === "clean" && (body.length !== originalBody.length
     || enReferences.length !== artworkReferences(question.text_en).length
-    || viReferences.length !== artworkReferences(question.text_vn).length))
-    throw new Error("AI added or removed a figure during image cleanup.");
+    || viReferences.length !== artworkReferences(question.text_vn).length);
+  if (invalidCombination || invalidCleanup) {
+    if (!availableImages.size) throw new Error(invalidCombination
+      ? "AI did not return exactly one combined question image."
+      : "AI added or removed a figure during image cleanup.");
+    for (const reference of revision.body ?? []) collectArtwork(reference);
+    collectArtwork(inlineText.en);
+    collectArtwork(inlineText.vi);
+    delete revision.body;
+    delete inlineText.en;
+    delete inlineText.vi;
+  }
   if (extractingOptions && Object.keys(revision.choices).length) {
     const finalChoices = { ...answer?.choices, ...revision.choices };
     const optionAssets = Object.values(finalChoices).flatMap(artworkReferences).map(imageAssetPath);
     if (new Set(optionAssets).size !== optionAssets.length || optionAssets.some(asset => bodyAssets.has(asset)))
       throw new Error("AI reused artwork across answer options or the question body.");
   }
-  return { aiResponse: result.aiResponse.trim(), imageRevision: revision, correctChoice: "", correctValue: "", explanation: { en: "", vi: "" }, model };
+  return { aiResponse: result.aiResponse.trim(), imageRevision: revision,
+    ...(availableImages.size ? { availableImages: [...availableImages.values()] } : {}),
+    correctChoice: "", correctValue: "", explanation: { en: "", vi: "" }, model };
 }

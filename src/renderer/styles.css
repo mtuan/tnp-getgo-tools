@@ -8214,6 +8214,7 @@ button.danger svg {
   min-height: var(--ui-control-height);
 }
 
+
 .ui-control-group > .schema-select {
   margin-top: 0;
 }
@@ -8815,6 +8816,17 @@ body:has(.question-detail-page .advanced-question-layout.is-comparison-layout) {
 .question-detail-page:has(.advanced-question-layout.is-comparison-layout) > .ui-page-header,
 .question-feedback-editor:has(.advanced-question-layout.is-comparison-layout) > .question-editor-tabs-row {
   flex: 0 0 auto;
+}
+.has-dynamic-review-tab {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.has-dynamic-review-tab > .v2-dynamic-question-edit-page {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
 }
 .question-feedback-workspace:has(.advanced-question-layout.is-comparison-layout) {
   flex: 1 1 auto;

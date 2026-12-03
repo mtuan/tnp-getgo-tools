@@ -46,6 +46,8 @@ type DraftImageTarget =
   | { kind: "choice"; label: string }
   | { kind: "question"; index: number };
 
+type ImagePropertiesTarget = DraftImageTarget | { kind: "inline"; reference: string };
+
 function readImage(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -95,7 +97,7 @@ export function QuestionInlinePreviewEditor({
   preserveDynamicLogic?: boolean;
 }) {
   const [extractedImageTarget, setExtractedImageTarget] = useState<DraftImageTarget | null>(null);
-  const [imageProperties, setImageProperties] = useState<{ target: DraftImageTarget; values: ui.FormValues } | null>(null);
+  const [imageProperties, setImageProperties] = useState<{ target: ImagePropertiesTarget; values: ui.FormValues } | null>(null);
   const [imageLabelDraft, setImageLabelDraft] = useState<{ index: number; initial: string; value: string } | null>(null);
   const displayedPreview: GeneratedQuestion = questionService.loadStatic(
     withTrailingEmptyInlineChoice(draft),
@@ -152,10 +154,11 @@ export function QuestionInlinePreviewEditor({
     });
     setImageLabelDraft(null);
   };
-  const editImageProperties = (target: DraftImageTarget) => {
+  const editImageProperties = (target: ImagePropertiesTarget) => {
     const reference = target.kind === "question"
       ? (Array.isArray(draft.image_datas) ? draft.image_datas[target.index] : undefined)
-      : (answerOf(draft).choices as Record<string, unknown> | undefined)?.[target.label];
+      : target.kind === "inline" ? target.reference
+        : (answerOf(draft).choices as Record<string, unknown> | undefined)?.[target.label];
     if (typeof reference !== "string") return;
     const parsed = parseImageAssetReference(reference);
     if (!parsed) return;
@@ -164,7 +167,7 @@ export function QuestionInlinePreviewEditor({
         .flatMap(inlineImageAssetReferences).find(asset => imageAssetPath(asset) === parsed.path)
       : undefined;
     const settings = inline ? parseImageAssetReference(inline) ?? parsed : parsed;
-    const authoredSize = Boolean(inline || settings.customSize || settings.originalSize || settings.scale);
+    const authoredSize = Boolean(target.kind === "inline" || inline || settings.customSize || settings.originalSize || settings.scale);
     setImageProperties({ target, values: {
       label: parsed.label ?? "", width: authoredSize ? settings.width : undefined,
       height: authoredSize ? settings.height : undefined, scale: settings.scale,
@@ -188,11 +191,11 @@ export function QuestionInlinePreviewEditor({
       if (typeof reference === "string" && reference.startsWith("asset:")) updateChoice(target.label, format(reference));
     } else {
       setDraft(current => {
-        if (!current || !Array.isArray(current.image_datas)) return current;
-        const reference = current.image_datas[target.index];
+        if (!current) return current;
+        const images = Array.isArray(current.image_datas) ? [...current.image_datas] : [];
+        const reference = target.kind === "inline" ? target.reference : images[target.index];
         if (typeof reference !== "string" || !reference.startsWith("asset:")) return current;
-        const images = [...current.image_datas];
-        images[target.index] = format(reference);
+        if (target.kind === "question") images[target.index] = format(reference);
         const changeInline = (value: unknown) => {
           if (typeof value !== "string") return value;
           let text = value;
@@ -202,7 +205,8 @@ export function QuestionInlinePreviewEditor({
           }
           return text;
         };
-        return { ...current, image_datas: images, text_en: changeInline(current.text_en), text_vn: changeInline(current.text_vn) };
+        return { ...current, ...(target.kind === "question" ? { image_datas: images } : {}),
+          text_en: changeInline(current.text_en), text_vn: changeInline(current.text_vn) };
       });
     }
     setImageProperties(null);

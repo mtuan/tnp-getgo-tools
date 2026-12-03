@@ -127,7 +127,22 @@ test("cleanup forwards the direction after its command and returns an image-only
     question, comment: message, context: { commandInstruction: command?.instruction }, imageAction: command?.imageAction,
   });
   assert.deepEqual(applyAiAnswer(question, result), { ...question, answer: { ...question.answer, choices: { A: "asset:clean.png" } } });
-  assert.throws(() => parseConversationImageRevision(question, "clean", {
+  const ignored = parseConversationImageRevision(question, "clean", {
     aiResponse: "Cleaned.", bodyImages: null, textEn: "Another question?", textVi: null, choices: [],
-  }, "test"), /changed the question wording/);
+  }, "test");
+  assert.deepEqual(applyAiAnswer(question, ignored), question);
+});
+
+test("keeps formula images from an ignored wording edit available for manual placement", () => {
+  const question = { question_no: 24, text_en: "Compare 100 and 50.", text_vn: "So sánh 100 và 50.",
+    image_datas: ["asset:existing.png"], answer: { type: "text_choice", correct: "A", choices: { A: "Same" } },
+  };
+  const result = parseConversationImageRevision(question, "re-extract", {
+    aiResponse: "Extracted the formulas.", bodyImages: null,
+    textEn: "Compare ![100](asset:hundred.png) and ![50](asset:fifty.png).",
+    textVi: "So sánh ![100](asset:hundred.png) và ![50](asset:fifty.png).",
+    choices: [{ key: "A", value: "Reworded ![Figure](asset:option.png)" }],
+  }, "test");
+  assert.deepEqual(result.availableImages, ["asset:hundred.png", "asset:fifty.png", "asset:option.png"]);
+  assert.deepEqual(applyAiAnswer(question, result), question);
 });

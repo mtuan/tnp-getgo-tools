@@ -51,7 +51,7 @@ export type QuestionPreviewEditor = {
   onChooseQuestionImage(index: number): void;
   onDeleteQuestionImage(index: number): void;
   onEditQuestionImageLabel?(index: number): void;
-  onEditImageProperties?(target: { kind: "question"; index: number } | { kind: "choice"; label: string }): void;
+  onEditImageProperties?(target: { kind: "question"; index: number } | { kind: "choice"; label: string } | { kind: "inline"; reference: string }): void;
   onAddQuestionImage(): void;
   canEditChoice?(label: string, value: unknown): boolean;
   allowChoiceStateChanges?: boolean;
@@ -484,12 +484,22 @@ function QuestionPreviewContent({
     && !(showEnglish && englishExplanation.trim().length > 0
       && renderedTextMatches(englishExplanation, vietnameseExplanation));
   const localizedText = localizedPreviewText(question.text_en, question.text_vn, supportedLanguages);
+  const inlineReferences = [question.text_en, question.text_vn]
+    .flatMap(value => inlineImageAssetReferences(questionText(value)));
   const inlineAssets = new Set(
     [localizedText.primary, localizedText.secondary].filter(Boolean)
       .flatMap(value => inlineImageAssetReferences(String(value))).map(imageAssetPath),
   );
-  const questionImages = (question.image_datas ?? []).filter(image =>
+  const bodyImages = question.image_datas ?? [];
+  const questionImages = bodyImages.filter(image =>
     editor || typeof image !== "string" || !inlineAssets.has(imageAssetPath(image)));
+  const listedAssets = new Set(bodyImages.filter((image): image is string => typeof image === "string").map(imageAssetPath));
+  const inlineOnly = editor?.onEditImageProperties ? inlineReferences.filter(reference => {
+    const asset = imageAssetPath(reference);
+    if (listedAssets.has(asset)) return false;
+    listedAssets.add(asset);
+    return true;
+  }) : [];
   const hasExplanation =
     (showEnglish && englishExplanation.trim().length > 0) ||
     showVietnameseExplanation ||
@@ -534,7 +544,9 @@ function QuestionPreviewContent({
         />
         {(Boolean(questionImages.length) || editor) && (
           <div className="question-preview-images">
-            {questionImages.map((image, index) => (
+            {[...questionImages, ...inlineOnly].map((image, index) => {
+              const inline = index >= questionImages.length;
+              return (
               <div
                 className="question-preview-image"
                 key={`${String(image)}-${index}`}
@@ -555,19 +567,20 @@ function QuestionPreviewContent({
                   triggerTabIndex={-1}
                   buttonClassName="question-preview-image-menu"
                   items={[
-                    { id: "choose-image", label: editor.labels.chooseImage, icon: Images, onSelect: () => editor.onChooseQuestionImage(index) },
+                    ...(!inline ? [{ id: "choose-image", label: editor.labels.chooseImage, icon: Images, onSelect: () => editor.onChooseQuestionImage(index) }] : []),
                     ...(editor.onEditImageProperties && editor.labels.imageProperties && typeof image === "string" && image.startsWith("asset:")
-                      ? [{ id: "image-properties", label: editor.labels.imageProperties, icon: SlidersHorizontal, onSelect: () => editor.onEditImageProperties?.({ kind: "question", index }) }]
+                      ? [{ id: "image-properties", label: editor.labels.imageProperties, icon: SlidersHorizontal, onSelect: () => editor.onEditImageProperties?.(inline ? { kind: "inline", reference: image } : { kind: "question", index }) }]
                       : []),
-                    ...(editor.labels.insertInlineImage && typeof image === "string" && image.startsWith("asset:")
+                    ...(!inline && editor.labels.insertInlineImage && typeof image === "string" && image.startsWith("asset:")
                       ? [{ id: "insert-inline-image", label: editor.labels.insertInlineImage, icon: ImagePlus, disabled: !hasQuestionCaret, onSelect: () => insertInlineImage(image) }]
                       : []),
-                    ...(editor.onEditQuestionImageLabel && typeof image === "string" && image.startsWith("asset:") ? [{ id: "edit-label", label: editor.labels.editImageLabel, icon: Tag, onSelect: () => editor.onEditQuestionImageLabel?.(index) }] : []),
-                    ...(editor.allowImageCollectionChanges === false && editor.allowImageDeletion !== true ? [] : [{ id: "delete-image", label: editor.labels.deleteImage, icon: Trash2, color: "danger", onSelect: () => editor.onDeleteQuestionImage(index) } as const]),
+                    ...(!inline && editor.onEditQuestionImageLabel && typeof image === "string" && image.startsWith("asset:") ? [{ id: "edit-label", label: editor.labels.editImageLabel, icon: Tag, onSelect: () => editor.onEditQuestionImageLabel?.(index) }] : []),
+                    ...(inline || (editor.allowImageCollectionChanges === false && editor.allowImageDeletion !== true) ? [] : [{ id: "delete-image", label: editor.labels.deleteImage, icon: Trash2, color: "danger", onSelect: () => editor.onDeleteQuestionImage(index) } as const]),
                   ]}
                 />}
               </div>
-            ))}
+              );
+            })}
             {editor && editor.allowImageCollectionChanges !== false && <Button
               variant="icon"
               color="primary"

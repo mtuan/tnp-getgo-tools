@@ -1,7 +1,7 @@
 import { fixStaticQuestionImages } from "./fix-static-question-images.js";
 import { completeAiImageDimensions, completeAiSiblingChoiceDimensions, questionImageFilenames } from "../domain/ai-image-dimensions.js";
 import { findConversationCommand } from "../domain/conversation-commands.js";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import type {
@@ -24,6 +24,8 @@ import { v2StaticQuestionEditRoute } from "../../v2/domain/v2-static-question-ro
 import { contentTopicsRoot, withContentDataset } from "../../topics/repository/content-source.js";
 import { contentTopicDirectory, markContentV2QuizDeprecated } from "../../topics/repository/content-v2-repository.js";
 import { resolveQuizSourcePdfPath } from "../../topics/main/pdf-source-extraction.js";
+
+import { readSourceAssetRegistry } from "../../topics/main/source-asset-registry.js";
 
 async function readSourceDisplayDimensions(manifestPath: string) {
   const directory = path.join(path.dirname(manifestPath), "source-extract");
@@ -348,6 +350,8 @@ export class DynamicQuestionAiJobManager {
           : completeAiImageDimensions(job.result, dimensions, command?.imageAction
             ? questionImageFilenames(input.question as ContestQuizQuestionRecord) : undefined);
         const references = [...JSON.stringify(job.result, (key, value) => key === "aiResponse" ? undefined : value).matchAll(/asset:([^\s"'`?\\)\]}]+)/g)].map(match => match[1]);
+        const extraction = path.join(path.dirname(input.manifestPath), "source-extract");
+        const registered = command?.imageAction ? await readSourceAssetRegistry(extraction) : [];
         for (const asset of new Set(references)) {
           if (path.isAbsolute(asset) || asset.split(/[\\/]/).includes(".."))
             throw new Error("AI returned an invalid image asset path.");
@@ -355,6 +359,19 @@ export class DynamicQuestionAiJobManager {
             path.join(path.dirname(path.dirname(path.dirname(input.manifestPath))), "assets", asset)];
           const exists = await Promise.all(candidates.map(candidate => fs.stat(candidate).then(stat => stat.isFile()).catch(() => false)));
           if (!exists.some(Boolean)) throw new Error(`AI referenced an image asset that does not exist: ${asset}`);
+          const entry = registered.find(item => item.asset === "assets/" + asset);
+          if (entry) {
+            const pickerFile = path.join(extraction, entry.asset);
+            if (!await fs.stat(pickerFile).then(stat => stat.isFile(), () => false)) {
+              const bytes = await fs.readFile(candidates[exists.indexOf(true)]);
+              if (createHash("sha256").update(bytes).digest("hex") !== entry.sha256)
+                throw new Error("AI artwork does not match the registered source hash: " + asset);
+              await fs.mkdir(path.dirname(pickerFile), { recursive: true });
+              await fs.writeFile(pickerFile, bytes, { flag: "wx" }).catch(error => {
+                if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+              });
+            }
+          }
         }
       }
       if (input.operation === "revise-static" || input.operation === "answer")

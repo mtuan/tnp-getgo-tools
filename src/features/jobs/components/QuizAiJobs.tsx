@@ -24,7 +24,9 @@ export function QuizAiJobs({ route, locale, onNavigate }: { route: string; local
   return <ui.Popover label={title} width={360} trigger={props => <ui.Button {...props} icon={<Sparkles size={16} />} title={title}>{title} · {jobs.filter(job => job.status === "running").length}</ui.Button>}>
     {({ close }) => <div className="quiz-ai-jobs-menu"><div className="quiz-ai-jobs-list">
       {jobs.map(job => <ui.Button key={job.id} variant="outline" color="neutral" onClick={() => {
-        close(); onNavigate(`${quiz}?tab=review&question=${encodeURIComponent(String(job.input.question.question_no))}`);
+        close();
+        const tab = quiz.includes("/content-v3/") ? job.input.route.endsWith("/dynamic") ? "dynamic" : "static" : "review";
+        onNavigate(`${quiz}?tab=${tab}&question=${encodeURIComponent(String(job.input.question.question_no))}`);
       }}><span>{(locale === "vi" ? vi : en).quizCompare.questionLabel.replace("{number}", String(job.input.question.question_no))}</span><JobStatusBadge locale={locale} status={job.status} /></ui.Button>)}
       {!jobs.length && <div className="jobs-notification-empty">{(locale === "vi" ? vi : en).quizCompare.aiQuizJobsEmpty}</div>}
     </div></div>}

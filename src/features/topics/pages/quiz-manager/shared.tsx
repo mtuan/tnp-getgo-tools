@@ -157,7 +157,7 @@ export type ManagerPage =
   | { kind: "contest"; contest: string }
   | { kind: "quiz"; quiz: QuizSummary };
 export type QuizDetailTab =
-  "questions" | "review" | "alphabets" | "dictionary" | "info" | "code";
+  "questions" | "review" | "dynamic" | "alphabets" | "dictionary" | "info" | "code";
 export type ContestDetailTab =
   "info" | "quizzes" | "reviews" | "dictionaries" | "assets";
 
@@ -334,6 +334,7 @@ export function restoredPage(
   route?: string,
   routeMode: "legacy" | "topics" = "legacy",
   version: "v1" | "v2" = "v1",
+  dataset: "v2" | "v3" = "v2",
 ): {
   page: ManagerPage;
   questionNo: string | null;
@@ -400,9 +401,9 @@ export function restoredPage(
     ? "review"
     : isQuestionRoute ? null : url.searchParams.get("tab");
   let quizTab: QuizDetailTab =
-    requestedQuizTab === "compare"
+    (requestedQuizTab === "compare" || (dataset === "v3" && requestedQuizTab === "static"))
       ? "review"
-      : requestedQuizTab === "info" || requestedQuizTab === "code" || requestedQuizTab === "review"
+      : requestedQuizTab === "info" || requestedQuizTab === "code" || requestedQuizTab === "review" || (dataset === "v3" && requestedQuizTab === "dynamic")
       ? requestedQuizTab
       : "questions";
   const contest = snapshot.contests.find(
@@ -441,9 +442,9 @@ export function restoredPage(
       reviewQuestionNo: null,
       standaloneReview: false,
     };
-  if (quizTab !== "info" && quizTab !== "code" && quizTab !== "review")
+  if (quizTab !== "info" && quizTab !== "code" && quizTab !== "review" && quizTab !== "dynamic")
     quizTab = quiz.type === "alphabet" ? "alphabets" : "questions";
-  if (quizTab === "review" && quiz.type !== "contest")
+  if ((quizTab === "review" || quizTab === "dynamic") && quiz.type !== "contest")
     quizTab = "questions";
   const requestedQuestionNo = isCanonicalQuestionRoute
     ? parts[canonicalQuestionIndex]
@@ -474,7 +475,7 @@ export function restoredPage(
     quizTab: canonicalV2QuestionDetail ? "review" : quizTab,
     reviewQuestionNo: isStandaloneReview || canonicalV2QuestionDetail
       ? questionDetailNumber
-      : quizTab === "review" ? url.searchParams.get("question") : null,
+      : quizTab === "review" || quizTab === "dynamic" ? url.searchParams.get("question") : null,
     standaloneReview: isStandaloneReview || canonicalV2QuestionDetail,
   };
 }
