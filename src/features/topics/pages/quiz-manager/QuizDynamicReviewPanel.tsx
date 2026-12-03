@@ -208,8 +208,8 @@ export function QuizDynamicReviewPanel({ locale, record, generated, staticQuesti
     <DynamicQuestionAi headless regenerateRequest={regenerateRequest}
       onBusyChange={(busy) => setBusyMode((current) => busy ? "ai" : current === "ai" ? null : current)}
       onDraftJobChange={setDraftJobId}
-      record={record} context={aiContext} locale={locale} manifestPath={manifestPath}
-      supportedLanguages={supportedLanguages} diagnostics={[]} onApply={applyCodeDraft}
+      record={record} context={aiContext} locale={locale}
+       diagnostics={[]} onApply={applyCodeDraft}
       onHistoryOpen={() => undefined} route={aiRoute} />
     <header>
       <h2 className="question-match-title"><span>{copy.dynamicQuestion}</span>
@@ -323,7 +323,7 @@ export function QuizDynamicReviewPanel({ locale, record, generated, staticQuesti
         : codeDraft && !draftPreview && busyMode ? <ui.PageLoading label={busyMode === "dynamic" ? copy.generateQuestion : copy.generateOriginal} />
         : error && !displayed ? null
         : (generationError && !codeDraft) || !displayed ? validation ? null : <ui.ErrorFrame message={`${copy.questionFailed} ${generationError ?? ""}`.trim()} />
-        : <ui.QuestionPreview heading={copy.questionLabel.replace("{number}", String(record.question_no))} question={displayed.question} params={displayed.params} manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale} choiceLayout="horizontal" density="compact" />}
+        : <ui.QuestionReviewPreview heading={copy.questionLabel.replace("{number}", String(record.question_no))} question={displayed.question} params={displayed.params} manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale} />}
     </div>
     {comparisonOpen && displayed && <QuestionMatchDetailsDialog dynamicQuestion={displayed.question} staticQuestion={staticQuestion} copy={copy} onClose={() => setComparisonOpen(false)} />}
   </section>;

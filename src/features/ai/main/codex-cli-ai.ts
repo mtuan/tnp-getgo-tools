@@ -109,6 +109,7 @@ function quizContextKey(request: GetGoStructuredAiRequest): string | null {
   const context = payload.context;
   if (!context || typeof context !== "object" || Array.isArray(context)) return null;
   const value = context as Record<string, unknown>;
+  if (value.dynamicCodeConversation === true && request.promptCacheKey.startsWith("getgo-qb-fix")) return null;
   return typeof value.contestId === "string" && typeof value.quizId === "string"
     ? `${value.contestId}/${value.quizId}`
     : null;
@@ -155,6 +156,7 @@ export class CodexCliAiProvider {
     const isStaticRevision = request.promptCacheKey.startsWith("getgo-static-revision");
     const isStaticAnswer = isStaticRevision || request.promptCacheKey.startsWith("getgo-static-answer");
     const payloadContext = (request.payload as Record<string, unknown>).context;
+    const focusedFix = isFix && (payloadContext as Record<string, unknown> | undefined)?.dynamicCodeConversation === true;
     const rawImagePaths = payloadContext && typeof payloadContext === "object" && !Array.isArray(payloadContext)
       ? (payloadContext as Record<string, unknown>).imagePaths
       : undefined;
@@ -198,7 +200,9 @@ export class CodexCliAiProvider {
       "",
       JSON.stringify(request.payload),
     ].join("\n");
-    const taskPrompt = request.promptCacheKey.startsWith("getgo-pdf-reimport")
+    const taskPrompt = focusedFix
+      ? ["Apply the latest administrator request to the supplied dynamic question code. Use the prior turns only to clarify that request. The payload contains the current code and question. Make a focused edit and return the structured result directly. Read repository files only if the supplied information is insufficient, and do not edit any files.", request.systemPrompt, JSON.stringify(request.payload)].join("\n")
+      : request.promptCacheKey.startsWith("getgo-pdf-reimport")
       ? ["$getgo-pdf-quiz-import", request.systemPrompt, JSON.stringify(request.payload)].join("\n")
       : request.promptCacheKey === "getgo-qb-v3-batch"
         ? ["$getgo-convert-static-quiz", "Generate one proposal per question in context.questions. Return only the batch JSON schema. Do not edit repository files.", request.systemPrompt, JSON.stringify(request.payload)].join("\n")
@@ -215,11 +219,11 @@ export class CodexCliAiProvider {
     try {
       let result: CodexRunResult;
       try {
-        result = await this.runCodex(schemaPath, outputPath, sessionId ? continuationPrompt : taskPrompt, sessionId, imagePaths, onActivity);
+        result = await this.runCodex(schemaPath, outputPath, sessionId ? continuationPrompt : taskPrompt, sessionId, imagePaths, onActivity, focusedFix);
       } catch (cause) {
         if (!sessionId || !sessionUnavailable(cause)) throw cause;
         sharedSessions.delete(contextKey!);
-        result = await this.runCodex(schemaPath, outputPath, initialPrompt, undefined, imagePaths, onActivity);
+        result = await this.runCodex(schemaPath, outputPath, initialPrompt, undefined, imagePaths, onActivity, focusedFix);
       }
       if (contextKey && result.sessionId) sharedSessions.set(contextKey, {
         id: result.sessionId,
@@ -231,7 +235,7 @@ export class CodexCliAiProvider {
         onActivity?.("Repairing invalid AI image references before accepting the result.");
         result = await this.runCodex(schemaPath, outputPath,
           `${taskPrompt}\n\nThe previous output failed validation: ${String(cause)}\nReturn corrected complete JSON. Only use existing asset files. Never substitute descriptive placeholders for images.`,
-          result.sessionId, imagePaths, onActivity);
+          focusedFix ? undefined : result.sessionId, imagePaths, onActivity, focusedFix);
         output = JSON.parse(result.output);
         validateAiAssetFormat(output);
       }
@@ -251,7 +255,7 @@ export class CodexCliAiProvider {
     }
   }
 
-  private runCodex(schemaPath: string, outputPath: string, prompt: string, sessionId?: string, imagePaths: string[] = [], onActivity?: (message: string) => void): Promise<CodexRunResult> {
+  private runCodex(schemaPath: string, outputPath: string, prompt: string, sessionId?: string, imagePaths: string[] = [], onActivity?: (message: string) => void, focusedFix = false): Promise<CodexRunResult> {
     return new Promise((resolve, reject) => {
       const quizRepository = path.resolve(this.workspacePath, "../tnp-getgo-quizzes");
       const sharedArguments = [
@@ -265,6 +269,7 @@ export class CodexCliAiProvider {
         ? ["exec", "resume", sessionId, ...sharedArguments]
         : [
             "exec",
+            ...(focusedFix ? ["-c", 'model_reasoning_effort="low"'] : []),
             "--sandbox", prompt.includes('"conversationMode":true') ? "workspace-write" : "read-only",
             "--cd", this.workspacePath,
             "--add-dir", quizRepository,

@@ -226,22 +226,21 @@ test("v2 topics owns its landing route and detailed workspace", () => {
   assert.match(dynamicEditPage, /disabled=\{saving \|\| loadingQuestion\}/);
   assert.match(dynamicEditPage, /className="quiz-compare-page-header"/);
   assert.match(dynamicEditPage, /copy\.verifiedAction : copy\.verifyAction/);
-  assert.match(dynamicEditPage, /className=\{`dynamic-review-action\$\{dynamicReviewed \? " is-reviewed" : ""\}`\}/);
-  assert.match(dynamicEditPage, />\{copy\.discardAction\}<\/ui\.Button>/);
-  assert.match(dynamicEditPage, />\{copy\.saveAction\}<\/ui\.Button>/);
-  assert.match(dynamicEditPage, /const \{ advancedDynamic: _advancedDynamic, \.\.\.staticRecord \} = draft/);
-  assert.match(dynamicEditPage, /questionService\.createDynamicDraft\([\s\S]*staticRecord as ContestQuizQuestionRecord/);
-  assert.match(dynamicEditPage, />\{copy\.resetCodeAction\}<\/ui\.Button>/);
+  assert.match(dynamicEditPage, /color=\{dynamicReviewed \? "success" : "neutral"\}/);
+  assert.match(dynamicEditPage, />\{embedded \? undefined : copy\.discardAction\}<\/ui\.Button>/);
+  assert.match(dynamicEditPage, />\{embedded \? undefined : copy\.saveAction\}<\/ui\.Button>/);
+  assert.match(dynamicEditPage, /await resetDynamicReviewDraft\(draft\)/);
+  assert.match(dynamicEditPage, />\{embedded \? undefined : copy\.resetCodeAction\}<\/ui\.Button>/);
   assert.match(dynamicEditPage, /aiPromptless/);
   assert.match(
     dynamicEditPage,
-    /aiLeadingActions=\{<ui\.Button[\s\S]*copy\.resetCodeAction[\s\S]*aiTrailingActions=\{<>[\s\S]*copy\.discardAction[\s\S]*copy\.saveAction/,
+    /aiLeadingActions=\{embedded \? undefined : resetAction\}[\s\S]*aiTrailingActions=\{<>\s*\{embedded && resetAction\}[\s\S]*copy\.discardAction[\s\S]*copy\.saveAction/,
   );
   assert.match(dynamicQuestionAi, /\{!promptless && <textarea/);
   assert.doesNotMatch(dynamicQuestionAi, /const regenerationIntent = promptless \|\|/);
   assert.match(dynamicQuestionAi, /<PromptlessDynamicAiAction locale=\{locale\}/);
   assert.match(dynamicQuestionAi, /const FormElement = withinForm \|\| promptless \? "div" : "form"/);
-  assert.match(dynamicQuestionAi, /if \(requestInFlight\.current\) return/);
+  assert.match(dynamicQuestionAi, /if \(requestInFlight\.current \|\| discardingDraft\) return/);
   assert.match(dynamicQuestionAi, /requestInFlight\.current = true/);
   assert.match(dynamicQuestionAi, /hasLastResult=\{Boolean\(lastAttemptError \|\| hasStoredResult\)\}/);
   const promptlessAi = readFileSync(new URL("../src/features/quiz-editor/components/PromptlessDynamicAiAction.tsx", import.meta.url), "utf8");
@@ -251,6 +250,7 @@ test("v2 topics owns its landing route and detailed workspace", () => {
   assert.match(promptlessAi, /hasLastResult && <ui\.Button[\s\S]*copy\.lastResult/);
   assert.match(dynamicQuestionAi, /record\.aiResponse \|\| record\.aiFixHistory\?\.length/);
   assert.match(dynamicQuestionAi, /editorCopy\.lastAiResult/);
+  assert.match(dynamicQuestionAi, /!conversation && \(lastAttemptError \|\| hasStoredResult\) &&/);
   assert.match(dynamicQuestionAi, /lastAttemptError \|\| hasStoredResult/);
   assert.match(dynamicQuestionAi, /<QuestionAiResultDialog[\s\S]*error=\{lastAttemptError\.message\} detail=\{lastAttemptError\.detail\}/);
   assert.match(dynamicQuestionAi, /lastAiAttemptStorageKey\(context, record\.question_no\)/);
@@ -300,10 +300,13 @@ test("v2 topics owns its landing route and detailed workspace", () => {
     /question=\{questionService\.loadStatic\(record\)\.question\}[\s\S]{0,240}(?:choiceLayout="horizontal"|density="compact")/,
   );
   assert.match(advancedEditor, /questionService\.loadStatic\(record\)\.question/);
+  assert.match(staticReview, /<ui\.QuestionReviewPreview/);
+  assert.match(advancedEditor, /layout === "comparison" \? QuestionReviewPreview : QuestionPreview/);
+  assert.match(advancedEditor, /<QuestionReviewPreview\s+question=\{staticQuestion\}/);
   assert.match(manager, /searchParams\.get\("question"\)/);
   assert.match(manager, /\?tab=\$\{page\.quiz\.type === "alphabet" \? alphabetEditorTab : questionEditorTab\}/);
   assert.match(dynamicEditPage, /<AdvancedQuestionEditor[\s\S]*layout="comparison"/);
-  assert.match(dynamicEditPage, /key=\{loaded\.stored\.id\}/);
+  assert.match(dynamicEditPage, /key=\{\x60\$\{loaded\.manifestPath\}:\$\{loaded\.stored\.id\}\x60\}/);
   assert.match(advancedEditor, /generation !== previewGenerationRef\.current/);
   assert.match(
     readFileSync(new URL("../src/features/quiz-editor/components/QuizCodeEditor.tsx", import.meta.url), "utf8"),
@@ -314,15 +317,16 @@ test("v2 topics owns its landing route and detailed workspace", () => {
   assert.match(dynamicEditPage, /onPreviewImageClick=\{setPreviewImageReference\}/);
   assert.match(dynamicEditPage, /<PdfExtractedImagePickerDialog/);
   assert.match(dynamicEditPage, /replaceDynamicQuestionAssetReference/);
-  assert.match(dynamicEditPage, /setDraft\(await formatQuestionCode\(resetDraft\)/);
   assert.match(dynamicEditPage, /codeRevision=\{originalPreviewRevision\}/);
   assert.match(advancedEditor, /<DynamicQuestionAi[\s\S]*onApply=/);
   assert.match(
     advancedEditor,
     /const applyAiChanges = \(next:[\s\S]*latestRecordRef\.current = next;[\s\S]*onChange\(next\);[\s\S]*generate\(true\)/,
   );
-  assert.match(dynamicQuestionAi, /onApply\(await formatQuestionCode\(candidate\)/);
-  assert.match(dynamicQuestionAi, /onApply\(await formatQuestionCode\(rejectedFix\.candidate\)/);
+  assert.match(dynamicQuestionAi, /if \(version !== requestVersion\.current\) return;\s+onApply\(draft\)/);
+  assert.doesNotMatch(dynamicQuestionAi, /applyRejectedFix|ProtectedQuestionConflict/);
+  assert.match(dynamicQuestionAi, /writePreference\(conversationKey, turns\)/);
+  assert.match(dynamicEditPage, /setDraft\(structuredClone\(beforeAiDraft \?\? initialDraft!/);
   assert.match(contentV2Manager, /const formattedQuestion = await formatQuestionCode\(question\)/);
   assert.match(contentV2Manager, /fromManagerQuestion\(stored, formattedQuestion, compiledJs\)/);
   assert.doesNotMatch(dynamicEditPage, /QuestionEditorTabs|questionEditorTab/);

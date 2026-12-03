@@ -1,11 +1,11 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { RefreshCcw } from "lucide-react";
 import type { AppSettings } from "../../../shared/domain/models";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
 import * as ui from "../../../shared/ui";
 
-const elapsedLabel = (seconds: number) =>
+export const elapsedLabel = (seconds: number) =>
   `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
 export function DynamicQuestionAiProcessing({
   label,
@@ -25,23 +25,6 @@ export function DynamicQuestionAiProcessing({
     {onCancel && <ui.Button color="danger" onClick={onCancel}>{cancelLabel}</ui.Button>}
   </div>;
 }
-export function useAiCommandModifier() {
-  const [commandHeld, setCommandHeld] = useState(false);
-  useEffect(() => {
-    const updateModifier = (event: KeyboardEvent) => setCommandHeld(event.metaKey);
-    const clearModifier = () => setCommandHeld(false);
-    window.addEventListener("keydown", updateModifier);
-    window.addEventListener("keyup", updateModifier);
-    window.addEventListener("blur", clearModifier);
-    return () => {
-      window.removeEventListener("keydown", updateModifier);
-      window.removeEventListener("keyup", updateModifier);
-      window.removeEventListener("blur", clearModifier);
-    };
-  }, []);
-  return [commandHeld, setCommandHeld] as const;
-}
-
 export function QuestionAiResultDialog({ locale, operation, startedAt, durationMs, instructions, summary,
   error, detail, onClose, onRetry, children }: {
   locale: AppSettings["locale"];

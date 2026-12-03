@@ -1,3 +1,4 @@
+import { ConversationCommandSuggestions } from "../../../ai/components/ConversationCommandSuggestions";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp, Pencil, RefreshCw, Save, SlidersHorizontal, Sparkles, Square, X } from "lucide-react";
 import type { ContestQuizQuestionRecord, DynamicQuestionAiJob, StaticQuestionAnswerResult } from "../../../../shared/domain/models";
@@ -10,7 +11,8 @@ import { reflectDynamicIntoExistingStaticFields } from "../../../quiz-editor/dom
 import { QuestionAiConversation } from "./QuestionAiConversation";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
-import { conversationCommands } from "../../../ai/domain/conversation-commands";
+import { readPreference, writePreference } from "../../../../shared/ui/preferences";
+import { clearConversationCommand, clearsConversation, conversationCommands } from "../../../ai/domain/conversation-commands";
 
 type StaticReviewCopy = InlineQuestionEditorCopy & {
   staticQuestion: string;
@@ -100,7 +102,10 @@ export function QuizStaticReviewPanel({
   const [answerJobId, setAnswerJobId] = useState<string | null>(null);
   const [attachments, setAttachments] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const clearKey = `static-ai-cleared:${aiRoute}`;
+  const [clearedAt, setClearedAt] = useState(() => readPreference(clearKey, 0));
   const [conversationJobs, setConversationJobs] = useState<DynamicQuestionAiJob[]>([]);
+  const visibleConversationJobs = conversationJobs.filter(job => Date.parse(job.createdAt) > clearedAt);
   const activeConversationJob = conversationJobs.filter(job => ["queued", "running", "paused"].includes(job.status)).at(-1);
   const conversationCopy = (locale === "vi" ? vi : en).quizCompare;
   const appliedJobs = useRef(new Set<string>());
@@ -117,7 +122,8 @@ export function QuizStaticReviewPanel({
   };
   const commandText = String(aiOptions?.comment ?? "");
   const suggestedCommands = !commandsDismissed && /^\/[^\s]*$/.test(commandText)
-    ? conversationCommands.filter(command => command.name.startsWith(commandText)) : [];
+    ? [...conversationCommands, clearConversationCommand].filter(command =>
+      command.name.startsWith(commandText) && !clearsConversation(commandText)) : [];
   useEffect(() => {
     let active = true;
     const refresh = () => void loadAnswerJobs().then(({ jobs }) => {
@@ -146,7 +152,8 @@ export function QuizStaticReviewPanel({
     setAnswerJobId(null);
     setAttachments([]);
     setConversationJobs([]);
-  }, [record.question_no]);
+    setClearedAt(readPreference(clearKey, 0));
+  }, [record.question_no, clearKey]);
   useEffect(() => {
     let active = true;
     const requestedJobId = new URLSearchParams(window.location.search).get("aiJob");
@@ -193,6 +200,15 @@ export function QuizStaticReviewPanel({
   const answerWithAi = async () => {
     if (answering || stoppingJob || activeConversationJob || !aiOptions) return;
     const { solveQuestion, updateText, fixImages, comment } = aiOptions;
+    if (clearsConversation(String(comment ?? ""))) {
+      const timestamp = Date.now();
+      writePreference(clearKey, timestamp);
+      setClearedAt(timestamp);
+      setAiOptions(current => current ? { ...current, comment: "" } : current);
+      setAttachments([]);
+      setError(null);
+      return;
+    }
     const instructions = String(comment ?? "").trim() || (attachments.length ? "Please inspect the attached images in the context of this conversation." : "");
     const reviseText = updateText === true || (!solveQuestion && !fixImages && Boolean(instructions));
     if (!solveQuestion && !reviseText && !fixImages) return;
@@ -204,7 +220,7 @@ export function QuizStaticReviewPanel({
       const queued = await window.getgo.startDynamicQuestionAiJob({
         operation: "answer",
         question: base,
-        context: { ...aiContext, conversationMode: true, attachedImages: attachments, conversation: conversationJobs.map(job => ({
+        context: { ...aiContext, conversationMode: true, attachedImages: attachments, conversation: visibleConversationJobs.map(job => ({
           request: job.input.instructions, status: job.status, response: job.result, error: job.error,
         })) },
         instructions,
@@ -281,7 +297,7 @@ export function QuizStaticReviewPanel({
         {error && <ui.ErrorFrame message={error} />}
         {draft
           ? <QuestionInlinePreviewEditor showHeading={!listMode} draft={draft} setDraft={setDraft} manifestPath={manifestPath} hasSourcePdf={hasSourcePdf} supportedLanguages={supportedLanguages} locale={locale} copy={copy} />
-          : <ui.QuestionPreview heading={listMode ? undefined : questionHeading} explanationPreferenceKey={listMode ? `static-review-explanation:${aiRoute}` : undefined} question={preview.question} params={preview.params} manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale} choiceLayout="horizontal" density="compact" />}
+          : <ui.QuestionReviewPreview heading={listMode ? undefined : questionHeading} explanationPreferenceKey={listMode ? `static-review-explanation:${aiRoute}` : undefined} question={preview.question} params={preview.params} manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale} />}
       </div>
       {aiOptions && <ui.DialogFrame className="question-ai-chat" presentation="drawer" title={`${questionHeading} · ${(locale === "vi" ? vi : en).quizCompare.aiConversationTitle}`} busy={false} error={error}
         submitLabel={copy.aiRun} submitDisabled={answering || Boolean(activeConversationJob) || stoppingJob || (!aiOptions.solveQuestion && !aiOptions.updateText && !aiOptions.fixImages && !String(aiOptions.comment ?? "").trim())}
@@ -310,11 +326,7 @@ export function QuizStaticReviewPanel({
             reader.readAsDataURL(file);
           }
         }}>
-        {suggestedCommands.length > 0 && <div className="question-ai-command-suggestions" role="list" aria-label={(locale === "vi" ? vi : en).quizCompare.aiCommands}>
-          {suggestedCommands.map(command => <ui.Button key={command.name} variant="outline" color="neutral" onClick={() => insertCommand(command.name)}>
-            <span>{command.name}</span><span>{command.description[locale]}</span>
-          </ui.Button>)}
-        </div>}
+        <ConversationCommandSuggestions commands={suggestedCommands} locale={locale} onSelect={insertCommand} />
         {attachments.length > 0 && <div className="question-ai-attachments">{attachments.map((source, index) => <div key={index}>
           <ui.Image src={source} alt={copy.aiResponsePayload} />
           <ui.Button variant="icon" title={copy.discardInlineEdit} aria-label={copy.discardInlineEdit} icon={<X size={14} />} onClick={() => setAttachments(current => current.filter((_, item) => item !== index))} />
@@ -331,7 +343,7 @@ export function QuizStaticReviewPanel({
           onClick={() => void (activeConversationJob ? stopConversationJob(activeConversationJob.id) : answerWithAi())}
         />
         </div>}>
-        <QuestionAiConversation locale={locale} jobs={conversationJobs} manifestPath={manifestPath} supportedLanguages={supportedLanguages}>{null}</QuestionAiConversation>
+        <QuestionAiConversation locale={locale} jobs={visibleConversationJobs} manifestPath={manifestPath} supportedLanguages={supportedLanguages}>{null}</QuestionAiConversation>
       </ui.DialogFrame>}
     </section>
   );

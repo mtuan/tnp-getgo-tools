@@ -234,15 +234,13 @@ export function QuestionInlinePreviewEditor({
     return { ...current, answer };
   });
   return <>
-    <ui.QuestionPreview
+    <ui.QuestionReviewPreview
       heading={showHeading ? copy.questionLabel.replace("{number}", String(draft.question_no)) : undefined}
       question={displayedPreview.question}
       params={displayedPreview.params}
       manifestPath={manifestPath}
       supportedLanguages={supportedLanguages}
       locale={locale}
-      choiceLayout="horizontal"
-      density="compact"
       editor={{
         labels: { ...copy, insertInlineImage: preserveDynamicLogic ? undefined : copy.insertInlineImage },
         onQuestionTextChange: updateText,

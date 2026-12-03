@@ -1,11 +1,21 @@
 export type ConversationImageAction = "combine-body" | "split-choices" | "clean" | "re-extract";
 
-type ConversationCommand = {
+export type ConversationCommand = {
   name: string;
   description: { en: string; vi: string };
   instruction: string;
   imageAction?: ConversationImageAction;
 };
+
+export const clearConversationCommand: ConversationCommand = {
+  name: "/clear",
+  description: { en: "Clear this conversation", vi: "Xóa cuộc trò chuyện này" },
+  instruction: "",
+};
+
+export function clearsConversation(message: string): boolean {
+  return message.trim() === clearConversationCommand.name;
+}
 
 export const conversationCommands: readonly ConversationCommand[] = [{
   name: "/missing-image",
@@ -51,4 +61,60 @@ export const conversationCommands: readonly ConversationCommand[] = [{
 export function findConversationCommand(message: string): ConversationCommand | undefined {
   const token = message.trim().split(/\s/, 1)[0];
   return conversationCommands.find(command => command.name === token);
+}
+
+export const dynamicReviewCommands = [{
+  name: "/reset",
+  description: { en: "Reset dynamic code from the Static tab", vi: "Đặt lại mã động từ thẻ Tĩnh" },
+  action: "reset",
+}, {
+  name: "/verify",
+  description: { en: "Verify the dynamic question", vi: "Xác minh câu hỏi động" },
+  action: "verify",
+}, {
+  name: "/ok",
+  description: { en: "Verify the dynamic question", vi: "Xác minh câu hỏi động" },
+  action: "verify",
+}] as const;
+
+type DynamicConversationCommand = ConversationCommand & { regenerate?: true };
+
+export const dynamicConversationCommands: readonly DynamicConversationCommand[] = [{
+  name: "/match-static-content",
+  description: {
+    en: "Match the Static tab’s English and Vietnamese rendering",
+    vi: "Khớp cách hiển thị tiếng Anh và tiếng Việt trong thẻ Tĩnh",
+  },
+  instruction: "Edit the dynamic question generator so its original-parameter preview renders the English and Vietnamese question content exactly as the supplied static question does. Preserve each language's wording, punctuation, line breaks and Markdown list boundaries, emphasis, inline math, inline image placement, and image reference properties. Preserve existing parameter substitutions for generated variants while keeping the same presentation. Do not edit choices, the answer, or explanations for this request.",
+}, {
+  name: "/dynamic-options",
+  description: {
+    en: "Make options dynamic while keeping the count and other choice",
+    vi: "Tạo phương án động, giữ số lượng và phương án khác",
+  },
+  instruction: "Edit only the answer choices in the existing questionGeneratorTs. Keep the question body in both languages, artwork, image properties, and explanations exactly as they are for the same parameters. Keep paramsGeneratorTs and originParamsTs unchanged. Never make values shown in artwork vary, or introduce new question parameters. Vary the distractors using the existing inputs or randomness confined to the options, while retaining the correct answer value and updating its key if it moves. Reproduce the static choices in their original order and with their original labels in the original-parameter preview. Every variant must keep the static option count and other-choice status. Preserve the catch-all wording and corresponding otherChoiceKey when present, even if it is the correct answer.",
+}, {
+  name: "/regenerate-from-static",
+  description: {
+    en: "Regenerate the entire dynamic question from the Static tab",
+    vi: "Tạo lại toàn bộ câu hỏi động từ thẻ Tĩnh",
+  },
+  instruction: "Generate a complete new dynamic implementation using the supplied static question as the source of truth. Rebuild the parameters, question, answer choices or free-response answer, and explanations from scratch. The original parameters must reproduce the static English and Vietnamese content, artwork, option order and count, other-choice status, and correct answer. Generated variants must remain solvable and have consistent answers and explanations. Treat text after the command as additional guidance.",
+  regenerate: true,
+}];
+
+export function findDynamicConversationCommand(message: string): DynamicConversationCommand | undefined {
+  const token = message.trim().split(/\s/, 1)[0];
+  return dynamicConversationCommands.find(command => command.name === token);
+}
+
+type OptionSet = { choices?: Record<string, unknown>; otherChoiceKey?: string };
+
+export function matchesDynamicOptionStructure(original: OptionSet, candidate: OptionSet): boolean {
+  const originalKeys = Object.keys(original.choices ?? {});
+  const candidateKeys = Object.keys(candidate.choices ?? {});
+  const hasOther = Boolean(original.otherChoiceKey && originalKeys.includes(original.otherChoiceKey));
+  return originalKeys.length > 0 && originalKeys.length === candidateKeys.length
+    && (hasOther ? Boolean(candidate.otherChoiceKey && candidateKeys.includes(candidate.otherChoiceKey))
+      : !candidate.otherChoiceKey);
 }

@@ -12,10 +12,10 @@ test("recognizes explicit regeneration instructions", () => {
   assert.equal(requestsDynamicRegeneration("Fix the answer choices"), false);
 });
 
-test("Command temporarily changes fix mode to regeneration", () => {
-  assert.equal(shouldRegenerateDynamicQuestion("fix", "Fix the code", false), false);
-  assert.equal(shouldRegenerateDynamicQuestion("fix", "Fix the code", true), true);
-  assert.equal(shouldRegenerateDynamicQuestion("generate", "", true), false);
+test("only explicit regeneration instructions change fix mode", () => {
+  assert.equal(shouldRegenerateDynamicQuestion("fix", "Fix the code"), false);
+  assert.equal(shouldRegenerateDynamicQuestion("fix", "Regenerate this question"), true);
+  assert.equal(shouldRegenerateDynamicQuestion("generate", "Regenerate this question"), false);
 });
 
 test("regeneration does not require fix instructions", () => {

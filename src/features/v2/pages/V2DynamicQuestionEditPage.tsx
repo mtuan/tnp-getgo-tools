@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, RefreshCcw, RotateCcw, Save } from "lucide-react";
+import { Check, RefreshCcw, RotateCcw, Save, X } from "lucide-react";
 import type {
   AppSettings,
   ContestQuizQuestionRecord,
@@ -23,6 +23,7 @@ import {
 } from "../../quiz-editor/domain/dynamic-question-assets";
 import { PdfExtractedImagePickerDialog } from "../../topics/pages/quiz-manager/PdfExtractedImagePickerDialog";
 import { loadV2QuestionEdit, type LoadedV2QuestionEdit } from "./load-v2-question-edit";
+import { loadDynamicReviewDraft, resetDynamicReviewDraft } from "./dynamic-review-draft";
 
 type Props = {
   locale: AppSettings["locale"];
@@ -52,15 +53,19 @@ export function V2DynamicQuestionEditPage({
   const toast = ui.useToast();
   const routeInfo = useMemo(() => v2DynamicQuestionEditRoute(route), [route]);
   const contentBase = routeInfo?.dataset === "v3" ? "/v2/topics/content-v3" : "/v2/topics/content";
+  const [loadedRoute, setLoadedRoute] = useState<string | null>(null);
   const [loaded, setLoaded] = useState<LoadedV2QuestionEdit | null>(null);
   const [draft, setDraft] = useState<ContestQuizQuestionRecord | null>(null);
   const [saving, setSaving] = useState(false);
+  const [confirmingReset, setConfirmingReset] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const [loadingQuestion, setLoadingQuestion] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [originalPreviewRevision, setOriginalPreviewRevision] = useState(0);
   const [previewImageReference, setPreviewImageReference] = useState<string | null>(null);
   const [addImagesOpen, setAddImagesOpen] = useState(false);
   const [aiDraftJobId, setAiDraftJobId] = useState<string | null>(null);
+  const [beforeAiDraft, setBeforeAiDraft] = useState<ContestQuizQuestionRecord | null>(null);
 
   useEffect(() => {
     onBusyChange?.(saving || loadingQuestion);
@@ -82,10 +87,12 @@ export function V2DynamicQuestionEditPage({
     if (!routeInfo) return;
     let active = true;
     setLoadingQuestion(true);
+    setConfirmingReset(false);
     setError(null);
     setPreviewImageReference(null);
     setAddImagesOpen(false);
     setAiDraftJobId(null);
+    setBeforeAiDraft(null);
     void loadV2QuestionEdit({
       routeInfo,
       locale,
@@ -93,21 +100,20 @@ export function V2DynamicQuestionEditPage({
       onNavigate,
       loadFailed: copy.dynamicPageLoadFailed,
       questionLabel: copy.questionLabel,
-    }).then((result) => {
+    }).then(async (result) => {
+      if (!active) return;
+      const nextDraft = await loadDynamicReviewDraft(result.record, result.quiz.sharedCode);
       if (!active) return;
       setLoaded(result);
-      setDraft(structuredClone(
-        result.record.advancedDynamic
-          ? result.record
-          : questionService.createDynamicDraft(result.record),
-      ));
+      setLoadedRoute(route);
+      setDraft(structuredClone(nextDraft));
     }).catch(() => {
       if (active) setError(copy.dynamicPageLoadFailed);
     }).finally(() => {
       if (active) setLoadingQuestion(false);
     });
     return () => { active = false; };
-  }, [copy.dynamicPageLoadFailed, copy.questionLabel, locale, onNavigate, routeInfo]);
+  }, [copy.dynamicPageLoadFailed, copy.questionLabel, locale, onNavigate, route, routeInfo]);
 
   const persistedRecord = loaded
     ? toManagerQuestion(loaded.stored) as ContestQuizQuestionRecord
@@ -154,6 +160,7 @@ export function V2DynamicQuestionEditPage({
       if (aiDraftJobId)
         await window.getgo.resolveDynamicQuestionAiJobDraft(aiDraftJobId, "saved");
       setAiDraftJobId(null);
+      setBeforeAiDraft(null);
       setLoaded((current) => current ? {
         ...current,
         stored,
@@ -173,6 +180,7 @@ export function V2DynamicQuestionEditPage({
           : copy.dynamicSavedDescription.replace("{number}", String(saved.question_no)),
         variant: "success",
       });
+      return true;
     } catch {
       setError(copy.dynamicSaveFailed);
       toast.show({ title: copy.dynamicSaveFailed, variant: "error" });
@@ -186,37 +194,32 @@ export function V2DynamicQuestionEditPage({
   );
   ui.useSaveShortcut({ enabled: dirty && !saving, onSave: () => void save() });
 
-  if (!routeInfo || error && !loaded)
+  if (!routeInfo || error && (!loaded || loadedRoute !== route))
     return <ui.ErrorFrame message={error ?? copy.dynamicPageLoadFailed} />;
-  if (!loaded || !draft)
+  if (!loaded || !draft || loadedRoute !== route)
     return <ui.PageLoading label={copy.dynamicPageLoading} />;
 
   const discard = async () => {
     try {
-      if (aiDraftJobId)
-        await window.getgo.resolveDynamicQuestionAiJobDraft(aiDraftJobId, "discarded");
-      setAiDraftJobId(null);
-      setDraft(structuredClone(initialDraft!));
+      const discarded = aiDraftJobId
+        ? await window.getgo.resolveDynamicQuestionAiJobDraft(aiDraftJobId, "discarded") : null;
+      const previousId = discarded?.input.context.previousDynamicDraftJobId;
+      const previousJob = typeof previousId === "string"
+        ? await window.getgo.getDynamicQuestionAiJob(previousId) : null;
+      setAiDraftJobId(previousJob?.draftStatus === "pending" ? previousJob.id : null);
+      setDraft(structuredClone(beforeAiDraft ?? initialDraft!));
+      setBeforeAiDraft(previousJob?.draftStatus === "pending" ? previousJob.input.question as ContestQuizQuestionRecord : null);
+      setOriginalPreviewRevision(current => current + 1);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : copy.dynamicSaveFailed);
     }
   };
   const dynamicReviewed = Boolean(draft.reviewStages?.dynamic);
   const resetDynamicCode = async () => {
-    if (!window.confirm(copy.resetDynamicCodeConfirmation)) return;
-    const { advancedDynamic: _advancedDynamic, ...staticRecord } = draft;
-    const reset = questionService.createDynamicDraft(
-      staticRecord as ContestQuizQuestionRecord,
-    );
-    const resetDraft = withQuestionStatus({
-      ...reset,
-      reviewStages: {
-        static: Boolean(reset.reviewStages?.static),
-        dynamic: false,
-      },
-    }, "pending");
-    setDraft(await formatQuestionCode(resetDraft) as ContestQuizQuestionRecord);
+    if (saving || loadingQuestion || resetting) return false;
+    setDraft(await resetDynamicReviewDraft(draft));
     setOriginalPreviewRevision((current) => current + 1);
+    return true;
   };
   const navigateQuestion = (questionId: string) => {
     if (!routeInfo || questionId === loaded.stored.id) return;
@@ -275,16 +278,26 @@ export function V2DynamicQuestionEditPage({
     setOriginalPreviewRevision((current) => current + 1);
   };
 
+  const resetAction = <ui.Button
+    variant="outline"
+    color="danger"
+    icon={<RefreshCcw size={16} />}
+    disabled={saving || loadingQuestion}
+    title={copy.resetDynamicCodeDescription}
+    aria-label={copy.resetCodeAction}
+    onClick={() => setConfirmingReset(true)}
+  >{embedded ? undefined : copy.resetCodeAction}</ui.Button>;
   const verifyAction = <ui.Button
     variant="outline"
-    color="neutral"
-    className={`dynamic-review-action${dynamicReviewed ? " is-reviewed" : ""}`}
-    icon={<Check />}
+    color={dynamicReviewed ? "success" : "neutral"}
+    icon={<Check size={16} />}
     loading={saving}
     disabled={saving}
     title={dynamicReviewed ? copy.unverifyDynamicQuestion : copy.verifyDynamicQuestion}
+    aria-label={dynamicReviewed ? copy.unverifyDynamicQuestion : copy.verifyDynamicQuestion}
+    aria-pressed={dynamicReviewed}
     onClick={() => void persist(!dynamicReviewed, false)}
-  >{dynamicReviewed ? copy.verifiedAction : copy.verifyAction}</ui.Button>;
+  >{embedded ? undefined : dynamicReviewed ? copy.verifiedAction : copy.verifyAction}</ui.Button>;
   const questionNavigation = <ui.QuestionNavigator
     value={loaded.stored.id}
     items={loaded.navigationItems ?? []}
@@ -304,44 +317,47 @@ export function V2DynamicQuestionEditPage({
     />}
     {error && <ui.ErrorFrame message={error} />}
     <AdvancedQuestionEditor
-      key={loaded.stored.id}
+      key={`${loaded.manifestPath}:${loaded.stored.id}`}
       aiRoute={route}
       layout="comparison"
       originalPreviewRevision={originalPreviewRevision}
       codeRevision={originalPreviewRevision}
       aiPromptless
-      aiLeadingActions={<ui.Button
-        variant="outline"
-        color="danger"
-        icon={<RefreshCcw />}
-        disabled={saving || loadingQuestion}
-        title={copy.resetDynamicCodeDescription}
-        onClick={() => void resetDynamicCode()}
-      >{copy.resetCodeAction}</ui.Button>}
+      aiConversationDefaultOpen={embedded}
+      aiConversationExclusive={embedded}
+      aiReviewActions={{
+        reset: resetDynamicCode,
+        verify: async () => Boolean(await persist(true, false)),
+      }}
+      aiLeadingActions={embedded ? undefined : resetAction}
       aiTrailingActions={<>
+        {embedded && resetAction}
         {embedded && verifyAction}
-        <ui.Button
-          variant="outline"
+        {(embedded || !aiDraftJobId) && <ui.Button
+          variant={embedded ? "icon" : "outline"}
           color="neutral"
-          icon={<RotateCcw />}
+          icon={embedded ? <X size={16} /> : <RotateCcw />}
           disabled={!dirty || saving}
           title={copy.discardDynamicEdit}
+          aria-label={copy.discardDynamicEdit}
           onClick={() => void discard()}
-        >{copy.discardAction}</ui.Button>
+        >{embedded ? undefined : copy.discardAction}</ui.Button>}
         <ui.Button
-          variant="solid"
+          variant={embedded ? "icon" : "solid"}
           color="primary"
-          icon={<Save />}
+          icon={<Save size={16} />}
           loading={saving}
           disabled={!dirty || saving}
           title={copy.saveDynamicEdit}
+          aria-label={copy.saveDynamicEdit}
           onClick={() => void save()}
-        >{copy.saveAction}</ui.Button>
+        >{embedded ? undefined : copy.saveAction}</ui.Button>
       </>}
       record={draft}
       path={`${loaded.manifestPath}/questions/${loaded.stored.id}`}
       manifestPath={loaded.manifestPath}
       context={{
+        previousDynamicDraftJobId: aiDraftJobId,
         topicId: routeInfo.topicId,
         quizId: routeInfo.quizId,
         title: loaded.quiz.title,
@@ -365,11 +381,39 @@ export function V2DynamicQuestionEditPage({
           dynamic: false,
         },
       }, "pending"))}
-      onAiDraftJobChange={setAiDraftJobId}
+      onDiscardAiDraft={aiDraftJobId && !saving ? discard : undefined}
+      onAiDraftJobChange={(id, previous) => {
+        setAiDraftJobId(id);
+        setBeforeAiDraft(previous);
+      }}
       onSave={() => void save()}
       onPreviewImageClick={setPreviewImageReference}
       onAddQuestionImages={() => setAddImagesOpen(true)}
     />
+    {confirmingReset && <ui.DialogFrame
+      presentation="modal"
+      title={copy.resetCodeAction}
+      busy={resetting}
+      error={null}
+      cancelLabel={copy.cancelEdit}
+      submitLabel={copy.resetCodeAction}
+      submitColor="danger"
+      onClose={() => setConfirmingReset(false)}
+      onSubmit={async event => {
+        event.preventDefault();
+        if (resetting) return;
+        const reset = resetDynamicCode();
+        setResetting(true);
+        try {
+          if (await reset) setConfirmingReset(false);
+        } catch (cause) {
+          setConfirmingReset(false);
+          setError(cause instanceof Error ? cause.message : String(cause));
+        } finally {
+          setResetting(false);
+        }
+      }}
+    ><p>{copy.resetDynamicCodeConfirmation}</p></ui.DialogFrame>}
     {(previewImageReference || addImagesOpen) && <PdfExtractedImagePickerDialog
       manifestPath={loaded.manifestPath}
       {...(previewImageReference

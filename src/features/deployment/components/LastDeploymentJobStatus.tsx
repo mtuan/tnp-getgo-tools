@@ -1,19 +1,8 @@
 import type { AppSettings, BackgroundJob } from "../../../shared/domain/models";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
+import { relativeTime } from "../../../shared/domain/relative-time";
 import { jobStatusLabel } from "../../jobs/components/JobStatusBadge";
-
-function relativeTime(value: string, locale: AppSettings["locale"]): string {
-  const elapsedSeconds = Math.round((new Date(value).getTime() - Date.now()) / 1_000);
-  const absoluteSeconds = Math.abs(elapsedSeconds);
-  const formatter = new Intl.RelativeTimeFormat(locale === "vi" ? "vi" : "en", { numeric: "auto" });
-  if (absoluteSeconds < 60) return formatter.format(elapsedSeconds, "second");
-  if (absoluteSeconds < 3_600) return formatter.format(Math.round(elapsedSeconds / 60), "minute");
-  if (absoluteSeconds < 86_400) return formatter.format(Math.round(elapsedSeconds / 3_600), "hour");
-  if (absoluteSeconds < 2_592_000) return formatter.format(Math.round(elapsedSeconds / 86_400), "day");
-  if (absoluteSeconds < 31_536_000) return formatter.format(Math.round(elapsedSeconds / 2_592_000), "month");
-  return formatter.format(Math.round(elapsedSeconds / 31_536_000), "year");
-}
 
 function duration(value: number, locale: AppSettings["locale"]): string {
   const seconds = Math.max(0, Math.round(value / 1_000));

@@ -1,5 +1,5 @@
 import { staticAnswerType } from "./answer-types.js";
-import { displayQuestionValue } from "./question-value-display.js";
+import { choiceDisplayValue, displayQuestionValue } from "./question-value-display.js";
 import { parseMathText } from "@tnp/getgo-logics/quiz-builder";
 
 type ChoiceFormatter = (answer: object, value: unknown) => unknown;
@@ -86,13 +86,15 @@ function comparableAnswer(
   );
   const choices = answer.choices
     ? Object.fromEntries(
-        Object.entries(answer.choices).map(([label, value]) => [
-          label,
-          normalizedValue(
-            label === answer.otherChoiceKey ? value : formatChoice(answer, value),
+        Object.entries(answer.choices).map(([label, value]) => {
+          const otherChoice = label === answer.otherChoiceKey;
+          const displayed = choiceDisplayValue(otherChoice ? value : formatChoice(answer, value),
+            otherChoice ? undefined : answer.unit);
+          return [label, normalizedValue(
+            displayed.trailingUnit ? { value: displayed.value, unit: displayed.trailingUnit } : displayed.value,
             normalizeText,
-          ),
-        ]),
+          )];
+        }),
       )
     : undefined;
   return {
@@ -103,7 +105,7 @@ function comparableAnswer(
     ...(type === "multiple_answer"
       ? { separator: answer.separator || ";" }
       : {}),
-    ...(answer.unit ? { unit: normalizeText(answer.unit) } : {}),
+    ...(answer.unit && !Object.keys(choices ?? {}).length ? { unit: normalizeText(answer.unit) } : {}),
     ...(answer.solutionRequired === true ? { solutionRequired: true } : {}),
     ...(answer.inputs ? { inputs: normalizedValue(answer.inputs, normalizeText) } : {}),
   };

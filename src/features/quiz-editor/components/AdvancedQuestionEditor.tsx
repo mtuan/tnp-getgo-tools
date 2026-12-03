@@ -1,3 +1,4 @@
+import { readPreference, writePreference } from "../../../shared/ui/preferences";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, Copy, History, ImagePlus, RotateCcw, Zap } from "lucide-react";
 import { QuizTsService } from "@tnp/getgo-logics/authoring";
@@ -13,6 +14,7 @@ import { Button } from "../../../shared/ui/Button";
 import { Panel } from "../../../shared/ui/Panel";
 import {
   QuestionPreview,
+  QuestionReviewPreview,
   questionText as text,
   type RuntimeQuestion,
 } from "../../../shared/ui/QuestionPreview";
@@ -163,10 +165,14 @@ export function AdvancedQuestionEditor({
   originalPreviewRevision = 0,
   codeRevision = 0,
   aiPromptless = false,
+  aiConversationDefaultOpen = false,
+  aiConversationExclusive = false,
   aiLeadingActions,
   aiTrailingActions,
   aiRoute,
   onAiDraftJobChange,
+  onDiscardAiDraft,
+  aiReviewActions,
 }: {
   record: ContestQuizQuestionRecord;
   path: string;
@@ -184,11 +190,16 @@ export function AdvancedQuestionEditor({
   originalPreviewRevision?: number;
   codeRevision?: number;
   aiPromptless?: boolean;
+  aiConversationDefaultOpen?: boolean;
+  aiConversationExclusive?: boolean;
   aiLeadingActions?: ReactNode;
   aiTrailingActions?: ReactNode;
   aiRoute?: string;
-  onAiDraftJobChange?(jobId: string): void;
+  onDiscardAiDraft?(): Promise<void>;
+  aiReviewActions?: { reset(): Promise<boolean>; verify(): Promise<boolean> };
+  onAiDraftJobChange?(jobId: string, previous: ContestQuizQuestionRecord): void;
 }) {
+  const Preview = layout === "comparison" ? QuestionReviewPreview : QuestionPreview;
   const compareCopy = (locale === "vi" ? vi : en).quizCompare;
   const [errors, setErrors] = useState<GenerationErrorDetail[]>([]);
   const [errorSourceKey, setErrorSourceKey] = useState<string | null>(null);
@@ -227,6 +238,14 @@ export function AdvancedQuestionEditor({
     latestRecordRef.current = record;
     pendingDynamicChangeRef.current = false;
   }
+  const aiToggleKey = `dynamic-ai-open:${new URL(aiRoute ?? "", "app://getgo").pathname}`;
+  const [aiConversationOpen, setAiConversationOpen] = useState<boolean>(() => aiPromptless && readPreference<boolean>(aiToggleKey, aiConversationDefaultOpen));
+  const toggleAiConversation = () => {
+    const next = !aiConversationOpen;
+    writePreference(aiToggleKey, next);
+    setAiConversationOpen(next);
+  };
+  const [aiConversationTarget, setAiConversationTarget] = useState<HTMLDivElement | null>(null);
   const [aiHistoryOpen, setAiHistoryOpen] = useState(false);
   const [comparisonOpen, setComparisonOpen] = useState(false);
   const [copiedPanel, setCopiedPanel] = useState<string | null>(null);
@@ -515,8 +534,15 @@ export function AdvancedQuestionEditor({
     };
   });
   const applyAiChanges = (next: ContestQuizQuestionRecord) => {
+    if (signatureSyncTimerRef.current !== null) {
+      window.clearTimeout(signatureSyncTimerRef.current);
+      signatureSyncTimerRef.current = null;
+    }
+    editedSignatureSourcesRef.current.clear();
+    const codeChanged = generatorSourceKey(latestRecordRef.current) !== generatorSourceKey(next);
     latestRecordRef.current = next;
     pendingDynamicChangeRef.current = true;
+    if (codeChanged) setEditorRepairRevision(current => current + 1);
     onChange(next);
     void generate(true);
   };
@@ -525,8 +551,7 @@ export function AdvancedQuestionEditor({
       record={record}
       context={context}
       locale={locale}
-      manifestPath={manifestPath}
-      supportedLanguages={supportedLanguages}
+      quizSharedCode={quizSharedCode}
       diagnostics={errors.map((error) => error.summary)}
       hasGeneratedExplanation={Boolean(
         text(preview.question.explanation?.en).trim() ||
@@ -536,126 +561,139 @@ export function AdvancedQuestionEditor({
       onHistoryOpen={() => setAiHistoryOpen(true)}
       onDraftJobChange={onAiDraftJobChange}
       promptless={aiPromptless}
+      conversation={aiPromptless ? { open: aiConversationOpen, target: aiConversationTarget, exclusive: aiConversationExclusive,
+        toggle: toggleAiConversation, discardDraft: onDiscardAiDraft, reviewActions: aiReviewActions } : undefined}
       leadingActions={aiLeadingActions}
       trailingActions={aiTrailingActions}
       route={aiRoute ?? ""}
     />
   );
+  const codeEditors = editorFields.map((field) => (
+    <ui.AccordionSection
+      preferenceKey={`dynamic-question:${record.question_no}:${field.id}`}
+      className="advanced-question-editor-panel"
+      title={panelCopy[field.id].title}
+      description={panelCopy[field.id].description}
+      key={field.id}
+      actionsAlwaysVisible={layout !== "comparison"}
+      actions={layout !== "comparison" ? (
+        <span className="button-group">
+          <Button
+            variant="icon"
+            title={field.hasLeakedEditorEnvelope ? "Repair corrupted editor code" : "Reload editor from saved code"}
+            aria-label={`Repair ${panelCopy[field.id].title} code`}
+            icon={<RotateCcw size={16} />}
+            onClick={() => {
+                updateField(field.key, field.repairedValue);
+                setEditorRepairRevision((current) => current + 1);
+                toast.show({
+                  title: "Editor code repaired",
+                  description: `${panelCopy[field.id].title} was restored.`,
+                  variant: "success",
+                });
+            }}
+          />
+          <Button
+            variant="icon"
+            title={copiedPanel === field.id ? "Copied" : "Copy editable code"}
+            aria-label={copiedPanel === field.id ? "Editable code copied" : `Copy ${panelCopy[field.id].title} editable code`}
+            icon={copiedPanel === field.id ? <Check size={16} /> : <Copy size={16} />}
+            onClick={() => {
+              void window.getgo.copyText(field.editableCode).then(() => {
+                setCopiedPanel(field.id);
+                window.setTimeout(
+                  () => setCopiedPanel((current) => current === field.id ? null : current),
+                  1400,
+                );
+              }).catch((cause: unknown) => {
+                toast.show({
+                  title: "Could not copy code",
+                  description: cause instanceof Error ? cause.message : String(cause),
+                  variant: "error",
+                });
+              });
+            }}
+          />
+        </span>
+      ) : undefined}
+      expanded={expandedCodePanels.has(field.id)}
+      onExpandedChange={(expanded) =>
+        setExpandedCodePanels((current) => {
+          const next = new Set(current);
+          if (expanded) next.add(field.id);
+          else next.delete(field.id);
+          return next;
+        })
+      }
+    >
+      <div className="question-code-workspace">
+        <QuizCodeEditor
+          key={`${path}.${field.id}.${editorRepairRevision}.${codeRevision}`}
+          value={field.value}
+          path={`${path}.${field.id}.ts`}
+          autoHeight
+          minHeight={120}
+          visibleLineRange={{
+            startLineNumber: 1,
+            endLineNumber: field.lineCount,
+          }}
+          editableLineRange={field.editableLineRange}
+          extraLib={field.extraLib}
+          modelContext={field.modelContext}
+          modelContextSuffix={field.modelContextSuffix}
+          relativeLineNumbers
+          onChange={(value) => updateField(
+            field.key,
+            field.id === "origin"
+              ? originParamsValueFromEditor(value)
+              : value,
+          )}
+          onBlur={field.onBlur}
+          onSave={onSave}
+          onValidate={
+            field.id === "question"
+              ? (markers) =>
+                  setErrors(
+                    markers
+                      .filter((marker) => marker.severity === 8)
+                      .map((marker) => {
+                        const location = `${marker.startLineNumber}:${marker.startColumn}`;
+                        return {
+                          summary: `TypeScript [TS${marker.code}] ${location} — ${marker.message}`,
+                          detail: [
+                            "Name: TypeScript diagnostic",
+                            `Code: TS${marker.code}`,
+                            `Location: ${location}`,
+                            `Message: ${marker.message}`,
+                          ].join("\n"),
+                        };
+                      }),
+                  )
+              : undefined
+          }
+        />
+      </div>
+    </ui.AccordionSection>
+  ));
   return (
     <>
       <div
-        className={`advanced-question-layout${layout === "comparison" ? " is-comparison-layout" : ""}`}
+        className={`advanced-question-layout${layout === "comparison" ? " is-comparison-layout" : ""}${aiConversationOpen ? (aiConversationExclusive ? " is-ai-view" : " has-ai-conversation") : ""}`}
       >
-        <div className="advanced-question-editors">
-          {aiGenerator}
-          {editorFields.map((field) => (
-            <ui.AccordionSection
-              preferenceKey={`dynamic-question:${record.question_no}:${field.id}`}
-              className="advanced-question-editor-panel"
-              title={panelCopy[field.id].title}
-              description={panelCopy[field.id].description}
-              key={field.id}
-              actionsAlwaysVisible={layout !== "comparison"}
-              actions={layout !== "comparison" ? (
-                <span className="button-group">
-                  <Button
-                    variant="icon"
-                    title={field.hasLeakedEditorEnvelope ? "Repair corrupted editor code" : "Reload editor from saved code"}
-                    aria-label={`Repair ${panelCopy[field.id].title} code`}
-                    icon={<RotateCcw size={16} />}
-                    onClick={() => {
-                        updateField(field.key, field.repairedValue);
-                        setEditorRepairRevision((current) => current + 1);
-                        toast.show({
-                          title: "Editor code repaired",
-                          description: `${panelCopy[field.id].title} was restored.`,
-                          variant: "success",
-                        });
-                    }}
-                  />
-                  <Button
-                    variant="icon"
-                    title={copiedPanel === field.id ? "Copied" : "Copy editable code"}
-                    aria-label={copiedPanel === field.id ? "Editable code copied" : `Copy ${panelCopy[field.id].title} editable code`}
-                    icon={copiedPanel === field.id ? <Check size={16} /> : <Copy size={16} />}
-                    onClick={() => {
-                      void window.getgo.copyText(field.editableCode).then(() => {
-                        setCopiedPanel(field.id);
-                        window.setTimeout(
-                          () => setCopiedPanel((current) => current === field.id ? null : current),
-                          1400,
-                        );
-                      }).catch((cause: unknown) => {
-                        toast.show({
-                          title: "Could not copy code",
-                          description: cause instanceof Error ? cause.message : String(cause),
-                          variant: "error",
-                        });
-                      });
-                    }}
-                  />
-                </span>
-              ) : undefined}
-              expanded={expandedCodePanels.has(field.id)}
-              onExpandedChange={(expanded) =>
-                setExpandedCodePanels((current) => {
-                  const next = new Set(current);
-                  if (expanded) next.add(field.id);
-                  else next.delete(field.id);
-                  return next;
-                })
-              }
-            >
-              <div className="question-code-workspace">
-                <QuizCodeEditor
-                  key={`${path}.${field.id}.${editorRepairRevision}.${codeRevision}`}
-                  value={field.value}
-                  path={`${path}.${field.id}.ts`}
-                  autoHeight
-                  minHeight={120}
-                  visibleLineRange={{
-                    startLineNumber: 1,
-                    endLineNumber: field.lineCount,
-                  }}
-                  editableLineRange={field.editableLineRange}
-                  extraLib={field.extraLib}
-                  modelContext={field.modelContext}
-                  modelContextSuffix={field.modelContextSuffix}
-                  relativeLineNumbers
-                  onChange={(value) => updateField(
-                    field.key,
-                    field.id === "origin"
-                      ? originParamsValueFromEditor(value)
-                      : value,
-                  )}
-                  onBlur={field.onBlur}
-                  onSave={onSave}
-                  onValidate={
-                    field.id === "question"
-                      ? (markers) =>
-                          setErrors(
-                            markers
-                              .filter((marker) => marker.severity === 8)
-                              .map((marker) => {
-                                const location = `${marker.startLineNumber}:${marker.startColumn}`;
-                                return {
-                                  summary: `TypeScript [TS${marker.code}] ${location} — ${marker.message}`,
-                                  detail: [
-                                    "Name: TypeScript diagnostic",
-                                    `Code: TS${marker.code}`,
-                                    `Location: ${location}`,
-                                    `Message: ${marker.message}`,
-                                  ].join("\n"),
-                                };
-                              }),
-                          )
-                      : undefined
-                  }
-                />
-              </div>
-            </ui.AccordionSection>
-          ))}
-        </div>
+        {aiConversationExclusive ? (
+          <div className="advanced-question-workspace">
+            {aiGenerator}
+            {aiConversationOpen
+              ? <div className="advanced-question-conversation" ref={setAiConversationTarget} />
+              : <div className="advanced-question-editors">{codeEditors}</div>}
+          </div>
+        ) : (
+          <div className="advanced-question-editors">
+            {aiGenerator}
+            {codeEditors}
+          </div>
+        )}
+        {!aiConversationExclusive && aiConversationOpen && <div className="advanced-question-conversation" ref={setAiConversationTarget} />}
         <div className="advanced-question-sidebar">
           <Panel
             className="question-preview-panel"
@@ -704,8 +742,10 @@ export function AdvancedQuestionEditor({
           >
             {record.dynamicValidation?.status === "error" &&
               <ui.ErrorFrame message={record.dynamicValidation.diagnostics.join("\n")} />}
-            <QuestionPreview
+            <Preview
               question={preview.question}
+              supportedLanguages={supportedLanguages}
+              locale={locale}
               params={preview.params}
               generationPerformance={previewPerformance}
               manifestPath={manifestPath}
@@ -730,8 +770,9 @@ export function AdvancedQuestionEditor({
         </div>
         {layout === "comparison" && <div className="advanced-question-static-sidebar">
           <Panel className="question-preview-panel" title={compareCopy.staticPanel}>
-            <QuestionPreview
+            <QuestionReviewPreview
               question={staticQuestion}
+              locale={locale}
               manifestPath={manifestPath}
               supportedLanguages={supportedLanguages}
             />

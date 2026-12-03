@@ -9,10 +9,9 @@ export function requestsDynamicRegeneration(instructions: string): boolean {
 export function shouldRegenerateDynamicQuestion(
   mode: DynamicAiMode,
   instructions: string,
-  commandHeld: boolean,
 ): boolean {
   return mode === "fix"
-    && (commandHeld || requestsDynamicRegeneration(instructions));
+    && requestsDynamicRegeneration(instructions);
 }
 
 export function requiresDynamicFixInstructions(

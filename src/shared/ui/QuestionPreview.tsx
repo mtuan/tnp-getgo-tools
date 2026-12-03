@@ -5,7 +5,7 @@ import {
   formatAuthoringChoice,
   type RuntimeQuestion,
 } from "../../features/quiz-editor/components/question-service";
-import { displayQuestionValue } from "../../features/quiz-editor/domain/question-value-display";
+import { choiceDisplayValue, displayQuestionValue } from "../../features/quiz-editor/domain/question-value-display";
 import { MathText } from "./MathText";
 import { localizedPreviewText } from "./question-preview-language";
 import type { GenerationPerformance } from "../../features/quiz-editor/domain/generation-performance";
@@ -630,6 +630,9 @@ function QuestionPreviewContent({
               const editableChoice = Boolean(editor && !imageChoice && !inlineImageChoice && (editor.canEditChoice?.(label, value) ?? true));
               const showChoiceMenu = Boolean(editor && (imageChoice || editor.allowChoiceStateChanges !== false));
               const canPickChoiceImage = imageChoice || (!otherChoice && editor?.allowChoiceStateChanges !== false);
+              const choiceValue = otherChoice ? value : formatAuthoringChoice(question.answer, value);
+              const unit = otherChoice ? undefined : question.answer.unit;
+              const displayChoice = choiceDisplayValue(choiceValue, unit);
               return (
               <div
                 className={[correct.includes(label) ? "is-correct" : "", otherChoice ? "is-other-choice" : ""].filter(Boolean).join(" ")}
@@ -637,13 +640,13 @@ function QuestionPreviewContent({
               >
                 <b>{label}.</b>
                 <div className="question-preview-choice-value">{editableChoice ? <InlineEditableText
-                  value={questionText(label === question.answer.otherChoiceKey ? value : formatAuthoringChoice(question.answer, value))}
+                  value={questionText(choiceValue)}
                   label={editor!.labels.choiceLabel.replace("{label}", label)}
                   onChange={(next) => editor!.onChoiceChange(label, next)}
                 /> : <>
-                  <PreviewValue manifestPath={manifestPath} value={label === question.answer.otherChoiceKey ? value : formatAuthoringChoice(question.answer, value)} alt={`Choice ${label}`} onImageClick={onImageClick} imageActionLabel={imageActionLabel} />
-                  {question.answer.unit && label !== question.answer.otherChoiceKey ? ` ${question.answer.unit}` : ""}
-                </>}{editor && question.answer.unit && label !== question.answer.otherChoiceKey && <span className="question-preview-choice-unit"> {String(question.answer.unit)}</span>}</div>
+                  <PreviewValue manifestPath={manifestPath} value={displayChoice.value} alt={`Choice ${label}`} onImageClick={onImageClick} imageActionLabel={imageActionLabel} />
+                  {displayChoice.trailingUnit ? ` ${displayChoice.trailingUnit}` : ""}
+                </>}{editableChoice && unit && <span className="question-preview-choice-unit"> {String(unit)}</span>}</div>
                 {showChoiceMenu && editor && <ActionMenu
                   iconOnly
                   variant="icon"
@@ -726,4 +729,8 @@ export function QuestionPreview(props: QuestionPreviewProps) {
       <QuestionPreviewContent {...props} supportedLanguages={supportedLanguages} />
     </QuestionPreviewErrorBoundary>
   );
+}
+
+export function QuestionReviewPreview(props: Omit<QuestionPreviewProps, "choiceLayout" | "density">) {
+  return <QuestionPreview {...props} choiceLayout="horizontal" density="compact" />;
 }

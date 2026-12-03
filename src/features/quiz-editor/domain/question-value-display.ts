@@ -1,3 +1,5 @@
+import { inlineImageAssetReferences } from "../../../shared/domain/inline-image-asset.js"
+
 interface FractionLike {
   $type?: unknown
   n: number
@@ -31,4 +33,14 @@ export function displayQuestionValue(value: unknown): string {
   const fraction = fractionParts(value)
   if (fraction) return mixedFraction(fraction.n, fraction.d)
   return String(value ?? "")
+}
+
+export function choiceDisplayValue(value: unknown, unit?: string): { value: unknown; trailingUnit?: string } {
+  if (!unit) return { value }
+  if (typeof value === "number" || (typeof value === "string"
+    && !value.startsWith("asset:") && !value.startsWith("data:image/")
+    && inlineImageAssetReferences(value).length === 0)) {
+    return { value: `${displayQuestionValue(value)} ${unit}` }
+  }
+  return { value, trailingUnit: unit }
 }

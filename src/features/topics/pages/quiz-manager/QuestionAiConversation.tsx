@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import type { DynamicQuestionAiJob, StaticQuestionAnswerResult, ContestQuizQuestionRecord } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
+import { ConversationTurn } from "../../../ai/components/ConversationTurn";
 import { applyAiAnswer } from "../../../quiz-editor/domain/apply-ai-answer";
 import { questionService } from "../../../quiz-editor/components/question-service";
 import en from "../../../../shared/localization/en.json";
@@ -27,25 +28,22 @@ export function QuestionAiConversation({ locale, jobs, children, manifestPath, s
         try { proposed = applyAiAnswer(structuredClone(job.input.question) as ContestQuizQuestionRecord, result); }
         catch (cause) { proposalError = cause instanceof Error ? cause.message : String(cause); }
       }
-      return <section key={job.id} className="question-ai-turn">
-        <div className="question-ai-user">
+      return <ConversationTurn key={job.id} request={<>
           {Array.isArray(job.input.context.attachedImages) && <div className="question-ai-attachments">{job.input.context.attachedImages.filter((value): value is string => typeof value === "string" && value.startsWith("data:image/")).map((source, index) => <ui.Image key={index} src={source} alt={copy.aiRequestComment} />)}</div>}
           <p>{job.input.instructions || [job.input.solveQuestion && copy.aiSolveQuestion, job.input.updateText && copy.aiUpdateText, job.input.fixImages && copy.aiFixImages].filter(Boolean).join(" · ") || copy.aiRequestNoComment}</p>
           <time>{new Date(job.createdAt).toLocaleTimeString(locale === "vi" ? "vi-VN" : "en-US", { hour: "2-digit", minute: "2-digit" })}</time>
-        </div>
-        <div className="question-ai-assistant">
+        </>}>
         {pending ? <div className="question-ai-progress" role="status" aria-live="polite">
           <span className="mini-spinner" aria-hidden="true" />
           <span>{job.status === "queued" ? copy.aiConversationQueued : copy.aiConversationWorking}</span>
         </div> : job.status === "cancelled" ? <p role="status">{copy.aiConversationStopped}</p>
           : job.error ? <ui.ErrorFrame message={job.error} detailsLabel={copy.aiErrorDetails} /> : <p>{response || copy.aiResponseReceived}</p>}
         {proposed && <details><summary>{copy.aiConversationProposal}</summary>
-          <ui.QuestionPreview question={questionService.loadStatic(proposed).question} manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale} density="compact" />
+          <ui.QuestionReviewPreview question={questionService.loadStatic(proposed).question} manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale} />
         </details>}
         {proposalError && <ui.ErrorFrame message={proposalError} detailsLabel={copy.aiErrorDetails} />}
         {result && <details><summary>{copy.aiResponseJson}</summary><pre>{JSON.stringify(result, null, 2)}</pre></details>}
-        </div>
-      </section>;
+      </ConversationTurn>;
     })}
     {children}
     <div ref={end} />

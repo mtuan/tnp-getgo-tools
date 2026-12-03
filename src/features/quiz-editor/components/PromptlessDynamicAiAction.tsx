@@ -12,17 +12,15 @@ export type PromptlessDynamicAiCopy = {
   fixPlaceholder: string;
   fixAction: string;
   regenerateAction: string;
-  regenerateHint: string;
   cancel: string;
   lastResult: string;
 };
 
-export function PromptlessDynamicAiAction({ locale, commandHeld, instructions,
+export function PromptlessDynamicAiAction({ locale, instructions,
   onInstructionsChange, onFix, onRegenerate, hasLastResult, onLastResult, staticQuestion = false, disabled = false }: {
   locale: AppSettings["locale"];
   staticQuestion?: boolean;
   disabled?: boolean;
-  commandHeld: boolean;
   instructions: string;
   onInstructionsChange(value: string): void;
   onFix(): void;
@@ -38,17 +36,12 @@ export function PromptlessDynamicAiAction({ locale, commandHeld, instructions,
     fixPlaceholder: staticQuestion ? localized.aiStaticPlaceholder : localized.aiFixPlaceholder,
     fixAction: staticQuestion ? localized.aiStaticFixAction : localized.aiFixAction,
     regenerateAction: localized.aiRegenerateAction,
-    regenerateHint: localized.aiRegenerateHint,
     cancel: localized.aiCancel,
     lastResult: localized.lastAiResult,
   };
   return <ui.Popover label={copy.fixTitle} className="dynamic-ai-action-popover" width={380}
     trigger={(props) => <ui.Button {...props} icon={<Sparkles size={15} />} type="button" variant="solid" disabled={disabled}
-      onClick={(event) => {
-        if (event.metaKey || commandHeld) onRegenerate();
-        else props.onClick();
-      }}
-    >{commandHeld ? copy.regenerateAction : copy.action}</ui.Button>}
+    >{copy.action}</ui.Button>}
   >{({ close }) => {
     const submit = (event: FormEvent) => {
       event.preventDefault();
@@ -70,13 +63,16 @@ export function PromptlessDynamicAiAction({ locale, commandHeld, instructions,
         autoFocus
         onChange={(_name, value) => onInstructionsChange(String(value ?? ""))}
       />
-      <small>{copy.regenerateHint}</small>
       <div className="dynamic-ai-action-popover-actions">
         {hasLastResult && <ui.Button className="dynamic-ai-last-result" type="button" variant="outline" color="neutral" icon={<History size={15} />} onClick={() => {
           close();
           onLastResult();
         }}>{copy.lastResult}</ui.Button>}
         <ui.Button type="button" variant="outline" color="neutral" onClick={() => close(true)}>{copy.cancel}</ui.Button>
+        <ui.Button type="button" variant="outline" icon={<Sparkles size={15} />} onClick={() => {
+          close();
+          onRegenerate();
+        }}>{copy.regenerateAction}</ui.Button>
         <ui.Button type="submit" variant="solid" icon={<Wrench size={15} />} disabled={!instructions.trim()}>{copy.fixAction}</ui.Button>
       </div>
     </form>;

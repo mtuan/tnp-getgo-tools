@@ -5,7 +5,7 @@ import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
 import * as ui from "../../../shared/ui";
 import { confirmContentSafetyReview } from "../../content-safety/components/confirm-content-safety-review";
-import { DynamicQuestionAiProcessing, QuestionAiResultDialog, useAiCommandModifier } from "../../quiz-editor/components/QuestionAiControls";
+import { DynamicQuestionAiProcessing, QuestionAiResultDialog } from "../../quiz-editor/components/QuestionAiControls";
 import { PromptlessDynamicAiAction } from "../../quiz-editor/components/PromptlessDynamicAiAction";
 import { applyAiAnswer } from "../../quiz-editor/domain/apply-ai-answer";
 import { StaticQuestionComparisonEditor } from "../../quiz-editor/components/StaticQuestionComparisonEditor";
@@ -38,7 +38,6 @@ export function V2StaticQuestionEditPage({ locale, route, onNavigate, onBackActi
   const [instructions, setInstructions] = useState("");
   const [aiBusy, setAiBusy] = useState(false);
   const [aiJob, setAiJob] = useState<{ route: string; id: string } | null>(null);
-  const [commandHeld] = useAiCommandModifier();
   const [lastAiResult, setLastAiResult] = useState<DynamicQuestionAiJob | null>(null);
   const [lastResultOpen, setLastResultOpen] = useState(false);
   const [activeJob, setActiveJob] = useState<DynamicQuestionAiJob | null>(null);
@@ -325,7 +324,7 @@ export function V2StaticQuestionEditPage({ locale, route, onNavigate, onBackActi
             : <div className="ai-generator-input-row">
               <span className="ai-generator-action-group">
                 <PromptlessDynamicAiAction locale={locale} staticQuestion disabled={saving || loadingQuestion}
-                  commandHeld={commandHeld} instructions={instructions} onInstructionsChange={setInstructions}
+                  instructions={instructions} onInstructionsChange={setInstructions}
                   onFix={() => void requestAi(false)} onRegenerate={() => void requestAi(true)}
                   hasLastResult={Boolean(lastAiResult)} onLastResult={() => setLastResultOpen(true)} />
               </span>

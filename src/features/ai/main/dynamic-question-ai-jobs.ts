@@ -69,7 +69,7 @@ export class DynamicQuestionAiJobManager {
   private async load() {
     try {
       const stored = JSON.parse(await fs.readFile(this.filePath, "utf8")) as StoredState;
-      this.jobs = Array.isArray(stored.jobs) ? stored.jobs.slice(0, 50).map((job) =>
+      this.jobs = Array.isArray(stored.jobs) ? stored.jobs.map((job) =>
         ["queued", "running"].includes(job.status)
           ? { ...job, status: "queued" as const, startedAt: undefined, finishedAt: undefined }
           : job
@@ -96,7 +96,21 @@ export class DynamicQuestionAiJobManager {
   }
 
   private async persist() {
-    const contents = JSON.stringify({ jobs: this.jobs.slice(0, 50) }, null, 2);
+    const retained = new Set(this.jobs.slice(0, 50).map(job => job.id));
+    const byId = new Map(this.jobs.map(job => [job.id, job]));
+    for (const job of this.jobs) {
+      if (job.input.context.dynamicCodeConversation !== true
+        || !(job.draftStatus === "pending" || ["queued", "running", "paused"].includes(job.status))) continue;
+      let current: DynamicQuestionAiJob | undefined = job;
+      const visited = new Set<string>();
+      while (current && !visited.has(current.id)) {
+        retained.add(current.id);
+        visited.add(current.id);
+        const previous: unknown = current.input.context.previousDynamicDraftJobId;
+        current = typeof previous === "string" ? byId.get(previous) : undefined;
+      }
+    }
+    const contents = JSON.stringify({ jobs: this.jobs.filter(job => retained.has(job.id)) }, null, 2);
     this.persistChain = this.persistChain.then(async () => {
       await fs.mkdir(this.userDataPath, { recursive: true });
       await fs.writeFile(this.filePath, contents, "utf8");
@@ -127,11 +141,23 @@ export class DynamicQuestionAiJobManager {
     const resolved = structuredClone(job);
     const related = this.jobs.filter(item => item.input.route === job.input.route
       && item.input.manifestPath === job.input.manifestPath);
-    for (const item of related) {
-      item.status = item.status === "running" || item.status === "queued" ? "cancelled" : item.status;
-      this.runtimes.get(item.id)?.();
+    if (resolution === "discarded" && job.input.context.dynamicCodeConversation === true) {
+      const previous = related.find(item => item.id === job.input.context.previousDynamicDraftJobId
+        && item.status === "completed" && item.draftStatus === "superseded");
+      if (previous) previous.draftStatus = "pending";
+      await this.persist();
+      return resolved;
     }
-    this.jobs = this.jobs.filter(item => !related.includes(item));
+    for (const item of related) {
+      if (["running", "queued", "paused"].includes(item.status)) {
+        item.status = "cancelled";
+        item.finishedAt = new Date().toISOString();
+        this.runtimes.get(item.id)?.();
+      }
+      if (item.draftStatus === "pending") item.draftStatus = "superseded";
+    }
+    if (resolution === "discarded")
+      this.jobs = this.jobs.filter(item => item.draftStatus === "saved" || !related.includes(item));
     await this.persist();
     return resolved;
   }

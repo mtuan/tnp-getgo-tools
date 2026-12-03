@@ -66,6 +66,22 @@ test("question comparison ignores trailing spaces before line breaks", () => {
   );
 });
 
+test("choice comparison uses displayed units and preserves catch-all wording", () => {
+  const dynamic = { ...baseQuestion, answer: { ...baseQuestion.answer, unit: "km" } };
+  const equivalent = {
+    ...baseQuestion,
+    answer: { ...baseQuestion.answer, choices: { A: "1 km", B: "2 km", C: "None of the above" } },
+  };
+  assert.equal(questionContentMatches(dynamic, equivalent, identity), true);
+  assert.deepEqual(questionContentDifferences(dynamic, equivalent, identity), []);
+  assert.deepEqual(questionContentDifferences(
+    { ...dynamic, answer: { ...dynamic.answer, unit: "m" } }, equivalent, identity,
+  ), [
+    { path: "answer.choices.A", dynamicValue: "1 m", staticValue: "1 km" },
+    { path: "answer.choices.B", dynamicValue: "2 m", staticValue: "2 km" },
+  ]);
+});
+
 test("question comparison detects changed question content", () => {
   const changed: ComparableQuestion = {
     ...baseQuestion,
