@@ -1,4 +1,5 @@
 import { fixStaticQuestionImages } from "./fix-static-question-images.js";
+import { reviewedQuestionReferences } from "./reviewed-question-references.js";
 import { completeAiImageDimensions, completeAiSiblingChoiceDimensions, questionImageFilenames } from "../domain/ai-image-dimensions.js";
 import { setStaticAnswer } from "../domain/set-static-answer.js";
 import { findConversationCommand } from "../domain/conversation-commands.js";
@@ -310,6 +311,10 @@ export class DynamicQuestionAiJobManager {
       const interactiveContext = input.context.dynamicCodeConversation === true
         ? {
             ...input.context,
+            ...(/^\/use-reviewed-reference(?:\s|$)/.test(input.instructions.trim())
+              && typeof input.context.manifestPath === "string" ? {
+                reviewedQuestionReferences: await reviewedQuestionReferences(input.context.manifestPath, input.question),
+              } : {}),
             imagePaths: await this.resolveQuestionImages({
               ...input,
               manifestPath: input.manifestPath ?? (typeof input.context.manifestPath === "string" ? input.context.manifestPath : undefined),

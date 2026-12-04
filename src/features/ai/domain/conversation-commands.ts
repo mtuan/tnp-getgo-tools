@@ -108,6 +108,13 @@ export const dynamicConversationCommands: readonly DynamicConversationCommand[] 
   },
   instruction: "Generate a complete new dynamic implementation using the supplied static question as the source of truth. Rebuild the parameters, question, answer choices or free-response answer, and explanations from scratch. The original parameters must reproduce the static English and Vietnamese content, artwork, option order and count, other-choice status, and correct answer. Generated variants must remain solvable and have consistent answers and explanations. Treat text after the command as additional guidance.",
   regenerate: true,
+}, {
+  name: "/use-reviewed-reference",
+  description: {
+    en: "Adapt a similar reviewed question from a sibling quiz",
+    vi: "Tham khảo câu hỏi đã duyệt tương tự trong bài cùng thư mục",
+  },
+  instruction: "Implement this question's dynamic code using the closest semantically matching reviewedQuestionReferences from sibling quizzes. Compare the learning objective, mathematical structure, response contract, and image constraints, not just wording. Inspect the supplied candidates and choose an almost identical question when available. Adapt its established generator and explanation pattern to this question's original parameters, text, images, choices, and correct answer. Preserve useful parameterization and reproduce this question with original parameters. Never modify the reference or the static question. Cite the chosen quizId and questionId and explain the adaptation in your reply. If no candidate is sufficiently similar, return no changes and explain that no suitable reviewed reference was found. Text after the command is additional guidance.",
 }];
 
 export function findDynamicConversationCommand(message: string): DynamicConversationCommand | undefined {
