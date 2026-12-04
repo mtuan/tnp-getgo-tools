@@ -419,6 +419,7 @@ export const competitionQuestionV2Schema = z.object({
   }).optional(),
   category: z.string().optional(),
   aiInstruction: z.object({
+    panelNotes: z.object({ static: z.string().optional(), dynamic: z.string().optional() }).optional(),
     text: z.string().trim().min(1).optional(),
     ignoreImage: z.boolean().optional(),
     useLatex: z.boolean().optional(),

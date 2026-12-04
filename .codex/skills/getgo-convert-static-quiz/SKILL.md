@@ -18,7 +18,9 @@ Use repository code and stored quiz records as the only source of truth. Do not 
 ## Convert each question
 
 1. Preserve the original learning objective, difficulty, response type, and explanation intent. Treat `quiz.json.supportedLanguages` as the source of truth for localized question and explanation fields.
-2. Replace fixed incidental values with bounded parameters that always generate a valid problem. Preserve intentional constants. Story names that merely personalize a question are incidental: generate them with `QB.vi.name()`, `QB.vi.names(...)`, `QB.vi.person(...)`, or `QB.vi.people(...)`; keep a fixed name only when that identity is mathematically or semantically essential.
+2. Replace fixed incidental values with bounded parameters that always generate a valid problem. Preserve intentional constants. Human characters' names that merely personalize a question are incidental: generate them with `QB.vi.name()`, `QB.vi.names(...)`, `QB.vi.person(...)`, or `QB.vi.people(...)`; keep a fixed human name only when that identity is mathematically or semantically essential.
+   - For named animals, preserve the source animal names by default. Do not use human-name or person generators for animals. If varying their names is useful, choose distinct animal-appropriate nicknames from an explicit pool, preserving the source names in origin parameters. Keep each animal's identity consistent across the prompt, choices, answer, and explanations in every supported language.
+   - Example: kangaroos named Hak, Tik, and Ank must not become Emma, David, and Amelia. Preserve Hak, Tik, and Ank while varying the race relationships or other suitable problem parameters.
 3. Support every language declared by `quiz.json.supportedLanguages`, and only those languages, for both the question and its explanation:
    - For `"en"`, generate non-empty `text_en` and `explanation.en`.
    - For `"vi"`, generate non-empty `text_vn` and `explanation.vi`.

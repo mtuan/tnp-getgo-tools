@@ -12,10 +12,11 @@ export interface QuestionNavigationItem {
   reviewed?: boolean
 }
 
-export function QuestionNavigator({ value, items, disabled = false, onValueChange }: {
+export function QuestionNavigator({ value, items, disabled = false, keyboardNavigation = false, onValueChange }: {
   value: string
   items: QuestionNavigationItem[]
   disabled?: boolean
+  keyboardNavigation?: boolean
   onValueChange(value: string): void
 }) {
   const dropdown = useSelectDropdown()
@@ -25,6 +26,23 @@ export function QuestionNavigator({ value, items, disabled = false, onValueChang
     const next = adjacentQuestionValue(items, value, direction, unreviewedOnly)
     if (next !== undefined) onValueChange(next)
   }
+  useEffect(() => {
+    if (!keyboardNavigation) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (disabled || event.defaultPrevented || event.repeat || !event.metaKey
+        || event.altKey || event.ctrlKey || event.shiftKey || event.isComposing
+        || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return
+      const target = event.target instanceof Element ? event.target : null
+      if (target?.closest('input, textarea, [contenteditable="true"], .monaco-editor, [role="dialog"]')
+        || document.querySelector('[role="dialog"][aria-modal="true"]')) return
+      event.preventDefault()
+      dropdown.setOpen(false)
+      const next = adjacentQuestionValue(items, value, event.key === "ArrowLeft" ? -1 : 1, false)
+      if (next !== undefined) onValueChange(next)
+    }
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
+  }, [keyboardNavigation, disabled, items, value, onValueChange, dropdown.setOpen])
   useEffect(() => {
     if (!dropdown.open) return
     const frame = window.requestAnimationFrame(() => {

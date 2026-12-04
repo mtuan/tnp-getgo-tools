@@ -234,7 +234,7 @@ test("v2 topics owns its landing route and detailed workspace", () => {
   assert.match(dynamicEditPage, /aiPromptless/);
   assert.match(
     dynamicEditPage,
-    /aiLeadingActions=\{embedded \? undefined : resetAction\}[\s\S]*aiTrailingActions=\{<>\s*\{embedded && resetAction\}[\s\S]*copy\.discardAction[\s\S]*copy\.saveAction/,
+    /aiLeadingActions=\{embedded \? undefined : resetAction\}[\s\S]*dynamicHeaderActions=\{embedded[\s\S]*resetAction[\s\S]*QuizReviewToggle[\s\S]*aiTrailingActions=\{<>[\s\S]*copy\.discardAction[\s\S]*copy\.saveAction/,
   );
   assert.match(dynamicQuestionAi, /\{!promptless && <textarea/);
   assert.doesNotMatch(dynamicQuestionAi, /const regenerationIntent = promptless \|\|/);

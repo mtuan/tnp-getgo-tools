@@ -8,7 +8,6 @@ import vi from "../../../../shared/localization/vi.json";
 import { MarketplaceSyncDrawer } from "../../components/MarketplaceSyncDrawer";
 import { TopicFilterControls } from "./TopicFilterControls";
 import { ManagerSearchInput } from "./ManagerSearchInput";
-import { confirmContentSafetyReview } from "../../../content-safety/components/confirm-content-safety-review";
 import { useAuth } from "../../../authentication/components/AuthContext";
 import { MarketplaceAccessManager } from "../../components/MarketplaceAccessManager";
 import { isActiveMarketplaceSyncJob } from "../../domain/marketplace-sync-job";
@@ -138,12 +137,6 @@ export function ManagerHeaderControls(context: Context) {
     if (!window.confirm(confirmation)) return;
     return runButtonAction(`batch-market-${state}`, async () => {
     if (records.length) {
-      if (state === "listed") {
-        const content = isContest && selectedContest?.id
-          ? await Promise.all(records.map((item: { id: string }) => managerApi.loadContentV2Quiz(selectedContest.id, item.id)))
-          : await Promise.all(records.map((item: { id: string }) => managerApi.loadContentV2Topic(item.id)));
-        if (!(await confirmContentSafetyReview(managerApi, content, locale))) return;
-      }
       const result = await managerApi.setContentV2MarketplaceState(isContest ? "quizzes" : "topics", records.map((item: { id: string }) => item.id), state, selectedContest?.id);
       onSnapshotChange(applyMarketplaceStateUpdate(snapshot, result));
     }
@@ -162,8 +155,6 @@ export function ManagerHeaderControls(context: Context) {
     return runButtonAction("list-review-all", async () => {
     const quizzesToReview = quizzes.filter((quiz) => quiz.reviewedQuestionCount < quiz.questionCount);
     const quizzesToList = quizzes.filter((quiz) => marketplaceTopicState(quiz.marketplace) === "unlisted");
-    const reviewContent = await Promise.all(quizzes.map((quiz) => managerApi.loadContentV2Quiz(topicId, quiz.id)));
-    if (!(await confirmContentSafetyReview(managerApi, reviewContent, locale))) return;
     await Promise.all(
       quizzesToReview.map((quiz) =>
         window.getgo.markAllContentV2QuizQuestionsReviewed(topicId, quiz.id),

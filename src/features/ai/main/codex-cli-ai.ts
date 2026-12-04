@@ -109,7 +109,7 @@ function quizContextKey(request: GetGoStructuredAiRequest): string | null {
   const context = payload.context;
   if (!context || typeof context !== "object" || Array.isArray(context)) return null;
   const value = context as Record<string, unknown>;
-  if (value.dynamicCodeConversation === true && request.promptCacheKey.startsWith("getgo-qb-fix")) return null;
+  if (value.dynamicCodeConversation === true) return null;
   return typeof value.contestId === "string" && typeof value.quizId === "string"
     ? `${value.contestId}/${value.quizId}`
     : null;
@@ -156,7 +156,16 @@ export class CodexCliAiProvider {
     const isStaticRevision = request.promptCacheKey.startsWith("getgo-static-revision");
     const isStaticAnswer = isStaticRevision || request.promptCacheKey.startsWith("getgo-static-answer");
     const payloadContext = (request.payload as Record<string, unknown>).context;
-    const focusedFix = isFix && (payloadContext as Record<string, unknown> | undefined)?.dynamicCodeConversation === true;
+    const interactiveDynamic = (payloadContext as Record<string, unknown> | undefined)?.dynamicCodeConversation === true;
+    const conversationOnly = request.promptCacheKey === "getgo-qb-chat-v1";
+    const focusedFix = (isFix || conversationOnly) && interactiveDynamic;
+    const reviewInstructions = [
+      "$getgo-convert-static-quiz",
+      "This is an interactive edit explicitly requested by a human reviewer. Apply the latest administrator instruction, including requested image-dependent parameterization.",
+      "Inspect the attached source images when the request depends on them. You may establish diagram facts such as shape membership and counts from that evidence and encode a verified model for the requested variants. Keep the original preview faithful to the source. Do not invent unseen facts. If the image is ambiguous, identify the specific missing information in the response.",
+      "The unattended rule against inferring image geometry does not prohibit this user-directed image interpretation. Follow the existing skill, conventions, relevant repository examples, QuizBuilder helpers, and the required output schema. Do not replace the requested variation with a fixed question merely because the image is static.",
+      "Do not edit repository files. Return the structured proposal. Explain the implemented change and any unresolved limitation accurately.",
+    ].join("\n");
     const rawImagePaths = payloadContext && typeof payloadContext === "object" && !Array.isArray(payloadContext)
       ? (payloadContext as Record<string, unknown>).imagePaths
       : undefined;
@@ -200,8 +209,10 @@ export class CodexCliAiProvider {
       "",
       JSON.stringify(request.payload),
     ].join("\n");
-    const taskPrompt = focusedFix
-      ? ["Apply the latest administrator request to the supplied dynamic question code. Use the prior turns only to clarify that request. The payload contains the current code and question. Make a focused edit and return the structured result directly. Read repository files only if the supplied information is insufficient, and do not edit any files.", request.systemPrompt, JSON.stringify(request.payload)].join("\n")
+    const taskPrompt = conversationOnly
+      ? [request.systemPrompt, "Answer directly from the supplied code and conversation when sufficient. Repository inspection and the conversion skill apply when implementing a requested code edit. For image questions, inspect the attached evidence. Return the JSON response.", JSON.stringify(request.payload)].join("\n")
+      : interactiveDynamic
+      ? [reviewInstructions, isFix ? "Make a focused edit to the current code." : "Regenerate from the supplied static question.", request.systemPrompt, JSON.stringify(request.payload)].join("\n")
       : request.promptCacheKey.startsWith("getgo-pdf-reimport")
       ? ["$getgo-pdf-quiz-import", request.systemPrompt, JSON.stringify(request.payload)].join("\n")
       : request.promptCacheKey === "getgo-qb-v3-batch"

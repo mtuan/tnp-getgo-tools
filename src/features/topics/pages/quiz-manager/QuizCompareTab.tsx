@@ -64,6 +64,7 @@ export type CompareCopy = {
   comparisonDynamicOnly: string;
   comparisonStaticOnly: string;
   comparisonWhitespaceHint: string;
+  comparisonFix: string;
   englishLanguage: string;
   vietnameseLanguage: string;
   panelsLabel: string;

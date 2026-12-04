@@ -26,7 +26,6 @@ import type { ContentV2QuestionSummary, ContentV2QuizSummary, ContentV2Snapshot,
 import type { ContentV2QuizPublishState, ContentV2TopicPublishState } from "../../../features/topics/domain/content-v2-publish-state.js";
 import { parseAlphabetDictionary, parseKidLearningDictionary, reviewedKidLearningDictionary } from "../../quiz-editor/repository/alphabet-dictionary.js";
 import { sanitizeVietnamesePronunciationQuestion } from "../../quiz-editor/domain/pronunciation-safety.js";
-import { warnForContentV2File, warnForRepositoryContent } from "../../content-safety/repository/content-safety-repository.js";
 import { contentTopicsRoot, groupedContentTopics } from "./content-source.js";
 import {
   guestPreviewQuizIds,
@@ -79,8 +78,7 @@ async function readJson(filePath: string): Promise<unknown> {
   return value;
 }
 
-async function writeJson(filePath: string, value: unknown, safetyChecked = false): Promise<void> {
-  if (!safetyChecked) await warnForContentV2File(filePath, value);
+async function writeJson(filePath: string, value: unknown, _safetyChecked = false): Promise<void> {
   await fs.mkdir(path.dirname(filePath), { recursive: true });
   const temporary = `${filePath}.tmp`;
   await fs.writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`, "utf8");
@@ -1092,11 +1090,6 @@ export async function saveContentV2Question(
   const parsedQuestion = contentV2QuestionSchema.parse(normalized.value);
   const question = contentV2QuestionSchema.parse(sanitizeVietnamesePronunciationQuestion(parsedQuestion));
   assertContentV2Relationship(quiz.type, question.type, "question");
-  await warnForRepositoryContent(
-    repositoryPath,
-    `Question ${quiz.id}/${question.id}`,
-    question,
-  );
   const filePath = path.join(
     quizDirectory,
     "questions",

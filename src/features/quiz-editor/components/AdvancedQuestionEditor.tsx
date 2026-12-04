@@ -42,9 +42,12 @@ import * as ui from "../../../shared/ui";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
 import { editorModelUri } from "../domain/editor-model-uri";
-import { questionContentMatchResult } from "../domain/question-comparison";
+import { questionContentMatchResult, questionContentDifferences } from "../domain/question-comparison";
+import { applyDynamicInlineEdits } from "../domain/dynamic-inline-edit";
 import { QuestionMatchIndicator } from "./QuestionMatchIndicator";
 import { QuestionMatchDetailsDialog } from "./QuestionMatchDetailsDialog";
+import { QuizStaticReviewPanel } from "../../topics/pages/quiz-manager/QuizStaticReviewPanel";
+import { QuestionPanelNote } from "./QuestionPanelNote";
 
 type AdvancedDynamic = NonNullable<ContestQuizQuestionRecord["advancedDynamic"]>;
 
@@ -159,6 +162,10 @@ export function AdvancedQuestionEditor({
   supportedLanguages,
   onChange,
   onSave,
+  onSaveStatic,
+  onSavePanelNote,
+  onToggleStaticReviewed,
+  staticReviewPending = false,
   onFeedbackSave,
   onPreviewImageClick,
   onAddQuestionImages,
@@ -170,6 +177,7 @@ export function AdvancedQuestionEditor({
   aiConversationExclusive = false,
   aiLeadingActions,
   aiTrailingActions,
+  dynamicHeaderActions,
   aiRoute,
   onAiDraftJobChange,
   onDiscardAiDraft,
@@ -184,6 +192,10 @@ export function AdvancedQuestionEditor({
   supportedLanguages: Array<"en" | "vi">;
   onChange(record: ContestQuizQuestionRecord): void;
   onSave(): void;
+  onSaveStatic?(record: ContestQuizQuestionRecord): Promise<void>;
+  onSavePanelNote?(stage: "static" | "dynamic", note: string): Promise<void>;
+  onToggleStaticReviewed?(): void;
+  staticReviewPending?: boolean;
   onFeedbackSave?(value: Omit<Feedback, "updatedAt"> | null): Promise<void>;
   onPreviewImageClick?(reference: string): void;
   onAddQuestionImages?(): void;
@@ -195,6 +207,7 @@ export function AdvancedQuestionEditor({
   aiConversationExclusive?: boolean;
   aiLeadingActions?: ReactNode;
   aiTrailingActions?: ReactNode;
+  dynamicHeaderActions?: ReactNode;
   aiRoute?: string;
   onDiscardAiDraft?(): Promise<void>;
   aiReviewActions?: { reset(): Promise<boolean>; verify(): Promise<boolean> };
@@ -559,7 +572,7 @@ export function AdvancedQuestionEditor({
     <DynamicQuestionAi
       key={path}
       record={record}
-      context={context}
+      context={{ ...context, manifestPath }}
       locale={locale}
       quizSharedCode={quizSharedCode}
       diagnostics={errors.map((error) => error.summary)}
@@ -719,6 +732,9 @@ export function AdvancedQuestionEditor({
               : `Question ${preview.question.question_no}`}
             meta={
               <span className="question-preview-actions">
+                {dynamicHeaderActions}
+                {onSavePanelNote && <QuestionPanelNote locale={locale} value={record.aiInstruction?.panelNotes?.dynamic}
+                  onSave={note => onSavePanelNote("dynamic", note)} />}
                 {onAddQuestionImages ? (
                   <Button
                     variant="icon"
@@ -754,6 +770,9 @@ export function AdvancedQuestionEditor({
             {record.dynamicValidation?.status === "error" &&
               <ui.ErrorFrame message={record.dynamicValidation.diagnostics.join("\n")} />}
             <Preview
+              heading={layout === "comparison"
+                ? compareCopy.questionLabel.replace("{number}", String(record.question_no))
+                : undefined}
               question={preview.question}
               supportedLanguages={supportedLanguages}
               locale={locale}
@@ -779,16 +798,23 @@ export function AdvancedQuestionEditor({
             )}
           </Panel>
         </div>
-        {layout === "comparison" && <div className="advanced-question-static-sidebar">
-          <Panel className="question-preview-panel" title={compareCopy.staticPanel}>
-            <QuestionReviewPreview
-              question={staticQuestion}
-              locale={locale}
-              manifestPath={manifestPath}
-              supportedLanguages={supportedLanguages}
-            />
-          </Panel>
-        </div>}
+        {layout === "comparison" && (onSaveStatic
+          ? <div className="advanced-question-static-sidebar">
+              <QuizStaticReviewPanel record={record} preview={questionService.loadStatic(record)}
+                manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale}
+                hasSourcePdf={false} aiContext={context} aiRoute={(aiRoute ?? "").replace(/\/dynamic$/, "")}
+                copy={compareCopy} reviewPending={staticReviewPending} reviewDisabled={staticReviewPending}
+                onToggleReviewed={onToggleStaticReviewed}
+                noteAction={onSavePanelNote && <QuestionPanelNote locale={locale}
+                  value={record.aiInstruction?.panelNotes?.static} onSave={note => onSavePanelNote("static", note)} />}
+                onSave={onSaveStatic} onLocateQuestion={() => undefined} />
+            </div>
+          : <div className="advanced-question-static-sidebar">
+              <Panel className="question-preview-panel" title={compareCopy.staticPanel}>
+                <QuestionReviewPreview question={staticQuestion} locale={locale}
+                  manifestPath={manifestPath} supportedLanguages={supportedLanguages} />
+              </Panel>
+            </div>)}
       </div>
       {aiHistoryOpen && (record.aiResponse || record.aiFixHistory?.length) && (
         <AiHistoryDrawer
@@ -797,6 +823,34 @@ export function AdvancedQuestionEditor({
         />
       )}
       {comparisonOpen && originalContentMatch && <QuestionMatchDetailsDialog
+        onFix={async difference => {
+          try {
+            const original = await questionService.generateDynamic(record, true, quizSharedCode);
+            const edited = structuredClone(original.question) as unknown as ContestQuizQuestionRecord;
+            const path = difference.path === "images" ? ["image_datas"] : difference.path.split(".");
+            let target = edited as unknown as Record<string, unknown>;
+            let source = record as unknown as Record<string, unknown>;
+            for (const key of path.slice(0, -1)) {
+              target = target[key] as Record<string, unknown>;
+              source = source[key] as Record<string, unknown>;
+            }
+            const key = path.at(-1)!;
+            target[key] = structuredClone(source[key]);
+            const candidate = await applyDynamicInlineEdits(record, original, edited);
+            const generated = await questionService.generateDynamic(candidate, true, quizSharedCode);
+            const before = questionContentDifferences(original.question, staticQuestion, formatAuthoringChoice);
+            const after = questionContentDifferences(generated.question, staticQuestion, formatAuthoringChoice);
+            if (after.some(item => item.path === difference.path)
+              || JSON.stringify(after) !== JSON.stringify(before.filter(item => item.path !== difference.path)))
+              throw new Error();
+            for (let i = 0; i < 3; i++) await questionService.generateDynamic(candidate, false, quizSharedCode);
+            onChange(candidate);
+            latestRecordRef.current = candidate;
+            await generate(true);
+          } catch {
+            throw new Error(compareCopy.comparisonFixFailed);
+          }
+        }}
         dynamicQuestion={preview.question}
         staticQuestion={staticQuestion}
         copy={compareCopy}

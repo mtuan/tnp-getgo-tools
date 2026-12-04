@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { requestsStaticQuestionEdit } from "../domain/static-question-edit-intent.js";
 import { validateAiAssetFormat } from "../domain/validate-ai-assets.js";
 import {
   GetGoDynamicQuestionAiService,
@@ -237,6 +239,47 @@ export class LocalAiService {
   }
 
   async fixDynamicQuestion(input: { originalQuestion: QuizQuestionRecord; currentCode: NonNullable<QuizQuestionRecord["advancedDynamic"]>; currentSummary: GetGoDynamicQuestionSummary; context?: Record<string, unknown>; diagnostics?: string[]; instructions: string; provider?: "openai" | "codex-cli" }): Promise<DynamicQuestionFixResult> {
+    if (input.context?.dynamicCodeConversation === true) {
+      const fields = ["paramsGeneratorTs", "questionGeneratorTs", "originParamsTs", "explanationGeneratorTs"] as const;
+      const schema = z.object({
+        reply: z.string().min(1),
+        changes: z.array(z.object({ field: z.enum(fields), source: z.string().min(1), reason: z.string() })),
+        staticQuestionChanges: z.array(z.object({
+          path: z.string().startsWith("/"), operation: z.enum(["set", "remove"]), valueJson: z.string(), reason: z.string(),
+        })),
+      });
+      const response = await this.codexProvider.generate({
+        promptCacheKey: "getgo-qb-chat-v1",
+        systemPrompt: "Respond naturally to the latest user message. Questions asking why, how, or for explanations require an answer with empty changes and staticQuestionChanges arrays. Propose changes only if the latest message explicitly requests an update, fix, or generation, or invokes an edit command. Suggestions in your own answer are not authorization to edit. Treat ordinary intent-level requests such as 'fix the static question', 'fix the static question with the correct answer', or 'make the static answer correct' as complete edit instructions: independently solve the supplied question, inspect its choices and current dynamic code as supporting evidence, determine the correct stored answer representation, and return the necessary staticQuestionChanges without asking the user for a field path, choice label, or value. A request naming only the static question authorizes static changes only; keep already-correct dynamic generator code unchanged. Use changes only for explicitly requested dynamic generator edits. Each static path is an RFC 6901 JSON pointer such as /answer/correct. Put the JSON-encoded replacement value in valueJson for set operations and use null for remove operations. Update all static fields needed for internal consistency, including the answer and explanation when they are wrong, while preserving unrelated fields. Never patch advancedDynamic, aiResponse, aiFixHistory, or authoringMode. You may return static and dynamic changes together when both are requested. For requested generator edits, follow the existing getgo-convert-static-quiz skill, repository conventions, examples, and QuizBuilder APIs. Explain every applied change in reply. Never edit files directly.",
+        payload: { task: "Respond to the Dynamic conversation.", currentDate: new Date().toISOString().slice(0, 10),
+          administratorInstructions: input.instructions, currentCode: input.currentCode,
+          question: toAiQuestion(input.originalQuestion), context: input.context },
+        outputSchema: { type: "object", additionalProperties: false, required: ["reply", "changes", "staticQuestionChanges"], properties: {
+          reply: { type: "string" },
+          changes: { type: "array", items: { type: "object", additionalProperties: false,
+            required: ["field", "source", "reason"], properties: {
+              field: { type: "string", enum: fields }, source: { type: "string" }, reason: { type: "string" },
+            } } },
+          staticQuestionChanges: { type: "array", items: { type: "object", additionalProperties: false,
+            required: ["path", "operation", "valueJson", "reason"], properties: {
+              path: { type: "string" }, operation: { type: "string", enum: ["set", "remove"] },
+              valueJson: { type: "string" }, reason: { type: "string" },
+            } } },
+        } },
+      });
+      const result = schema.parse(response.output);
+      if (new Set(result.changes.map(change => change.field)).size !== result.changes.length)
+        throw new Error("AI returned duplicate code fields.");
+      const staticQuestionChanges = requestsStaticQuestionEdit(input.instructions)
+        ? result.staticQuestionChanges : [];
+      return { changes: result.changes, staticQuestionChanges: staticQuestionChanges.map(change => ({
+        path: change.path, operation: change.operation, reason: change.reason,
+        ...(change.operation === "set" ? { value: JSON.parse(change.valueJson) } : {}),
+      })),
+        explanation: result.reply, summary: input.currentSummary,
+        warnings: [], model: response.model, request: { administratorInstructions: input.instructions },
+        usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, cachedInputTokens: 0, cacheWriteTokens: 0, ...response.usage } };
+    }
     const { paramsGeneratorTs, questionGeneratorTs, originParamsTs, explanationGeneratorTs } = input.currentCode
     const service = input.provider === "codex-cli" ? this.codexService : this.service
     return service.fixProposal({ originalQuestion: toAiQuestion(input.originalQuestion), currentCode: { paramsGeneratorTs, questionGeneratorTs, originParamsTs, explanationGeneratorTs }, currentSummary: input.currentSummary, context: input.context, diagnostics: input.diagnostics, instructions: withLatexInstruction(input.originalQuestion, input.instructions) ?? input.instructions })

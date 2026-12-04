@@ -274,6 +274,8 @@
     "comparisonDynamicOnly": "Only in Dynamic",
     "comparisonStaticOnly": "Only in Static",
     "comparisonWhitespaceHint": "Highlighted whitespace is shown as · (space), → (tab), and ↵ (line break).",
+    "comparisonFix": "Match this field to Static",
+    "comparisonFixFailed": "This field could not be safely matched while preserving dynamic behavior. No changes were applied.",
     "englishLanguage": "English",
     "vietnameseLanguage": "Vietnamese",
     "panelsLabel": "Review panels",

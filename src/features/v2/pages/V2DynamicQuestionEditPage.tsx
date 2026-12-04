@@ -15,7 +15,6 @@ import {
   toManagerQuestion,
 } from "../../topics/pages/ContentV2QuizManager";
 import { v2DynamicQuestionEditRoute } from "../domain/v2-dynamic-question-route";
-import { confirmContentSafetyReview } from "../../content-safety/components/confirm-content-safety-review";
 import { formatQuestionCode } from "../../quiz-editor/domain/question-dynamics";
 import {
   addDynamicQuestionAssetReferences,
@@ -24,6 +23,8 @@ import {
 import { PdfExtractedImagePickerDialog } from "../../topics/pages/quiz-manager/PdfExtractedImagePickerDialog";
 import { loadV2QuestionEdit, type LoadedV2QuestionEdit } from "./load-v2-question-edit";
 import { loadDynamicReviewDraft, resetDynamicReviewDraft } from "./dynamic-review-draft";
+import { mergeStaticQuestionFields } from "../../quiz-editor/domain/static-question-fields";
+import { QuizReviewToggle } from "../../topics/pages/quiz-manager/QuizReviewToggle";
 
 type Props = {
   locale: AppSettings["locale"];
@@ -145,11 +146,6 @@ export function V2DynamicQuestionEditPage({
         ...draft,
         reviewStages,
       }, reviewStages.static && reviewStages.dynamic ? "verified" : "pending");
-      if (
-        reviewStages.static
-        && reviewStages.dynamic
-        && !(await confirmContentSafetyReview(window.getgo, candidate, locale))
-      ) return;
       const stored = await saveContentV2ManagerQuestion(
         routeInfo.topicId,
         routeInfo.quizId,
@@ -195,6 +191,44 @@ export function V2DynamicQuestionEditPage({
     [persist],
   );
   ui.useSaveShortcut({ enabled: dirty && !saving && !switchingQuestion, onSave: () => void save() });
+
+  const saveStatic = async (edited: ContestQuizQuestionRecord, reviewed = false) => {
+    if (!routeInfo || !loaded || !persistedRecord || !draft || saving) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const candidate = withQuestionStatus({
+        ...mergeStaticQuestionFields(persistedRecord, edited),
+        reviewStages: {
+          static: reviewed,
+          dynamic: Boolean(persistedRecord.reviewStages?.dynamic),
+        },
+      }, reviewed && persistedRecord.reviewStages?.dynamic ? "verified" : "pending");
+      const stored = await saveContentV2ManagerQuestion(
+        routeInfo.topicId, routeInfo.quizId, loaded.stored, candidate, routeInfo.dataset,
+      );
+      const saved = toManagerQuestion(stored) as ContestQuizQuestionRecord;
+      setLoaded(current => current ? { ...current, stored } : current);
+      setDraft(current => current ? withQuestionStatus({
+        ...mergeStaticQuestionFields(current, saved),
+        reviewStages: {
+          static: reviewed,
+          dynamic: Boolean(current.reviewStages?.dynamic),
+        },
+      }, reviewed && current.reviewStages?.dynamic ? "verified" : "pending") : current);
+      onQuestionSaved?.(saved);
+      setOriginalPreviewRevision(current => current + 1);
+      toast.show({ title: copy.staticSaved,
+        description: copy.staticSavedDescription.replace("{number}", String(saved.question_no)), variant: "success" });
+    } catch (cause) {
+      setError(copy.staticSaveFailed);
+      toast.show({ title: copy.staticSaveFailed,
+        description: cause instanceof Error ? cause.message : String(cause), variant: "error" });
+      throw cause;
+    } finally {
+      setSaving(false);
+    }
+  };
 
   if (!routeInfo || error && (!loaded || !embedded && switchingQuestion))
     return <ui.ErrorFrame message={error ?? copy.dynamicPageLoadFailed} />;
@@ -281,7 +315,7 @@ export function V2DynamicQuestionEditPage({
   };
 
   const resetAction = <ui.Button
-    variant="outline"
+    variant={embedded ? "icon" : "outline"}
     color="danger"
     icon={<RefreshCcw size={16} />}
     disabled={saving || loadingQuestion}
@@ -290,7 +324,7 @@ export function V2DynamicQuestionEditPage({
     onClick={() => setConfirmingReset(true)}
   >{embedded ? undefined : copy.resetCodeAction}</ui.Button>;
   const verifyAction = <ui.Button
-    variant="outline"
+    variant={embedded ? "icon" : "outline"}
     color={dynamicReviewed ? "success" : "neutral"}
     icon={<Check size={16} />}
     loading={saving}
@@ -301,6 +335,7 @@ export function V2DynamicQuestionEditPage({
     onClick={() => void persist(!dynamicReviewed, false)}
   >{embedded ? undefined : dynamicReviewed ? copy.verifiedAction : copy.verifyAction}</ui.Button>;
   const questionNavigation = <ui.QuestionNavigator
+    keyboardNavigation={!embedded}
     value={loaded.stored.id}
     items={loaded.navigationItems ?? []}
     disabled={saving || loadingQuestion}
@@ -333,9 +368,12 @@ export function V2DynamicQuestionEditPage({
         verify: async () => Boolean(await persist(true, false)),
       }}
       aiLeadingActions={embedded ? undefined : resetAction}
+      dynamicHeaderActions={embedded ? <>{resetAction}<QuizReviewToggle
+        reviewed={dynamicReviewed} pending={saving} disabled={saving || loadingQuestion}
+        reviewedLabel={copy.markDynamicReviewed} pendingLabel={copy.markDynamicPending}
+        onToggle={() => void persist(!dynamicReviewed, false)}
+      /></> : undefined}
       aiTrailingActions={<>
-        {embedded && resetAction}
-        {embedded && verifyAction}
         {(embedded || !aiDraftJobId) && <ui.Button
           variant={embedded ? "icon" : "outline"}
           color="neutral"
@@ -390,8 +428,22 @@ export function V2DynamicQuestionEditPage({
         setBeforeAiDraft(previous);
       }}
       onSave={() => void save()}
+      onSaveStatic={saveStatic}
+      onSavePanelNote={async (stage, note) => {
+        const aiInstruction = { ...persistedRecord!.aiInstruction,
+          panelNotes: { ...persistedRecord!.aiInstruction?.panelNotes, [stage]: note },
+          updatedAt: new Date().toISOString() };
+        const stored = await saveContentV2ManagerQuestion(routeInfo.topicId, routeInfo.quizId,
+          loaded.stored, { ...persistedRecord!, aiInstruction }, routeInfo.dataset);
+        setLoaded(current => current ? { ...current, stored } : current);
+        setDraft(current => current ? { ...current, aiInstruction } : current);
+        onQuestionSaved?.(toManagerQuestion(stored) as ContestQuizQuestionRecord);
+      }}
+      staticReviewPending={saving}
+      onToggleStaticReviewed={() => {
+        if (persistedRecord) void saveStatic(persistedRecord, !draft.reviewStages?.static);
+      }}
       onPreviewImageClick={setPreviewImageReference}
-      onAddQuestionImages={() => setAddImagesOpen(true)}
     />
     {confirmingReset && <ui.DialogFrame
       presentation="modal"

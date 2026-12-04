@@ -23,7 +23,6 @@ import { QuizCompareTab } from "./QuizCompareTab";
 import { isBulkCodexQuestionCandidate, wasGeneratedByCurrentCodexSkill } from "../../../ai/domain/bulk-question-generation";
 import { AiGeneratedIndicator } from "../../components/AiGeneratedIndicator";
 import { withQuestionStatus } from "../../../quiz-editor/domain/question-status";
-import { confirmContentSafetyReview } from "../../../content-safety/components/confirm-content-safety-review";
 import type { QuestionEditorTab } from "../../../quiz-editor/components/QuestionEditorTabs";
 import { createQuizReviewSaveActions } from "./quiz-review-save-actions";
 import { PdfReimportAction } from "./PdfReimportAction";
@@ -207,6 +206,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
               const index = questions.findIndex(question => question.number === number);
               if (index >= 0) selectReviewQuestion(index);
             }} /><QuestionNavigator
+              keyboardNavigation={quizTab === "dynamic"}
               value={String(compareQuestionIndex)}
               items={questions.map((question, index) => ({
                 value: String(index),
@@ -556,11 +556,6 @@ export function renderQuizOverview(context: QuizOverviewContext) {
                 { ...record, reviewStages },
                 reviewStages.static && reviewStages.dynamic ? "verified" : "pending",
               );
-              if (
-                reviewStages.static
-                && reviewStages.dynamic
-                && !(await confirmContentSafetyReview(managerApi, nextRecord, locale))
-              ) return;
               try {
                 const saved = await managerApi.saveQuizQuestion(quiz.manifestPath, nextRecord);
                 setQuestionRecords((current: ContestQuizQuestionRecord[]) =>

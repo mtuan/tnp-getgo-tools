@@ -307,6 +307,15 @@ export class DynamicQuestionAiJobManager {
     await this.persist();
     try {
       const input = job.input;
+      const interactiveContext = input.context.dynamicCodeConversation === true
+        ? {
+            ...input.context,
+            imagePaths: await this.resolveQuestionImages({
+              ...input,
+              manifestPath: input.manifestPath ?? (typeof input.context.manifestPath === "string" ? input.context.manifestPath : undefined),
+            }, true),
+          }
+        : input.context;
       const command = input.context.conversationMode ? findConversationCommand(input.instructions) : undefined;
       if (input.operation === "content-v3-migration") {
         const match = /^\/v2\/topics\/content(?:\/([a-z][a-z0-9_-]*)|\?scope=filtered)?$/.exec(input.route);
@@ -360,14 +369,14 @@ export class DynamicQuestionAiJobManager {
             originalQuestion: input.question,
             currentCode: input.question.advancedDynamic!,
             currentSummary: input.currentSummary!,
-            context: input.context,
+            context: interactiveContext,
             diagnostics: input.diagnostics,
             instructions: input.instructions,
             provider: "codex-cli",
           })
         : await service.createDynamicQuestionProposal({
             question: input.question,
-            context: input.context,
+            context: interactiveContext,
             instructions: input.instructions || undefined,
             provider: "codex-cli",
           }));
@@ -408,6 +417,13 @@ export class DynamicQuestionAiJobManager {
         applyAiAnswer(input.question as ContestQuizQuestionRecord, job.result as StaticQuestionAnswerResult);
       if (job.status === "running") {
         job.status = "completed";
+        const conversationalResult = job.result as { changes?: unknown[]; staticQuestionChanges?: unknown[] };
+        const answerOnly = input.context.dynamicCodeConversation === true && input.operation === "fix"
+          && conversationalResult.changes?.length === 0 && conversationalResult.staticQuestionChanges?.length === 0;
+        if (answerOnly) {
+          await this.persist();
+          return;
+        }
         for (const previous of this.jobs) {
           if (previous.id !== job.id && previous.input.route === job.input.route && previous.draftStatus === "pending")
             previous.draftStatus = "superseded";

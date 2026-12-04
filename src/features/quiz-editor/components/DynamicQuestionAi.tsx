@@ -3,6 +3,7 @@ import { questionService, type RuntimeQuestion } from "./question-service";
 import { ConversationTurn } from "../../ai/components/ConversationTurn";
 import { ConversationCommandSuggestions } from "../../ai/components/ConversationCommandSuggestions";
 import { clearConversationCommand, clearsConversation, dynamicConversationCommands, dynamicReviewCommands, findDynamicConversationCommand, matchesDynamicOptionStructure } from "../../ai/domain/conversation-commands";
+import { requestsStaticQuestionEdit } from "../../ai/domain/static-question-edit-intent";
 import { createPortal } from "react-dom";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { History, ArrowUp, Code, FileDiff, Sparkles, Square, Wrench, X } from "lucide-react";
@@ -15,6 +16,7 @@ import type {
   DynamicQuestionProposalResult,
 } from "../../../shared/domain/models";
 import { withQuestionStatus } from "../../../features/quiz-editor/domain/question-status";
+import { applyStaticQuestionChanges } from "../../../features/quiz-editor/domain/apply-static-question-changes";
 import {
   formatDynamicCodeExpression,
   formatQuestionCode,
@@ -263,6 +265,10 @@ export function DynamicQuestionAi({
         return job && turn.durationMs === undefined ? { ...turn, durationMs: jobProcessingTime(job) } : turn;
       }));
       for (const job of questionJobs) {
+        if (job.status === "completed" && job.operation === "fix"
+          && (job.result as DynamicQuestionFixResult | undefined)?.changes.length === 0
+          && !(job.result as DynamicQuestionFixResult | undefined)?.staticQuestionChanges?.length)
+          completeRestoredTurn(job, (job.result as DynamicQuestionFixResult).explanation);
         if (job.status === "failed") completeRestoredTurn(job, job.error ?? editorCopy.aiResultLoadFailed);
         if (job.status === "cancelled") completeRestoredTurn(job, editorCopy.aiConversationStopped);
       }
@@ -449,10 +455,12 @@ export function DynamicQuestionAi({
       if (optionsOnly && result.changes.some(({ field }) =>
         field !== "questionGeneratorTs" && changed[field] !== previous.advancedDynamic?.[field]?.trim()))
         throw new Error(editorCopy.aiDynamicOptionsContentChanged);
-      const advancedDynamic = { ...previous.advancedDynamic!, ...changed };
+      const staticDraft = applyStaticQuestionChanges(previous,
+        requestsStaticQuestionEdit(job.input.instructions) ? result.staticQuestionChanges : []);
+      const advancedDynamic = { ...staticDraft.advancedDynamic!, ...changed };
       const proposal = { ...currentProposal, ...advancedDynamic, ...result.summary };
       const candidate = withQuestionStatus({
-        ...previous,
+        ...staticDraft,
         advancedDynamic,
         aiFixHistory: [...history, {
           ...result, proposal, generatedAt: new Date().toISOString(),
@@ -647,6 +655,12 @@ export function DynamicQuestionAi({
       if (completed.status === "cancelled") throw new Error("AI request cancelled.");
       if (completed.status !== "completed" || !completed.result)
         throw new Error(completed.error ?? "AI job failed without a result.");
+      if (conversation && completed.operation === "fix"
+        && (completed.result as DynamicQuestionFixResult).changes.length === 0
+        && !(completed.result as DynamicQuestionFixResult).staticQuestionChanges?.length) {
+        reply((completed.result as DynamicQuestionFixResult).explanation, undefined, processingTimeMs);
+        return;
+      }
       if (mode === "generate" || regenerate) {
         const result = completed.result as DynamicQuestionProposalResult;
         if (version !== requestVersion.current) return;

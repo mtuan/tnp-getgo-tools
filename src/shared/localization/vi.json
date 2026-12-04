@@ -273,6 +273,8 @@
     "comparisonDynamicOnly": "Chỉ có trong Động",
     "comparisonStaticOnly": "Chỉ có trong Tĩnh",
     "comparisonWhitespaceHint": "Khoảng trắng được tô sáng hiển thị dưới dạng · (dấu cách), → (tab) và ↵ (xuống dòng).",
+    "comparisonFix": "Khớp trường này với câu hỏi tĩnh",
+    "comparisonFixFailed": "Không thể khớp trường này an toàn mà vẫn giữ tính động. Không có thay đổi nào được áp dụng.",
     "englishLanguage": "tiếng Anh",
     "vietnameseLanguage": "tiếng Việt",
     "panelsLabel": "Các khung duyệt",

@@ -4,7 +4,6 @@ import type { AppSettings, ContestQuizQuestionRecord, DynamicQuestionAiJob, Dyna
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
 import * as ui from "../../../shared/ui";
-import { confirmContentSafetyReview } from "../../content-safety/components/confirm-content-safety-review";
 import { DynamicQuestionAiProcessing, QuestionAiResultDialog } from "../../quiz-editor/components/QuestionAiControls";
 import { PromptlessDynamicAiAction } from "../../quiz-editor/components/PromptlessDynamicAiAction";
 import { applyAiAnswer } from "../../quiz-editor/domain/apply-ai-answer";
@@ -220,8 +219,6 @@ export function V2StaticQuestionEditPage({ locale, route, onNavigate, onBackActi
       };
       const candidate = withQuestionStatus({ ...draft, reviewStages },
         reviewStages.static && reviewStages.dynamic ? "verified" : "pending");
-      if (reviewStages.static && reviewStages.dynamic
-        && !(await confirmContentSafetyReview(window.getgo, candidate, locale))) return;
       const stored = await saveContentV2ManagerQuestion(
         routeInfo.topicId,
         routeInfo.quizId,

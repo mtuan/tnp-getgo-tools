@@ -298,6 +298,7 @@ export interface ContestQuizQuestionRecord extends QuestionRecordBase {
   };
   category?: string;
   aiInstruction?: {
+    panelNotes?: { static?: string; dynamic?: string };
     text?: string;
     ignoreImage?: boolean;
     useLatex?: boolean;
@@ -996,7 +997,15 @@ export interface ImagePdfOrientation {
 
 export type DynamicQuestionProposal = GetGoDynamicQuestionProposal;
 export type DynamicQuestionProposalResult = GetGoDynamicQuestionProposalResult;
-export type DynamicQuestionFixResult = GetGoDynamicQuestionFixResult;
+export interface DynamicStaticQuestionChange {
+  path: string;
+  operation: "set" | "remove";
+  value?: unknown;
+  reason: string;
+}
+export type DynamicQuestionFixResult = GetGoDynamicQuestionFixResult & {
+  staticQuestionChanges?: DynamicStaticQuestionChange[];
+};
 
 export interface SafeWordDictionary {
   schemaVersion: 2;

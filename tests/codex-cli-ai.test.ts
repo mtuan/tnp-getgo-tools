@@ -59,6 +59,10 @@ fs.writeFileSync(args[args.indexOf("--output-last-message") + 1], JSON.stringify
     assert.deepEqual(args.slice(0, 5), ["exec", "-c", 'model_reasoning_effort="low"', "--sandbox", "read-only"]);
     assert.match(prompt, /Make a focused edit/);
     assert.match(prompt, /Keep the original order/);
+    assert.match(prompt, /interactive edit explicitly requested by a human reviewer/);
+    assert.match(prompt, /\$getgo-convert-static-quiz/);
+    assert.match(prompt, /verified model/);
+    assert.match(prompt, /required output schema/);
     assert.doesNotMatch(prompt, /quiz-scoped dynamic-question authoring session/);
   } finally {
     if (previousPath === undefined) delete process.env.PATH;

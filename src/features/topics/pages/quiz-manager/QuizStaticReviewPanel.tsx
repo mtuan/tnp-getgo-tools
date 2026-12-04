@@ -72,6 +72,7 @@ export function QuizStaticReviewPanel({
   onSave,
   onAdvancedEdit,
   onLocateQuestion,
+  noteAction,
 }: {
   locale: "en" | "vi";
   record: ContestQuizQuestionRecord;
@@ -87,10 +88,11 @@ export function QuizStaticReviewPanel({
   loadAnswerJobs?: typeof loadDefaultAnswerJobs;
   reviewPending: boolean;
   reviewDisabled: boolean;
-  onToggleReviewed(): void;
+  onToggleReviewed?(): void;
   onSave(record: ContestQuizQuestionRecord): Promise<void>;
-  onAdvancedEdit(record: ContestQuizQuestionRecord): void;
+  onAdvancedEdit?(record: ContestQuizQuestionRecord): void;
   onLocateQuestion(): void;
+  noteAction?: import("react").ReactNode;
 }) {
   const toast = ui.useToast();
   const questionHeading = copy.questionLabel.replace("{number}", String(record.question_no));
@@ -272,6 +274,7 @@ export function QuizStaticReviewPanel({
       <header>
         <h2>{listMode ? questionHeading : copy.staticQuestion}{(answering || conversationJobs.some(job => ["queued", "running"].includes(job.status))) && <span className="question-ai-heading-progress" role="status" aria-label={(locale === "vi" ? vi : en).quizCompare.aiConversationWorking}><span className="mini-spinner" aria-hidden="true" /></span>}</h2>
         <span className="question-preview-actions">
+          {noteAction}
           {draft ? (
             <>
               <ui.Button variant="icon" title={copy.discardInlineEdit} aria-label={copy.discardInlineEdit} icon={<X size={16} />} disabled={saving} onClick={() => {
@@ -281,13 +284,13 @@ export function QuizStaticReviewPanel({
                 setDraft(null); setAnswerJobId(null); setError(null);
               }} />
               <ui.Button variant="icon" title={copy.reflectDynamicQuestion} aria-label={copy.reflectDynamicQuestion} icon={<RefreshCw size={16} />} disabled={saving || !dynamicPreview} onClick={reflectDynamic} />
-              <ui.Button variant="icon" title={copy.advancedEdit} aria-label={copy.advancedEdit} icon={<SlidersHorizontal size={16} />} disabled={saving} onClick={() => onAdvancedEdit(draft)} />
+              {onAdvancedEdit && <ui.Button variant="icon" title={copy.advancedEdit} aria-label={copy.advancedEdit} icon={<SlidersHorizontal size={16} />} disabled={saving} onClick={() => onAdvancedEdit(draft)} />}
               <ui.Button variant="icon" color="primary" title={copy.aiAnswer} aria-label={copy.aiAnswer} icon={<Sparkles size={16} />} disabled={saving} onClick={() => setAiOptions({ comment: "" })} />
               <ui.Button variant="icon" color="primary" title={copy.saveInlineEdit} aria-label={copy.saveInlineEdit} icon={<Save size={16} />} loading={saving} disabled={!dirty} onClick={() => void save(draft)} />
             </>
           ) : (
             <>
-              <QuizReviewToggle reviewed={Boolean(record.reviewStages?.static)} pending={reviewPending} disabled={reviewDisabled} reviewedLabel={copy.markStaticReviewed} pendingLabel={copy.markStaticPending} onToggle={onToggleReviewed} />
+              {onToggleReviewed && <QuizReviewToggle reviewed={Boolean(record.reviewStages?.static)} pending={reviewPending} disabled={reviewDisabled} reviewedLabel={copy.markStaticReviewed} pendingLabel={copy.markStaticPending} onToggle={onToggleReviewed} />}
               <ui.Button variant="icon" color="primary" title={copy.editQuestion} aria-label={copy.editQuestion} icon={<Pencil size={16} />} onClick={() => setDraft(structuredClone(record))} />
             </>
           )}

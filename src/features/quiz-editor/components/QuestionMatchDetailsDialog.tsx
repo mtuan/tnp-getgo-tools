@@ -1,4 +1,5 @@
-import type { FormEvent } from "react";
+import { useState, type FormEvent } from "react";
+import { Wrench } from "lucide-react";
 import * as ui from "../../../shared/ui";
 import { formatAuthoringChoice, type RuntimeQuestion } from "./question-service";
 import type { MatchCopy } from "./QuestionMatchIndicator";
@@ -25,6 +26,7 @@ export type MatchDetailsCopy = MatchCopy & {
   comparisonDynamicOnly: string;
   comparisonStaticOnly: string;
   comparisonWhitespaceHint: string;
+  comparisonFix: string;
 };
 
 type DiffPart = { kind: "equal" | "dynamic" | "static"; value: string };
@@ -110,15 +112,19 @@ function DifferenceValue({ side, parts }: {
   })}</pre>;
 }
 
-function DifferenceRow({ difference, copy }: {
+function DifferenceRow({ difference, copy, onFix, busy }: {
   difference: QuestionContentDifference;
   copy: MatchDetailsCopy;
+  onFix?: () => void;
+  busy?: boolean;
 }) {
   const dynamicValue = displayValue(difference.dynamicValue, copy);
   const staticValue = displayValue(difference.staticValue, copy);
   const parts = diffText(dynamicValue, staticValue);
   return <article className="question-match-difference">
-    <h3>{differenceLabel(difference.path, copy)}</h3>
+    <h3>{differenceLabel(difference.path, copy)}{onFix && <ui.Button variant="icon" color="primary"
+      title={copy.comparisonFix} aria-label={copy.comparisonFix} icon={<Wrench size={16} />}
+      disabled={busy} onClick={onFix} />}</h3>
     <div className="question-match-values">
       <section>
         <h4>{copy.comparisonDynamicValue}</h4>
@@ -132,12 +138,15 @@ function DifferenceRow({ difference, copy }: {
   </article>;
 }
 
-export function QuestionMatchDetailsDialog({ dynamicQuestion, staticQuestion, copy, onClose }: {
+export function QuestionMatchDetailsDialog({ dynamicQuestion, staticQuestion, copy, onClose, onFix }: {
   dynamicQuestion: RuntimeQuestion;
   staticQuestion: RuntimeQuestion;
   copy: MatchDetailsCopy;
   onClose(): void;
+  onFix?(difference: QuestionContentDifference): Promise<void>;
 }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const differences = questionContentDifferences(
     dynamicQuestion,
     staticQuestion,
@@ -148,7 +157,7 @@ export function QuestionMatchDetailsDialog({ dynamicQuestion, staticQuestion, co
     className="question-match-dialog"
     title={copy.comparisonDetailsTitle}
     busy={false}
-    error={null}
+    error={error}
     hideFooter
     onClose={onClose}
     onSubmit={(event: FormEvent) => event.preventDefault()}
@@ -165,6 +174,11 @@ export function QuestionMatchDetailsDialog({ dynamicQuestion, staticQuestion, co
             key={difference.path}
             difference={difference}
             copy={copy}
+            busy={busy}
+            onFix={onFix ? () => {
+              setBusy(true); setError(null);
+              void onFix(difference).catch(cause => setError(String(cause))).finally(() => setBusy(false));
+            } : undefined}
           />)}
         </div>
       : <p className="question-match-empty">{copy.comparisonNoDifferences}</p>}
