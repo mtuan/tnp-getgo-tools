@@ -1,13 +1,13 @@
 import { ConversationCommandSuggestions } from "../../../ai/components/ConversationCommandSuggestions";
+import { InlineSymbolHeaderAction } from "../../../../shared/ui/InlineSymbolHeaderAction";
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, Pencil, RefreshCw, Save, SlidersHorizontal, Sparkles, Square, X } from "lucide-react";
+import { ArrowUp, Pencil, Save, SlidersHorizontal, Sparkles, Square, X } from "lucide-react";
 import type { ContestQuizQuestionRecord, DynamicQuestionAiJob, StaticQuestionAnswerResult } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
 import type { GeneratedQuestion } from "../../../quiz-editor/components/question-service";
 import { applyAiAnswer } from "../../../quiz-editor/domain/apply-ai-answer";
 import { QuizReviewToggle } from "./QuizReviewToggle";
 import { QuestionInlinePreviewEditor, type InlineQuestionEditorCopy } from "./QuestionInlinePreviewEditor";
-import { reflectDynamicIntoExistingStaticFields } from "../../../quiz-editor/domain/reflect-dynamic-static-fields";
 import { QuestionAiConversation } from "./QuestionAiConversation";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
@@ -57,7 +57,6 @@ export function QuizStaticReviewPanel({
   locale,
   record,
   preview,
-  dynamicPreview,
   manifestPath,
   hasSourcePdf,
   supportedLanguages,
@@ -174,15 +173,6 @@ export function QuizStaticReviewPanel({
     return () => { active = false; };
   }, [aiRoute, loadAnswerJobs, record]);
   const dirty = Boolean(draft && JSON.stringify(draft) !== JSON.stringify(record));
-  const reflectDynamic = () => {
-    if (!dynamicPreview) return;
-    setDraft((current) => reflectDynamicIntoExistingStaticFields(
-      record,
-      current ?? structuredClone(record),
-      dynamicPreview.question,
-    ));
-    setError(null);
-  };
   const save = async (next: ContestQuizQuestionRecord) => {
     setSaving(true);
     setError(null);
@@ -277,13 +267,13 @@ export function QuizStaticReviewPanel({
           {noteAction}
           {draft ? (
             <>
+              <InlineSymbolHeaderAction />
               <ui.Button variant="icon" title={copy.discardInlineEdit} aria-label={copy.discardInlineEdit} icon={<X size={16} />} disabled={saving} onClick={() => {
                 const jobToResolve = answerJobId ?? conversationJobs.at(-1)?.id;
                 if (jobToResolve) void window.getgo.resolveDynamicQuestionAiJobDraft(jobToResolve, "discarded");
                 setConversationJobs([]);
                 setDraft(null); setAnswerJobId(null); setError(null);
               }} />
-              <ui.Button variant="icon" title={copy.reflectDynamicQuestion} aria-label={copy.reflectDynamicQuestion} icon={<RefreshCw size={16} />} disabled={saving || !dynamicPreview} onClick={reflectDynamic} />
               {onAdvancedEdit && <ui.Button variant="icon" title={copy.advancedEdit} aria-label={copy.advancedEdit} icon={<SlidersHorizontal size={16} />} disabled={saving} onClick={() => onAdvancedEdit(draft)} />}
               <ui.Button variant="icon" color="primary" title={copy.aiAnswer} aria-label={copy.aiAnswer} icon={<Sparkles size={16} />} disabled={saving} onClick={() => setAiOptions({ comment: "" })} />
               <ui.Button variant="icon" color="primary" title={copy.saveInlineEdit} aria-label={copy.saveInlineEdit} icon={<Save size={16} />} loading={saving} disabled={!dirty} onClick={() => void save(draft)} />

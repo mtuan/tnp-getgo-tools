@@ -1,6 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loadDynamicReviewDraft } from "../src/features/v2/pages/dynamic-review-draft";
+import { loadDynamicReviewDraft, resetDynamicReviewDraft } from "../src/features/v2/pages/dynamic-review-draft";
+
+test("reset preserves an explicitly marked all-the-same correct option", async () => {
+  const draft = await resetDynamicReviewDraft({ question_no: 5, text_en: "Which square?",
+    dynamicValidation: { status: "error", diagnostics: ["Obsolete generator error"] },
+    answer: { type: "text_choice", choices: { A: "A", B: "B", C: "C", D: "D", E: "they are all the same" },
+      correct: "E", otherChoiceKey: "E" } });
+  const result = await questionService.generateDynamic(draft, true);
+  assert.equal(result.question.answer.otherChoiceKey, "E");
+  assert.equal(result.question.answer.correct, "E");
+  assert.equal(draft.dynamicValidation, undefined);
+});
 import { questionService } from "../src/features/quiz-editor/components/question-service";
 
 test("opening a fixed dynamic question preserves authored content despite static differences", async () => {

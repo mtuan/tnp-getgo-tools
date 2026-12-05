@@ -49,6 +49,10 @@ function MarkdownChildren({
     })}</>;
   }
   if (isValidElement<{ children?: ReactNode }>(children)) {
+    // Custom Markdown components process their own children. Wrapping them
+    // again (for example a paragraph inside a loose list item) feeds a
+    // MarkdownChildren element back into itself indefinitely.
+    if (typeof children.type !== "string") return children;
     if (children.type === "code" || children.type === "pre" || children.props.children === undefined) return children;
     return cloneElement(children, undefined,
       <MarkdownChildren autoSize={autoSize} nowrap={nowrap} protectedMath={protectedMath} spacedLines={spacedLines}>

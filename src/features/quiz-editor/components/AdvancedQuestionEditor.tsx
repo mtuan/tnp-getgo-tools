@@ -48,6 +48,7 @@ import { QuestionMatchIndicator } from "./QuestionMatchIndicator";
 import { QuestionMatchDetailsDialog } from "./QuestionMatchDetailsDialog";
 import { QuizStaticReviewPanel } from "../../topics/pages/quiz-manager/QuizStaticReviewPanel";
 import { QuestionPanelNote } from "./QuestionPanelNote";
+import { ResetStaticQuestionAction } from "./ResetStaticQuestionAction";
 
 type AdvancedDynamic = NonNullable<ContestQuizQuestionRecord["advancedDynamic"]>;
 
@@ -163,6 +164,7 @@ export function AdvancedQuestionEditor({
   onChange,
   onSave,
   onSaveStatic,
+  onResetStatic,
   onSavePanelNote,
   onToggleStaticReviewed,
   staticReviewPending = false,
@@ -193,6 +195,7 @@ export function AdvancedQuestionEditor({
   onChange(record: ContestQuizQuestionRecord): void;
   onSave(): void;
   onSaveStatic?(record: ContestQuizQuestionRecord): Promise<void>;
+  onResetStatic?(): Promise<void>;
   onSavePanelNote?(stage: "static" | "dynamic", note: string): Promise<void>;
   onToggleStaticReviewed?(): void;
   staticReviewPending?: boolean;
@@ -805,8 +808,11 @@ export function AdvancedQuestionEditor({
                 hasSourcePdf={false} aiContext={context} aiRoute={(aiRoute ?? "").replace(/\/dynamic$/, "")}
                 copy={compareCopy} reviewPending={staticReviewPending} reviewDisabled={staticReviewPending}
                 onToggleReviewed={onToggleStaticReviewed}
-                noteAction={onSavePanelNote && <QuestionPanelNote locale={locale}
-                  value={record.aiInstruction?.panelNotes?.static} onSave={note => onSavePanelNote("static", note)} />}
+                noteAction={<>
+                  {onResetStatic && <ResetStaticQuestionAction locale={locale} disabled={staticReviewPending} onReset={onResetStatic} />}
+                  {onSavePanelNote && <QuestionPanelNote locale={locale}
+                    value={record.aiInstruction?.panelNotes?.static} onSave={note => onSavePanelNote("static", note)} />}
+                </>}
                 onSave={onSaveStatic} onLocateQuestion={() => undefined} />
             </div>
           : <div className="advanced-question-static-sidebar">

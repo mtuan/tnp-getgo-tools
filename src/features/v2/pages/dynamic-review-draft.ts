@@ -4,7 +4,7 @@ import { formatQuestionCode } from "../../quiz-editor/domain/question-dynamics";
 import { withQuestionStatus } from "../../quiz-editor/domain/question-status";
 
 export async function resetDynamicReviewDraft(record: ContestQuizQuestionRecord) {
-  const { advancedDynamic: _advancedDynamic, ...staticRecord } = record;
+  const { advancedDynamic: _advancedDynamic, dynamicValidation: _dynamicValidation, ...staticRecord } = record;
   const reset = questionService.createDynamicDraft(staticRecord as ContestQuizQuestionRecord);
   return await formatQuestionCode(withQuestionStatus({
     ...reset,

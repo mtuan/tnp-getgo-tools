@@ -217,6 +217,7 @@ export function QuizDynamicReviewPanel({ locale, record, generated, staticQuesti
           onClick={displayed && displayedMatch ? () => setComparisonOpen(true) : undefined} />
       </h2>
       <span className="question-preview-actions">
+        {inlineDraft && <InlineSymbolHeaderAction />}
         <ui.Popover label={copy.aiInstruction} className="question-ai-instruction-popover" width={390}
           trigger={(props) => <ui.Button {...props} type="button" variant="icon" color={hasAiInstruction ? "primary" : "neutral"}
             className={`question-ai-instruction-button${hasAiInstruction ? " is-active" : ""}`}
@@ -328,3 +329,4 @@ export function QuizDynamicReviewPanel({ locale, record, generated, staticQuesti
     {comparisonOpen && displayed && <QuestionMatchDetailsDialog dynamicQuestion={displayed.question} staticQuestion={staticQuestion} copy={copy} onClose={() => setComparisonOpen(false)} />}
   </section>;
 }
+import { InlineSymbolHeaderAction } from "../../../../shared/ui/InlineSymbolHeaderAction";

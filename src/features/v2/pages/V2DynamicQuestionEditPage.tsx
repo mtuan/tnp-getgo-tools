@@ -429,6 +429,17 @@ export function V2DynamicQuestionEditPage({
       }}
       onSave={() => void save()}
       onSaveStatic={saveStatic}
+      onResetStatic={async () => {
+        const generated = await questionService.generateDynamic(draft, true, loaded.quiz.sharedCode);
+        const next = structuredClone(draft);
+        const target = next as unknown as Record<string, unknown>;
+        const source = generated.question as unknown as Record<string, unknown>;
+        for (const field of ["category", "text_en", "text_vn", "image_datas", "answer", "explanation"]) {
+          if (source[field] === undefined) delete target[field];
+          else target[field] = structuredClone(source[field]);
+        }
+        await saveStatic(next);
+      }}
       onSavePanelNote={async (stage, note) => {
         const aiInstruction = { ...persistedRecord!.aiInstruction,
           panelNotes: { ...persistedRecord!.aiInstruction?.panelNotes, [stage]: note },

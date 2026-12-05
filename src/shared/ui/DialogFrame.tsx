@@ -120,6 +120,25 @@ export function DialogFrame({
     const dialogId = Symbol("dialog");
     escapeDialogStack.push(dialogId);
     const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Enter" && presentation === "modal"
+        && escapeDialogStack.at(-1) === dialogId
+        && !event.defaultPrevented && !event.isComposing && !event.repeat
+        && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey
+        && !busy && !submitDisabled && !hideFooter && footer === undefined
+        && !onDelete && !leadingAction) {
+        const form = formRef.current;
+        const eventTarget = event.target instanceof Element ? event.target : null;
+        const target = eventTarget && form?.closest('[role="dialog"]')?.contains(eventTarget) ? eventTarget : null;
+        // Preserve editing, pickers, and the native activation of focused controls.
+        if (target?.closest('textarea, [contenteditable="true"], button, a, select, [role="combobox"], [role="listbox"], [role="menu"], [role="dialog"] [role="dialog"]')) return;
+        const submitters = form?.querySelectorAll<HTMLButtonElement>('button[type="submit"]:not(:disabled)');
+        if (form && submitters?.length === 1) {
+          event.preventDefault();
+          event.stopPropagation();
+          form.requestSubmit(submitters[0]);
+        }
+        return;
+      }
       if (
         event.key !== "Escape" ||
         busy ||
@@ -136,7 +155,7 @@ export function DialogFrame({
       const index = escapeDialogStack.indexOf(dialogId);
       if (index >= 0) escapeDialogStack.splice(index, 1);
     };
-  }, [busy, onClose, presentation]);
+  }, [busy, onClose, presentation, submitDisabled, hideFooter, footer, onDelete, leadingAction]);
   async function remove() {
     if (!onDelete) return;
     setDeleting(true);

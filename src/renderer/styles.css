@@ -9113,6 +9113,24 @@ body:has(.question-detail-page .advanced-question-layout.is-comparison-layout) {
   color: var(--theme-text-strong);
   font-size: 13px;
 }
+.unicode-symbol-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+.unicode-symbol-picker { display: flex; flex-direction: column; height: 380px; min-height: 0; gap: 10px; }
+.unicode-symbol-picker .unicode-symbol-search input { min-height: 32px; padding-top: 5px; padding-bottom: 5px; font-size: 13px; }
+.unicode-symbol-sections { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
+.unicode-symbol-sections section + section { margin-top: 16px; }
+.unicode-symbol-sections h3 { margin: 0; color: var(--theme-text-muted); font-size: 12px; font-weight: 600; }
+.inline-symbol-editor { min-width: 0; }
+.unicode-symbol-grid button {
+  font-size: 28px;
+  line-height: 1.2;
+  min-height: 44px;
+  padding: 6px;
+}
 .question-match-values {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
