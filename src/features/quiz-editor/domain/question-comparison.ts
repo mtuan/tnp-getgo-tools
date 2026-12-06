@@ -137,7 +137,7 @@ export type QuestionContentDifference = {
   staticValue: unknown;
 };
 
-function collectDifferences(
+export function valueDifferences(
   path: string,
   dynamicValue: unknown,
   staticValue: unknown,
@@ -153,7 +153,7 @@ function collectDifferences(
     return Array.from(new Set([
       ...Object.keys(dynamicRecord),
       ...Object.keys(staticRecord),
-    ])).sort().flatMap((key) => collectDifferences(
+    ])).sort().flatMap((key) => valueDifferences(
       path ? `${path}.${key}` : key,
       dynamicRecord[key],
       staticRecord[key],
@@ -176,7 +176,7 @@ export function questionContentDifferences(
     images: (question.image_datas ?? []).map(normalizedAsset),
     answer: comparableAnswer(question, formatChoice),
   });
-  return collectDifferences("", comparable(dynamicQuestion), comparable(staticQuestion));
+  return valueDifferences("", comparable(dynamicQuestion), comparable(staticQuestion));
 }
 
 /** Compares each localized question while requiring the shared media and answer to match. */

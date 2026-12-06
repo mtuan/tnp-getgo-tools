@@ -1,7 +1,8 @@
 import { ConversationCommandSuggestions } from "../../../ai/components/ConversationCommandSuggestions";
+import { useConversationComposerNavigation } from "../../../ai/components/useConversationComposerNavigation";
 import { InlineSymbolHeaderAction } from "../../../../shared/ui/InlineSymbolHeaderAction";
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, Pencil, Save, SlidersHorizontal, Sparkles, Square, X } from "lucide-react";
+import { ArrowUp, History, Pencil, Save, SlidersHorizontal, Sparkles, Square, X } from "lucide-react";
 import type { ContestQuizQuestionRecord, DynamicQuestionAiJob, StaticQuestionAnswerResult } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
 import type { GeneratedQuestion } from "../../../quiz-editor/components/question-service";
@@ -13,6 +14,8 @@ import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
 import { readPreference, writePreference } from "../../../../shared/ui/preferences";
 import { clearConversationCommand, clearsConversation, conversationCommands } from "../../../ai/domain/conversation-commands";
+import { StaticReviewHistoryDialog } from "../../../quiz-editor/components/StaticReviewHistoryDialog";
+import { undoStaticReviewFields } from "../../../quiz-editor/domain/static-review-undo";
 
 type StaticReviewCopy = InlineQuestionEditorCopy & {
   staticQuestion: string;
@@ -109,8 +112,10 @@ export function QuizStaticReviewPanel({
   const visibleConversationJobs = conversationJobs.filter(job => Date.parse(job.createdAt) > clearedAt);
   const activeConversationJob = conversationJobs.filter(job => ["queued", "running", "paused"].includes(job.status)).at(-1);
   const conversationCopy = (locale === "vi" ? vi : en).quizCompare;
+  const pendingStaticReviewHistory = record.staticReviewHistory?.filter(entry => !entry.reviewedAt) ?? [];
   const appliedJobs = useRef(new Set<string>());
   const [commandsDismissed, setCommandsDismissed] = useState(false);
+  const [reviewHistoryOpen, setReviewHistoryOpen] = useState(false);
   const composerRef = useRef<HTMLDivElement>(null);
   const insertCommand = (name: string) => {
     setAiOptions(current => current ? { ...current, comment: `${name} ` } : current);
@@ -125,6 +130,13 @@ export function QuizStaticReviewPanel({
   const suggestedCommands = !commandsDismissed && /^\/[^\s]*$/.test(commandText)
     ? [...conversationCommands, clearConversationCommand].filter(command =>
       command.name.startsWith(commandText) && !clearsConversation(commandText)) : [];
+  const requestHistory = visibleConversationJobs.map(job => job.input.instructions).filter(Boolean);
+  const composerNavigation = useConversationComposerNavigation({
+    value: commandText,
+    history: requestHistory,
+    commandCount: suggestedCommands.length,
+    onValueChange: value => setAiOptions(current => current ? { ...current, comment: value } : current),
+  });
   useEffect(() => {
     let active = true;
     const refresh = () => void loadAnswerJobs().then(({ jobs }) => {
@@ -280,6 +292,14 @@ export function QuizStaticReviewPanel({
             </>
           ) : (
             <>
+              {!record.reviewStages?.static && pendingStaticReviewHistory.length > 0 && <ui.Button
+                variant="icon"
+                color="warning"
+                title={conversationCopy.staticReviewHistoryAction}
+                aria-label={conversationCopy.staticReviewHistoryAction}
+                icon={<History size={16} />}
+                onClick={() => setReviewHistoryOpen(true)}
+              />}
               {onToggleReviewed && <QuizReviewToggle reviewed={Boolean(record.reviewStages?.static)} pending={reviewPending} disabled={reviewDisabled} reviewedLabel={copy.markStaticReviewed} pendingLabel={copy.markStaticPending} onToggle={onToggleReviewed} />}
               <ui.Button variant="icon" color="primary" title={copy.editQuestion} aria-label={copy.editQuestion} icon={<Pencil size={16} />} onClick={() => setDraft(structuredClone(record))} />
             </>
@@ -298,11 +318,22 @@ export function QuizStaticReviewPanel({
         footer={<div ref={composerRef} className="question-ai-composer" onKeyDown={event => {
           if (event.target instanceof HTMLTextAreaElement && suggestedCommands.length) {
             if (event.key === "Escape") { event.preventDefault(); setCommandsDismissed(true); return; }
-            if (event.key === "Tab" || (event.key === "Enter" && !event.metaKey && !event.nativeEvent.isComposing)) {
+            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
               event.preventDefault();
-              insertCommand(suggestedCommands[0].name);
+              const offset = event.key === "ArrowDown" ? 1 : -1;
+              composerNavigation.selectAdjacentCommand(offset);
               return;
             }
+            if (event.key === "Tab" || (event.key === "Enter" && !event.metaKey && !event.nativeEvent.isComposing)) {
+              event.preventDefault();
+              insertCommand(suggestedCommands[composerNavigation.selectedCommandIndex]?.name ?? suggestedCommands[0].name);
+              return;
+            }
+          }
+          if (event.target instanceof HTMLTextAreaElement && (event.key === "ArrowUp" || event.key === "ArrowDown")
+            && composerNavigation.navigateHistory(event.key === "ArrowUp" ? -1 : 1, event.target)) {
+            event.preventDefault();
+            return;
           }
           if (event.target instanceof HTMLTextAreaElement && event.key === "Enter" && !event.nativeEvent.isComposing && !event.metaKey) {
             event.preventDefault();
@@ -319,14 +350,18 @@ export function QuizStaticReviewPanel({
             reader.readAsDataURL(file);
           }
         }}>
-        <ConversationCommandSuggestions commands={suggestedCommands} locale={locale} onSelect={insertCommand} />
+        <ConversationCommandSuggestions commands={suggestedCommands} locale={locale}
+          selectedIndex={composerNavigation.selectedCommandIndex} onSelect={insertCommand} />
         {attachments.length > 0 && <div className="question-ai-attachments">{attachments.map((source, index) => <div key={index}>
           <ui.Image src={source} alt={copy.aiResponsePayload} />
           <ui.Button variant="icon" title={copy.discardInlineEdit} aria-label={copy.discardInlineEdit} icon={<X size={14} />} onClick={() => setAttachments(current => current.filter((_, item) => item !== index))} />
         </div>)}</div>}
         <ui.Form values={aiOptions} fields={[
           { name: "comment", type: "textarea", placeholder: copy.aiOptionalComment, autoCompact: true },
-        ]} onChange={(name, value) => { setCommandsDismissed(false); setAiOptions(current => current ? { ...current, [name]: value } : current); }} />
+        ]} onChange={(name, value) => {
+          setCommandsDismissed(false); composerNavigation.resetHistory();
+          setAiOptions(current => current ? { ...current, [name]: value } : current);
+        }} />
         <ui.Button
           variant="icon"
           title={activeConversationJob ? conversationCopy.aiConversationStop : copy.aiRun}
@@ -338,6 +373,15 @@ export function QuizStaticReviewPanel({
         </div>}>
         <QuestionAiConversation locale={locale} jobs={visibleConversationJobs} manifestPath={manifestPath} supportedLanguages={supportedLanguages}>{null}</QuestionAiConversation>
       </ui.DialogFrame>}
+      {reviewHistoryOpen && !record.reviewStages?.static && pendingStaticReviewHistory.length > 0 && <StaticReviewHistoryDialog
+        history={pendingStaticReviewHistory}
+        locale={locale}
+        onClose={() => setReviewHistoryOpen(false)}
+        onUndo={async (entry, paths) => {
+          await onSave(undoStaticReviewFields(record, entry, paths));
+          setReviewHistoryOpen(false);
+        }}
+      />}
     </section>
   );
 }

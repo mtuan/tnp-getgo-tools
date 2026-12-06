@@ -410,6 +410,28 @@ const questionBase = {
   sourceContent: extractedSourceContentSchema.optional(),
 };
 
+const competitionStaticReviewSnapshotSchema = z.object({
+  category: z.string().optional(),
+  text: z.object({
+    en: z.union([z.string(), z.array(z.string())]),
+    vi: z.union([z.string(), z.array(z.string())]).optional(),
+  }),
+  assets: z.array(z.string().startsWith("asset:")).default([]),
+  answer: z.record(z.unknown()),
+  explanation: z.object({
+    en: z.string().optional(),
+    vi: z.string().optional(),
+    images: z.array(z.string().startsWith("asset:")).default([]),
+  }).optional(),
+  solutions: z.array(z.object({
+    title: localizedTextSchema,
+    text: localizedTextSchema,
+    sourceUrl: z.string().url().optional(),
+  })).optional(),
+});
+
+export type CompetitionStaticReviewSnapshot = z.infer<typeof competitionStaticReviewSnapshotSchema>;
+
 export const competitionQuestionV2Schema = z.object({
   ...questionBase,
   type: z.literal("competition-question"),
@@ -417,6 +439,13 @@ export const competitionQuestionV2Schema = z.object({
     static: z.boolean(),
     dynamic: z.boolean(),
   }).optional(),
+  staticReviewHistory: z.array(z.object({
+    id: z.string().trim().min(1),
+    changedAt: z.string().datetime(),
+    reviewedAt: z.string().datetime().optional(),
+    before: competitionStaticReviewSnapshotSchema,
+    after: competitionStaticReviewSnapshotSchema,
+  })).optional(),
   category: z.string().optional(),
   aiInstruction: z.object({
     panelNotes: z.object({ static: z.string().optional(), dynamic: z.string().optional() }).optional(),
@@ -475,6 +504,7 @@ export const competitionQuestionV2Schema = z.object({
   authoringMode: z.enum(["advanced-dynamic", "reference"]).optional(),
   reference: z.object({ questionNo: z.number().int().positive() }).optional(),
 });
+export type CompetitionQuestionV2 = z.infer<typeof competitionQuestionV2Schema>;
 
 export const alphabetLetterV2Schema = z.object({
   ...questionBase,
@@ -683,6 +713,7 @@ export function sanitizeContentV2Question(
   const {
     status: _status,
     reviewStages: _reviewStages,
+    staticReviewHistory: _staticReviewHistory,
     feedback: _feedback,
     aiInstruction: _aiInstruction,
     dynamicValidation: _dynamicValidation,
@@ -693,6 +724,7 @@ export function sanitizeContentV2Question(
     dynamicValidation?: unknown;
     feedback?: unknown;
     reviewStages?: unknown;
+    staticReviewHistory?: unknown;
   };
   return sanitizeVietnamesePronunciationQuestion(runtime);
 }

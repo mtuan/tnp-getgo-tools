@@ -68,3 +68,25 @@ test("dynamic-only instructions cannot mutate the static question", async () => 
   assert.equal(result.changes.length, 1);
   assert.deepEqual(result.staticQuestionChanges, []);
 });
+
+test("rejects a false applied-change claim with no structured edits", async () => {
+  const service = new LocalAiService({});
+  Object.defineProperty(service, "codexProvider", { value: {
+    async generate(request: { systemPrompt: string }) {
+      assert.match(request.systemPrompt, /Never claim that anything was updated/);
+      return { output: {
+        reply: "Updated the static answer to C and corrected both explanations.",
+        changes: [],
+        staticQuestionChanges: [],
+      }, model: "test" };
+    },
+  } });
+  await assert.rejects(() => service.fixDynamicQuestion({
+    originalQuestion: { question_no: 14 },
+    currentCode: { paramsGeneratorTs: "() => ({})", originParamsTs: "{}",
+      questionGeneratorTs: "() => ({})", explanationGeneratorTs: "() => ({})" },
+    currentSummary: { parameterizedValues: [], explanation: "", assumptions: [], warnings: [], confidence: 1 },
+    context: { dynamicCodeConversation: true },
+    instructions: "Fix the static answer and explanation.",
+  }), /claimed that changes were applied but returned no structured edits/);
+});

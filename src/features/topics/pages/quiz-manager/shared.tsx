@@ -13,6 +13,7 @@ import { Button } from "../../../../shared/ui/Button";
 import { useSaveShortcut } from "../../../../shared/ui/useSaveShortcut";
 import type { QuestionEditorTab } from "../../../quiz-editor/components/QuestionEditorTabs";
 import type { AlphabetEditorTab } from "../../../quiz-editor/components/AlphabetLetterEditor";
+import { rememberedQuizTab } from "./quiz-tab-preference";
 
 export function openStaticQuestionEditor(
   record: QuizQuestionRecord,
@@ -442,6 +443,8 @@ export function restoredPage(
       reviewQuestionNo: null,
       standaloneReview: false,
     };
+  if (dataset === "v3" && quiz.type === "contest" && !isQuestionRoute && !url.searchParams.has("tab"))
+    quizTab = rememberedQuizTab() ?? quizTab;
   if (quizTab !== "info" && quizTab !== "code" && quizTab !== "review" && quizTab !== "dynamic")
     quizTab = quiz.type === "alphabet" ? "alphabets" : "questions";
   if ((quizTab === "review" || quizTab === "dynamic") && quiz.type !== "contest")

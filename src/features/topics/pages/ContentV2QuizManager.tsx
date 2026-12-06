@@ -190,6 +190,7 @@ export function toManagerQuestion(question: ContentV2Question): QuizQuestionReco
       static: question.status === "reviewed",
       dynamic: question.status === "reviewed",
     },
+    staticReviewHistory: question.staticReviewHistory,
     category: question.category,
     aiInstruction: question.aiInstruction,
     dynamicValidation: question.dynamicValidation,

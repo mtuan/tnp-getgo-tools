@@ -166,13 +166,12 @@ export function DialogFrame({
     }
   }
   const submit = (event: FormEvent) => {
+    event.preventDefault();
     if (busy || submitDisabled) {
-      event.preventDefault();
       return;
     }
     const valid = [...formValidators.current].map((validate) => validate()).every(Boolean);
     if (!valid) {
-      event.preventDefault();
       return;
     }
     onSubmit(event);

@@ -485,14 +485,14 @@ test("authoring runtime supports localized wrapped day-of-week names", async () 
     advancedDynamic: {
       paramsGeneratorTs: "() => ({ en: QB.en.dayOfWeek(QB.dayOfWeek.SATURDAY, 'short'), vi: QB.vi.dayOfWeek(QB.dayOfWeek.MONDAY) })",
       questionGeneratorTs: "({ en, vi }: __GetGoParams) => ({ question_no: 1, text_en: en, text_vn: vi, answer: QB.answer.input(en) })",
-      originParamsTs: "{ en: 'Sat', vi: 'Thứ Hai' }",
+      originParamsTs: "{ en: 'Sat', vi: 'thứ Hai' }",
       explanationGeneratorTs: "() => ({})",
     },
   } as QuizQuestionRecord
 
   const generated = await questionService.generateDynamic(record)
   assert.equal(generated.question.text_en, "Sat")
-  assert.equal(generated.question.text_vn, "Thứ Hai")
+  assert.equal(generated.question.text_vn, "thứ Hai")
 })
 
 test("authoring runtime pluralizes a word without requiring a count", async () => {

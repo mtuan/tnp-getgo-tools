@@ -43,6 +43,7 @@ import {
 } from "../domain/recent-activity";
 
 import { v3TopicFolder } from "../domain/content-v3-folders";
+import { rememberedQuizTab, useRememberQuizTab } from "./quiz-manager/quiz-tab-preference";
 
 export type { QuizManagerApi } from "./quiz-manager/shared";
 export function QuizManager({
@@ -182,6 +183,8 @@ export function QuizManager({
   const [pendingQuestionNo, setPendingQuestionNo] = useState(
     restored.questionNo,
   );
+  useRememberQuizTab(quizTab,
+    dataset === "v3" && page.kind === "quiz" && page.quiz.type === "contest" && !standaloneReview && !pendingQuestionNo);
   const [questionEditorTab, setQuestionEditorTab] = useState<QuestionEditorTab>(
     restored.questionTab,
   );
@@ -682,10 +685,10 @@ export function QuizManager({
     setQuestionOrder(null);
     setQuestionRecords([]);
     setSourceError(null);
-    setQuizTab(quiz.type === "contest" ? "review" : quiz.type === "alphabet" ? "alphabets" : "questions");
+    setQuizTab(quiz.type === "contest" ? (dataset === "v3" ? rememberedQuizTab() : undefined) ?? "review" : quiz.type === "alphabet" ? "alphabets" : "questions");
     setStandaloneReview(false);
     setPage({ kind: "quiz", quiz });
-  }, []);
+  }, [dataset]);
   const goBack = useCallback(() => {
     setSharedCodeDrawerOpen(false);
     if (page.kind === "quiz") {

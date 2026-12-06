@@ -2,6 +2,7 @@ import { choiceDisplayValue, displayQuestionValue } from "../domain/question-val
 import { questionService, type RuntimeQuestion } from "./question-service";
 import { ConversationTurn } from "../../ai/components/ConversationTurn";
 import { ConversationCommandSuggestions } from "../../ai/components/ConversationCommandSuggestions";
+import { useConversationComposerNavigation } from "../../ai/components/useConversationComposerNavigation";
 import { clearConversationCommand, clearsConversation, dynamicConversationCommands, dynamicReviewCommands, findDynamicConversationCommand, matchesDynamicOptionStructure } from "../../ai/domain/conversation-commands";
 import { requestsStaticQuestionEdit } from "../../ai/domain/static-question-edit-intent";
 import { createPortal } from "react-dom";
@@ -193,6 +194,13 @@ export function DynamicQuestionAi({
   const [turns, setTurns] = useState<Array<{ request: string; jobId?: string; reply?: string; changedFields?: SourceKey[]; durationMs?: number }>>(
     () => isConversation ? readPreference(conversationKey, []) : [],
   );
+  const requestHistory = turns.map(turn => turn.request).filter(Boolean);
+  const composerNavigation = useConversationComposerNavigation({
+    value: instructions,
+    history: requestHistory,
+    commandCount: suggestedCommands.length,
+    onValueChange: setInstructions,
+  });
   useEffect(() => {
     if (isConversation) writePreference(conversationKey, turns);
   }, [conversationKey, isConversation, turns]);
@@ -842,11 +850,22 @@ export function DynamicQuestionAi({
               setCommandsDismissed(true);
               return;
             }
-            if (event.key === "Tab" || (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing)) {
+            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
               event.preventDefault();
-              insertCommand(suggestedCommands[0].name);
+              const offset = event.key === "ArrowDown" ? 1 : -1;
+              composerNavigation.selectAdjacentCommand(offset);
               return;
             }
+            if (event.key === "Tab" || (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing)) {
+              event.preventDefault();
+              insertCommand(suggestedCommands[composerNavigation.selectedCommandIndex]?.name ?? suggestedCommands[0].name);
+              return;
+            }
+          }
+          if (event.target instanceof HTMLTextAreaElement && (event.key === "ArrowUp" || event.key === "ArrowDown")
+            && composerNavigation.navigateHistory(event.key === "ArrowUp" ? -1 : 1, event.target)) {
+            event.preventDefault();
+            return;
           }
           if (event.target instanceof HTMLTextAreaElement && event.key === "Enter"
             && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -857,9 +876,12 @@ export function DynamicQuestionAi({
           event.preventDefault();
           if (instructions.trim() && !busy) void submit();
         }}>
-          <ConversationCommandSuggestions commands={busy ? [] : suggestedCommands} locale={locale} onSelect={insertCommand} />
+          <ConversationCommandSuggestions commands={busy ? [] : suggestedCommands} locale={locale}
+            selectedIndex={composerNavigation.selectedCommandIndex} onSelect={insertCommand} />
           <ui.Form fields={[{ name: "instructions", type: "textarea", placeholder: editorCopy.aiFixPlaceholder, maxLines: 6 }]}
-            values={{ instructions }} autoFocus onChange={(_name, value) => { setCommandsDismissed(false); setInstructions(String(value ?? "")); }} />
+            values={{ instructions }} autoFocus onChange={(_name, value) => {
+              setCommandsDismissed(false); composerNavigation.resetHistory(); setInstructions(String(value ?? ""));
+            }} />
           <ui.Button variant="icon" type={busy ? "button" : "submit"}
             aria-label={busy ? editorCopy.aiConversationStop : editorCopy.aiRun}
             title={busy ? editorCopy.aiConversationStop : editorCopy.aiRun}

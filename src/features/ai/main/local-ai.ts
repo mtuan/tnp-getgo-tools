@@ -77,6 +77,18 @@ function printable(value: unknown): string | undefined {
   return undefined
 }
 
+const APPLIED_CHANGE_CLAIM = /\b(?:applied|changed|corrected|fixed|replaced|removed|rewrote|set|updated)\b|(?:đã\s+)?(?:áp dụng|cập nhật|chỉnh sửa|sửa|thay đổi|thay thế|xóa)/iu;
+
+function assertConversationResultMatchesReply(result: {
+  reply: string;
+  changes: unknown[];
+  staticQuestionChanges: unknown[];
+}): void {
+  if (result.changes.length || result.staticQuestionChanges.length) return;
+  if (!APPLIED_CHANGE_CLAIM.test(result.reply)) return;
+  throw new Error("AI claimed that changes were applied but returned no structured edits. Nothing was changed.");
+}
+
 function aiErrorMessage(title: string, details: Record<string, unknown>): string {
   const lines = Object.entries(details)
     .map(([label, value]) => [label, printable(value)] as const)
@@ -250,7 +262,7 @@ export class LocalAiService {
       });
       const response = await this.codexProvider.generate({
         promptCacheKey: "getgo-qb-chat-v1",
-        systemPrompt: "Respond naturally to the latest user message. Questions asking why, how, or for explanations require an answer with empty changes and staticQuestionChanges arrays. Propose changes only if the latest message explicitly requests an update, fix, or generation, or invokes an edit command. Suggestions in your own answer are not authorization to edit. Treat ordinary intent-level requests such as 'fix the static question', 'fix the static question with the correct answer', or 'make the static answer correct' as complete edit instructions: independently solve the supplied question, inspect its choices and current dynamic code as supporting evidence, determine the correct stored answer representation, and return the necessary staticQuestionChanges without asking the user for a field path, choice label, or value. A request naming only the static question authorizes static changes only; keep already-correct dynamic generator code unchanged. Use changes only for explicitly requested dynamic generator edits. Each static path is an RFC 6901 JSON pointer such as /answer/correct. Put the JSON-encoded replacement value in valueJson for set operations and use null for remove operations. Update all static fields needed for internal consistency, including the answer and explanation when they are wrong, while preserving unrelated fields. Never patch advancedDynamic, aiResponse, aiFixHistory, or authoringMode. You may return static and dynamic changes together when both are requested. For requested generator edits, follow the existing getgo-convert-static-quiz skill, repository conventions, examples, and QuizBuilder APIs. Explain every applied change in reply. Never edit files directly.",
+        systemPrompt: "Respond naturally to the latest user message. Questions asking why, how, or for explanations require an answer with empty changes and staticQuestionChanges arrays. Propose changes only if the latest message explicitly requests an update, fix, or generation, or invokes an edit command. Suggestions in your own answer are not authorization to edit. Treat ordinary intent-level requests such as 'fix the static question', 'fix the static question with the correct answer', or 'make the static answer correct' as complete edit instructions: independently solve the supplied question, inspect its choices and current dynamic code as supporting evidence, determine the correct stored answer representation, and return the necessary staticQuestionChanges without asking the user for a field path, choice label, or value. A request naming only the static question authorizes static changes only; keep already-correct dynamic generator code unchanged. Use changes only for explicitly requested dynamic generator edits. Each static path is an RFC 6901 JSON pointer such as /answer/correct. Put the JSON-encoded replacement value in valueJson for set operations and use null for remove operations. Update all static fields needed for internal consistency, including the answer and explanation when they are wrong, while preserving unrelated fields. Never patch advancedDynamic, aiResponse, aiFixHistory, or authoringMode. You may return static and dynamic changes together when both are requested. For requested generator edits, follow the existing getgo-convert-static-quiz skill, repository conventions, examples, and QuizBuilder APIs. Explain every applied change in reply. Never claim that anything was updated, fixed, corrected, changed, or applied unless at least one corresponding structured edit is present. When both edit arrays are empty, explicitly say that no changes were applied. Never edit files directly.",
         payload: { task: "Respond to the Dynamic conversation.", currentDate: new Date().toISOString().slice(0, 10),
           administratorInstructions: input.instructions, currentCode: input.currentCode,
           question: toAiQuestion(input.originalQuestion), context: input.context },
@@ -268,6 +280,7 @@ export class LocalAiService {
         } },
       });
       const result = schema.parse(response.output);
+      assertConversationResultMatchesReply(result);
       if (new Set(result.changes.map(change => change.field)).size !== result.changes.length)
         throw new Error("AI returned duplicate code fields.");
       const staticQuestionChanges = requestsStaticQuestionEdit(input.instructions)

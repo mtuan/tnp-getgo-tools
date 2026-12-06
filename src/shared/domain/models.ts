@@ -296,6 +296,27 @@ export interface ContestQuizQuestionRecord extends QuestionRecordBase {
     static: boolean;
     dynamic: boolean;
   };
+  staticReviewHistory?: Array<{
+    id: string;
+    changedAt: string;
+    reviewedAt?: string;
+    before: {
+      category?: string;
+      text: { en: string | string[]; vi?: string | string[] };
+      assets: string[];
+      answer: Record<string, unknown>;
+      explanation?: { en?: string; vi?: string; images: string[] };
+      solutions?: Array<Record<string, unknown>>;
+    };
+    after: {
+      category?: string;
+      text: { en: string | string[]; vi?: string | string[] };
+      assets: string[];
+      answer: Record<string, unknown>;
+      explanation?: { en?: string; vi?: string; images: string[] };
+      solutions?: Array<Record<string, unknown>>;
+    };
+  }>;
   category?: string;
   aiInstruction?: {
     panelNotes?: { static?: string; dynamic?: string };

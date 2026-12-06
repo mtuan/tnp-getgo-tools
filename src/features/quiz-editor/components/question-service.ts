@@ -197,7 +197,7 @@ export function createAuthoringQuizBuilder(): QuizBuilder {
   );
   addDayOfWeek(
     builder.vi,
-    ["Chủ nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"],
+    ["Chủ Nhật", "thứ Hai", "thứ Ba", "thứ Tư", "thứ Năm", "thứ Sáu", "thứ Bảy"],
     ["CN", "T2", "T3", "T4", "T5", "T6", "T7"],
   );
   const english = builder.en as typeof builder.en & {

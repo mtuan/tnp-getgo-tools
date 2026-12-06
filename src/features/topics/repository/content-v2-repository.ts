@@ -33,6 +33,7 @@ import {
   withMarketplaceTopicDefaults,
 } from "../domain/marketplace-default-policy.js";
 import { extractContentV2InlineImageAssets } from "./content-v2-inline-assets.js";
+import { appendStaticReviewHistory } from "../domain/static-review-history.js";
 import { hasCurrentCodexSkillMarker } from "../../ai/domain/bulk-question-generation.js";
 
 const topicIdPattern = /^[a-z][a-z0-9_-]*$/;
@@ -1088,7 +1089,7 @@ export async function saveContentV2Question(
     path.join(quizDirectory, "assets"),
   );
   const parsedQuestion = contentV2QuestionSchema.parse(normalized.value);
-  const question = contentV2QuestionSchema.parse(sanitizeVietnamesePronunciationQuestion(parsedQuestion));
+  let question = contentV2QuestionSchema.parse(sanitizeVietnamesePronunciationQuestion(parsedQuestion));
   assertContentV2Relationship(quiz.type, question.type, "question");
   const filePath = path.join(
     quizDirectory,
@@ -1101,6 +1102,11 @@ export async function saveContentV2Question(
     .catch(() => null)) as ({ type?: unknown } & Record<string, unknown>) | null;
   if (existing?.type && existing.type !== question.type)
     throw new Error("A question type cannot be changed after creation.");
+  if (question.type === "competition-question") {
+    const parsedExisting = existing ? contentV2QuestionSchema.parse(existing) : null;
+    const previous = parsedExisting?.type === "competition-question" ? parsedExisting : null;
+    question = appendStaticReviewHistory(previous, question);
+  }
   const contentChanged = !existing || hashContentV2(
     sanitizeContentV2Question(contentV2QuestionSchema.parse(existing)),
   ) !== hashContentV2(sanitizeContentV2Question(question));

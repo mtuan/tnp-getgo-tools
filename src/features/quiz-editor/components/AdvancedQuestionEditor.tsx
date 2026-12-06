@@ -1,4 +1,3 @@
-import { readPreference, writePreference } from "../../../shared/ui/preferences";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, Copy, History, ImagePlus, RotateCcw, Zap } from "lucide-react";
 import { QuizTsService } from "@tnp/getgo-logics/authoring";
@@ -49,6 +48,10 @@ import { QuestionMatchDetailsDialog } from "./QuestionMatchDetailsDialog";
 import { QuizStaticReviewPanel } from "../../topics/pages/quiz-manager/QuizStaticReviewPanel";
 import { QuestionPanelNote } from "./QuestionPanelNote";
 import { ResetStaticQuestionAction } from "./ResetStaticQuestionAction";
+import {
+  rememberedDynamicEditorView,
+  rememberDynamicEditorView,
+} from "../domain/dynamic-editor-view-preference";
 
 type AdvancedDynamic = NonNullable<ContestQuizQuestionRecord["advancedDynamic"]>;
 
@@ -255,14 +258,13 @@ export function AdvancedQuestionEditor({
     latestRecordRef.current = record;
     pendingDynamicChangeRef.current = false;
   }
-  const aiToggleKey = `dynamic-ai-open:${new URL(aiRoute ?? "", "app://getgo").pathname}`;
-  const [aiView, setAiView] = useState<{ key: string; open: boolean }>();
-  const aiConversationOpen = aiPromptless && (aiView?.key === aiToggleKey
-    ? aiView.open : readPreference<boolean>(aiToggleKey, aiConversationDefaultOpen));
+  const [dynamicEditorView, setDynamicEditorView] = useState(() =>
+    rememberedDynamicEditorView(aiConversationDefaultOpen ? "ai" : "code"));
+  const aiConversationOpen = aiPromptless && dynamicEditorView === "ai";
   const toggleAiConversation = () => {
-    const next = !aiConversationOpen;
-    writePreference(aiToggleKey, next);
-    setAiView({ key: aiToggleKey, open: next });
+    const next = aiConversationOpen ? "code" : "ai";
+    rememberDynamicEditorView(next);
+    setDynamicEditorView(next);
   };
   const [aiConversationTarget, setAiConversationTarget] = useState<HTMLDivElement | null>(null);
   const [aiHistoryOpen, setAiHistoryOpen] = useState(false);

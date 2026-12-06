@@ -16,7 +16,8 @@ export function JobsNotificationCenter({ locale, onNavigate }: { locale: AppSett
   const [jobs, setJobs] = useState<BackgroundJob[]>([]);
   const [checked, setChecked] = useState(readChecked);
   const load = useCallback(() => void window.getgo.getBackgroundJobs().then(value => setJobs(value.jobs)).catch(() => undefined), []);
-  useEffect(() => { load(); const timer = window.setInterval(load, jobs.some(job => ["queued", "running", "paused"].includes(job.status)) ? 750 : 2500); return () => window.clearInterval(timer); }, [jobs, load]);
+  const hasActiveJobs = jobs.some(job => ["queued", "running", "paused"].includes(job.status));
+  useEffect(() => { load(); const timer = window.setInterval(load, hasActiveJobs ? 750 : 2500); return () => window.clearInterval(timer); }, [hasActiveJobs, load]);
   const unread = useMemo(() => jobs.filter(job => checked[job.id] !== stateOf(job)), [checked, jobs]);
   const saveChecked = (next: Record<string, string>) => { setChecked(next); try { localStorage.setItem(checkedKey, JSON.stringify(next)); } catch { /* optional */ } };
   const open = (job: BackgroundJob, close: () => void) => { saveChecked({ ...checked, [job.id]: stateOf(job) }); close(); onNavigate(`/v2/jobs/${encodeURIComponent(job.id)}`); };

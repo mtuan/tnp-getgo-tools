@@ -13449,7 +13449,9 @@ body {
 .quiz-ai-job-status { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 .quiz-ai-job-status time { color: var(--muted); font-size: 12px; font-weight: 400; }
 .question-ai-command-suggestions { grid-column: 1 / -1; grid-row: 1; display: grid; gap: 6px; min-width: 0; max-height: min(240px, 30vh); overflow-y: auto; }
-.question-ai-command-suggestions .ui-button { justify-content: flex-start; flex-wrap: wrap; height: auto; text-align: left; gap: 8px; }
+.question-ai-command-suggestions .ui-button { justify-content: flex-start; flex-wrap: wrap; height: auto; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); text-align: left; gap: 8px; box-shadow: none; }
+.question-ai-command-suggestions .ui-button:hover,
+.question-ai-command-suggestions .ui-button.is-selected { background: var(--soft); color: var(--text); box-shadow: none; transform: none; }
 .question-ai-command-suggestions .ui-button span:last-child { color: var(--muted); font-size: 12px; white-space: normal; }
 .question-ai-composer:has(.question-ai-command-suggestions) .question-ai-attachments { grid-row: 2; }
 .question-ai-composer:has(.question-ai-command-suggestions) .schema-form,
