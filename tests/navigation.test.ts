@@ -216,7 +216,8 @@ test("v2 topics owns its landing route and detailed workspace", () => {
   assert.match(dynamicEditPage, /copy\.verifyDynamicQuestion/);
   assert.match(dynamicEditPage, /persist\(!dynamicReviewed, false\)/);
   assert.match(dynamicEditPage, /setDraft\(structuredClone\(saved\)\);[\s\S]*if \(requireDirty\)[\s\S]*setOriginalPreviewRevision\(\(current\) => current \+ 1\)/);
-  assert.match(dynamicEditPage, /dynamic: false,[\s\S]*"pending"/);
+  assert.match(dynamicEditPage, /resetChangedQuestionReviewStages\(current, next\)/);
+  assert.match(dynamicEditPage, /onToggleStaticReviewed=\{\(\) => \{[\s\S]*saveStatic\(draft, !draft\.reviewStages\?\.static\)/);
   assert.doesNotMatch(dynamicEditPage, /navigation=\{<ui\.QuestionNavigator/);
   assert.match(
     dynamicEditPage,
@@ -326,9 +327,8 @@ test("v2 topics owns its landing route and detailed workspace", () => {
   );
   assert.match(dynamicEditPage, /setOriginalPreviewRevision\(\(current\) => current \+ 1\)/);
   assert.match(dynamicEditPage, /originalPreviewRevision=\{originalPreviewRevision\}/);
-  assert.match(dynamicEditPage, /onPreviewImageClick=\{setPreviewImageReference\}/);
-  assert.match(dynamicEditPage, /<PdfExtractedImagePickerDialog/);
-  assert.match(dynamicEditPage, /replaceDynamicQuestionAssetReference/);
+  assert.doesNotMatch(advancedEditor, /onPreviewImageClick|onImageClick=|imageActionLabel=/);
+  assert.doesNotMatch(dynamicEditPage, /setPreviewImageReference|PdfExtractedImagePickerDialog|replaceDynamicQuestionAssetReference/);
   assert.match(dynamicEditPage, /codeRevision=\{originalPreviewRevision\}/);
   assert.match(advancedEditor, /<DynamicQuestionAi[\s\S]*onApply=/);
   assert.match(
@@ -492,4 +492,17 @@ test("v3 quiz review links distinguish static and dynamic tabs and keep old link
     assert.equal(result.reviewQuestionNo, "16");
     assert.equal(result.standaloneReview, false);
   }
+});
+
+test("dynamic question AI inputs do not take focus automatically", () => {
+  const source = readFileSync(new URL("../src/features/quiz-editor/components/DynamicQuestionAi.tsx", import.meta.url), "utf8");
+  assert.match(source, /<QuestionAiConversation[\s\S]*?autoFocus=\{false\}/);
+  assert.doesNotMatch(source, /aria-label="AI instructions"\s+autoFocus=/);
+});
+
+test("explanation-only AI changes reject edits to other generator fields", () => {
+  const source = readFileSync(new URL("../src/features/quiz-editor/components/DynamicQuestionAi.tsx", import.meta.url), "utf8");
+  assert.match(source, /commandName === "\/update-explanation"/);
+  assert.match(source, /field !== "explanationGeneratorTs"/);
+  assert.match(source, /aiDynamicExplanationContentChanged/);
 });

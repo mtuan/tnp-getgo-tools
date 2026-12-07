@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { LocalAiService } from "../src/features/ai/main/local-ai.js";
+import { findDynamicConversationCommand } from "../src/features/ai/domain/conversation-commands.js";
 
 test("dynamic conversation supports answers without requiring code changes", async () => {
   const service = new LocalAiService({});
@@ -46,6 +47,57 @@ test("dynamic conversation resolves a broad static-answer correction instruction
   assert.deepEqual(result.staticQuestionChanges, [
     { path: "/answer/correct", operation: "set", value: "D", reason: "12 is choice D" },
   ]);
+});
+
+test("dynamic conversation applies the shared static repair command without changing dynamic code", async () => {
+  const command = findDynamicConversationCommand("/fix-static the answer and explanation disagree");
+  assert.equal(command?.name, "/fix-static");
+  assert.match(command?.instruction ?? "", /Whenever the correct answer changes/);
+  const service = new LocalAiService({});
+  Object.defineProperty(service, "codexProvider", { value: {
+    async generate(request: { systemPrompt: string; payload: { context: Record<string, unknown> } }) {
+      assert.match(request.systemPrompt, /dynamicConversationInstruction as a mandatory command contract/);
+      assert.equal(request.payload.context.dynamicConversationInstruction, command?.instruction);
+      return { output: { reply: "Corrected the static answer and both explanations.", changes: [],
+        staticQuestionChanges: [
+          { path: "/answer/correct", operation: "set", valueJson: "\"C\"", reason: "C is the solved answer" },
+          { path: "/explanation/en", operation: "set", valueJson: "\"English solution\"", reason: "Match answer C" },
+          { path: "/explanation/vi", operation: "set", valueJson: "\"Lời giải tiếng Việt\"", reason: "Khớp đáp án C" },
+        ] }, model: "test" };
+    },
+  } });
+  const code = { paramsGeneratorTs: "() => ({})", originParamsTs: "{}",
+    questionGeneratorTs: "() => ({})", explanationGeneratorTs: "() => ({})" };
+  const result = await service.fixDynamicQuestion({
+    originalQuestion: { question_no: 11 }, currentCode: code,
+    currentSummary: { parameterizedValues: [], explanation: "", assumptions: [], warnings: [], confidence: 1 },
+    context: { dynamicCodeConversation: true, dynamicConversationInstruction: command?.instruction },
+    instructions: "/fix-static the answer and explanation disagree",
+  });
+  assert.deepEqual(result.changes, []);
+  assert.deepEqual(result.staticQuestionChanges?.map(change => change.path), [
+    "/answer/correct", "/explanation/en", "/explanation/vi",
+  ]);
+  assert.equal(code.questionGeneratorTs, "() => ({})");
+});
+
+test("reviewed reference command reuses calculations while preserving static output", () => {
+  const command = findDynamicConversationCommand("/use-reviewed-reference");
+  assert.equal(command?.name, "/use-reviewed-reference");
+  assert.match(command?.instruction ?? "", /Reuse only its computational dynamic logic/);
+  assert.match(command?.instruction ?? "", /Static question is the immutable source of truth for all rendered output/);
+  assert.match(command?.instruction ?? "", /must reproduce the current Static question exactly/);
+  assert.match(command?.instruction ?? "", /Do not copy the reference question's literal prompt, assets, choice presentation, answer key, or explanation prose/);
+  assert.match(command?.instruction ?? "", /return empty changes and staticQuestionChanges arrays/);
+});
+
+test("update explanation command changes only the explanation generator", () => {
+  const command = findDynamicConversationCommand("/update-explanation show the calculation more clearly");
+  assert.equal(command?.name, "/update-explanation");
+  assert.match(command?.instruction ?? "", /Edit only explanationGeneratorTs/);
+  assert.match(command?.instruction ?? "", /questionGeneratorTs[\s\S]*already correct and immutable/);
+  assert.match(command?.instruction ?? "", /Do not return changes for any other code field/);
+  assert.match(command?.instruction ?? "", /every possible variant/);
 });
 
 test("dynamic-only instructions cannot mutate the static question", async () => {

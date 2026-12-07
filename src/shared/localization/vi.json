@@ -185,6 +185,7 @@
     "aiDynamicOptionsContentChanged": "Kết quả đã thay đổi nội dung hoặc tham số câu hỏi. Lệnh /dynamic-options chỉ được thay đổi các phương án.",
     "aiDynamicOptionsNoDistractors": "Các phương án tạo ra chỉ đổi thứ tự. Bản nháp cần có phương án nhiễu mới.",
     "aiDynamicOptionsMismatch": "Các phương án tạo ra khác đề tĩnh về số lượng hoặc phương án khác.",
+    "aiDynamicExplanationContentChanged": "Kết quả đã thay đổi mã ngoài lời giải. Lệnh /update-explanation chỉ được thay đổi explanationGeneratorTs.",
     "aiCodeView": "Mã",
     "aiConversationTitle": "Trò chuyện với AI",
     "aiCommands": "Lệnh AI",

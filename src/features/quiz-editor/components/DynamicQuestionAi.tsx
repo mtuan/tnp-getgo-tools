@@ -420,7 +420,9 @@ export function DynamicQuestionAi({
     previous = record,
   ) {
     const result = job.result as DynamicQuestionFixResult;
-    const optionsOnly = findDynamicConversationCommand(job.input.instructions)?.name === "/dynamic-options";
+    const commandName = findDynamicConversationCommand(job.input.instructions)?.name;
+    const optionsOnly = commandName === "/dynamic-options";
+    const explanationOnly = commandName === "/update-explanation";
     const history = Array.isArray(previous.aiFixHistory) ? previous.aiFixHistory : [];
     const currentProposal = history.at(-1)?.proposal ?? previous.aiResponse?.proposal ?? {
       ...previous.advancedDynamic!,
@@ -437,6 +439,8 @@ export function DynamicQuestionAi({
       if (optionsOnly && result.changes.some(({ field }) =>
         field !== "questionGeneratorTs" && changed[field] !== previous.advancedDynamic?.[field]?.trim()))
         throw new Error(editorCopy.aiDynamicOptionsContentChanged);
+      if (explanationOnly && result.changes.some(({ field }) => field !== "explanationGeneratorTs"))
+        throw new Error(editorCopy.aiDynamicExplanationContentChanged);
       const staticDraft = applyStaticQuestionChanges(previous,
         requestsStaticQuestionEdit(job.input.instructions) ? result.staticQuestionChanges : []);
       const advancedDynamic = { ...staticDraft.advancedDynamic!, ...changed };
@@ -472,7 +476,7 @@ export function DynamicQuestionAi({
         }
       }
     } catch (cause) {
-      if (optionsOnly && version === requestVersion.current) {
+      if ((optionsOnly || explanationOnly) && version === requestVersion.current) {
         await window.getgo.resolveDynamicQuestionAiJobDraft(job.id, "discarded");
         completeRestoredTurn(job, cause instanceof Error ? cause.message : String(cause));
       }
@@ -784,6 +788,7 @@ export function DynamicQuestionAi({
         stopLabel={editorCopy.aiConversationStop}
         logLabel={editorCopy.aiConversationTitle}
         scrollKey={`${turns.length}:${turns.at(-1)?.reply ?? ""}:${conversation.open}`}
+        autoFocus={false}
         onChange={setInstructions}
         onSubmit={() => void submit()}
         onStop={() => cancel(false)}
@@ -864,7 +869,6 @@ export function DynamicQuestionAi({
               {!promptless && <textarea
                   ref={instructionsRef}
                   aria-label="AI instructions"
-                  autoFocus={mode === "fix"}
                   rows={1}
                   value={instructions}
                   placeholder={

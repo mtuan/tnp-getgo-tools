@@ -17,6 +17,15 @@ export function clearsConversation(message: string): boolean {
   return message.trim() === clearConversationCommand.name;
 }
 
+export const fixStaticQuestionCommand: ConversationCommand = {
+  name: "/fix-static",
+  description: {
+    en: "Fix the static question from your comment, including its answer and solution",
+    vi: "Sửa câu hỏi tĩnh theo nhận xét, gồm cả đáp án và lời giải",
+  },
+  instruction: "Repair the static question according to the user's text after this command. Treat the complete static record as one coherent question: English and Vietnamese wording, body images, every choice, the correct choice or free-response value, unit, and both explanations must describe and solve the same final problem. Re-solve the final revised question before returning it. If the reported defect affects the answer, choices, values, or solution, update every dependent field rather than making a partial wording edit. Whenever the correct answer changes, always return non-empty set patches for every supported explanation locale and update each conclusion to the new answer, even if the existing reasoning initially appears generic. Preserve only content that remains correct and relevant. Return a complete internally consistent revision while leaving unrelated metadata and valid artwork unchanged. Do not modify the dynamic generator unless the user explicitly requests dynamic changes too.",
+};
+
 export const conversationCommands: readonly ConversationCommand[] = [{
   name: "/set-answer",
   description: {
@@ -24,7 +33,7 @@ export const conversationCommands: readonly ConversationCommand[] = [{
     vi: "Đặt phương án đúng theo chữ cái, ví dụ /set-answer C",
   },
   instruction: "",
-}, {
+}, fixStaticQuestionCommand, {
   name: "/missing-image",
   description: {
     en: "Find and extract missing artwork from the source PDF",
@@ -70,6 +79,10 @@ export function findConversationCommand(message: string): ConversationCommand | 
   return conversationCommands.find(command => command.name === token);
 }
 
+export function staticRevisionInstruction(message: string): string {
+  return [findConversationCommand(message)?.instruction, message].filter(Boolean).join("\n\n");
+}
+
 export const dynamicReviewCommands = [{
   name: "/reset",
   description: { en: "Reset dynamic code from the Static tab", vi: "Đặt lại mã động từ thẻ Tĩnh" },
@@ -86,13 +99,20 @@ export const dynamicReviewCommands = [{
 
 type DynamicConversationCommand = ConversationCommand & { regenerate?: true };
 
-export const dynamicConversationCommands: readonly DynamicConversationCommand[] = [{
+export const dynamicConversationCommands: readonly DynamicConversationCommand[] = [fixStaticQuestionCommand, {
   name: "/match-static-content",
   description: {
     en: "Match the Static tab’s English and Vietnamese rendering",
     vi: "Khớp cách hiển thị tiếng Anh và tiếng Việt trong thẻ Tĩnh",
   },
   instruction: "Edit the dynamic question generator so its original-parameter preview renders the English and Vietnamese question content exactly as the supplied static question does. Preserve each language's wording, punctuation, line breaks and Markdown list boundaries, emphasis, inline math, inline image placement, and image reference properties. Preserve existing parameter substitutions for generated variants while keeping the same presentation. Do not edit choices, the answer, or explanations for this request.",
+}, {
+  name: "/update-explanation",
+  description: {
+    en: "Update only the dynamic explanation",
+    vi: "Chỉ cập nhật lời giải động",
+  },
+  instruction: "Edit only explanationGeneratorTs. Treat paramsGeneratorTs, questionGeneratorTs, originParamsTs, the generated question logic, and the generated answer as already correct and immutable. Do not return changes for any other code field and do not modify the Static question. Rewrite the explanation in every supported language so it clearly derives the existing generated answer from the existing parameters for every possible variant. Preserve parameter names and use the same formulas, branches, units, and answer meaning already implemented by the question generator. Use QB.fmt for generated prose and documented QB.maths helpers for displayed calculations. Keep English and Vietnamese reasoning equivalent. When prose follows a Markdown list, insert exactly one empty line after the final list item. Treat text after the command as additional explanation guidance only.",
 }, {
   name: "/dynamic-options",
   description: {
@@ -111,10 +131,10 @@ export const dynamicConversationCommands: readonly DynamicConversationCommand[] 
 }, {
   name: "/use-reviewed-reference",
   description: {
-    en: "Reuse matching reviewed question logic exactly",
-    vi: "Dùng nguyên logic của câu hỏi đã duyệt phù hợp",
+    en: "Reuse reviewed calculation logic, preserve Static output",
+    vi: "Dùng logic đã duyệt, giữ nguyên nội dung Tĩnh",
   },
-  instruction: "Find the matching reviewed question among reviewedQuestionReferences from sibling quizzes, comparing mathematical structure, response contract, and image constraints as well as wording. Reuse that question's dynamic logic EXACTLY. Copy paramsGeneratorTs and originParamsTs unchanged. Preserve every placeholder name and interpolation expression, parameter shape, random bounds, constraint, formula, branch, helper call, answer-generation expression, choice values and order, answer key, unit, and catch-all behavior. Preserve explanation calculations and their parameter bindings exactly. Only question-specific content may differ: question_no, category, literal English/Vietnamese prompt and explanation wording, and asset references belonging to this question. Keep all existing placeholders in the same semantic roles; never replace a dynamic expression with a literal or rename, add, remove, or reinterpret placeholders. Do not adapt, improve, simplify, rederive, or otherwise change the reference logic or answers to fit the current static record. This exact-reference requirement takes precedence over generic instructions to reproduce current static values or fix its answer. If the current content cannot use the reference's exact placeholders and answers, or no compatible reviewed match exists, return empty changes and staticQuestionChanges arrays and explain the specific incompatibility. Never modify the reference or static record. Cite the chosen quizId and questionId and identify only the content substitutions in your reply. Treat text after the command as content guidance, not permission to alter reference logic.",
+  instruction: "Find a mathematically compatible reviewed question among reviewedQuestionReferences from sibling quizzes, comparing mathematical structure, response contract, and image constraints. Reuse only its computational dynamic logic: parameter shape and generation, random bounds, constraints, formulas, branches, helper calls, answer derivation, distractor derivation, and explanation calculations with the same parameter bindings. The current Static question is the immutable source of truth for all rendered output. Its original-parameter preview must reproduce the current Static question exactly: question_no, category, English and Vietnamese prompt wording, punctuation, Markdown layout, assets and asset properties, choice count, choice values and order, answer key, unit, other-choice behavior, and English and Vietnamese explanation wording. Do not copy the reference question's literal prompt, assets, choice presentation, answer key, or explanation prose. Adapt only the rendering layer and originParamsTs to the current Static content while keeping reused calculations in the same semantic roles. Generated variants may substitute the reused parameters into the current question's wording, but must preserve its meaning and presentation structure. Never modify the reference or Static record. If the reference calculation produces an answer contract that cannot reproduce the current Static answer and explanation consistently, reject that candidate and return empty changes and staticQuestionChanges arrays with the incompatibility; do not overwrite current content or claim a match. Cite the chosen quizId and questionId and state that calculation logic was reused while Static-rendered content was preserved. Treat text after the command as content guidance, not permission to change Static output.",
 }];
 
 export function findDynamicConversationCommand(message: string): DynamicConversationCommand | undefined {

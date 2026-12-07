@@ -49,3 +49,40 @@ export function applyStaticQuestionChanges(
   }
   return next as unknown as ContestQuizQuestionRecord;
 }
+
+function conclusionChoiceReferences(value: unknown): string[] {
+  if (typeof value !== "string") return [];
+  const references = value.matchAll(
+    /\b(?:choice|option|shown in|answer is|hình|phương án|đáp án(?: đúng)? là)\s+([A-Z])\b/gi,
+  );
+  return [...references].map(match => match[1]!.toUpperCase());
+}
+
+export function validateStaticQuestionChanges(
+  question: ContestQuizQuestionRecord,
+  changes: DynamicStaticQuestionChange[] | undefined,
+) {
+  if (!changes?.length) return;
+  const next = applyStaticQuestionChanges(question, changes);
+  const previousAnswer = question.answer as { correct?: unknown } | undefined;
+  const nextAnswer = next.answer as { correct?: unknown } | undefined;
+  const previousCorrect = previousAnswer?.correct;
+  const nextCorrect = nextAnswer?.correct;
+  if (previousCorrect === nextCorrect) return;
+  for (const locale of ["en", "vi"] as const) {
+    const explanation = question.explanation as { en?: unknown; vi?: unknown } | undefined;
+    const previousExplanation = explanation?.[locale];
+    const supported = typeof previousExplanation === "string"
+      || typeof question[locale === "en" ? "text_en" : "text_vn"] === "string";
+    if (!supported) continue;
+    const path = `/explanation/${locale}`;
+    const patch = changes.find(change => change.path === path && change.operation === "set");
+    if (!patch || typeof patch.value !== "string" || !patch.value.trim())
+      throw new Error(`Changing the static correct answer requires a non-empty ${path} patch.`);
+    const oldReferences = conclusionChoiceReferences(previousExplanation);
+    if (typeof previousCorrect === "string" && oldReferences.includes(previousCorrect.toUpperCase())
+      && typeof nextCorrect === "string"
+      && !conclusionChoiceReferences(patch.value).includes(nextCorrect.toUpperCase()))
+      throw new Error(`${path} must update its conclusion to the new correct choice ${nextCorrect}.`);
+  }
+}

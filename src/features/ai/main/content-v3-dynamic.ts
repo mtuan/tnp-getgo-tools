@@ -1,7 +1,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { currentQuizBuilderApiVersion, type ContestQuizQuestionRecord } from "../../../shared/domain/models.js";
-import { competitionQuestionV2Schema, contentV2QuizSchema } from "../../topics/domain/content-v2.js";
+import { competitionQuestionV2Schema, contentV2QuizSchema, contentV2TopicSchema } from "../../topics/domain/content-v2.js";
 import { codexQuestionGeneratorMarker } from "../domain/bulk-question-generation.js";
 import { compileDynamicQuestion } from "./dynamic-question-compiler.js";
 import { buildDynamicQuestionAiRequest, GetGoDynamicQuestionAiService, validateDynamicQuestionProposal } from "@tnp/getgo-logics/authoring";
@@ -13,6 +13,20 @@ async function questionFiles(directory: string) {
   return (await fs.readdir(path.join(directory, "questions")))
     .filter(name => /^q\d+\.json$/.test(name))
     .sort((left, right) => left.localeCompare(right, "en", { numeric: true }));
+}
+
+async function topicLearnerContext(directory: string) {
+  const topicFile = path.resolve(directory, "..", "..", "topic.json");
+  try {
+    const topic = contentV2TopicSchema.parse(JSON.parse(await fs.readFile(topicFile, "utf8")));
+    return {
+      topicGrades: topic.grades,
+      ...(topic.type === "kid-learning" ? { recommendedAgeRange: topic.recommendedAgeRange } : {}),
+    };
+  } catch (cause) {
+    if ((cause as NodeJS.ErrnoException).code === "ENOENT") return {};
+    throw cause;
+  }
 }
 
 export async function hasCompleteV3DynamicQuestions(directory: string) {
@@ -34,6 +48,7 @@ export async function generateV3DynamicQuestions(
 ) {
   const quiz = contentV2QuizSchema.parse(JSON.parse(await fs.readFile(path.join(directory, "quiz.json"), "utf8")));
   if (quiz.type !== "competition-paper") return 0;
+  const learnerContext = await topicLearnerContext(directory);
   const questions = path.join(directory, "questions");
   const files = await questionFiles(directory);
   if (!files.length) throw new Error("The v3 quiz has no imported questions.");
@@ -41,6 +56,7 @@ export async function generateV3DynamicQuestions(
   const context = {
     contestId: quiz.topicId, quizId: quiz.id, title: quiz.title,
     year: quiz.year, grade: quiz.grade, round: quiz.round,
+    ...learnerContext,
     supportedLanguages: quiz.supportedLanguages, quizDirectory: directory,
   };
   for (let start = 0; start < files.length; start += 5) {
@@ -143,6 +159,7 @@ export async function validateV3DynamicQuestions(
 ) {
   const quiz = contentV2QuizSchema.parse(JSON.parse(await fs.readFile(path.join(directory, "quiz.json"), "utf8")));
   if (quiz.type !== "competition-paper") return 0;
+  const learnerContext = await topicLearnerContext(directory);
   const files = await questionFiles(directory);
   const service = new GetGoDynamicQuestionAiService(codex);
   let failures = 0;
@@ -190,7 +207,12 @@ export async function validateV3DynamicQuestions(
           currentSummary: { parameterizedValues: [], explanation: "Generated during V3 migration.", assumptions: [], warnings: [], confidence: 0 },
           instructions: "Repair the listed validation failures. Reproduce the original static question content and answer with original parameters. Ensure random bounds and dependent parameters are valid on every run. Preserve problem intent and assets; use a fixed template when safe variation is impossible.",
           diagnostics: initialDiagnostics,
-          context: { contestId: quiz.topicId, quizId: quiz.id, title: quiz.title, quizDirectory: directory, questionId: id, supportedLanguages: quiz.supportedLanguages },
+          context: {
+            contestId: quiz.topicId, quizId: quiz.id, title: quiz.title,
+            quizDirectory: directory, questionId: id,
+            ...learnerContext,
+            supportedLanguages: quiz.supportedLanguages,
+          },
         });
         const code = { ...dynamic };
         for (const { field, source } of fix.changes) code[field] = source;

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check, Copy, History, ImagePlus, RotateCcw, Zap } from "lucide-react";
+import { Check, Copy, History, RotateCcw, Zap } from "lucide-react";
 import { QuizTsService } from "@tnp/getgo-logics/authoring";
 import type {
   AppSettings,
@@ -172,8 +172,6 @@ export function AdvancedQuestionEditor({
   onToggleStaticReviewed,
   staticReviewPending = false,
   onFeedbackSave,
-  onPreviewImageClick,
-  onAddQuestionImages,
   layout = "default",
   originalPreviewRevision = 0,
   codeRevision = 0,
@@ -203,8 +201,6 @@ export function AdvancedQuestionEditor({
   onToggleStaticReviewed?(): void;
   staticReviewPending?: boolean;
   onFeedbackSave?(value: Omit<Feedback, "updatedAt"> | null): Promise<void>;
-  onPreviewImageClick?(reference: string): void;
-  onAddQuestionImages?(): void;
   layout?: "default" | "comparison";
   originalPreviewRevision?: number;
   codeRevision?: number;
@@ -740,15 +736,7 @@ export function AdvancedQuestionEditor({
                 {dynamicHeaderActions}
                 {onSavePanelNote && <QuestionPanelNote locale={locale} value={record.aiInstruction?.panelNotes?.dynamic}
                   onSave={note => onSavePanelNote("dynamic", note)} />}
-                {onAddQuestionImages ? (
-                  <Button
-                    variant="icon"
-                    title={compareCopy.addImage}
-                    aria-label={compareCopy.addImage}
-                    icon={<ImagePlus size={16} />}
-                    onClick={onAddQuestionImages}
-                  />
-                ) : onFeedbackSave ? (
+                {onFeedbackSave ? (
                   <QuestionFeedback
                     feedback={record.feedback}
                     onSave={onFeedbackSave}
@@ -784,8 +772,6 @@ export function AdvancedQuestionEditor({
               params={preview.params}
               generationPerformance={previewIsCurrent ? previewPerformance : undefined}
               manifestPath={manifestPath}
-              onImageClick={onPreviewImageClick}
-              imageActionLabel={onPreviewImageClick ? compareCopy.chooseExtractedImage : undefined}
             />
             {currentErrors.length > 0 && (
               <div className="question-editor-errors">

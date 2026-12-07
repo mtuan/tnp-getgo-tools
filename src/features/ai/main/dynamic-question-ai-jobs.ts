@@ -2,7 +2,8 @@ import { fixStaticQuestionImages } from "./fix-static-question-images.js";
 import { reviewedQuestionReferences } from "./reviewed-question-references.js";
 import { completeAiImageDimensions, completeAiSiblingChoiceDimensions, questionImageFilenames } from "../domain/ai-image-dimensions.js";
 import { setStaticAnswer } from "../domain/set-static-answer.js";
-import { findConversationCommand } from "../domain/conversation-commands.js";
+import { validateDynamicProposalSource } from "../domain/dynamic-proposal-source-validation.js";
+import { findConversationCommand, staticRevisionInstruction } from "../domain/conversation-commands.js";
 import { createHash, randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
@@ -12,9 +13,11 @@ import type {
   DynamicQuestionAiJob,
   DynamicQuestionAiJobInput,
   DynamicQuestionAiJobsSnapshot,
+  DynamicQuestionFixResult,
   DynamicQuestionProposalResult,
 } from "../../../shared/domain/models.js";
 import { applyAiAnswer } from "../../quiz-editor/domain/apply-ai-answer.js";
+import { validateStaticQuestionChanges } from "../../quiz-editor/domain/apply-static-question-changes.js";
 import { LocalAiService, type LocalAiConfiguration } from "./local-ai.js";
 import { CodexCliAiProvider } from "./codex-cli-ai.js";
 import { reimportPdfQuiz } from "./pdf-quiz-reimport.js";
@@ -45,6 +48,21 @@ async function readSourceDisplayDimensions(manifestPath: string) {
 }
 
 type StoredState = { jobs: DynamicQuestionAiJob[] };
+
+function validationDynamicSource(
+  input: DynamicQuestionAiJobInput,
+  result: DynamicQuestionFixResult | DynamicQuestionProposalResult,
+) {
+  if (["generate", "regenerate"].includes(input.operation))
+    return (result as DynamicQuestionProposalResult).proposal;
+  if (input.operation !== "fix" || !input.question.advancedDynamic) return undefined;
+  const changes = (result as DynamicQuestionFixResult).changes;
+  if (!changes.length) return undefined;
+  return {
+    ...input.question.advancedDynamic,
+    ...Object.fromEntries(changes.map(change => [change.field, change.source])),
+  };
+}
 
 export class DynamicQuestionAiJobManager {
   private jobs: DynamicQuestionAiJob[] = [];
@@ -368,7 +386,9 @@ export class DynamicQuestionAiJobManager {
               ? input.regenerateStatic
                 ? ["Regenerate the wording and bilingual solution from the supplied question and images. Correct any errors.", input.instructions].filter(Boolean).join("\n\n")
                 : input.instructions
-              : input.updateText === true ? input.instructions : undefined,
+              : input.updateText === true
+                ? staticRevisionInstruction(input.instructions)
+                : undefined,
           })
         : input.operation === "fix"
         ? await service.fixDynamicQuestion({
@@ -386,6 +406,39 @@ export class DynamicQuestionAiJobManager {
             instructions: input.instructions || undefined,
             provider: "codex-cli",
           }));
+      if (["generate", "regenerate"].includes(input.operation) && job.result) {
+        const diagnostics = validateDynamicProposalSource((job.result as DynamicQuestionProposalResult).proposal);
+        if (diagnostics.length) {
+          (job.logs ??= []).push({
+            timestamp: new Date().toISOString(),
+            stream: "system",
+            message: `Generated source failed deterministic validation. Retrying once: ${diagnostics.join(" ")}`,
+          });
+          await this.persist();
+          job.result = await service.createDynamicQuestionProposal({
+            question: input.question,
+            context: interactiveContext,
+            instructions: [
+              input.instructions,
+              "The previous proposal failed deterministic source validation. Correct every diagnostic below and return a complete replacement proposal.",
+              ...diagnostics,
+            ].filter(Boolean).join("\n\n"),
+            provider: "codex-cli",
+          });
+          const retryDiagnostics = validateDynamicProposalSource((job.result as DynamicQuestionProposalResult).proposal);
+          if (retryDiagnostics.length) {
+            throw new Error(`Generated dynamic question failed source validation after one repair attempt: ${retryDiagnostics.join(" ")}`);
+          }
+        }
+      }
+      const candidateDynamic = job.result
+        ? validationDynamicSource(input, job.result as DynamicQuestionFixResult | DynamicQuestionProposalResult)
+        : undefined;
+      if (input.operation === "fix" && candidateDynamic) {
+        const diagnostics = validateDynamicProposalSource(candidateDynamic);
+        if (diagnostics.length)
+          throw new Error(`Generated dynamic question failed source validation: ${diagnostics.join(" ")}`);
+      }
       if (imageResult?.imageRevision && (input.solveQuestion !== false || input.updateText === true))
         job.result = { ...job.result as StaticQuestionAnswerResult, imageRevision: { ...imageResult.imageRevision, imageOnly: false } };
       if (!localAnswer && input.manifestPath && job.result) {
@@ -419,25 +472,21 @@ export class DynamicQuestionAiJobManager {
           }
         }
       }
-      if (input.operation === "revise-static" || input.operation === "answer")
+      const staticQuestionChanges = (job.result as DynamicQuestionFixResult).staticQuestionChanges;
+      if (staticQuestionChanges?.length) {
+        validateStaticQuestionChanges(input.question as ContestQuizQuestionRecord, staticQuestionChanges);
+      }
+      if (input.operation === "revise-static" || input.operation === "answer") {
         applyAiAnswer(input.question as ContestQuizQuestionRecord, job.result as StaticQuestionAnswerResult);
-      if (
-        ["generate", "regenerate"].includes(input.operation)
-        && job.result
-      ) {
+      }
+      if (candidateDynamic) {
         if (!this.validatePreview)
           throw new Error("Dynamic question preview validation is unavailable.");
-        const proposal = (job.result as DynamicQuestionProposalResult).proposal;
         const validation = await this.validatePreview({
           record: {
             ...input.question,
             authoringMode: "advanced-dynamic",
-            advancedDynamic: {
-              paramsGeneratorTs: proposal.paramsGeneratorTs,
-              questionGeneratorTs: proposal.questionGeneratorTs,
-              originParamsTs: proposal.originParamsTs,
-              explanationGeneratorTs: proposal.explanationGeneratorTs,
-            },
+            advancedDynamic: candidateDynamic,
           } as ContestQuizQuestionRecord,
           quizSharedCode: typeof input.context.quizSharedCode === "string"
             ? input.context.quizSharedCode

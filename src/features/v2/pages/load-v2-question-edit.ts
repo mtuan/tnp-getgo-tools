@@ -14,6 +14,10 @@ export type LoadedV2QuestionEdit = {
   quiz: ContentV2Quiz;
   manifestPath: string;
   questionNumber: number;
+  learnerContext: {
+    topicGrades: number[];
+    recommendedAgeRange?: { minimum: number; maximum: number };
+  };
   breadcrumbs: BreadcrumbItem[];
   navigationItems: Array<{ value: string; label: string; description?: string; reviewed: boolean }>;
 };
@@ -72,6 +76,12 @@ export async function loadV2QuestionEdit({
     quiz,
     manifestPath: quizSummary.filePath,
     questionNumber: Number(record.question_no),
+    learnerContext: {
+      topicGrades: topicSummary?.grades ?? [],
+      ...(topicSummary?.recommendedAgeRange
+        ? { recommendedAgeRange: topicSummary.recommendedAgeRange }
+        : {}),
+    },
     breadcrumbs: [
       { label: routeInfo.dataset === "v3" ? "V3" : copy.topics, onClick: () => onNavigate(base) },
       ...(folder ? [{

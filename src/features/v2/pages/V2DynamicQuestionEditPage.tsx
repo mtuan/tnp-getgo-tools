@@ -15,15 +15,9 @@ import {
   toManagerQuestion,
 } from "../../topics/pages/ContentV2QuizManager";
 import { v2DynamicQuestionEditRoute } from "../domain/v2-dynamic-question-route";
-import { formatQuestionCode } from "../../quiz-editor/domain/question-dynamics";
-import {
-  addDynamicQuestionAssetReferences,
-  replaceDynamicQuestionAssetReference,
-} from "../../quiz-editor/domain/dynamic-question-assets";
-import { PdfExtractedImagePickerDialog } from "../../topics/pages/quiz-manager/PdfExtractedImagePickerDialog";
 import { loadV2QuestionEdit, type LoadedV2QuestionEdit } from "./load-v2-question-edit";
 import { loadDynamicReviewDraft, resetDynamicReviewDraft } from "./dynamic-review-draft";
-import { mergeStaticQuestionFields } from "../../quiz-editor/domain/static-question-fields";
+import { mergeStaticQuestionFields, resetChangedQuestionReviewStages } from "../../quiz-editor/domain/static-question-fields";
 import { QuizReviewToggle } from "../../topics/pages/quiz-manager/QuizReviewToggle";
 
 type Props = {
@@ -65,8 +59,6 @@ export function V2DynamicQuestionEditPage({
   const [loadingQuestion, setLoadingQuestion] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [originalPreviewRevision, setOriginalPreviewRevision] = useState(0);
-  const [previewImageReference, setPreviewImageReference] = useState<string | null>(null);
-  const [addImagesOpen, setAddImagesOpen] = useState(false);
   const [aiDraftJobId, setAiDraftJobId] = useState<string | null>(null);
   const [beforeAiDraft, setBeforeAiDraft] = useState<ContestQuizQuestionRecord | null>(null);
 
@@ -92,8 +84,6 @@ export function V2DynamicQuestionEditPage({
     setLoadingQuestion(true);
     setConfirmingReset(false);
     setError(null);
-    setPreviewImageReference(null);
-    setAddImagesOpen(false);
     void loadV2QuestionEdit({
       routeInfo,
       locale,
@@ -269,53 +259,6 @@ export function V2DynamicQuestionEditPage({
       + `/${encodeURIComponent(questionId)}/dynamic`,
     );
   };
-  const replacePreviewImage = async (nextReference: string) => {
-    if (!previewImageReference || !draft.advancedDynamic) return;
-    if (previewImageReference === nextReference) return;
-    const replacement = replaceDynamicQuestionAssetReference(
-      draft,
-      previewImageReference,
-      nextReference,
-    );
-    const { replacements } = replacement;
-    if (!replacements) {
-      toast.show({
-        title: copy.dynamicImageReplaceFailed,
-        description: copy.dynamicImageReferenceNotFound,
-        variant: "error",
-      });
-      return;
-    }
-    const next = await formatQuestionCode(withQuestionStatus({
-      ...replacement.record,
-      reviewStages: {
-        static: Boolean(draft.reviewStages?.static),
-        dynamic: false,
-      },
-    }, "pending")) as ContestQuizQuestionRecord;
-    setDraft(next);
-    setOriginalPreviewRevision((current) => current + 1);
-  };
-  const addQuestionImages = async (references: string[]) => {
-    const addition = addDynamicQuestionAssetReferences(draft, references);
-    if (!addition.additions) {
-      toast.show({
-        title: copy.imagePicker.addFailed,
-        variant: "error",
-      });
-      return;
-    }
-    const next = await formatQuestionCode(withQuestionStatus({
-      ...addition.record,
-      reviewStages: {
-        static: Boolean(draft.reviewStages?.static),
-        dynamic: false,
-      },
-    }, "pending")) as ContestQuizQuestionRecord;
-    setDraft(next);
-    setOriginalPreviewRevision((current) => current + 1);
-  };
-
   const resetAction = <ui.Button
     variant={embedded ? "icon" : "outline"}
     color="danger"
@@ -406,6 +349,10 @@ export function V2DynamicQuestionEditPage({
         topicId: routeInfo.topicId,
         quizId: routeInfo.quizId,
         title: loaded.quiz.title,
+        topicGrades: loaded.learnerContext.topicGrades,
+        ...(loaded.learnerContext.recommendedAgeRange
+          ? { recommendedAgeRange: loaded.learnerContext.recommendedAgeRange }
+          : {}),
         ...(loaded.quiz.type === "competition-paper"
           ? {
               year: loaded.quiz.year,
@@ -419,13 +366,12 @@ export function V2DynamicQuestionEditPage({
       supportedLanguages={loaded.quiz.type === "competition-paper"
         ? loaded.quiz.supportedLanguages
         : ["en", "vi"]}
-      onChange={(next) => setDraft(withQuestionStatus({
-        ...next,
-        reviewStages: {
-          static: Boolean(next.reviewStages?.static),
-          dynamic: false,
-        },
-      }, "pending"))}
+      onChange={(next) => setDraft(current => {
+        if (!current) return next;
+        const changed = resetChangedQuestionReviewStages(current, next);
+        return withQuestionStatus(changed,
+          changed.reviewStages?.static && changed.reviewStages.dynamic ? "verified" : "pending");
+      })}
       onDiscardAiDraft={aiDraftJobId && !saving ? discard : undefined}
       onAiDraftJobChange={(id, previous) => {
         setAiDraftJobId(id);
@@ -456,9 +402,8 @@ export function V2DynamicQuestionEditPage({
       }}
       staticReviewPending={saving}
       onToggleStaticReviewed={() => {
-        if (persistedRecord) void saveStatic(persistedRecord, !draft.reviewStages?.static);
+        void saveStatic(draft, !draft.reviewStages?.static);
       }}
-      onPreviewImageClick={setPreviewImageReference}
     />
     {confirmingReset && <ui.DialogFrame
       presentation="modal"
@@ -484,16 +429,5 @@ export function V2DynamicQuestionEditPage({
         }
       }}
     ><p>{copy.resetDynamicCodeConfirmation}</p></ui.DialogFrame>}
-    {(previewImageReference || addImagesOpen) && <PdfExtractedImagePickerDialog
-      manifestPath={loaded.manifestPath}
-      {...(previewImageReference
-        ? { selectImage: replacePreviewImage }
-        : { addImages: addQuestionImages })}
-      copy={copy.imagePicker}
-      onClose={() => {
-        setPreviewImageReference(null);
-        setAddImagesOpen(false);
-      }}
-    />}
   </section>;
 }

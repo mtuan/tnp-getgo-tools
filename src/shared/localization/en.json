@@ -186,6 +186,7 @@
     "aiDynamicOptionsContentChanged": "The result changed the question content or parameters. Only answer choices can change with /dynamic-options.",
     "aiDynamicOptionsNoDistractors": "The generated choices only reorder the existing options. The draft needs new distractors.",
     "aiDynamicOptionsMismatch": "The generated options differ from the static option count or other-choice status.",
+    "aiDynamicExplanationContentChanged": "The result changed code outside the explanation. Only explanationGeneratorTs can change with /update-explanation.",
     "aiCodeView": "Code",
     "aiConversationTitle": "AI conversation",
     "aiConversationClose": "Close AI conversation",

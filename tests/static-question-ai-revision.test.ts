@@ -4,7 +4,7 @@ import { solveStaticQuestion } from "../src/features/ai/main/local-ai.js";
 import type { CodexCliAiProvider } from "../src/features/ai/main/codex-cli-ai.js";
 import { onDemandValidationPolicy, withOnDemandValidationPolicy } from "../src/features/ai/main/codex-cli-ai.js";
 import { applyAiAnswer } from "../src/features/quiz-editor/domain/apply-ai-answer.js";
-import { findConversationCommand } from "../src/features/ai/domain/conversation-commands.js";
+import { dynamicConversationCommands, findConversationCommand, staticRevisionInstruction } from "../src/features/ai/domain/conversation-commands.js";
 import { setStaticAnswer } from "../src/features/ai/domain/set-static-answer.js";
 import { parseConversationImageRevision } from "../src/features/ai/main/conversation-image-revision.js";
 
@@ -30,6 +30,19 @@ test("an explicit static answer command preserves the rest of the question", () 
   assert.throws(() => setStaticAnswer({ ...input, instructions: "/set-answer F" }), /no choice F/);
 });
 
+test("the static repair command requires one consistent question-wide revision", () => {
+  const command = findConversationCommand("/fix-static the marked answer and solution are wrong");
+  assert.equal(command?.name, "/fix-static");
+  assert.equal(command?.imageAction, undefined);
+  assert.match(command?.instruction ?? "", /English and Vietnamese wording/);
+  assert.match(command?.instruction ?? "", /correct choice or free-response value/);
+  assert.match(command?.instruction ?? "", /Re-solve the final revised question/);
+  const instruction = staticRevisionInstruction("/fix-static the marked answer and solution are wrong");
+  assert.match(instruction, /complete static record as one coherent question/);
+  assert.match(instruction, /the marked answer and solution are wrong$/);
+  assert.equal(dynamicConversationCommands.find(item => item.name === "/fix-static"), command);
+});
+
 test("a static revision carries guidance and images and produces an editable draft", async () => {
   const question = {
     question_no: 6,
@@ -42,6 +55,8 @@ test("a static revision carries guidance and images and produces an editable dra
     assert.equal(request.promptCacheKey, "getgo-static-revision-v1");
     assert.equal(request.payload.administratorInstructions, instructions);
     assert.deepEqual(request.payload.context.imagePaths, ["/quiz/assets/figure.png"]);
+    assert.match(request.systemPrompt, /wording, choices, correct key or value, unit, and both explanations are mutually consistent/);
+    assert.match(request.systemPrompt, /update all of them in the same result/);
     return { model: "test", output: {
       correctChoice: "", correctValue: "11", explanation: { en: "English solution", vi: "Lời giải" },
       revision: { textEn: "Revised wording", textVi: "Đề bài", unit: "cm", choices: [] },

@@ -17,3 +17,21 @@ export function mergeStaticQuestionFields(
   }
   return next as unknown as ContestQuizQuestionRecord;
 }
+
+export function resetChangedQuestionReviewStages(
+  previous: ContestQuizQuestionRecord,
+  next: ContestQuizQuestionRecord,
+): ContestQuizQuestionRecord {
+  const before = previous as unknown as Record<string, unknown>;
+  const after = next as unknown as Record<string, unknown>;
+  const staticChanged = staticQuestionFields.some(field =>
+    JSON.stringify(before[field]) !== JSON.stringify(after[field]));
+  const dynamicChanged = JSON.stringify(previous.advancedDynamic) !== JSON.stringify(next.advancedDynamic);
+  return {
+    ...next,
+    reviewStages: {
+      static: staticChanged ? false : Boolean(next.reviewStages?.static),
+      dynamic: dynamicChanged ? false : Boolean(next.reviewStages?.dynamic),
+    },
+  };
+}
