@@ -27,6 +27,7 @@ import type { QuestionEditorTab } from "../../../quiz-editor/components/Question
 import { createQuizReviewSaveActions } from "./quiz-review-save-actions";
 import { PdfReimportAction } from "./PdfReimportAction";
 import { QuizAiJobs } from "../../../jobs/components/QuizAiJobs";
+import { adjacentQuestionValue } from "../../../../shared/ui/question-navigation";
 
 const DynamicQuestionEditor = lazy(() => import("../../../v2/pages/V2DynamicQuestionEditPage")
   .then(module => ({ default: module.V2DynamicQuestionEditPage })));
@@ -128,6 +129,20 @@ export function renderQuizOverview(context: QuizOverviewContext) {
     if (quizTab === "dynamic" && (dynamicReviewBusy || (dynamicReviewDirty
       && index !== compareQuestionIndex && !window.confirm(compareCopy.dynamicNavigateUnsaved)))) return;
     setCompareQuestionIndex(index);
+  };
+  const advanceToNextUnreviewed = (stage: "static" | "dynamic", questionNumber: string) => {
+    const nextNumber = adjacentQuestionValue(
+      questions.map((question) => ({
+        value: question.number,
+        reviewed: stage === "dynamic" ? question.dynamicVerified : question.staticVerified,
+      })),
+      questionNumber,
+      1,
+      true,
+    );
+    if (nextNumber === undefined) return;
+    const nextIndex = questions.findIndex((question) => question.number === nextNumber);
+    if (nextIndex >= 0) selectReviewQuestion(nextIndex);
   };
   const reviewSaveActions = createQuizReviewSaveActions({
     manifestPath: quiz.manifestPath,
@@ -509,6 +524,10 @@ export function renderQuizOverview(context: QuizOverviewContext) {
               onBusyChange={setDynamicReviewBusy}
               onQuestionSaved={saved => setQuestionRecords((current: QuizOverviewContext["questionRecords"]) =>
                 current.map(record => String(record.question_no) === String(saved.question_no) ? saved : record))}
+              onReviewAdvance={() => advanceToNextUnreviewed(
+                "dynamic",
+                questions[compareQuestionIndex].number,
+              )}
             />
           </Suspense>
         )}
@@ -530,6 +549,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
               }
               onRouteChange(`${contestRoute(quiz.contest)}/quizzes/${encodeURIComponent(quiz.id)}?tab=${isV3 ? "static" : "review"}&question=${encodeURIComponent(number)}`, { reopen: true });
             }}
+            onAdvanceToNextUnreviewed={advanceToNextUnreviewed}
             sharedCode={quiz.sharedCode}
             supportedLanguages={quiz.supportedLanguages ?? ["en", "vi"]}
             copy={compareCopy}
@@ -575,6 +595,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
                   description: cause instanceof Error ? cause.message : String(cause),
                   variant: "error",
                 });
+                throw cause;
               }
             }}
             onSaveStaticQuestion={reviewSaveActions.saveStatic}

@@ -12,6 +12,7 @@ import type {
   DynamicQuestionAiJob,
   DynamicQuestionAiJobInput,
   DynamicQuestionAiJobsSnapshot,
+  DynamicQuestionProposalResult,
 } from "../../../shared/domain/models.js";
 import { applyAiAnswer } from "../../quiz-editor/domain/apply-ai-answer.js";
 import { LocalAiService, type LocalAiConfiguration } from "./local-ai.js";
@@ -420,6 +421,34 @@ export class DynamicQuestionAiJobManager {
       }
       if (input.operation === "revise-static" || input.operation === "answer")
         applyAiAnswer(input.question as ContestQuizQuestionRecord, job.result as StaticQuestionAnswerResult);
+      if (
+        ["generate", "regenerate"].includes(input.operation)
+        && job.result
+      ) {
+        if (!this.validatePreview)
+          throw new Error("Dynamic question preview validation is unavailable.");
+        const proposal = (job.result as DynamicQuestionProposalResult).proposal;
+        const validation = await this.validatePreview({
+          record: {
+            ...input.question,
+            authoringMode: "advanced-dynamic",
+            advancedDynamic: {
+              paramsGeneratorTs: proposal.paramsGeneratorTs,
+              questionGeneratorTs: proposal.questionGeneratorTs,
+              originParamsTs: proposal.originParamsTs,
+              explanationGeneratorTs: proposal.explanationGeneratorTs,
+            },
+          } as ContestQuizQuestionRecord,
+          quizSharedCode: typeof input.context.quizSharedCode === "string"
+            ? input.context.quizSharedCode
+            : "",
+        });
+        if (validation.status === "error") {
+          throw new Error(
+            `Generated dynamic question failed validation: ${validation.diagnostics.join(" ")}`,
+          );
+        }
+      }
       if (job.status === "running") {
         job.status = "completed";
         const conversationalResult = job.result as { changes?: unknown[]; staticQuestionChanges?: unknown[] };

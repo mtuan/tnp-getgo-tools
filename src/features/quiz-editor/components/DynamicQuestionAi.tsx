@@ -1,13 +1,13 @@
 import { choiceDisplayValue, displayQuestionValue } from "../domain/question-value-display";
 import { questionService, type RuntimeQuestion } from "./question-service";
 import { ConversationTurn } from "../../ai/components/ConversationTurn";
-import { ConversationCommandSuggestions } from "../../ai/components/ConversationCommandSuggestions";
-import { useConversationComposerNavigation } from "../../ai/components/useConversationComposerNavigation";
+import { QuestionAiConversation, QuestionAiProcessingTime } from "../../ai/components/QuestionAiConversation";
+import { conversationProcessingTime } from "../../ai/domain/conversation-processing-time";
 import { clearConversationCommand, clearsConversation, dynamicConversationCommands, dynamicReviewCommands, findDynamicConversationCommand, matchesDynamicOptionStructure } from "../../ai/domain/conversation-commands";
 import { requestsStaticQuestionEdit } from "../../ai/domain/static-question-edit-intent";
 import { createPortal } from "react-dom";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { History, ArrowUp, Code, FileDiff, Sparkles, Square, Wrench, X } from "lucide-react";
+import { History, Code, FileDiff, Sparkles, Wrench, X } from "lucide-react";
 import { QuizTsService } from "@tnp/getgo-logics/authoring";
 import type {
   AppSettings,
@@ -40,19 +40,13 @@ import {
   requiresDynamicFixInstructions,
   shouldRegenerateDynamicQuestion,
 } from "../domain/dynamic-ai-intent";
-import { DynamicQuestionAiProcessing, elapsedLabel, QuestionAiResultDialog } from "./QuestionAiControls";
+import { DynamicQuestionAiProcessing, QuestionAiResultDialog } from "./QuestionAiControls";
 import { QuizCodeDiffViewer } from "./QuizCodeEditor";
 import { PromptlessDynamicAiAction } from "./PromptlessDynamicAiAction";
 const sourceKeys = [
   "paramsGeneratorTs", "questionGeneratorTs", "explanationGeneratorTs", "originParamsTs",
 ] as const;
 type SourceKey = (typeof sourceKeys)[number];
-
-function jobProcessingTime(job: DynamicQuestionAiJob): number | undefined {
-  if (!job.startedAt || !job.finishedAt) return;
-  const elapsed = Date.parse(job.finishedAt) - Date.parse(job.startedAt);
-  return Number.isFinite(elapsed) && elapsed >= 0 ? elapsed : undefined;
-}
 
 function changedSourceKeys(previous: ContestQuizQuestionRecord, next: ContestQuizQuestionRecord): SourceKey[] {
   return sourceKeys.filter(key =>
@@ -172,22 +166,10 @@ export function DynamicQuestionAi({
       ? "fix"
       : "generate";
   const [instructions, setInstructions] = useState("");
-  const [commandsDismissed, setCommandsDismissed] = useState(false);
-  const conversationComposer = useRef<HTMLFormElement>(null);
   const localCommands = conversation?.reviewActions ? dynamicReviewCommands : [];
-  const suggestedCommands = !commandsDismissed && /^\/[^\s]*$/.test(instructions)
-    ? [...dynamicConversationCommands, ...localCommands, clearConversationCommand].filter(command =>
-      command.name.startsWith(instructions)
-      && !clearsConversation(instructions) && !localCommands.some(local => local.name === instructions)) : [];
-  const insertCommand = (name: string) => {
-    setInstructions(name + " ");
-    window.requestAnimationFrame(() => {
-      const input = conversationComposer.current?.querySelector("textarea");
-      if (!input) return;
-      input.focus();
-      input.setSelectionRange(input.value.length, input.value.length);
-    });
-  };
+  const availableConversationCommands = clearsConversation(instructions)
+    || localCommands.some(command => command.name === instructions)
+    ? [] : [...dynamicConversationCommands, ...localCommands, clearConversationCommand];
   const conversationKey = `dynamic-ai-conversation:${new URL(route, "app://getgo").pathname}`;
   const isConversation = Boolean(conversation);
   const clearKey = `${conversationKey}:cleared`;
@@ -195,19 +177,13 @@ export function DynamicQuestionAi({
     () => isConversation ? readPreference(conversationKey, []) : [],
   );
   const requestHistory = turns.map(turn => turn.request).filter(Boolean);
-  const composerNavigation = useConversationComposerNavigation({
-    value: instructions,
-    history: requestHistory,
-    commandCount: suggestedCommands.length,
-    onValueChange: setInstructions,
-  });
   useEffect(() => {
     if (isConversation) writePreference(conversationKey, turns);
   }, [conversationKey, isConversation, turns]);
   const completeRestoredTurn = (job: DynamicQuestionAiJob, reply: string, changedFields?: SourceKey[]) => {
     if (job.input.context.dynamicCodeConversation !== true
       || Date.parse(job.createdAt) <= readPreference(clearKey, 0)) return;
-    const durationMs = jobProcessingTime(job);
+    const durationMs = conversationProcessingTime(job.startedAt, job.finishedAt);
     setTurns(current => {
       const linked = current.findIndex(turn => turn.jobId === job.id);
       const fromEnd = current.slice().reverse().findIndex(turn =>
@@ -219,8 +195,6 @@ export function DynamicQuestionAi({
       return current.map((turn, i) => i === index ? { ...turn, jobId: job.id, reply, changedFields, durationMs } : turn);
     });
   };
-  const conversationEnd = useRef<HTMLDivElement>(null);
-  useEffect(() => { conversationEnd.current?.scrollIntoView({ block: "nearest" }); }, [turns, conversation?.open]);
   const [codeDiff, setCodeDiff] = useState<{
     jobId: string;
     fields?: Array<{ key: SourceKey; before: string; after: string }>;
@@ -270,7 +244,7 @@ export function DynamicQuestionAi({
         .map(job => [job.id, job]));
       setTurns(current => current.map(turn => {
         const job = turn.jobId ? completedJobs.get(turn.jobId) : undefined;
-        return job && turn.durationMs === undefined ? { ...turn, durationMs: jobProcessingTime(job) } : turn;
+        return job && turn.durationMs === undefined ? { ...turn, durationMs: conversationProcessingTime(job.startedAt, job.finishedAt) } : turn;
       }));
       for (const job of questionJobs) {
         if (job.status === "completed" && job.operation === "fix"
@@ -657,7 +631,7 @@ export function DynamicQuestionAi({
         index === conversationTurn ? { ...turn, jobId: queued.id } : turn));
       activeJobId.current = queued.id;
       const completed = await waitForJob(queued.id);
-      processingTimeMs = jobProcessingTime(completed);
+      processingTimeMs = conversationProcessingTime(completed.startedAt, completed.finishedAt);
       if (version !== requestVersion.current) return;
       activeJobId.current = null;
       if (completed.status === "cancelled") throw new Error("AI request cancelled.");
@@ -796,9 +770,24 @@ export function DynamicQuestionAi({
   const sourceLabels: Record<SourceKey, string> = editorCopy.aiDynamicSourceFields;
   const conversationPanel = conversation?.open && conversation.target ? createPortal(
     <ui.Panel className="dynamic-code-ai-panel" title={editorCopy.aiConversationTitle}>
-      <ui.PanelBody className="dynamic-code-ai-log" role="log" aria-live="polite">
-        <div className="question-ai-messages">
-          {turns.map((turn, index) => {
+      <QuestionAiConversation
+        locale={locale}
+        value={instructions}
+        history={requestHistory}
+        commands={availableConversationCommands}
+        busy={busy}
+        canSubmit={Boolean(instructions.trim())}
+        disabled={reviewing || discardingDraft}
+        stopDisabled={reviewing || discardingDraft}
+        placeholder={editorCopy.aiFixPlaceholder}
+        submitLabel={editorCopy.aiRun}
+        stopLabel={editorCopy.aiConversationStop}
+        logLabel={editorCopy.aiConversationTitle}
+        scrollKey={`${turns.length}:${turns.at(-1)?.reply ?? ""}:${conversation.open}`}
+        onChange={setInstructions}
+        onSubmit={() => void submit()}
+        onStop={() => cancel(false)}
+        messages={turns.map((turn, index) => {
             const viewJobId = turn.changedFields?.length ? turn.jobId : undefined;
             const discardDraft = turn.jobId && turn.jobId === context.previousDynamicDraftJobId
               ? conversation.discardDraft : undefined;
@@ -811,7 +800,8 @@ export function DynamicQuestionAi({
                   : turn.jobId && turn.jobId === jobProgress?.id && jobProgress?.status === "paused" ? editorCopy.aiConversationPaused
                   : turn.jobId && turn.jobId === jobProgress?.id && jobProgress?.status === "completed" ? editorCopy.aiConversationWorking
                   : editorCopy.aiConversationQueued}</span>
-                {turn.jobId && turn.jobId === jobProgress?.id && jobProgress?.status === "running" && <time>{elapsedLabel(elapsed)}</time>}
+                {turn.jobId && turn.jobId === jobProgress?.id && jobProgress?.status === "running"
+                  && <QuestionAiProcessingTime startedAt={jobProgress.startedAt} running inline />}
               </div>}
               {turn.changedFields && (turn.changedFields.length > 0
                 ? <p><strong>{editorCopy.aiDynamicChanges}</strong>{" · "}
@@ -819,11 +809,7 @@ export function DynamicQuestionAi({
                 </p>
                 : <p>{editorCopy.aiDynamicNoChanges}</p>)}
               {(duration !== undefined || viewJobId || discardDraft) && <div className="question-ai-reply-footer">
-                {duration !== undefined && <div className="question-ai-progress">
-                  <time dateTime={`PT${duration / 1000}S`}>
-                    {duration < 1000 ? `${duration} ms` : elapsedLabel(Math.floor(duration / 1000))}
-                  </time>
-                </div>}
+                {duration !== undefined && <QuestionAiProcessingTime durationMs={duration} />}
                 {(viewJobId || discardDraft) && <div className="question-ai-reply-actions">
                   {viewJobId && <ui.Button variant="icon" icon={<FileDiff size={16} />}
                     title={editorCopy.aiViewCodeChanges} aria-label={editorCopy.aiViewCodeChanges}
@@ -839,56 +825,7 @@ export function DynamicQuestionAi({
               </div>}
             </ConversationTurn>;
           })}
-          <div ref={conversationEnd} />
-        </div>
-      </ui.PanelBody>
-      <ui.PanelBody className="dynamic-code-ai-composer">
-        <form ref={conversationComposer} className="question-ai-composer" onKeyDown={event => {
-          if (!busy && event.target instanceof HTMLTextAreaElement && suggestedCommands.length) {
-            if (event.key === "Escape") {
-              event.preventDefault();
-              setCommandsDismissed(true);
-              return;
-            }
-            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-              event.preventDefault();
-              const offset = event.key === "ArrowDown" ? 1 : -1;
-              composerNavigation.selectAdjacentCommand(offset);
-              return;
-            }
-            if (event.key === "Tab" || (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing)) {
-              event.preventDefault();
-              insertCommand(suggestedCommands[composerNavigation.selectedCommandIndex]?.name ?? suggestedCommands[0].name);
-              return;
-            }
-          }
-          if (event.target instanceof HTMLTextAreaElement && (event.key === "ArrowUp" || event.key === "ArrowDown")
-            && composerNavigation.navigateHistory(event.key === "ArrowUp" ? -1 : 1, event.target)) {
-            event.preventDefault();
-            return;
-          }
-          if (event.target instanceof HTMLTextAreaElement && event.key === "Enter"
-            && !event.shiftKey && !event.nativeEvent.isComposing) {
-            event.preventDefault();
-            if (instructions.trim() && !busy) void submit();
-          }
-        }} onSubmit={event => {
-          event.preventDefault();
-          if (instructions.trim() && !busy) void submit();
-        }}>
-          <ConversationCommandSuggestions commands={busy ? [] : suggestedCommands} locale={locale}
-            selectedIndex={composerNavigation.selectedCommandIndex} onSelect={insertCommand} />
-          <ui.Form fields={[{ name: "instructions", type: "textarea", placeholder: editorCopy.aiFixPlaceholder, maxLines: 6 }]}
-            values={{ instructions }} autoFocus onChange={(_name, value) => {
-              setCommandsDismissed(false); composerNavigation.resetHistory(); setInstructions(String(value ?? ""));
-            }} />
-          <ui.Button variant="icon" type={busy ? "button" : "submit"}
-            aria-label={busy ? editorCopy.aiConversationStop : editorCopy.aiRun}
-            title={busy ? editorCopy.aiConversationStop : editorCopy.aiRun}
-            icon={busy ? <Square size={20} /> : <ArrowUp size={20} />}
-            disabled={reviewing || discardingDraft || (!busy && !instructions.trim())} onClick={busy ? () => cancel(false) : undefined} />
-        </form>
-      </ui.PanelBody>
+      />
     </ui.Panel>, conversation.target,
   ) : null;
   if (headless) return null;

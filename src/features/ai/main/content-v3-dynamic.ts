@@ -59,7 +59,7 @@ export async function generateV3DynamicQuestions(
       try {
         const request = buildDynamicQuestionAiRequest({
           question: {}, context,
-          instructions: "Generate each supplied static question independently. Match its original parameters and preserve essential assets. Keep each question sentence on one logical line. Use line breaks for lists, separate equations, or standalone notes. Inspect referenced assets in quizDirectory. Use a fixed template when variation is unsafe. Return each result with its matching questionId.",
+          instructions: "Generate each supplied static question independently. Match its original parameters and preserve essential assets. This is an unattended conversion with no human authorization to reinterpret artwork: for every question containing any image_datas, return a fixed template with no randomized parameters. A human reviewer may regenerate that question later with optional instructions. Keep each question sentence on one logical line. Use line breaks for lists, separate equations, or standalone notes. Inspect referenced assets in quizDirectory. Use a fixed template whenever variation is unsafe. Return each result with its matching questionId.",
         });
         const response = await codex.generate({
           ...request, promptCacheKey: "getgo-qb-v3-batch",

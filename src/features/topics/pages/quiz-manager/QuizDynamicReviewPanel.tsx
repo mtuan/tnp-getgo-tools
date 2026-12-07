@@ -44,7 +44,7 @@ export function QuizDynamicReviewPanel({ locale, record, generated, staticQuesti
   staticQuestion: RuntimeQuestion; matchResult: QuestionContentMatchResult | null;
   generationError?: string; manifestPath: string; hasSourcePdf: boolean;
   supportedLanguages: Array<"en" | "vi">; copy: Copy; reviewPending: boolean;
-  reviewDisabled: boolean; onToggleReviewed(): void; onEdit(): void;
+  reviewDisabled: boolean; onToggleReviewed(advanceToNextUnreviewed: boolean): void; onEdit(): void;
   onSaveInline(record: ContestQuizQuestionRecord, original: GeneratedQuestion): Promise<void>;
   onSaveDraft(record: ContestQuizQuestionRecord): Promise<void>;
   onSaveAiInstruction(record: ContestQuizQuestionRecord): Promise<void>;

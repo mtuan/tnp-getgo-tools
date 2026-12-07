@@ -188,6 +188,7 @@ export function QuizCompareTab({
   aiContext,
   dynamicEditRoute,
   onLocateStaticQuestion,
+  onAdvanceToNextUnreviewed,
 }: {
   staticReview: boolean;
   locale: "en" | "vi";
@@ -207,6 +208,7 @@ export function QuizCompareTab({
   supportedLanguages: Array<"en" | "vi">;
   aiContext: Record<string, unknown>;
   onLocateStaticQuestion(record: ContestQuizQuestionRecord, card?: HTMLElement): void;
+  onAdvanceToNextUnreviewed(stage: "static" | "dynamic", questionNumber: string): void;
   dynamicEditRoute(record: ContestQuizQuestionRecord): string;
 }) {
   const [previews, setPreviews] = useState<PreviewResult[] | null>(null);
@@ -278,12 +280,20 @@ export function QuizCompareTab({
       selectedStaticCard.current?.scrollIntoView({ block: "start", inline: "nearest" });
   }, [selectedNumber, staticReview]);
 
-  const toggleReviewed = async (record: ContestQuizQuestionRecord, stage: "static" | "dynamic") => {
+  const toggleReviewed = async (
+    record: ContestQuizQuestionRecord,
+    stage: "static" | "dynamic",
+    advanceToNextUnreviewed: boolean,
+  ) => {
     if (pendingReview) return;
     const reviewed = Boolean(record.reviewStages?.[stage]);
     setPendingReview({ stage, question: String(record.question_no) });
     try {
       await onToggleReviewed(record, stage, !reviewed);
+      if (!reviewed && advanceToNextUnreviewed)
+        onAdvanceToNextUnreviewed(stage, String(record.question_no));
+    } catch {
+      // The persistence owner reports the localized error. Stay on this question.
     } finally {
       setPendingReview(null);
     }
@@ -392,7 +402,7 @@ export function QuizCompareTab({
                   loadAnswerJobs={loadAnswerJobs}
                   reviewPending={pendingReview?.stage === "static" && pendingReview.question === String(item.record.question_no)}
                   reviewDisabled={pendingReview !== null}
-                  onToggleReviewed={() => void toggleReviewed(item.record, "static")}
+                  onToggleReviewed={(advance) => void toggleReviewed(item.record, "static", advance)}
                   onSave={onSaveStaticQuestion}
                   onAdvancedEdit={onEditStaticQuestion}
                   onLocateQuestion={() => {
@@ -426,7 +436,7 @@ export function QuizCompareTab({
               copy={copy}
               reviewPending={pendingReview?.stage === "dynamic" && pendingReview.question === String(activePreview.record.question_no)}
               reviewDisabled={pendingReview !== null}
-              onToggleReviewed={() => void toggleReviewed(activePreview.record, "dynamic")}
+              onToggleReviewed={(advance) => void toggleReviewed(activePreview.record, "dynamic", advance)}
               onEdit={() => onEditDynamicQuestion(activePreview.record)}
               onSaveInline={(edited, original) => onSaveDynamicQuestion(activePreview.record, original, edited)}
               onSaveDraft={onSaveReflectedQuestion}

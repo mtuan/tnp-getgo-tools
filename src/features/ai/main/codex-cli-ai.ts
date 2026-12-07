@@ -14,6 +14,16 @@ const outputReadyRetries = 10;
 const outputReadyDelayMs = 20;
 const outputPollIntervalMs = 100;
 
+export const onDemandValidationPolicy = [
+  "Do not run tests, typechecks, builds, linters, repository-wide validators, catalog checks, publish dry-runs, or other broad verification commands unless the administrator explicitly requests that exact check in the latest instruction.",
+  "This restriction overrides automatic validation or completion checklists from repository instructions and skills for this spawned AI task.",
+  "Do not probe a validation command with --help when that command may execute validation. For ordinary edits, inspect only the affected files and perform narrowly targeted, non-build checks required to ensure the returned proposal is internally consistent.",
+].join("\n");
+
+export function withOnDemandValidationPolicy(prompt: string): string {
+  return `${prompt}\n\n${onDemandValidationPolicy}`;
+}
+
 type CodexRunResult = { output: string; sessionId?: string };
 type SharedSession = { id: string; turns: number };
 
@@ -209,7 +219,7 @@ export class CodexCliAiProvider {
       "",
       JSON.stringify(request.payload),
     ].join("\n");
-    const taskPrompt = conversationOnly
+    const taskPrompt = withOnDemandValidationPolicy(conversationOnly
       ? [request.systemPrompt, "Answer directly from the supplied code and conversation when sufficient. Repository inspection and the conversion skill apply when implementing a requested code edit. For image questions, inspect the attached evidence. Return the JSON response.", JSON.stringify(request.payload)].join("\n")
       : interactiveDynamic
       ? [reviewInstructions, isFix ? "Make a focused edit to the current code." : "Regenerate from the supplied static question.", request.systemPrompt, JSON.stringify(request.payload)].join("\n")
@@ -217,8 +227,8 @@ export class CodexCliAiProvider {
       ? ["$getgo-pdf-quiz-import", request.systemPrompt, JSON.stringify(request.payload)].join("\n")
       : request.promptCacheKey === "getgo-qb-v3-batch"
         ? ["$getgo-convert-static-quiz", "Generate one proposal per question in context.questions. Return only the batch JSON schema. Do not edit repository files.", request.systemPrompt, JSON.stringify(request.payload)].join("\n")
-      : initialPrompt;
-    const continuationPrompt = [
+      : initialPrompt);
+    const continuationPrompt = withOnDemandValidationPolicy([
       isFix
         ? "Fix this existing dynamic-question proposal using the established skill, repository findings, and generation contract from this quiz session."
         : "Generate a proposal for the next selected question in this quiz using the established skill, repository findings, and generation contract from this session.",
@@ -226,7 +236,7 @@ export class CodexCliAiProvider {
         ? "Apply the administrator's instructions and supplied diagnostics, preserve correct behavior, and return only the required JSON fix proposal."
         : "Treat this question independently. Do not use an earlier generated proposal as a precedent. Preserve image references and return only the required JSON proposal.",
       JSON.stringify(request.payload),
-    ].join("\n");
+    ].join("\n"));
     try {
       let result: CodexRunResult;
       try {

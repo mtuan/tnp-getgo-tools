@@ -11,3 +11,7 @@ export function adjacentQuestionValue(
   }
   return undefined;
 }
+
+export function reviewAdvanceRequested(event: Pick<MouseEvent, "metaKey" | "ctrlKey">): boolean {
+  return event.metaKey || event.ctrlKey;
+}

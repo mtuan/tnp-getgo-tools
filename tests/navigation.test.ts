@@ -147,6 +147,7 @@ test("v2 topics owns its landing route and detailed workspace", () => {
   assert.match(overview, /hasSourcePdf=\{quiz\.hasSourcePdf\}/);
   const review = readFileSync(new URL("../src/features/topics/pages/quiz-manager/QuizCompareTab.tsx", import.meta.url), "utf8");
   const staticReview = readFileSync(new URL("../src/features/topics/pages/quiz-manager/QuizStaticReviewPanel.tsx", import.meta.url), "utf8");
+  const staticAiTurns = readFileSync(new URL("../src/features/topics/pages/quiz-manager/QuestionAiConversation.tsx", import.meta.url), "utf8");
   const dynamicReview = readFileSync(new URL("../src/features/topics/pages/quiz-manager/QuizDynamicReviewPanel.tsx", import.meta.url), "utf8");
   const inlinePreview = readFileSync(new URL("../src/features/topics/pages/quiz-manager/QuestionInlinePreviewEditor.tsx", import.meta.url), "utf8");
   const manager = readFileSync(new URL("../src/features/topics/pages/QuizManager.tsx", import.meta.url), "utf8");
@@ -154,6 +155,7 @@ test("v2 topics owns its landing route and detailed workspace", () => {
   const editorTabs = readFileSync(new URL("../src/features/quiz-editor/components/QuestionEditorTabs.tsx", import.meta.url), "utf8");
   const advancedEditor = readFileSync(new URL("../src/features/quiz-editor/components/AdvancedQuestionEditor.tsx", import.meta.url), "utf8");
   const dynamicQuestionAi = readFileSync(new URL("../src/features/quiz-editor/components/DynamicQuestionAi.tsx", import.meta.url), "utf8");
+  const sharedAiConversation = readFileSync(new URL("../src/features/ai/components/QuestionAiConversation.tsx", import.meta.url), "utf8");
   const dynamicEditPage = readFileSync(new URL("../src/features/v2/pages/V2DynamicQuestionEditPage.tsx", import.meta.url), "utf8");
   const staticEditPage = readFileSync(new URL("../src/features/v2/pages/V2StaticQuestionEditPage.tsx", import.meta.url), "utf8");
   const questionEditLoader = readFileSync(new URL("../src/features/v2/pages/load-v2-question-edit.ts", import.meta.url), "utf8");
@@ -170,10 +172,18 @@ test("v2 topics owns its landing route and detailed workspace", () => {
   assert.match(staticReview, /discardInlineEdit/);
   assert.match(staticReview, /saveInlineEdit/);
   assert.doesNotMatch(staticReview, /name: "updateText", type: "toggle"/);
-  assert.match(staticReview, /!String\(aiOptions\.comment \?\? ""\)\.trim\(\)/);
+  assert.match(staticReview, /canSubmit=\{Boolean\(aiOptions\.solveQuestion \|\| aiOptions\.updateText \|\| aiOptions\.fixImages \|\| commandText\.trim\(\) \|\| attachments\.length\)\}/);
   assert.match(staticReview, /const reviseText = updateText === true \|\| \(!solveQuestion && !fixImages && Boolean\(instructions\)\)/);
   assert.match(staticReview, /setAiOptions\(\{ comment: "" \}\)/);
   assert.match(staticReview, /<QuestionAiConversation/);
+  assert.match(staticReview, /ai\/components\/QuestionAiConversation/);
+  assert.match(dynamicQuestionAi, /ai\/components\/QuestionAiConversation/);
+  assert.match(sharedAiConversation, /useConversationComposerNavigation/);
+  assert.match(sharedAiConversation, /ConversationCommandSuggestions/);
+  assert.match(sharedAiConversation, /!event\.shiftKey/);
+  assert.match(sharedAiConversation, /onStop/);
+  assert.match(staticAiTurns, /QuestionAiProcessingTime/);
+  assert.match(dynamicQuestionAi, /QuestionAiProcessingTime/);
   assert.match(inlinePreview, /onSetCorrectChoice/);
   assert.match(inlinePreview, /onSetOtherChoice/);
   assert.match(dynamicReview, /<ui\.ActionMenu[\s\S]*triggerIcon=\{<Pencil size=\{16\} \/>\}/);
@@ -370,6 +380,7 @@ test("v2 topics owns its landing route and detailed workspace", () => {
   assert.match(styles, /\.quiz-review-workspace\s*\{[^}]*padding-bottom:\s*12px/s);
   assert.match(styles, /\.quiz-review-panels\s*\{[^}]*height:\s*auto[^}]*min-height:\s*0/s);
   assert.match(styles, /\.quiz-review-panel-content\s*\{[^}]*overflow-x:\s*hidden[^}]*overflow-y:\s*auto[^}]*overscroll-behavior:\s*contain/s);
+  assert.match(styles, /\.advanced-question-layout\.is-comparison-layout > \.advanced-question-sidebar\s*\{[^}]*scrollbar-gutter:\s*auto/s);
   assert.match(styles, /\.question-preview-params\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/s);
   assert.match(styles, /\.question-preview-params > code\s*\{[^}]*white-space:\s*pre-wrap[^}]*overflow-wrap:\s*anywhere/s);
   assert.doesNotMatch(page, /V2ActionList|V2ActionRow/);

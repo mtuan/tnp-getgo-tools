@@ -35,6 +35,7 @@ type Props = {
   onBusyChange?(busy: boolean): void;
   onQuestionSaved?(record: ContestQuizQuestionRecord): void;
   onDirtyChange?(dirty: boolean): void;
+  onReviewAdvance?(): void;
 };
 
 const noNavigation = () => {};
@@ -48,6 +49,7 @@ export function V2DynamicQuestionEditPage({
   onBusyChange,
   onQuestionSaved,
   onDirtyChange,
+  onReviewAdvance,
 }: Props) {
   const copy = (locale === "vi" ? vi : en).quizCompare;
   const contentCopy = (locale === "vi" ? vi : en).contentV2;
@@ -371,7 +373,9 @@ export function V2DynamicQuestionEditPage({
       dynamicHeaderActions={embedded ? <>{resetAction}<QuizReviewToggle
         reviewed={dynamicReviewed} pending={saving} disabled={saving || loadingQuestion}
         reviewedLabel={copy.markDynamicReviewed} pendingLabel={copy.markDynamicPending}
-        onToggle={() => void persist(!dynamicReviewed, false)}
+        onToggle={(advance) => void persist(!dynamicReviewed, false).then((saved) => {
+          if (saved && !dynamicReviewed && advance) onReviewAdvance?.();
+        })}
       /></> : undefined}
       aiTrailingActions={<>
         {(embedded || !aiDraftJobId) && <ui.Button

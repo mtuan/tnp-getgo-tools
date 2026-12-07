@@ -1,27 +1,26 @@
-import { useEffect, useRef, type ReactNode } from "react";
 import type { DynamicQuestionAiJob, StaticQuestionAnswerResult, ContestQuizQuestionRecord } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
 import { ConversationTurn } from "../../../ai/components/ConversationTurn";
+import { QuestionAiProcessingTime } from "../../../ai/components/QuestionAiConversation";
+import { conversationProcessingTime } from "../../../ai/domain/conversation-processing-time";
 import { applyAiAnswer } from "../../../quiz-editor/domain/apply-ai-answer";
 import { questionService } from "../../../quiz-editor/components/question-service";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
 
-export function QuestionAiConversation({ locale, jobs, children, manifestPath, supportedLanguages }: {
+export function StaticQuestionAiTurns({ locale, jobs, manifestPath, supportedLanguages }: {
   locale: "en" | "vi";
   jobs: DynamicQuestionAiJob[];
-  children: ReactNode;
   manifestPath: string;
   supportedLanguages: Array<"en" | "vi">;
 }) {
   const copy = (locale === "vi" ? vi : en).quizCompare;
-  const end = useRef<HTMLDivElement>(null);
-  useEffect(() => { end.current?.scrollIntoView({ block: "end", behavior: "smooth" }); }, [jobs.length, jobs.at(-1)?.status]);
-  return <div className="question-ai-messages" role="log" aria-label={copy.aiResponsePayload}>
+  return <>
     {jobs.map(job => {
       const result = job.result as StaticQuestionAnswerResult | undefined;
       const response = result?.aiResponse || result?.explanation?.[locale];
       const pending = ["queued", "running", "paused"].includes(job.status);
+      const durationMs = conversationProcessingTime(job.startedAt, job.finishedAt);
       let proposed: ContestQuizQuestionRecord | null = null;
       let proposalError: string | undefined;
       if (result && job.status === "completed") {
@@ -35,9 +34,14 @@ export function QuestionAiConversation({ locale, jobs, children, manifestPath, s
         </>}>
         {pending ? <div className="question-ai-progress" role="status" aria-live="polite">
           <span className="mini-spinner" aria-hidden="true" />
-          <span>{job.status === "queued" ? copy.aiConversationQueued : copy.aiConversationWorking}</span>
+          <span>{job.status === "queued" ? copy.aiConversationQueued
+            : job.status === "paused" ? copy.aiConversationPaused : copy.aiConversationRunning}</span>
+          {job.status === "running" && <QuestionAiProcessingTime startedAt={job.startedAt} running inline />}
         </div> : job.status === "cancelled" ? <p role="status">{copy.aiConversationStopped}</p>
           : job.error ? <ui.ErrorFrame message={job.error} detailsLabel={copy.aiErrorDetails} /> : <p>{response || copy.aiResponseReceived}</p>}
+        {!pending && durationMs !== undefined && <div className="question-ai-reply-footer">
+          <QuestionAiProcessingTime durationMs={durationMs} />
+        </div>}
         {proposed && <details><summary>{copy.aiConversationProposal}</summary>
           <ui.QuestionReviewPreview question={questionService.loadStatic(proposed).question} manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale} />
         </details>}
@@ -45,7 +49,5 @@ export function QuestionAiConversation({ locale, jobs, children, manifestPath, s
         {result && <details><summary>{copy.aiResponseJson}</summary><pre>{JSON.stringify(result, null, 2)}</pre></details>}
       </ConversationTurn>;
     })}
-    {children}
-    <div ref={end} />
-  </div>;
+  </>;
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { adjacentQuestionValue } from "../src/shared/ui/question-navigation.js";
+import { adjacentQuestionValue, reviewAdvanceRequested } from "../src/shared/ui/question-navigation.js";
 
 const items = [
   { value: "q1", reviewed: false }, { value: "q2", reviewed: true },
@@ -21,4 +21,10 @@ test("unreviewed navigation stops at boundaries instead of wrapping or falling b
   assert.equal(adjacentQuestionValue(items, "q1", -1, true), undefined);
   assert.equal(adjacentQuestionValue(items, "missing", 1, true), undefined);
   assert.equal(adjacentQuestionValue([], "q1", 1, true), undefined);
+});
+
+test("review navigation advances only when a platform command modifier is held", () => {
+  assert.equal(reviewAdvanceRequested({ metaKey: true, ctrlKey: false }), true);
+  assert.equal(reviewAdvanceRequested({ metaKey: false, ctrlKey: true }), true);
+  assert.equal(reviewAdvanceRequested({ metaKey: false, ctrlKey: false }), false);
 });

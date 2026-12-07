@@ -2,10 +2,19 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { solveStaticQuestion } from "../src/features/ai/main/local-ai.js";
 import type { CodexCliAiProvider } from "../src/features/ai/main/codex-cli-ai.js";
+import { onDemandValidationPolicy, withOnDemandValidationPolicy } from "../src/features/ai/main/codex-cli-ai.js";
 import { applyAiAnswer } from "../src/features/quiz-editor/domain/apply-ai-answer.js";
 import { findConversationCommand } from "../src/features/ai/domain/conversation-commands.js";
 import { setStaticAnswer } from "../src/features/ai/domain/set-static-answer.js";
 import { parseConversationImageRevision } from "../src/features/ai/main/conversation-image-revision.js";
+
+test("spawned AI work runs broad validation only when explicitly requested", () => {
+  const prompt = withOnDemandValidationPolicy("Repair the selected image.");
+  assert.match(prompt, /unless the administrator explicitly requests that exact check/);
+  assert.match(prompt, /overrides automatic validation or completion checklists/);
+  assert.match(prompt, /Do not probe a validation command with --help/);
+  assert.equal(prompt.endsWith(onDemandValidationPolicy), true);
+});
 
 test("an explicit static answer command preserves the rest of the question", () => {
   const question = {

@@ -1,15 +1,14 @@
-import { ConversationCommandSuggestions } from "../../../ai/components/ConversationCommandSuggestions";
-import { useConversationComposerNavigation } from "../../../ai/components/useConversationComposerNavigation";
+import { QuestionAiConversation } from "../../../ai/components/QuestionAiConversation";
 import { InlineSymbolHeaderAction } from "../../../../shared/ui/InlineSymbolHeaderAction";
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, History, Pencil, Save, SlidersHorizontal, Sparkles, Square, X } from "lucide-react";
+import { History, Pencil, Save, SlidersHorizontal, Sparkles, X } from "lucide-react";
 import type { ContestQuizQuestionRecord, DynamicQuestionAiJob, StaticQuestionAnswerResult } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
 import type { GeneratedQuestion } from "../../../quiz-editor/components/question-service";
 import { applyAiAnswer } from "../../../quiz-editor/domain/apply-ai-answer";
 import { QuizReviewToggle } from "./QuizReviewToggle";
 import { QuestionInlinePreviewEditor, type InlineQuestionEditorCopy } from "./QuestionInlinePreviewEditor";
-import { QuestionAiConversation } from "./QuestionAiConversation";
+import { StaticQuestionAiTurns } from "./QuestionAiConversation";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
 import { readPreference, writePreference } from "../../../../shared/ui/preferences";
@@ -90,7 +89,7 @@ export function QuizStaticReviewPanel({
   loadAnswerJobs?: typeof loadDefaultAnswerJobs;
   reviewPending: boolean;
   reviewDisabled: boolean;
-  onToggleReviewed?(): void;
+  onToggleReviewed?(advanceToNextUnreviewed: boolean): void;
   onSave(record: ContestQuizQuestionRecord): Promise<void>;
   onAdvancedEdit?(record: ContestQuizQuestionRecord): void;
   onLocateQuestion(): void;
@@ -114,29 +113,11 @@ export function QuizStaticReviewPanel({
   const conversationCopy = (locale === "vi" ? vi : en).quizCompare;
   const pendingStaticReviewHistory = record.staticReviewHistory?.filter(entry => !entry.reviewedAt) ?? [];
   const appliedJobs = useRef(new Set<string>());
-  const [commandsDismissed, setCommandsDismissed] = useState(false);
   const [reviewHistoryOpen, setReviewHistoryOpen] = useState(false);
-  const composerRef = useRef<HTMLDivElement>(null);
-  const insertCommand = (name: string) => {
-    setAiOptions(current => current ? { ...current, comment: `${name} ` } : current);
-    window.requestAnimationFrame(() => {
-      const input = composerRef.current?.querySelector("textarea");
-      if (!input) return;
-      input.focus();
-      input.setSelectionRange(input.value.length, input.value.length);
-    });
-  };
   const commandText = String(aiOptions?.comment ?? "");
-  const suggestedCommands = !commandsDismissed && /^\/[^\s]*$/.test(commandText)
-    ? [...conversationCommands, clearConversationCommand].filter(command =>
-      command.name.startsWith(commandText) && !clearsConversation(commandText)) : [];
+  const availableConversationCommands = clearsConversation(commandText)
+    ? [] : [...conversationCommands, clearConversationCommand];
   const requestHistory = visibleConversationJobs.map(job => job.input.instructions).filter(Boolean);
-  const composerNavigation = useConversationComposerNavigation({
-    value: commandText,
-    history: requestHistory,
-    commandCount: suggestedCommands.length,
-    onValueChange: value => setAiOptions(current => current ? { ...current, comment: value } : current),
-  });
   useEffect(() => {
     let active = true;
     const refresh = () => void loadAnswerJobs().then(({ jobs }) => {
@@ -313,65 +294,44 @@ export function QuizStaticReviewPanel({
           : <ui.QuestionReviewPreview heading={listMode ? undefined : questionHeading} explanationPreferenceKey={listMode ? `static-review-explanation:${aiRoute}` : undefined} question={preview.question} params={preview.params} manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale} />}
       </div>
       {aiOptions && <ui.DialogFrame className="question-ai-chat" presentation="drawer" title={`${questionHeading} · ${(locale === "vi" ? vi : en).quizCompare.aiConversationTitle}`} busy={false} error={error}
-        submitLabel={copy.aiRun} submitDisabled={answering || Boolean(activeConversationJob) || stoppingJob || (!aiOptions.solveQuestion && !aiOptions.updateText && !aiOptions.fixImages && !String(aiOptions.comment ?? "").trim())}
-        onClose={() => setAiOptions(null)} onSubmit={() => void answerWithAi()}
-        footer={<div ref={composerRef} className="question-ai-composer" onKeyDown={event => {
-          if (event.target instanceof HTMLTextAreaElement && suggestedCommands.length) {
-            if (event.key === "Escape") { event.preventDefault(); setCommandsDismissed(true); return; }
-            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-              event.preventDefault();
-              const offset = event.key === "ArrowDown" ? 1 : -1;
-              composerNavigation.selectAdjacentCommand(offset);
-              return;
-            }
-            if (event.key === "Tab" || (event.key === "Enter" && !event.metaKey && !event.nativeEvent.isComposing)) {
-              event.preventDefault();
-              insertCommand(suggestedCommands[composerNavigation.selectedCommandIndex]?.name ?? suggestedCommands[0].name);
-              return;
-            }
-          }
-          if (event.target instanceof HTMLTextAreaElement && (event.key === "ArrowUp" || event.key === "ArrowDown")
-            && composerNavigation.navigateHistory(event.key === "ArrowUp" ? -1 : 1, event.target)) {
+        hideFooter submitDisabled onClose={() => setAiOptions(null)} onSubmit={() => undefined}>
+        <QuestionAiConversation
+          locale={locale}
+          value={commandText}
+          history={requestHistory}
+          commands={availableConversationCommands}
+          busy={answering || Boolean(activeConversationJob)}
+          canSubmit={Boolean(aiOptions.solveQuestion || aiOptions.updateText || aiOptions.fixImages || commandText.trim() || attachments.length)}
+          disabled={stoppingJob}
+          stopDisabled={stoppingJob || !activeConversationJob}
+          placeholder={copy.aiOptionalComment}
+          submitLabel={copy.aiRun}
+          stopLabel={conversationCopy.aiConversationStop}
+          logLabel={copy.aiResponsePayload}
+          scrollKey={`${visibleConversationJobs.length}:${visibleConversationJobs.at(-1)?.status ?? ""}`}
+          withinForm
+          onChange={value => setAiOptions(current => current ? { ...current, comment: value } : current)}
+          onSubmit={() => void answerWithAi()}
+          onStop={() => { if (activeConversationJob) void stopConversationJob(activeConversationJob.id); }}
+          onPaste={event => {
+            const files = Array.from(event.clipboardData.items).filter(item => item.type.startsWith("image/"))
+              .map(item => item.getAsFile()).filter((file): file is File => Boolean(file));
+            if (!files.length) return;
             event.preventDefault();
-            return;
-          }
-          if (event.target instanceof HTMLTextAreaElement && event.key === "Enter" && !event.nativeEvent.isComposing && !event.metaKey) {
-            event.preventDefault();
-            void answerWithAi();
-          }
-        }} onPaste={event => {
-          const files = Array.from(event.clipboardData.items).filter(item => item.type.startsWith("image/")).map(item => item.getAsFile()).filter((file): file is File => Boolean(file));
-          if (!files.length) return;
-          event.preventDefault();
-          for (const file of files.slice(0, 4)) {
-            if (file.size > 10 * 1024 * 1024) continue;
-            const reader = new FileReader();
-            reader.onload = () => setAttachments(current => [...current, String(reader.result)].slice(0, 4));
-            reader.readAsDataURL(file);
-          }
-        }}>
-        <ConversationCommandSuggestions commands={suggestedCommands} locale={locale}
-          selectedIndex={composerNavigation.selectedCommandIndex} onSelect={insertCommand} />
-        {attachments.length > 0 && <div className="question-ai-attachments">{attachments.map((source, index) => <div key={index}>
-          <ui.Image src={source} alt={copy.aiResponsePayload} />
-          <ui.Button variant="icon" title={copy.discardInlineEdit} aria-label={copy.discardInlineEdit} icon={<X size={14} />} onClick={() => setAttachments(current => current.filter((_, item) => item !== index))} />
-        </div>)}</div>}
-        <ui.Form values={aiOptions} fields={[
-          { name: "comment", type: "textarea", placeholder: copy.aiOptionalComment, autoCompact: true },
-        ]} onChange={(name, value) => {
-          setCommandsDismissed(false); composerNavigation.resetHistory();
-          setAiOptions(current => current ? { ...current, [name]: value } : current);
-        }} />
-        <ui.Button
-          variant="icon"
-          title={activeConversationJob ? conversationCopy.aiConversationStop : copy.aiRun}
-          aria-label={activeConversationJob ? conversationCopy.aiConversationStop : copy.aiRun}
-          icon={activeConversationJob ? <Square size={20} /> : <ArrowUp size={20} />}
-          disabled={activeConversationJob ? stoppingJob : answering || stoppingJob || (!aiOptions.solveQuestion && !aiOptions.updateText && !aiOptions.fixImages && !String(aiOptions.comment ?? "").trim())}
-          onClick={() => void (activeConversationJob ? stopConversationJob(activeConversationJob.id) : answerWithAi())}
+            for (const file of files.slice(0, 4)) {
+              if (file.size > 10 * 1024 * 1024) continue;
+              const reader = new FileReader();
+              reader.onload = () => setAttachments(current => [...current, String(reader.result)].slice(0, 4));
+              reader.readAsDataURL(file);
+            }
+          }}
+          attachments={attachments.length > 0 && <div className="question-ai-attachments">{attachments.map((source, index) => <div key={index}>
+            <ui.Image src={source} alt={copy.aiResponsePayload} />
+            <ui.Button variant="icon" title={copy.discardInlineEdit} aria-label={copy.discardInlineEdit} icon={<X size={14} />} onClick={() => setAttachments(current => current.filter((_, item) => item !== index))} />
+          </div>)}</div>}
+          messages={<StaticQuestionAiTurns locale={locale} jobs={visibleConversationJobs}
+            manifestPath={manifestPath} supportedLanguages={supportedLanguages} />}
         />
-        </div>}>
-        <QuestionAiConversation locale={locale} jobs={visibleConversationJobs} manifestPath={manifestPath} supportedLanguages={supportedLanguages}>{null}</QuestionAiConversation>
       </ui.DialogFrame>}
       {reviewHistoryOpen && !record.reviewStages?.static && pendingStaticReviewHistory.length > 0 && <StaticReviewHistoryDialog
         history={pendingStaticReviewHistory}

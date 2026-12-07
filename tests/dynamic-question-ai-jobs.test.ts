@@ -28,8 +28,13 @@ test("dynamic-question AI work is queued and only returned as an editor draft", 
 
 test("fast AI generation requires authored fixed and catch-all choice semantics", () => {
   const localAi = source("../src/features/ai/main/local-ai.ts");
+  const unattendedV3 = source("../src/features/ai/main/content-v3-dynamic.ts");
   assert.match(localAi, /always use QB\.answer\.fixedChoice/);
   assert.match(localAi, /otherChoice: originalText/);
   assert.match(localAi, /Never rely on otherChoiceKey inference/);
+  assert.match(localAi, /Keep image questions fixed only when no additional manual administrator request is present/);
+  assert.match(localAi, /follow it for the image question/);
+  assert.match(unattendedV3, /unattended conversion with no human authorization to reinterpret artwork/);
+  assert.match(unattendedV3, /for every question containing any image_datas, return a fixed template with no randomized parameters/);
   assert.doesNotMatch(localAi, /Use \{ fixed: true \} with QB\.answer\.choice/);
 });

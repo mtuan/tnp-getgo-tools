@@ -1,5 +1,7 @@
 import { Check } from "lucide-react";
+import type { MouseEvent } from "react";
 import * as ui from "../../../../shared/ui";
+import { reviewAdvanceRequested } from "../../../../shared/ui/question-navigation";
 
 export function QuizReviewToggle({
   reviewed,
@@ -14,7 +16,7 @@ export function QuizReviewToggle({
   disabled: boolean;
   reviewedLabel: string;
   pendingLabel: string;
-  onToggle(): void;
+  onToggle(advanceToNextUnreviewed: boolean): void;
 }) {
   const label = reviewed ? pendingLabel : reviewedLabel;
   return (
@@ -27,7 +29,7 @@ export function QuizReviewToggle({
       icon={<Check size={16} />}
       loading={pending}
       disabled={disabled}
-      onClick={onToggle}
+      onClick={(event: MouseEvent<HTMLButtonElement>) => onToggle(reviewAdvanceRequested(event))}
     />
   );
 }
