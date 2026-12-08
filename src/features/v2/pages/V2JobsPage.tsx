@@ -46,6 +46,6 @@ export function V2JobsPage({ locale, onNavigate }: { locale: AppSettings["locale
   return <section className="v2-job-page">
     <ui.PageHeader title={copy.jobsTitle} description={copy.jobsDescription} actions={<ui.Button icon={<RefreshCw />} onClick={() => void load()}>{copy.refresh}</ui.Button>} />
     {error && <ui.ErrorFrame message={error} />}
-    <ui.DataTable rows={snapshot.jobs} columns={columns} rowKey={(job) => job.id} ariaLabel={copy.jobsTitle} emptyText={copy.noJobs} />
+    <ui.DataTable emptyScope="page" rows={snapshot.jobs} columns={columns} rowKey={(job) => job.id} ariaLabel={copy.jobsTitle} emptyText={copy.noJobs} />
   </section>;
 }

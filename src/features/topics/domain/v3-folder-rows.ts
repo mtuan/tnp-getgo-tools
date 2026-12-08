@@ -1,0 +1,41 @@
+import type { ContentV2QuizSummary, ContentV2TopicSummary, QuizSummary, RepositoryViewData } from "../../../shared/domain/models.js";
+import { v3TopicRelativePath } from "./content-v3-folders.js";
+
+export type V3FolderRow = {
+  path: string;
+  title: string;
+  description: string;
+  kind: "folder" | "topic" | "quiz";
+  topic?: ContentV2TopicSummary;
+  quiz?: QuizSummary;
+  contentQuiz?: ContentV2QuizSummary;
+};
+
+const parentPath = (value: string) => value.split("/").slice(0, -1).join("/");
+
+export function v3FolderRows(snapshot: RepositoryViewData, currentPath: string): V3FolderRow[] {
+  const rows = new Map<string, V3FolderRow>();
+  const topics = snapshot.contentV2.topics.map(topic => ({ topic, path: v3TopicRelativePath(topic.filePath) }));
+  for (const { topic, path } of topics) {
+    if (parentPath(path) === currentPath) rows.set(path, {
+      path, topic, kind: "topic", title: topic.title, description: topic.description || topic.id,
+    });
+    if (!path.startsWith(currentPath ? `${currentPath}/` : "")) continue;
+    const remainder = path.slice(currentPath ? currentPath.length + 1 : 0);
+    if (!remainder.includes("/")) continue;
+    const child = remainder.split("/")[0];
+    const childPath = currentPath ? `${currentPath}/${child}` : child;
+    if (!rows.has(childPath)) rows.set(childPath, {
+      path: childPath, kind: "folder", title: child, description: childPath,
+    });
+  }
+  const currentTopic = topics.find(item => item.path === currentPath)?.topic;
+  if (currentTopic) for (const contentQuiz of snapshot.contentV2.quizzes.filter(item => item.topicId === currentTopic.id)) {
+    const quiz = snapshot.quizzes.find(item => item.contest === currentTopic.id && item.id === contentQuiz.id);
+    rows.set(`${currentPath}/${contentQuiz.id}`, {
+      path: `${currentPath}/${contentQuiz.id}`, quiz, contentQuiz, kind: "quiz",
+      title: contentQuiz.title, description: contentQuiz.description || contentQuiz.id,
+    });
+  }
+  return [...rows.values()].sort((left, right) => left.title.localeCompare(right.title));
+}

@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight } from "lucide-react";
 import { DataTableCells, DataTableColumns, type DataColumn } from "./DataTable";
+import { EmptyState } from "./EmptyState";
 
 export interface TreeDataRow<T> {
   row: T;
@@ -48,6 +49,7 @@ export function TreeDataTable<T>({ rows, columns, rowKey, rowSearchText, ariaLab
       .map(({ item }) => ({ ...item, children: item.children ? sortLevel(item.children) : undefined }));
     return sortLevel(rows);
   }, [columns, rows, sort]);
+  if (!rows.length) return <EmptyState scope="section" title={emptyText} />;
   const toggleRow = async (item: TreeDataRow<T>, key: string) => {
     if (expandedKeys.has(key)) {
       setExpandedKeys((current) => { const next = new Set(current); next.delete(key); return next; });
@@ -81,5 +83,5 @@ export function TreeDataTable<T>({ rows, columns, rowKey, rowSearchText, ariaLab
     if (loading) return [row, <tr className="ui-tree-data-loading-row" key={`${key}:loading`}><td colSpan={columns.length}><div className="ui-tree-data-loading"><span className="mini-spinner" />Loading quizzes…</div></td></tr>];
     return [row, ...([] as ReactNode[]).concat(renderRows(item.children ?? [], depth + 1) as ReactNode)];
   });
-  return <div className={`ui-data-table ui-tree-data-table ${horizontalScroll ? "ui-data-table-horizontal" : ""}`}><div className="ui-data-table-scroll"><table aria-label={ariaLabel}><DataTableColumns columns={columns} /><thead><tr>{columns.map((column) => <th className={column.className} style={{ width: column.width, textAlign: column.align }} key={column.key}>{column.sortValue ? <button type="button" className="ui-data-table-sort" aria-label={`Sort by ${String(column.title)}`} aria-pressed={sort?.key === column.key} onClick={() => setSort((current) => current?.key === column.key ? { key: column.key, direction: current.direction === "asc" ? "desc" : "asc" } : { key: column.key, direction: "asc" })}><span>{column.title}</span>{sort?.key === column.key ? sort.direction === "asc" ? <ArrowUp /> : <ArrowDown /> : <ArrowUpDown />}</button> : column.title}</th>)}</tr></thead><tbody>{renderRows(displayedRows, 0)}{!rows.length && <tr><td className="ui-data-table-empty" colSpan={columns.length}>{emptyText}</td></tr>}{rows.length > 0 && rowSearchText && <tr data-manager-search-empty hidden><td className="ui-data-table-empty" colSpan={columns.length}>{emptyText}</td></tr>}</tbody></table></div></div>;
+  return <div className={`ui-data-table ui-tree-data-table ${horizontalScroll ? "ui-data-table-horizontal" : ""}`}><div className="ui-data-table-scroll"><table aria-label={ariaLabel}><DataTableColumns columns={columns} /><thead><tr>{columns.map((column) => <th className={column.className} style={{ width: column.width, textAlign: column.align }} key={column.key}>{column.sortValue ? <button type="button" className="ui-data-table-sort" aria-label={`Sort by ${String(column.title)}`} aria-pressed={sort?.key === column.key} onClick={() => setSort((current) => current?.key === column.key ? { key: column.key, direction: current.direction === "asc" ? "desc" : "asc" } : { key: column.key, direction: "asc" })}><span>{column.title}</span>{sort?.key === column.key ? sort.direction === "asc" ? <ArrowUp /> : <ArrowDown /> : <ArrowUpDown />}</button> : column.title}</th>)}</tr></thead><tbody>{renderRows(displayedRows, 0)}{rowSearchText && <tr data-manager-search-empty hidden><td className="ui-data-table-empty" colSpan={columns.length}>{emptyText}</td></tr>}</tbody></table></div></div>;
 }

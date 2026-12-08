@@ -9,6 +9,7 @@ import { GripVertical, Plus, Trash2 } from "lucide-react";
 import { FormControl, type FormField, type FormValues } from "./Form";
 import { Button } from "./Button";
 import { TableActionButton } from "./TableActionButton";
+import { EmptyState } from "./EmptyState";
 
 export interface EditColumnDef<T extends object> {
   key: string;
@@ -209,7 +210,7 @@ export function EditTable<T extends object>({
                     (reorderable ? 1 : 0)
                   }
                 >
-                  {emptyText}
+                  <EmptyState scope="section" title={emptyText} />
                 </td>
               </tr>
             )}

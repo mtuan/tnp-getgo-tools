@@ -1,6 +1,6 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import { contentTopicsRoot, withContentDataset } from "../repository/content-source.js";
+import { contentTopicsRoot, groupedContentV3TopicId, withContentDataset } from "../repository/content-source.js";
 import { dialog, shell, type BrowserWindow, type IpcMain } from "electron";
 import { hashContentV2, marketplaceContentAccess, marketplaceTopicState, sanitizeMarketplaceTopic, withMarketplaceTopicState } from "../domain/content-v2.js";
 import { clearContentV2Published, loadContentV2Question, loadContentV2Quiz, loadContentV2QuizResources, loadContentV2Topic, loadContentV2TopicDictionary, loadContentV2TopicFolder, loadContentV2TopicsOverview, readContentV2QuizPublishState, saveContentV2QuizDictionary, saveContentV2Topic, saveContentV2TopicDictionary, writeContentV2QuizPublishState } from "../repository/content-v2-repository.js";
@@ -203,9 +203,14 @@ ipcMain.handle("content-v2:route:load", async (_event, topicId: unknown, dataset
   // affected publish-state file; missing target state means "needs sync".
   // Canonical hashes are calculated only by the sync job, one selected topic
   // at a time, and persisted only after that target finishes successfully.
-  const loaded = await withContentDataset(root, dataset, () => typeof topicId === "string"
-    ? loadContentV2TopicFolder(root, topicId, { lightweight: true, projectId: target?.projectId })
-    : loadContentV2TopicsOverview(root, target?.projectId));
+  const loaded = await withContentDataset(root, dataset, () => {
+    const resolvedTopicId = dataset === "v3" && typeof topicId === "string"
+      ? groupedContentV3TopicId(topicId)
+      : topicId;
+    return typeof resolvedTopicId === "string"
+      ? loadContentV2TopicFolder(root, resolvedTopicId, { lightweight: true, projectId: target?.projectId })
+      : loadContentV2TopicsOverview(root, target?.projectId);
+  });
   return { repositoryPath: root, loadedAt: new Date().toISOString(), content: loaded.content,
     ...(dataset === "v3" ? { dataset: "v3" as const } : {}) };
 });

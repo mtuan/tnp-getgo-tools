@@ -1,12 +1,11 @@
-import { v3FolderLabel } from "../../domain/content-v3-folders";
-import { Folder, FolderOpen, Trash2 } from "lucide-react";
+import { v3FolderLabel, v3TopicRelativePath } from "../../domain/content-v3-folders";
+import { FolderOpen, Trash2 } from "lucide-react";
 import type { QuizCrudInput, RepositoryViewData } from "../../../../shared/domain/models";
 import { QuizCrudDialog } from "../../components/CrudDialogs";
 import { PdfQuizCreateDialog } from "../../components/PdfQuizCreateDialog";
 import { ContestSettingsDialog } from "../../components/ContestSettingsDialog";
 import { MigrationResultsDrawer } from "../../components/MigrationResultsDrawer";
 import { Button } from "../../../../shared/ui/Button";
-import { DataTable } from "../../../../shared/ui/DataTable";
 import { PageHeader } from "../../../../shared/ui/PageHeader";
 import { Tabs } from "../../../../shared/ui/Tabs";
 import { AccordionGroup } from "../../../../shared/ui/Accordion";
@@ -21,6 +20,9 @@ import { marketplaceTopicState } from "../../../../features/topics/domain/market
 import { TopicReviewsManager } from "../../components/TopicReviewsManager";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
+import { V3FolderContentsTable } from "./V3FolderContentsTable";
+import { v3FolderRows } from "../../domain/v3-folder-rows";
+import { localizedText } from "../../../../shared/domain/localized-text";
 
 type ManagerPageContext = Record<string, any> & {
   snapshot: RepositoryViewData;
@@ -37,6 +39,7 @@ export function renderManagerPage(context: ManagerPageContext) {
     buttonAction,
     contestDialog,
     contestTab,
+    contestRoute,
     contests,
     locale,
     managerApi,
@@ -47,10 +50,8 @@ export function renderManagerPage(context: ManagerPageContext) {
     page,
     quizDialog,
     rootRoute,
-    requestedFolder,
-    parentFolder,
-    folderRoute,
-    topicFolders,
+    requestedV3Path,
+    topicRelativePath,
     routeMode,
     runButtonAction,
     selectedContest,
@@ -62,6 +63,7 @@ export function renderManagerPage(context: ManagerPageContext) {
     setTopicDictionary,
     setTopicEditorLanguage,
     snapshot,
+    openQuiz,
     toast,
     topicDictionary,
     topicEditorLanguage,
@@ -71,35 +73,24 @@ export function renderManagerPage(context: ManagerPageContext) {
   const topicMode = routeMode === "topics";
   const folderCopy = (locale === "vi" ? vi : en).contentV3Folders;
   const folderLabel = (name: string) => v3FolderLabel(name, folderCopy.other);
-  if (isV3 && !isContest && !requestedFolder) {
-    const rows = [...(topicFolders as Map<string, number>)]
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(([name, count]) => ({ name, count }));
-    return (
-      <section className="manager">
-        <PageHeader eyebrow="Quiz manager" title="V3" />
-        <DataTable
-          rows={rows}
-          rowKey={row => row.name}
-          ariaLabel={folderCopy.folders}
-          emptyText={folderCopy.empty}
-          onRowClick={row => onRouteChange(folderRoute(row.name))}
-          columns={[
-            { key: "folder", title: folderCopy.folder, render: row =>
-              <Button variant="text" icon={<Folder size={17} />} onClick={event => {
-                event.stopPropagation();
-                onRouteChange(folderRoute(row.name));
-              }}>{folderLabel(row.name)}</Button> },
-            { key: "topics", title: folderCopy.topics, render: row => row.count },
-          ]}
-        />
-      </section>
-    );
-  }
+  const topicAncestors = typeof topicRelativePath === "string"
+    ? topicRelativePath.split("/").filter(Boolean).slice(0, -1)
+    : [];
+  const currentV3Path = (topicRelativePath ?? requestedV3Path ?? "").replace(/^\/+|\/+$/g, "");
+  const v3Segments = currentV3Path.split("/").filter(Boolean);
   const marketplaceCopy = (locale === "vi" ? vi : en).marketplaceManager;
   const selectedTopic = isContest
     ? snapshot.contentV2.topics.find((topic) => topic.id === page.contest)
     : undefined;
+  const v3TopicByPath = new Map(
+    snapshot.contentV2.topics.map((topic) => [v3TopicRelativePath(topic.filePath), topic]),
+  );
+  const v3PathLabel = (path: string, fallback: string) => {
+    const topic = v3TopicByPath.get(path);
+    return topic
+      ? localizedText(topic.localizedTitle ?? topic.title, locale)
+      : folderLabel(fallback);
+  };
   const topicStateControl = topicMode && selectedTopic ? (
     <MarketplaceStateCell
       locale={locale}
@@ -122,8 +113,18 @@ export function renderManagerPage(context: ManagerPageContext) {
     <section className="manager">
       <PageHeader
         eyebrow="Quiz manager"
-        breadcrumbs={
-          isContest
+        breadcrumbs={isV3
+          ? (v3Segments.length ? [
+              { label: "V3", onClick: () => { onRouteChange(rootRoute); setPage({ kind: "contests" }); } },
+              ...v3Segments.slice(0, -1).map((segment: string, index: number) => ({
+                label: v3PathLabel(v3Segments.slice(0, index + 1).join("/"), segment),
+                onClick: () => {
+                  onRouteChange(`${rootRoute}/${v3Segments.slice(0, index + 1).map(encodeURIComponent).join("/")}`);
+                  setPage({ kind: "contests" });
+                },
+              })),
+            ] : undefined)
+          : isContest
             ? [
                 {
                   label: isV3 ? "V3" : topicMode ? "Topics" : "Contests",
@@ -132,28 +133,30 @@ export function renderManagerPage(context: ManagerPageContext) {
                     setPage({ kind: "contests" });
                   },
                 },
-                ...(parentFolder ? [{
-                  label: folderLabel(parentFolder),
+                ...topicAncestors.map((segment: string, index: number) => ({
+                  label: folderLabel(segment),
                   onClick: () => {
-                    onRouteChange(folderRoute(parentFolder));
+                    const relative = topicAncestors.slice(0, index + 1).map(encodeURIComponent).join("/");
+                    onRouteChange(`${rootRoute}/${relative}`);
                     setPage({ kind: "contests" });
                   },
-                }] : []),
+                })),
               ]
-            : requestedFolder ? [{ label: "V3", onClick: () => onRouteChange(rootRoute) }] : undefined
+            : undefined
         }
         title={
-          isContest
+          isV3 ? v3PathLabel(currentV3Path, v3Segments.at(-1) ?? "V3")
+          : isContest
             ? (selectedContest?.title ?? page.contest.toUpperCase())
             : topicMode
-              ? isV3 ? folderLabel(requestedFolder) : context.version === "v2" ? "V2" : "Topics"
+              ? context.version === "v2" ? "V2" : "Topics"
               : "Contests"
         }
         description={
-          isContest
+          isV3 ? folderCopy.itemCount.replace("{count}", String(v3FolderRows(snapshot, currentV3Path).length))
+          : isContest
             ? `${selectedContest?.quizzes.length ?? 0} quizzes in this ${topicMode ? "topic" : "contest"}`
-            : requestedFolder ? folderCopy.topicCount.replace("{count}", String(contests.length))
-              : `${contests.length} ${topicMode ? "topics" : "contests"} across the local repository`
+            : `${contests.length} ${topicMode ? "topics" : "contests"} across the local repository`
         }
         titleAction={
           isContest && selectedContest ? (
@@ -223,7 +226,7 @@ export function renderManagerPage(context: ManagerPageContext) {
           </>
         }
       />
-      {isContest && (
+      {isContest && !isV3 && (
         <Tabs<ContestDetailTab>
           variant="underline"
           className="contest-detail-tabs"
@@ -322,7 +325,11 @@ export function renderManagerPage(context: ManagerPageContext) {
         selectedTopic?.type === "kid-learning" && (
           <TopicAssetsEditor topicId={selectedTopic.id} />
         )}
-      {renderManagerList({ ...context, isContest, topicMode } as any)}
+      {isV3
+        ? <V3FolderContentsTable locale={locale} snapshot={snapshot} currentPath={currentV3Path}
+            query={isContest ? context.quizSearchQuery : context.topicSearchQuery} rootRoute={rootRoute}
+            onRouteChange={onRouteChange} openQuiz={openQuiz} setPage={setPage} />
+        : renderManagerList({ ...context, isContest, topicMode } as any)}
       {contestDialog && (
         <ContestSettingsDialog
           topicMode={topicMode}
@@ -387,7 +394,7 @@ export function renderManagerPage(context: ManagerPageContext) {
           onCreated={async (input) => {
             await window.getgo.startDynamicQuestionAiJob({
               operation: "pdf-create",
-              route: `/v2/topics/content-v3/${selectedContest.id}/quizzes/${input.quizId}`,
+              route: `${contestRoute(selectedContest.id).replace(/^\/topics/, "/v2/topics/content-v3")}/quizzes/${input.quizId}`,
               question: { question_no: "" },
               context: { ...input },
               instructions: "",

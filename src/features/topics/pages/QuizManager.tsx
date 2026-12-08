@@ -31,9 +31,9 @@ import { renderQuizPage } from "./quiz-manager/QuizPage";
 import { renderManagerPage } from "./quiz-manager/ManagerPage";
 import { useQuizMigrationActions } from "./quiz-manager/useQuizMigrationActions";
 import { useTopicListFilters } from "./quiz-manager/useTopicListFilters";
-import { useTopicsView } from "./quiz-manager/useTopicsView";
 import { useTopicsOverviewRefresh } from "./quiz-manager/useTopicsOverviewRefresh";
 import { marketplaceSyncPlan } from "../domain/marketplace-sync-plan";
+import { v3ContentRoute, v3TopicRelativePath } from "../domain/content-v3-folders";
 import {
   loadRecentActivity,
   orderByRecent,
@@ -69,8 +69,13 @@ export function QuizManager({
     restoredPage(snapshot, initialRoute, routeMode, version, dataset),
   );
   const rootRoute = routeMode === "topics" ? "/topics" : "/quizzes/contests";
-  const contestRoute = (contestId: string) =>
-    `${rootRoute}/${encodeURIComponent(contestId)}`;
+  const contestRoute = (contestId: string) => {
+    if (dataset === "v3") {
+      const topic = snapshot.contentV2.topics.find(item => item.id === contestId);
+      if (topic) return v3ContentRoute(rootRoute, v3TopicRelativePath(topic.filePath));
+    }
+    return `${rootRoute}/${encodeURIComponent(contestId)}`;
+  };
   const quizRoute = (contestId: string, quizId: string) =>
     `${contestRoute(contestId)}/quizzes/${encodeURIComponent(quizId)}`;
   const [page, setPage] = useState<ManagerPage>(restored.page);
@@ -92,24 +97,8 @@ export function QuizManager({
       loadedTopicRef.current = null;
     });
   }, [api, page, routeMode]);
-  const [topicsView, setTopicsView] = useTopicsView();
   const [topicSearchQuery, setTopicSearchQuery] = useState("");
   const [quizSearchQuery, setQuizSearchQuery] = useState("");
-  const [treeTopicQuizzes, setTreeTopicQuizzes] = useState<
-    Record<string, QuizSummary[]>
-  >({});
-  const loadTreeTopicQuizzes = useCallback(
-    async (topicId: string) => {
-      if (treeTopicQuizzes[topicId]) return;
-      const quizzes = api?.loadTopicQuizzes
-        ? await api.loadTopicQuizzes(topicId)
-        : snapshot.quizzes.filter((quiz) => quiz.contest === topicId);
-      setTreeTopicQuizzes((current) =>
-        current[topicId] ? current : { ...current, [topicId]: quizzes },
-      );
-    },
-    [api, snapshot.quizzes, treeTopicQuizzes],
-  );
   const [sourceLoading, setSourceLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savingVerification, setSavingVerification] = useState(false);
@@ -423,33 +412,24 @@ export function QuizManager({
     toast,
   ]);
 
-  const topicFolders = useMemo(() => {
-    const folders = new Map<string, number>();
-    if (dataset === "v3") for (const topic of snapshot.contentV2.topics) {
-      const folder = v3TopicFolder(topic.filePath);
-      folders.set(folder, (folders.get(folder) ?? 0) + 1);
-    }
-    return folders;
-  }, [dataset, snapshot.contentV2.topics]);
-  const requestedFolder = dataset === "v3"
-    ? /^\/topics\/folders\/([A-Za-z0-9_-]+)\/?(?:[?#]|$)/.exec(initialRoute ?? "")?.[1]
-    : undefined;
-  const folderRoute = (folder: string) => `${rootRoute}/folders/${folder}`;
+  const requestedV3Path = dataset === "v3" ? (() => {
+    const pathname = new URL(initialRoute ?? rootRoute, "app://getgo").pathname;
+    return pathname.replace(/^\/topics\/?/, "").replace(/^folders\//, "").split("/quizzes/")[0];
+  })() : undefined;
+  const folderRoute = (folder: string) => `${rootRoute}/${folder.split("/").filter(Boolean).map(encodeURIComponent).join("/")}`;
   const topicId = page.kind === "contest" ? page.contest : page.kind === "quiz" ? page.quiz.contest : undefined;
   const selectedTopicFolder = topicId && dataset === "v3"
     ? snapshot.contentV2.topics.find(topic => topic.id === topicId)
     : undefined;
   const parentFolder = selectedTopicFolder ? v3TopicFolder(selectedTopicFolder.filePath) : undefined;
+  const topicRelativePath = selectedTopicFolder ? v3TopicRelativePath(selectedTopicFolder.filePath) : undefined;
 
   const contests = useMemo(() => {
-    const folderTopicIds = requestedFolder
-      ? new Set(snapshot.contentV2.topics.filter(topic => v3TopicFolder(topic.filePath) === requestedFolder).map(topic => topic.id))
-      : null;
-    return snapshot.contests.filter(contest => !folderTopicIds || folderTopicIds.has(contest.id)).map((contest) => ({
+    return snapshot.contests.map((contest) => ({
       ...contest,
       quizzes: snapshot.quizzes.filter((quiz) => quiz.contest === contest.id),
     }));
-  }, [snapshot, requestedFolder]);
+  }, [snapshot]);
   const syncPlan = useMemo(() => marketplaceSyncPlan(snapshot.contentV2.topics, snapshot.contentV2.quizzes), [snapshot.contentV2.quizzes, snapshot.contentV2.topics]);
   const selectedContest =
     page.kind === "contest"
@@ -530,8 +510,19 @@ export function QuizManager({
   useEffect(() => {
     const locationChanged = lastQuizLocation.current !== initialRoute;
     lastQuizLocation.current = initialRoute;
-    if (dataset === "v3" && locationChanged && page.kind === "quiz") {
-      const incoming = restoredPage(snapshot, initialRoute, routeMode, version, dataset);
+    const incoming = dataset === "v3" && locationChanged
+      ? restoredPage(snapshot, initialRoute, routeMode, version, dataset)
+      : null;
+    if (incoming?.page.kind === "contests" && page.kind !== "contests") {
+      setPage(incoming.page);
+      return;
+    }
+    if (incoming?.page.kind === "contest"
+      && (page.kind !== "contest" || page.contest !== incoming.page.contest)) {
+      setPage(incoming.page);
+      return;
+    }
+    if (incoming && page.kind === "quiz") {
       if (incoming.page.kind === "quiz" && incoming.page.quiz.key === page.quiz.key) {
         const index = incoming.reviewQuestionNo
           ? questionRecords.findIndex(record => String(record.question_no) === incoming.reviewQuestionNo) : -1;
@@ -695,15 +686,19 @@ export function QuizManager({
       setContestTab("quizzes");
       setPage({ kind: "contest", contest: page.quiz.contest });
     } else {
-      if (dataset === "v3") onRouteChange(parentFolder ? `${rootRoute}/folders/${parentFolder}` : rootRoute);
+      if (dataset === "v3") {
+        const currentPath = topicRelativePath ?? requestedV3Path ?? "";
+        const parentPath = currentPath.split("/").filter(Boolean).slice(0, -1).join("/");
+        onRouteChange(parentPath ? `${rootRoute}/${parentPath.split("/").map(encodeURIComponent).join("/")}` : rootRoute);
+      }
       setPage({ kind: "contests" });
     }
-  }, [dataset, onRouteChange, page, parentFolder, rootRoute]);
+  }, [dataset, onRouteChange, page, requestedV3Path, rootRoute, topicRelativePath]);
 
   useEffect(() => {
     const action =
       page.kind === "contests"
-        ? requestedFolder ? goBack : null
+        ? requestedV3Path ? goBack : null
         : page.kind === "quiz" && selectedQuestion !== null ? backToQuestions
         : page.kind === "quiz" && standaloneReview ? backFromStandaloneReview
           : goBack;
@@ -715,7 +710,7 @@ export function QuizManager({
     goBack,
     onBackActionChange,
     page.kind,
-    requestedFolder,
+    requestedV3Path,
     selectedQuestion,
     standaloneReview,
   ]);
@@ -812,17 +807,16 @@ export function QuizManager({
   return renderManagerPage({
     version,
     dataset,
-    requestedFolder,
+    requestedV3Path,
     parentFolder,
+    topicRelativePath,
     folderRoute,
-    topicFolders,
     allLegacyQuizCount,
     buttonAction,
     contestDialog,
     contestTab,
     contests,
     legacyQuizCount,
-    loadTreeTopicQuizzes,
     locale,
     managerApi,
     migrateAllLegacyQuizzes,
@@ -856,7 +850,6 @@ export function QuizManager({
     setTopicDictionary,
     setTopicInfoDirty,
     setTopicEditorLanguage,
-    setTopicsView,
     snapshot,
     syncPlan,
     toast,
@@ -864,8 +857,6 @@ export function QuizManager({
     topicInfoDirty,
     topicEditorLanguage,
     topicResourceError,
-    topicsView,
-    treeTopicQuizzes,
     visibleContests,
     visibleQuizzes,
   });

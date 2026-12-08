@@ -1,0 +1,46 @@
+import { Folder, FolderOpen } from "lucide-react";
+import type { AppSettings, QuizSummary, RepositoryViewData } from "../../../../shared/domain/models";
+import * as ui from "../../../../shared/ui";
+import { TopicQuizIcon } from "../../components/TopicQuizTreeIdentity";
+import { v3ContentRoute } from "../../domain/content-v3-folders";
+import { v3FolderRows, type V3FolderRow } from "../../domain/v3-folder-rows";
+import en from "../../../../shared/localization/en.json";
+import vi from "../../../../shared/localization/vi.json";
+
+export function V3FolderContentsTable({ locale, snapshot, currentPath, query, rootRoute, onRouteChange, openQuiz, setPage }: {
+  locale: AppSettings["locale"];
+  snapshot: RepositoryViewData;
+  currentPath: string;
+  query?: string;
+  rootRoute: string;
+  onRouteChange(route: string): void;
+  openQuiz(quiz: QuizSummary): void;
+  setPage(page: { kind: "contests" } | { kind: "contest"; contest: string }): void;
+}) {
+  const copy = (locale === "vi" ? vi : en).contentV3Folders;
+  const normalizedQuery = query?.trim().toLocaleLowerCase() ?? "";
+  const allRows = v3FolderRows(snapshot, currentPath);
+  const rows = allRows.filter(row =>
+    !normalizedQuery || `${row.title} ${row.description} ${row.kind}`.toLocaleLowerCase().includes(normalizedQuery));
+  const open = (row: V3FolderRow) => {
+    if (row.kind === "quiz") return row.quiz ? openQuiz(row.quiz) : undefined;
+    onRouteChange(v3ContentRoute(rootRoute, row.path));
+    setPage(row.topic ? { kind: "contest", contest: row.topic.id } : { kind: "contests" });
+  };
+  if (!allRows.length) return <ui.EmptyState icon={<FolderOpen />} title={copy.emptyFolder}
+    description={copy.emptyFolderDescription} />;
+  return <ui.DataTable rows={rows} rowKey={row => `${row.kind}:${row.path}`} ariaLabel={copy.folderContents}
+    emptyText={copy.emptyFolder} onRowClick={open} columns={[
+      { key: "name", title: copy.name, render: row => <div className="v3-folder-entry">
+        {row.kind === "folder"
+          ? <span className="manager-list-icon manager-list-icon-default" aria-hidden="true"><Folder /></span>
+          : <TopicQuizIcon topicId={row.topic?.id ?? row.quiz?.contest ?? row.contentQuiz?.topicId ?? ""} reference={row.topic?.icon ?? row.quiz?.icon ?? row.contentQuiz?.icon}
+              label={row.title} kind={row.kind} />}
+        <div className="v3-folder-entry-copy"><strong>{row.title}</strong><span>{row.description}</span></div>
+      </div> },
+      { key: "type", title: copy.type, width: 120, render: row =>
+        row.kind === "quiz" ? copy.quiz : row.kind === "folder" ? copy.folder : copy.topic },
+      { key: "items", title: copy.items, width: 100, align: "center", render: row =>
+        row.topic?.quizCount ?? row.contentQuiz?.questionCount ?? row.quiz?.questionCount ?? "—" },
+    ]} />;
+}

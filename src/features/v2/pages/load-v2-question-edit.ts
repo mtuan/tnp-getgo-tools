@@ -1,4 +1,4 @@
-import { v3FolderLabel, v3TopicFolder } from "../../topics/domain/content-v3-folders";
+import { v3ContentRoute, v3FolderLabel, v3TopicFolder, v3TopicRelativePath } from "../../topics/domain/content-v3-folders";
 import type { AppSettings, ContestQuizQuestionRecord } from "../../../shared/domain/models";
 import type { BreadcrumbItem } from "../../../shared/ui";
 import type { ContentV2Question, ContentV2Quiz } from "../../topics/domain/content-v2";
@@ -67,7 +67,9 @@ export async function loadV2QuestionEdit({
   const copy = translations.v2Dashboard;
   const folder = routeInfo.dataset === "v3" && topicSummary ? v3TopicFolder(topicSummary.filePath) : undefined;
   const base = routeInfo.dataset === "v3" ? "/v2/topics/content-v3" : "/v2/topics/content";
-  const topicRoute = `${base}/${encodeURIComponent(routeInfo.topicId)}`;
+  const topicRoute = routeInfo.dataset === "v3" && topicSummary
+    ? v3ContentRoute(base, v3TopicRelativePath(topicSummary.filePath))
+    : `${base}/${encodeURIComponent(routeInfo.topicId)}`;
   const quizRoute = `${topicRoute}/quizzes/${encodeURIComponent(routeInfo.quizId)}`;
   const detailRoute = `${quizRoute}/${encodeURIComponent(stored.id)}`;
   return {
@@ -86,7 +88,7 @@ export async function loadV2QuestionEdit({
       { label: routeInfo.dataset === "v3" ? "V3" : copy.topics, onClick: () => onNavigate(base) },
       ...(folder ? [{
         label: v3FolderLabel(folder, translations.contentV3Folders.other),
-        onClick: () => onNavigate(`${base}/folders/${folder}`),
+        onClick: () => onNavigate(v3ContentRoute(base, folder)),
       }] : []),
       {
         label: topicSummary

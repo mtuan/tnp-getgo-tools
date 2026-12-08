@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { BookOpen, ListOrdered, Zap } from "lucide-react";
+import { BookOpen, Folder, ListOrdered, Zap } from "lucide-react";
 import { FourLetterIcon, parseFourLetterIcon } from "../../../shared/ui/FourLetterIcon";
 import type { ContentIcon } from "../../../shared/domain/content-icon";
 
@@ -12,7 +12,7 @@ function TopicQuizIcon({
   topicId: string;
   reference?: ContentIcon;
   label: string;
-  kind: "topic" | "quiz";
+  kind: "folder" | "topic" | "quiz";
 }) {
   const [source, setSource] = useState(() =>
     typeof reference === "string" && reference.startsWith("data:image/") ? reference : "",
@@ -35,7 +35,7 @@ function TopicQuizIcon({
   const textIcon = parseFourLetterIcon(reference);
   if (textIcon) return <span className="manager-list-icon"><FourLetterIcon code={textIcon.code} theme={textIcon.theme} label={`${label} icon`} /></span>;
   if (typeof reference === "string" && !reference.startsWith("asset:")) return <span className="manager-list-icon manager-list-icon-text" aria-hidden="true">{reference}</span>;
-  return <span className="manager-list-icon manager-list-icon-default" aria-hidden="true">{kind === "topic" ? <BookOpen /> : <ListOrdered />}</span>;
+  return <span className="manager-list-icon manager-list-icon-default" aria-hidden="true">{kind === "folder" ? <Folder /> : kind === "topic" ? <BookOpen /> : <ListOrdered />}</span>;
 }
 
 export function TopicQuizTreeIdentity({

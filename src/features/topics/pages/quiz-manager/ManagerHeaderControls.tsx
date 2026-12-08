@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CheckCheck, ExternalLink, Eye, EyeOff, FolderTree, ListOrdered, Plus, RefreshCw, Rows3, ShieldCheck, Sparkles, X } from "lucide-react";
+import { CheckCheck, ExternalLink, Eye, EyeOff, FolderTree, Plus, RefreshCw, ShieldCheck, Sparkles, X } from "lucide-react";
 import type { BackgroundJob, MarketplaceStateUpdateResult, MarketplaceSyncJobItem, RepositoryViewData } from "../../../../shared/domain/models";
 import { marketplaceTopicState, type MarketplaceTopicState } from "../../../../features/topics/domain/marketplace-topic-state";
 import * as ui from "../../../../shared/ui";
@@ -79,7 +79,7 @@ function useMarketplaceSync(locale: Context["locale"], toast: Context["toast"], 
 
 export function ManagerHeaderControls(context: Context) {
   const auth = useAuth();
-  const { allLegacyQuizCount, buttonAction, headerStateControl, isContest, legacyQuizCount, locale, managerApi, migrateAllLegacyQuizzes, migrateLegacyQuizzes, onOpenJobs, onSnapshotChange, quizSearchQuery, runButtonAction, selectedContest, setContestDialog, setQuizDialog, setQuizSearchQuery, setTopicGrades, setTopicSearchQuery, setTopicsView, snapshot, toast, topicGradeOptions, topicGrades, topicMode, topicSearchQuery, topicsView } = context;
+  const { allLegacyQuizCount, buttonAction, headerStateControl, isContest, legacyQuizCount, locale, managerApi, migrateAllLegacyQuizzes, migrateLegacyQuizzes, onOpenJobs, onSnapshotChange, quizSearchQuery, runButtonAction, selectedContest, setContestDialog, setQuizDialog, setQuizSearchQuery, setTopicGrades, setTopicSearchQuery, snapshot, toast, topicGradeOptions, topicGrades, topicMode, topicSearchQuery } = context;
   const copy = (locale === "vi" ? vi : en).marketplaceManager;
   const bulkAiCopy = (locale === "vi" ? vi : en).quizBulkAi;
   const selectedTopic = isContest
@@ -323,8 +323,7 @@ export function ManagerHeaderControls(context: Context) {
     { id: "separator-sync", type: "separator" },
     { id: "list-all", label: copy.listAll, icon: Eye, onSelect: () => void batch("listed") },
     ...(isContest ? [{ id: "list-review-all", label: copy.listAndReviewAll, icon: CheckCheck, onSelect: () => void listAndReviewAll() }] : []),
-    ...((isContest || topicsView === "list") ? [{ id: "unlist-all", label: copy.unlistAll, icon: EyeOff, onSelect: () => void batch("unlisted") }] : []),
-    ...(!isContest ? [{ id: "separator-view", type: "separator" as const }, { id: "view", label: topicsView === "tree" ? "Show list view" : "Show tree view", icon: topicsView === "tree" ? Rows3 : ListOrdered, onSelect: () => { const next = topicsView === "tree" ? "list" : "tree"; setTopicsView(next); try { localStorage.setItem("getgo-tools.topics-view", next); } catch { /* optional */ } } }] : []),
+    { id: "unlist-all", label: copy.unlistAll, icon: EyeOff, onSelect: () => void batch("unlisted") },
   ];
   return <>
     <ui.ControlGroup className="manager-topic-header-controls">

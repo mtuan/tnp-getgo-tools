@@ -53,7 +53,7 @@ export function QuizAiJobs({ route, locale, onNavigate }: { route: string; local
           </span>
         </ui.Button>;
       })}
-      {!jobs.length && <div className="jobs-notification-empty">{(locale === "vi" ? vi : en).quizCompare.aiQuizJobsEmpty}</div>}
+      {!jobs.length && <ui.EmptyState scope="section" title={(locale === "vi" ? vi : en).quizCompare.aiQuizJobsEmpty} />}
     </div></div>}
   </ui.Popover>;
 }

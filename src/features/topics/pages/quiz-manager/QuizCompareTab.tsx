@@ -365,7 +365,7 @@ export function QuizCompareTab({
       {!previews ? (
         <ui.PageLoading label={copy.loading} className="quiz-compare-loading" />
       ) : !activePreview ? (
-        <ui.PanelBody><p className="quiz-compare-empty">{copy.empty}</p></ui.PanelBody>
+        <ui.EmptyState title={copy.empty} />
       ) : (
         <div className={`quiz-review-panels panel-count-${panelCount}`}>
           {sourceAvailable && <section className="quiz-review-panel">

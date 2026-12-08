@@ -5,6 +5,7 @@ import { cacheContentV2Route, cachedContentV2Route } from "../domain/content-v2-
 import { ContentV2QuizManager } from "./ContentV2QuizManager";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
+import { topicIdFromManagerRoute } from "../domain/content-manager-route";
 
 type Props = {
   locale: AppSettings["locale"];
@@ -30,16 +31,17 @@ function managerData(data: Awaited<ReturnType<typeof window.getgo.loadContentV2R
   };
 }
 
-function topicIdFromRoute(route: string): string | undefined {
-  const match = /^\/topics\/([a-z][a-z0-9-]*)(?:\/|$)/.exec(route);
-  return match?.[1];
-}
-
 export function FilesystemContentV2Manager(props: Props) {
   const dataset = props.dataset ?? "v2";
-  const initialTopicId = dataset === "v3" && props.initialRoute.startsWith("/topics/folders/")
+  useEffect(() => {
+    if (dataset !== "v3") return;
+    const current = new URL(props.initialRoute, "https://getgo.local");
+    if (!current.pathname.startsWith("/topics/folders/")) return;
+    props.onRouteChange(`${current.pathname.replace("/topics/folders/", "/topics/")}${current.search}${current.hash}`);
+  }, [dataset, props.initialRoute, props.onRouteChange]);
+  const initialTopicId = dataset === "v3" && !new URL(props.initialRoute, "https://getgo.local").pathname.includes("/quizzes/")
     ? undefined
-    : topicIdFromRoute(props.initialRoute);
+    : topicIdFromManagerRoute(props.initialRoute);
   const url = new URL(props.initialRoute, "https://getgo.local");
   const pdfImport = url.searchParams.get("pdfImport");
   const requestedQuizId = /^\/topics\/[^/]+\/quizzes\/([^/]+)/.exec(url.pathname)?.[1];
@@ -72,10 +74,12 @@ export function FilesystemContentV2Manager(props: Props) {
         setError(translations.pdfReimport.resultMissing);
         return;
       }
-      if (active) setLoaded({
-        environment: props.environment,
-        data: managerData(next),
-      });
+      if (active) {
+        setLoaded({
+          environment: props.environment,
+          data: managerData(next),
+        });
+      }
     }).catch((cause) => {
       if (active) setError(cause instanceof Error ? cause.message : String(cause));
     });

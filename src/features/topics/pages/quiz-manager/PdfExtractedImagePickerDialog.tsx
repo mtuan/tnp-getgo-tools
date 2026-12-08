@@ -202,7 +202,7 @@ export function PdfExtractedImagePickerDialog({
           })}
         </div>
       ) : !error ? (
-        <p className="pdf-extracted-image-empty">{copy.empty}</p>
+        <ui.EmptyState scope="section" title={copy.empty} />
       ) : null}
     </ui.DialogFrame>
   );

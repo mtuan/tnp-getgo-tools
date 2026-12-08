@@ -56,7 +56,7 @@ export function V2TopicsPage({ locale, environment, onNavigate }: { locale: AppS
     </ui.ControlGroup>} />
     {error && <ui.ErrorFrame message={error} />}
     <ui.Panel title={copy.topics} description={copy.accessDescription}>
-      <ui.DataTable embedded rows={topics} columns={columns} rowKey={topic => topic.id} ariaLabel={copy.topics} emptyText={locale === "vi" ? "Chưa có chủ đề" : "No topics yet"} />
+      <ui.DataTable embedded emptyScope="page" rows={topics} columns={columns} rowKey={topic => topic.id} ariaLabel={copy.topics} emptyText={locale === "vi" ? "Chưa có chủ đề" : "No topics yet"} />
     </ui.Panel>
     {accessOpen && <MarketplaceAccessManager topics={topics} quizzes={quizzes} locale={locale} busy={accessBusy} error={error} onClose={() => setAccessOpen(false)} onApply={applyAccess} />}
   </section>;

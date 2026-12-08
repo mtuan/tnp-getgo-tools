@@ -14,6 +14,7 @@ import { useSaveShortcut } from "../../../../shared/ui/useSaveShortcut";
 import type { QuestionEditorTab } from "../../../quiz-editor/components/QuestionEditorTabs";
 import type { AlphabetEditorTab } from "../../../quiz-editor/components/AlphabetLetterEditor";
 import { rememberedQuizTab } from "./quiz-tab-preference";
+import { v3TopicRelativePath } from "../../domain/content-v3-folders";
 
 export function openStaticQuestionEditor(
   record: QuizQuestionRecord,
@@ -373,8 +374,9 @@ export function restoredPage(
       }
     });
   const contestIndex = routeMode === "topics" ? 1 : 2;
-  const quizMarkerIndex = contestIndex + 1;
-  const quizIndex = contestIndex + 2;
+  const dynamicQuizMarker = dataset === "v3" && routeMode === "topics" ? parts.indexOf("quizzes", contestIndex) : -1;
+  const quizMarkerIndex = dynamicQuizMarker >= 0 ? dynamicQuizMarker : contestIndex + 1;
+  const quizIndex = quizMarkerIndex + 1;
   const questionMarkerIndex = contestIndex + 3;
   const questionIndex = contestIndex + 4;
   const isLegacyQuestionRoute = parts[questionMarkerIndex] === "questions"
@@ -407,9 +409,12 @@ export function restoredPage(
       : requestedQuizTab === "info" || requestedQuizTab === "code" || requestedQuizTab === "review" || (dataset === "v3" && (requestedQuizTab === "dynamic" || requestedQuizTab === "source"))
       ? requestedQuizTab
       : "questions";
-  const contest = snapshot.contests.find(
-    (item) => item.id === parts[contestIndex],
-  );
+  const requestedTopicPath = parts.slice(contestIndex, dynamicQuizMarker >= 0 ? dynamicQuizMarker : parts.length).join("/");
+  const contest = snapshot.contests.find((item) => {
+    if (dataset !== "v3") return item.id === parts[contestIndex];
+    const topic = snapshot.contentV2.topics?.find(candidate => candidate.id === item.id);
+    return topic ? v3TopicRelativePath(topic.filePath) === requestedTopicPath : item.id === requestedTopicPath;
+  });
   if (!contest)
     return {
       page: { kind: "contests" },

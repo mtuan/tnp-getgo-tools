@@ -1,6 +1,7 @@
 import { memo, useMemo, useState, type DragEvent, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { readPreference, writePreference } from "./preferences";
+import { EmptyState } from "./EmptyState";
 
 export interface DataColumn<T> {
   key: string;
@@ -19,6 +20,8 @@ export interface DataTableProps<T> {
   rowKey(row: T, index: number): string;
   ariaLabel: string;
   emptyText?: string;
+  emptyDescription?: ReactNode;
+  emptyScope?: "page" | "section";
   footer?: ReactNode;
   onRowClick?(row: T, index: number): void;
   onRowMove?(fromIndex: number, toIndex: number): void;
@@ -70,6 +73,8 @@ export function DataTable<T>({
   rowKey,
   ariaLabel,
   emptyText = "No rows yet.",
+  emptyDescription,
+  emptyScope = "section",
   footer,
   onRowClick,
   onRowMove,
@@ -111,6 +116,12 @@ export function DataTable<T>({
       })
       .map((item) => item.row);
   }, [columns, onRowMove, rows, sort, sortLocale]);
+  if (!rows.length) return (
+    <div className={`ui-data-table ${embedded ? "ui-data-table-embedded" : ""}`.trim()}>
+      <EmptyState scope={emptyScope} title={emptyText} description={emptyDescription} />
+      {footer}
+    </div>
+  );
   return (
     <div className={`ui-data-table ${horizontalScroll ? "ui-data-table-horizontal" : ""} ${!stickyActions ? "ui-data-table-actions-static" : ""} ${embedded ? "ui-data-table-embedded" : ""}`.trim()}>
       <div className="ui-data-table-scroll">
@@ -152,13 +163,6 @@ export function DataTable<T>({
               const currentRowKey = rowKey(row, index);
               return <DataTableRow key={currentRowKey} row={row} index={index} currentRowKey={currentRowKey} columns={columns} clickable={Boolean(onRowClick)} reorderable={Boolean(onRowMove)} selected={selectedRowKey !== undefined ? selectedRowKey === currentRowKey : selectedRowIndex === index} dragging={dragging === index} dragOver={dragOver === index && dragging !== index} onClick={onRowClick ? () => onRowClick(row, index) : undefined} onDragStart={onRowMove ? (event) => { event.dataTransfer.effectAllowed = "move"; setDragging(index); } : undefined} onDragOver={onRowMove ? (event) => { event.preventDefault(); event.dataTransfer.dropEffect = "move"; setDragOver(index); } : undefined} onDrop={onRowMove ? (event) => { event.preventDefault(); if (dragging !== null && dragging !== index) onRowMove(dragging, index); setDragging(null); setDragOver(null); } : undefined} onDragEnd={onRowMove ? () => { setDragging(null); setDragOver(null); } : undefined} />;
             })}
-            {!rows.length && (
-              <tr>
-                <td className="ui-data-table-empty" colSpan={columns.length}>
-                  {emptyText}
-                </td>
-              </tr>
-            )}
           </tbody>
         </table>
       </div>

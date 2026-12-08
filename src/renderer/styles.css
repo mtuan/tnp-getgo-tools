@@ -1414,6 +1414,9 @@ main {
   font-size: calc(12px + var(--interface-font-size-increase));
   line-height: 1.45;
 }
+.ui-page-header-description {
+  min-height: 1.45em;
+}
 .ui-page-header-controls {
   display: flex;
   align-items: flex-start;
@@ -1752,6 +1755,31 @@ main {
   min-width: 0;
   padding: 20px 22px 22px;
 }
+
+.ui-empty-state {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  padding: 32px;
+  color: var(--text-muted);
+  text-align: center;
+}
+.ui-empty-state-page { width: 100%; min-height: 100%; }
+.ui-empty-state-section { min-height: 180px; }
+.ui-empty-state-icon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 4px;
+  place-items: center;
+  border: 1px solid var(--theme-border);
+  border-radius: 12px;
+  background: var(--theme-surface-muted);
+}
+.ui-empty-state-icon > svg { width: 22px; height: 22px; }
+.ui-empty-state > strong { color: var(--text); font-size: calc(1rem + var(--interface-font-size-increase)); }
+.ui-empty-state > span:last-child { max-width: 360px; line-height: 1.5; }
 
 .pronunciation-preview-body {
   overflow: hidden;
@@ -3385,6 +3413,11 @@ main {
   margin: 0;
   padding: 18px var(--page-content-inline-spacing) 32px;
   overflow: auto;
+}
+.v2-app-shell .content:has(.ui-empty-state-page) > .page-transition,
+.v2-app-shell .content:has(.ui-empty-state-page) .manager {
+  height: 100%;
+  min-height: 100%;
 }
 .v2-app-location {
   display: flex;
@@ -5651,19 +5684,23 @@ tbody tr:hover {
   height: 40px;
   place-items: center;
   overflow: hidden;
+  border: 1px solid var(--theme-border);
+  border-radius: 10px;
+  background: var(--theme-surface-muted);
 }
 .manager-list-icon img {
-  width: 32px;
-  height: 32px;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
-  border-radius: 8px;
+  border-radius: inherit;
 }
 .manager-list-icon-text {
   font-size: calc(20px + var(--interface-font-size-increase));
 }
 .manager-list-icon > .four-letter-icon {
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
 }
 .manager-list-icon-default {
   color: #64748b;
@@ -5672,6 +5709,27 @@ tbody tr:hover {
   width: 24px;
   height: 24px;
   stroke-width: 1.7;
+}
+.v3-folder-entry {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+}
+.v3-folder-entry-copy {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+.v3-folder-entry-copy strong,
+.v3-folder-entry-copy span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.v3-folder-entry-copy span {
+  color: var(--theme-text-muted);
+  font-size: calc(12px + var(--interface-font-size-increase));
 }
 .question-image-indicator {
   display: inline-flex;

@@ -362,13 +362,16 @@ export function ContentV2QuizManager(props: Props) {
       loadTopicsOverview: () => reloadFromFiles(),
       loadTopicQuizzes: async (topicId) => {
         const routeData = await window.getgo.loadContentV2Route(topicId, dataset);
+        const loadedTopic = routeData.content.topics.find((topic) => topic.id === topicId);
+        if (!loadedTopic)
+          throw new Error(`Topic response mismatch: expected ${topicId}.`);
         const summaries = routeData.content.quizzes;
         const hydrated = {
           ...props.snapshot,
           contentV2: {
             ...routeData.content,
             topics: props.snapshot.contentV2.topics.map((topic) =>
-              topic.id === topicId ? routeData.content.topics[0] ?? topic : topic,
+              topic.id === topicId ? loadedTopic : topic,
             ),
             quizzes: [
               ...props.snapshot.contentV2.quizzes.filter((quiz) => quiz.topicId !== topicId),

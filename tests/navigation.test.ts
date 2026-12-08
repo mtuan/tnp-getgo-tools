@@ -61,6 +61,9 @@ test("v2 dynamic question editing owns a dedicated page route", () => {
     ),
     null,
   );
+  assert.deepEqual(v2DynamicQuestionEditRoute(
+    "/v2/topics/content-v3/IKMC/ikmc-main-ecolier/quizzes/quiz-1/q3/dynamic",
+  ), { dataset: "v3", topicId: "ikmc-main-ecolier", quizId: "quiz-1", question: "q3" });
 });
 
 test("dynamic editor ranges include callback bodies after leading generated comments", () => {
@@ -86,6 +89,47 @@ test("v2 static question editing owns a dedicated page route", () => {
     ),
     null,
   );
+  assert.deepEqual(v2StaticQuestionEditRoute(
+    "/v2/topics/content-v3/IKMC/ikmc-main-ecolier/quizzes/quiz-1/q3/static",
+  ), { dataset: "v3", topicId: "ikmc-main-ecolier", quizId: "quiz-1", question: "q3" });
+});
+
+test("v3 manager restores topics from their content-v3 relative path", () => {
+  const snapshot = {
+    contests: [{ id: "ikmc-main-ecolier" }],
+    quizzes: [],
+    contentV2: { topics: [{ id: "ikmc-main-ecolier", filePath: "/repo/content-v3/IKMC/ikmc-main-ecolier/manifest.json" }], questions: [] },
+  } as never;
+  assert.deepEqual(
+    restoredPage(snapshot, "/topics/IKMC/ikmc-main-ecolier", "topics", "v2", "v3").page,
+    { kind: "contest", contest: "ikmc-main-ecolier" },
+  );
+});
+
+test("v3 folder navigation passes the active relative path to the shared folder table", () => {
+  const manager = readFileSync(new URL("../src/features/topics/pages/QuizManager.tsx", import.meta.url), "utf8");
+  const page = readFileSync(new URL("../src/features/topics/pages/quiz-manager/ManagerPage.tsx", import.meta.url), "utf8");
+  assert.match(manager, /return renderManagerPage\(\{[\s\S]*requestedV3Path,/);
+  assert.match(page, /topicRelativePath \?\? requestedV3Path \?\? ""/);
+});
+
+test("v3 browser back synchronizes manager state before route effects can restore the old topic", () => {
+  const manager = readFileSync(new URL("../src/features/topics/pages/QuizManager.tsx", import.meta.url), "utf8");
+  assert.match(manager, /incoming\?\.page\.kind === "contests"[\s\S]*setPage\(incoming\.page\);[\s\S]*return;/);
+  assert.match(manager, /incoming\?\.page\.kind === "contest"[\s\S]*page\.contest !== incoming\.page\.contest/);
+});
+
+test("topic hydration rejects an overview response before it can replace one V3 topic", () => {
+  const manager = readFileSync(new URL("../src/features/topics/pages/ContentV2QuizManager.tsx", import.meta.url), "utf8");
+  assert.match(manager, /routeData\.content\.topics\.find\(\(topic\) => topic\.id === topicId\)/);
+  assert.match(manager, /Topic response mismatch: expected/);
+  assert.doesNotMatch(manager, /topic\.id === topicId \? routeData\.content\.topics\[0\]/);
+});
+
+test("v3 topic headers prefer the localized topic title over the folder id", () => {
+  const page = readFileSync(new URL("../src/features/topics/pages/quiz-manager/ManagerPage.tsx", import.meta.url), "utf8");
+  assert.match(page, /localizedText\(topic\.localizedTitle \?\? topic\.title, locale\)/);
+  assert.match(page, /isV3 \? v3PathLabel\(currentV3Path,/);
 });
 
 test("v2 contest question routes use the canonical review detail page", () => {
@@ -345,8 +389,8 @@ test("v2 topics owns its landing route and detailed workspace", () => {
   assert.match(app, /v2DynamicQuestionEdit[\s\S]*<V2DynamicQuestionEditPage/);
   assert.match(app, /<RouteHeaderPortalProvider[\s\S]*enabled=\{isV2Route\}/);
   assert.match(app, /<div className="v2-route-header-slot" ref=\{setRouteHeaderTarget\} \/>/);
-  assert.match(app, /disabled=\{routeHistory\.current\.length === 0 && !canNavigateBack\}/);
-  assert.match(app, /if \(quizBackAction\.current\) quizBackAction\.current\(\);[\s\S]*else goBack\(\)/);
+  assert.match(app, /disabled=\{routeHistory\.current\.length === 0\}/);
+  assert.match(app, /onClick=\{goBack\}/);
   assert.match(app, /isCanonicalV2QuestionDetailRedirect\(currentRoute, nextRoute\)/);
   assert.match(manager, /&question=\$\{encodeURIComponent\(String\(reviewQuestion\)\)\}/);
   assert.match(manager, /\$\{encodeURIComponent\(reviewQuestionRouteId\)\}/);

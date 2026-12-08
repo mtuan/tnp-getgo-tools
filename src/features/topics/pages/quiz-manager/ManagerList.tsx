@@ -7,7 +7,6 @@ import { contentV2QuizReviewStatus, contentV2TopicReviewCounts, quizReviewStatus
 import { QuizTitle, TopicQuizIcon as ManagerListIcon } from "../../components/TopicQuizTreeIdentity";
 import { MarketplaceStateCell } from "../../components/MarketplaceStateCell";
 import { MarketplacePreviewCell } from "../../components/MarketplacePreviewCell";
-import { renderTopicTree } from "./TopicTree";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
 import { quizTypeLabel, topicTypeLabel } from "./contentTypeLabel";
@@ -49,8 +48,7 @@ export function renderManagerList(context: ManagerListContext) {
     <>
       {(!isContest || contestTab === "quizzes") && (
         <>
-          {(!isContest && topicMode) && renderTopicTree(context as any)}
-          {(isContest || !topicMode) && <div className="manager-table">
+          <div className="manager-table">
               <table>
                 {topicMode && (
                   <colgroup>
@@ -433,7 +431,7 @@ export function renderManagerList(context: ManagerListContext) {
                   {isContest ? "quizzes" : topicMode ? "topics" : "contests"}.
                 </div>
               )}
-          </div>}
+            </div>
         </>
       )}
     </>

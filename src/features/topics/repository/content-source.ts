@@ -14,6 +14,18 @@ export function groupedContentV3Folders() {
   return groupedFolders.getStore();
 }
 
+export function groupedContentV3TopicId(relativePath: string) {
+  const normalized = relativePath.split(/[\\/]/).filter(Boolean).map(decodeURIComponent).join(path.sep);
+  const index = groupedFolders.getStore();
+  if (!index) return undefined;
+  if (index.topics.has(normalized)) return normalized;
+  return [...index.topics.values()].find(node => {
+    const raw = path.relative(index.root, node.directory);
+    const relative = raw.startsWith(`topics${path.sep}`) ? raw.slice(`topics${path.sep}`.length) : raw;
+    return relative === normalized;
+  })?.id;
+}
+
 export function withContentDataset<T>(repositoryPath: string, dataset: unknown, operation: () => Promise<T>): Promise<T> {
   if (dataset === "v3") return withGroupedContentV3(repositoryPath, operation);
   if (dataset === undefined || dataset === "v2") return operation();

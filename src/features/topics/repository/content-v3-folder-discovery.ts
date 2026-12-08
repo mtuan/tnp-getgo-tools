@@ -14,6 +14,7 @@ export interface ContentV3FolderNode {
 }
 
 export interface ContentV3FolderIndex {
+  root: string;
   topics: Map<string, ContentV3FolderNode>;
   quizzes: Map<string, ContentV3FolderNode>;
 }
@@ -30,7 +31,7 @@ function add(index: ContentV3FolderIndex, node: ContentV3FolderNode) {
 }
 
 export async function discoverContentV3Folders(root: string): Promise<ContentV3FolderIndex> {
-  const index: ContentV3FolderIndex = { topics: new Map(), quizzes: new Map() };
+  const index: ContentV3FolderIndex = { root, topics: new Map(), quizzes: new Map() };
   async function walk(directory: string, parentTopicId?: string): Promise<void> {
     const manifestPath = path.join(directory, "manifest.json");
     const topicPath = path.join(directory, "topic.json");

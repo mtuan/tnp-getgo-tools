@@ -45,6 +45,7 @@ import en from "../../shared/localization/en.json";
 import vi from "../../shared/localization/vi.json";
 import { JobsNotificationCenter } from "../../features/jobs/components/JobsNotificationCenter";
 import { InterfaceScaleMenu } from "../../features/settings/components/InterfaceScaleMenu";
+import { v2RouteBreadcrumbs } from "./v2-route-breadcrumbs";
 
 const rendererStartedAt = performance.now();
 const rendererStartupLog = (
@@ -548,10 +549,10 @@ export function App() {
   const isV2Route = currentRoute === "/v2" || currentRoute.startsWith("/v2/");
   const v2TopicsWorkspace = view === "v2-topics" && new URL(currentRoute, "app://getgo").pathname.startsWith("/v2/topics/content");
   const topicsDataset = /^\/v2\/topics\/content-v3(?:\/|\?|$)/.test(currentRoute) ? "v3" : "v2";
-  const v2DynamicQuestionEdit = view === "v2-topics" && /^\/v2\/topics\/content(?:-v3)?\/[^/]+\/quizzes\/[^/]+\/[^/]+\/dynamic\/?$/.test(
+  const v2DynamicQuestionEdit = view === "v2-topics" && /^\/v2\/topics\/content(?:-v3)?\/.+\/quizzes\/[^/]+\/[^/]+\/dynamic\/?$/.test(
     new URL(currentRoute, "app://getgo").pathname,
   );
-  const v2StaticQuestionEdit = view === "v2-topics" && /^\/v2\/topics\/content(?:-v3)?\/[^/]+\/quizzes\/[^/]+\/[^/]+\/static\/?$/.test(
+  const v2StaticQuestionEdit = view === "v2-topics" && /^\/v2\/topics\/content(?:-v3)?\/.+\/quizzes\/[^/]+\/[^/]+\/static\/?$/.test(
     new URL(currentRoute, "app://getgo").pathname,
   );
   const v2NavigationCopy = settings.locale === "vi" ? vi.v2Dashboard : en.v2Dashboard;
@@ -564,6 +565,7 @@ export function App() {
               : view === "v2-topics" ? v2NavigationCopy.topics
             : view === "jobs" ? v2NavigationCopy.jobs
               : v2NavigationCopy.dashboard;
+  const v2HeaderItems = v2RouteBreadcrumbs(currentRoute, v2RouteTitle, v2NavigationCopy.topics);
 
   useEffect(() => {
     const target = deploymentTargetFromRoute(currentRoute);
@@ -652,6 +654,7 @@ export function App() {
       target={routeHeaderTarget}
       rootLabel="GetGo Tools"
       onRootClick={() => goToRoute("/v2")}
+      ancestors={v2TopicsWorkspace ? [{ label: v2NavigationCopy.topics, onClick: () => goToRoute("/v2/topics") }] : undefined}
     >
     <div
       className={`app-shell ${isV2Route ? "v2-app-shell" : ""} ${sidebarCollapsed ? "sidebar-collapsed" : ""}`.trim()}
@@ -661,13 +664,10 @@ export function App() {
           className="route-common-action"
           variant="icon"
           icon={<ArrowLeft size={17} />}
-          disabled={routeHistory.current.length === 0 && !canNavigateBack}
+          disabled={routeHistory.current.length === 0}
           aria-label={settings.locale === "vi" ? "Quay lại" : "Go back"}
           title={settings.locale === "vi" ? "Quay lại" : "Go back"}
-          onClick={() => {
-            if (quizBackAction.current) quizBackAction.current();
-            else goBack();
-          }}
+          onClick={goBack}
         />}
         {!isV2Route && <Button
           className="route-version-switch"
@@ -780,9 +780,11 @@ export function App() {
             <span className="v2-app-location-label">{settings.locale === "vi" ? "Ứng dụng" : "Application"}</span>
             <div className="v2-app-breadcrumbs" role="navigation" aria-label={settings.locale === "vi" ? "Đường dẫn ứng dụng" : "Application breadcrumb"}>
               <button type="button" onClick={() => goToRoute("/v2")}>GetGo Tools</button>
-              {[{ label: v2RouteTitle }].map((item, index, items) => <span className="v2-app-breadcrumb-item" key={`${item.label}-${index}`}>
+              {v2HeaderItems.map((item, index, items) => <span className="v2-app-breadcrumb-item" key={`${item.label}-${index}`}>
                 <span aria-hidden="true">›</span>
-                <strong aria-current={index === items.length - 1 ? "page" : undefined}>{item.label}</strong>
+                {item.route && index !== items.length - 1
+                  ? <button type="button" onClick={() => goToRoute(item.route!)}>{item.label}</button>
+                  : <strong aria-current={index === items.length - 1 ? "page" : undefined}>{item.label}</strong>}
               </span>)}
             </div>
           </div></> : <div className="topbar-leading">

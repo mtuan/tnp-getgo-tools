@@ -526,7 +526,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
             <DynamicQuestionEditor
               locale={locale}
               onDirtyChange={setDynamicReviewDirty}
-              route={`/v2/topics/content-v3/${encodeURIComponent(quiz.contest)}/quizzes/${encodeURIComponent(quiz.id)}/${encodeURIComponent(questionRouteId(questions[compareQuestionIndex].record as ContestQuizQuestionRecord))}/dynamic`}
+              route={`${contestRoute(quiz.contest).replace(/^\/topics/, "/v2/topics/content-v3")}/quizzes/${encodeURIComponent(quiz.id)}/${encodeURIComponent(questionRouteId(questions[compareQuestionIndex].record as ContestQuizQuestionRecord))}/dynamic`}
               embedded
               onBusyChange={setDynamicReviewBusy}
               onQuestionSaved={saved => setQuestionRecords((current: QuizOverviewContext["questionRecords"]) =>
