@@ -48,6 +48,16 @@ import { InterfaceScaleMenu } from "../../features/settings/components/Interface
 import { v2RouteBreadcrumbs } from "./v2-route-breadcrumbs";
 
 const rendererStartedAt = performance.now();
+function parentRouteFor(route: string): string | null {
+  const url = new URL(route, "app://getgo");
+  const parts = url.pathname.split("/").filter(Boolean);
+  if (parts.length <= 1) return null;
+  const quizzes = parts.lastIndexOf("quizzes");
+  if (quizzes >= 0 && parts.length >= quizzes + 2)
+    return `/${parts.slice(0, quizzes).join("/")}`;
+  return `/${parts.slice(0, -1).join("/")}`;
+}
+
 const rendererStartupLog = (
   stage: string,
   details: Record<string, unknown> = {},
@@ -485,25 +495,46 @@ export function App() {
     }
   }
   const updateQuizBackAction = useCallback((action: (() => void) | null) => {
+    console.info("[GetGo Tools][Navigation] page back action", {
+      route: currentRoute,
+      available: Boolean(action),
+      history: [...routeHistory.current],
+    });
     quizBackAction.current = action;
     setCanNavigateBack(Boolean(action));
-  }, []);
+  }, [currentRoute]);
   const goToRoute = useCallback((route: string, options?: { reopen?: boolean }) => {
     const nextRoute = normalizedRoute(route);
+    const canonicalRedirect = isCanonicalV2QuestionDetailRedirect(currentRoute, nextRoute);
+    console.info("[GetGo Tools][Navigation] route request", {
+      currentRoute,
+      requestedRoute: route,
+      nextRoute,
+      reopen: Boolean(options?.reopen),
+      navigatingBack: navigatingBack.current,
+      canonicalRedirect,
+      historyBefore: [...routeHistory.current],
+    });
     if (nextRoute === currentRoute && !options?.reopen) {
+      console.info("[GetGo Tools][Navigation] route unchanged", { currentRoute, nextRoute });
       setRouteDraft(nextRoute);
       return;
     }
     if (
       nextRoute !== currentRoute
       && !navigatingBack.current
-      && !isCanonicalV2QuestionDetailRedirect(currentRoute, nextRoute)
+      && !canonicalRedirect
     ) routeHistory.current.push(currentRoute);
     navigatingBack.current = false;
     const nextView = viewFromRoute(nextRoute);
     if (nextView !== "quizzes") updateQuizBackAction(null);
     setView(nextView);
     setCurrentRoute(nextRoute);
+    console.info("[GetGo Tools][Navigation] route applied", {
+      previousRoute: currentRoute,
+      nextRoute,
+      historyAfter: [...routeHistory.current],
+    });
     // Internal navigation updates the route without remounting the complete
     // page. The key is reserved for the explicit Refresh route action.
     setRouteRequest((request) => ({ route: nextRoute, key: request.key + (options?.reopen ? 1 : 0) }));
@@ -512,16 +543,47 @@ export function App() {
   useEffect(() => { routeNavigation.current = goToRoute; }, [goToRoute]);
   const goBack = useCallback(() => {
     const previous = routeHistory.current.pop();
+    console.info("[GetGo Tools][Navigation] history back", {
+      currentRoute,
+      previousRoute: previous ?? null,
+      historyAfterPop: [...routeHistory.current],
+    });
     if (!previous) return;
     navigatingBack.current = true;
     goToRoute(previous);
-  }, [goToRoute]);
+  }, [currentRoute, goToRoute]);
+  const handleBack = useCallback(() => {
+    const parentRoute = parentRouteFor(currentRoute);
+    console.info("[GetGo Tools][Navigation] back clicked", {
+      currentRoute,
+      history: [...routeHistory.current],
+      hasPageFallback: Boolean(quizBackAction.current),
+      parentRoute,
+      strategy: routeHistory.current.length > 0 ? "history" : quizBackAction.current ? "page-fallback" : parentRoute ? "parent" : "none",
+    });
+    if (routeHistory.current.length > 0) {
+      goBack();
+      return;
+    }
+    navigatingBack.current = true;
+    if (quizBackAction.current) {
+      quizBackAction.current();
+      return;
+    }
+    if (parentRoute) goToRoute(parentRoute);
+  }, [currentRoute, goBack, goToRoute]);
   useEffect(() => {
     const canonical = normalizedRoute(currentRoute);
     if (canonical !== currentRoute) goToRoute(canonical);
   }, [currentRoute, goToRoute]);
   useEffect(() => window.getgo.onOpenRoute(goToRoute), [goToRoute]);
   function refreshCurrentRoute() {
+    routeHistory.current = [];
+    navigatingBack.current = false;
+    console.info("[GetGo Tools][Navigation] route refreshed", {
+      currentRoute,
+      historyCleared: true,
+    });
     setRouteDraft(currentRoute);
     setRouteRequest((request) => ({
       route: currentRoute,
@@ -664,10 +726,10 @@ export function App() {
           className="route-common-action"
           variant="icon"
           icon={<ArrowLeft size={17} />}
-          disabled={routeHistory.current.length === 0}
+          disabled={routeHistory.current.length === 0 && !canNavigateBack && !parentRouteFor(currentRoute)}
           aria-label={settings.locale === "vi" ? "Quay lại" : "Go back"}
           title={settings.locale === "vi" ? "Quay lại" : "Go back"}
-          onClick={goBack}
+          onClick={handleBack}
         />}
         {!isV2Route && <Button
           className="route-version-switch"

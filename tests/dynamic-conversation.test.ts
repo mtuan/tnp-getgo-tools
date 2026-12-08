@@ -3,9 +3,9 @@ import test from "node:test";
 import { LocalAiService } from "../src/features/ai/main/local-ai.js";
 import { dynamicConversationCommands, findDynamicConversationCommand } from "../src/features/ai/domain/conversation-commands.js";
 
-test("dynamic AI exposes only the four supported commands", () => {
+test("dynamic AI exposes the supported commands", () => {
   assert.deepEqual(dynamicConversationCommands.map(command => command.name), [
-    "/fix-static", "/fix-solution", "/generate", "/refer",
+    "/fix-static", "/fix-mismatch", "/fix-solution", "/generate", "/refer",
   ]);
   for (const removed of [
     "/update-explanation", "/regenerate-from-static", "/use-reviewed-reference",

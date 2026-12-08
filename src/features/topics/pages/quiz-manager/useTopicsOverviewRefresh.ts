@@ -23,6 +23,10 @@ export function useTopicsOverviewRefresh(
   errorTitleRef.current = errorTitle;
 
   useEffect(() => {
+    // A page transition cancels the previous refresh effect. Its guarded
+    // finally handler cannot settle state after cleanup, so clear that
+    // request's loading state before deciding whether this page needs a read.
+    setLoading(false);
     const previousPageKind = previousPageKindRef.current;
     previousPageKindRef.current = pageKind;
     const loader = loaderRef.current;

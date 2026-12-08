@@ -521,6 +521,15 @@ export async function loadContentV2WorkspaceFromFiles(
         ? targetTopicPublishState?.publishedAt ?? null
         : topic.publishedAt ?? null,
       quizCount: topicQuizzes.length,
+      questionCount: topicQuizzes.reduce((total, quiz) => total + quiz.questionCount, 0),
+      staticReviewedQuestionCount: topicQuizzes.reduce(
+        (total, quiz) => total + (quiz.staticReviewedQuestionCount ?? quiz.reviewedQuestionCount),
+        0,
+      ),
+      dynamicReviewedQuestionCount: topicQuizzes.reduce(
+        (total, quiz) => total + (quiz.dynamicReviewedQuestionCount ?? quiz.reviewedQuestionCount),
+        0,
+      ),
       marketplace: topic.marketplace,
       marketplaceLocalHash: hashContentV2(sanitizeMarketplaceTopic(topic)),
       marketplacePublishedHash: options.projectId

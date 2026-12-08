@@ -7,9 +7,10 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { Save, Trash2, X } from "lucide-react";
+import { Save, X } from "lucide-react";
 import { Button } from "./Button";
 import { ErrorFrame } from "./ErrorFrame";
+import { ConfirmPopover } from "./ConfirmPopover";
 import { useSaveShortcut } from "./useSaveShortcut";
 import { FormValidationContext, type FormValidator } from "./form-validation-context";
 
@@ -43,6 +44,7 @@ function lockDocumentScroll(): () => void {
 
 export interface DialogFrameProps {
   title: string;
+  description?: ReactNode;
   busy: boolean;
   error: string | null;
   children: ReactNode;
@@ -71,6 +73,7 @@ export interface DialogFrameProps {
 
 export function DialogFrame({
   title,
+  description,
   busy,
   error,
   children,
@@ -96,7 +99,6 @@ export function DialogFrame({
   leadingAction,
   processingLabel,
 }: DialogFrameProps) {
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const formValidators = useRef(new Set<FormValidator>());
@@ -182,9 +184,13 @@ export function DialogFrame({
       role={presentation === "embedded" ? undefined : "dialog"}
       aria-modal={presentation === "embedded" ? undefined : "true"}
       aria-labelledby="crud-title"
+      aria-describedby={description ? "crud-description" : undefined}
     >
       <header>
-        <h2 id="crud-title">{title}</h2>
+        <div className="crud-dialog-heading">
+          <h2 id="crud-title">{title}</h2>
+          {description && <p id="crud-description">{description}</p>}
+        </div>
         {presentation !== "embedded" && (
           <button
             type="button"
@@ -215,38 +221,9 @@ export function DialogFrame({
               <>
                 {onDelete && (
                   <div className="delete-action">
-                    {confirmingDelete ? (
-                      <>
-                        <span>{deleteConfirmText}</span>
-                        <Button
-                          icon={<Trash2 />}
-                          loading={deleting}
-                          variant="solid"
-                          color="danger"
-                          disabled={deleteDisabled || (busy && !deleting)}
-                          onClick={() => void remove()}
-                        >
-                          {deleteConfirmLabel}
-                        </Button>
-                        <Button
-                          variant="text"
-                          disabled={busy}
-                          onClick={() => setConfirmingDelete(false)}
-                        >
-                          {cancelLabel}
-                        </Button>
-                      </>
-                    ) : (
-                      <Button
-                        icon={<Trash2 />}
-                        variant="solid"
-                        color="danger"
-                        disabled={busy || deleteDisabled}
-                        onClick={() => setConfirmingDelete(true)}
-                      >
-                        {deleteLabel}
-                      </Button>
-                    )}
+                    <ConfirmPopover label={deleteConfirmText} description={deleteConfirmText}
+                      triggerLabel={deleteLabel} confirmLabel={deleteConfirmLabel} cancelLabel={cancelLabel}
+                      busy={busy || deleting} disabled={deleteDisabled} onConfirm={remove} />
                   </div>
                 )}
                 {!onDelete && leadingAction && (

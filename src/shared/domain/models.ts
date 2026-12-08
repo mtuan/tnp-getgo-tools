@@ -134,6 +134,9 @@ export interface ContentV2TopicSummary {
   publishedHash: string | null;
   publishedAt: string | null;
   quizCount: number;
+  questionCount?: number;
+  staticReviewedQuestionCount?: number;
+  dynamicReviewedQuestionCount?: number;
   subject?: string;
   rounds?: Array<{ id: string; title: string; localizedTitle?: import("./localized-text.js").LocalizedText }>;
   gradeGroups?: Array<{ id: string; title: string; localizedTitle?: import("./localized-text.js").LocalizedText; grades: number[] }>;
@@ -714,6 +717,7 @@ export interface DynamicQuestionAiJobInput {
   manifestPath?: string;
 }
 export interface DynamicQuestionAiJob {
+  previewConflicts?: string[];
   id: string;
   operation: DynamicQuestionAiJobOperation;
   input: DynamicQuestionAiJobInput;
@@ -1077,6 +1081,13 @@ export interface FirebaseCliAccessSnapshot {
 }
 
 export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDesktopApi, ScreenshotManagerDesktopApi, DesignProjectsDesktopApi, AmcImportDesktopApi, PdfSourceBundleDesktopApi {
+  listContentV3FolderChildren(relativePath: string): Promise<Array<{ path: string; label: string; hasChildren: boolean; acceptsQuizzes: boolean }>>;
+  createContentV3Folder(parentPath: string, name: string): Promise<{ path: string; label: string; hasChildren: boolean; acceptsQuizzes: boolean }>;
+  createContentV3Topic(parentPath: string, topic: ContentV2Topic): Promise<void>;
+  saveContentV3FolderInfo(relativePath: string, info: { name: string; description: string; subjects: string[]; grades: number[] }): Promise<void>;
+  moveContentV3Topic(topicPath: string, destinationPath: string): Promise<string>;
+  trashContentV3Topic(topicPath: string): Promise<void>;
+  moveContentV3Quiz(topicPath: string, quizId: string, destinationPath: string): Promise<string>;
   previewContentV3FolderMigration(): Promise<ContentV3FolderMigrationPlan>;
   migrateContentV3FolderStructure(): Promise<ContentV3FolderMigrationResult>;
   restartApp(): Promise<void>;
@@ -1118,7 +1129,7 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   syncSafeWordDictionary(): Promise<SafeWordSyncStatus>;
   inspectContentSafety(value: unknown): Promise<ContentSafetyFinding[]>;
   onContentSafetyWarning(listener: (warning: ContentSafetyWarning) => void): () => void;
-  loadContentV2Topic(topicId: string): Promise<ContentV2Topic>;
+  loadContentV2Topic(topicId: string, dataset?: "v2" | "v3"): Promise<ContentV2Topic>;
   loadContentV2Route(topicId?: string, dataset?: "v2" | "v3"): Promise<ContentV2RouteData>;
   loadContentV2SyncPreview(): Promise<ContentV2RouteData>;
   loadContentV2Quiz(topicId: string, quizId: string, dataset?: "v2" | "v3"): Promise<ContentV2Quiz>;
@@ -1151,12 +1162,13 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   readContentV2TopicAsset(topicId: string, filename: string): Promise<string>;
   importContentV2TopicAssets(topicId: string): Promise<ContentV2TopicAssetSummary[]>;
   trashContentV2TopicAsset(topicId: string, filename: string): Promise<ContentV2TopicAssetSummary[]>;
-  showContentV2TopicAssetsFolder(topicId: string): Promise<void>; saveContentV2Topic(topic: ContentV2Topic): Promise<ContentV2Topic>;
+  showContentV2TopicAssetsFolder(topicId: string): Promise<void>; saveContentV2Topic(topic: ContentV2Topic, dataset?: "v2" | "v3"): Promise<ContentV2Topic>;
   setContentV2MarketplaceState(target: "topics" | "quizzes", ids: string[], state: import("../../features/topics/domain/content-v2.js").MarketplaceTopicState, topicId?: string): Promise<MarketplaceStateUpdateResult>;
   applyContentV2MarketplaceAccess(): Promise<MarketplaceAccessManagementResult>;
   saveContentV2Quiz(
     topicId: string,
     quiz: ContentV2Quiz,
+    dataset?: "v2" | "v3",
   ): Promise<ContentV2Quiz>;
   saveContentV2Question(
     topicId: string,
@@ -1168,6 +1180,7 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   deleteContentV2Quiz(
     topicId: string,
     quizId: string,
+    dataset?: "v2" | "v3",
   ): Promise<{ topicId: string; id: string }>;
   deleteContentV2Question(
     topicId: string,
@@ -1201,6 +1214,7 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   ): Promise<ContentV2QuizPublishPreview>;
   previewContentV2TopicPublish(topicId: string): Promise<ContentV2TopicPublishPreview>;
   showInFolder(path: string): Promise<void>;
+  showContentV3Folder(relativePath: string): Promise<void>;
   showQuizQuestionInFolder(
     manifestPath: string,
     questionNo: number | string,

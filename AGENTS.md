@@ -1,5 +1,11 @@
 # GetGo Tools Engineering Instructions
 
+## Question fixes require user review
+
+- When fixing or generating a question opened in Tools, change the editable draft only. Do not overwrite saved question files unless the user explicitly requests saving or persisting the changes.
+- Inspect the saved record and pending AI/editor drafts first. Update the current draft, preserve unrelated edits, and supersede stale conflicting proposals through the existing draft lifecycle so refresh cannot restore old code.
+- Put Static changes into the Static inline-edit draft where applicable. Validate both drafts and leave Save/review confirmation to the user. If the draft workflow is inaccessible, report the blocker instead of writing directly to saved JSON.
+
 This desktop repository follows the same engineering principles as `tnp-getgo-web`, adapted for Electron and local quiz repositories.
 
 - Maintain Tools-owned Codex skills only under `.codex/skills`. Never create or update them in a user-private or machine-global skill directory. Do not duplicate a cross-project skill; establish an explicit repository-owned shared source when both Tools and Web genuinely own it.

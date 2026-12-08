@@ -100,6 +100,7 @@ export function QuizManager({
   const [topicSearchQuery, setTopicSearchQuery] = useState("");
   const [quizSearchQuery, setQuizSearchQuery] = useState("");
   const [sourceLoading, setSourceLoading] = useState(false);
+  const [settledQuestionSource, setSettledQuestionSource] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [savingVerification, setSavingVerification] = useState(false);
   const [questionOperation, setQuestionOperation] = useState<
@@ -117,6 +118,8 @@ export function QuizManager({
   const [quizDialog, setQuizDialog] = useState<QuizSummary | "create" | "pdf-create" | null>(
     null,
   );
+  const [moveTopicDialogOpen, setMoveTopicDialogOpen] = useState(false);
+  const [folderInfoDialogOpen, setFolderInfoDialogOpen] = useState(false);
   const [contestTab, setContestTab] = useState<ContestDetailTab>(() => {
     if (routeMode !== "topics" || !initialRoute) return "quizzes";
     try {
@@ -139,6 +142,11 @@ export function QuizManager({
   const [standaloneReview, setStandaloneReview] = useState(restored.standaloneReview);
   const [selectedQuestion, setSelectedQuestion] = useState<number | null>(null);
   const [compareQuestionIndex, setCompareQuestionIndex] = useState(0);
+  const [reviewQuestionInRoute, setReviewQuestionInRoute] = useState(Boolean(restored.reviewQuestionNo));
+  const selectCompareQuestion = useCallback((index: number) => {
+    setReviewQuestionInRoute(true);
+    setCompareQuestionIndex(index);
+  }, []);
   const compareQuizKey = page.kind === "quiz" ? page.quiz.key : null;
   useEffect(() => setCompareQuestionIndex(0), [compareQuizKey]);
   const [questionRecords, setQuestionRecords] = useState<QuizQuestionRecord[]>(
@@ -522,17 +530,29 @@ export function QuizManager({
       setPage(incoming.page);
       return;
     }
+    if (incoming?.page.kind === "quiz"
+      && (page.kind !== "quiz" || page.quiz.key !== incoming.page.quiz.key)) {
+      setReviewQuestionInRoute(Boolean(incoming.reviewQuestionNo));
+      setQuizTab(incoming.quizTab);
+      setStandaloneReview(incoming.standaloneReview);
+      setPendingQuestionNo(incoming.questionNo);
+      setQuestionEditorTab(incoming.questionTab);
+      setAlphabetEditorTab(incoming.alphabetTab);
+      setPage(incoming.page);
+      return;
+    }
     if (incoming && page.kind === "quiz") {
       if (incoming.page.kind === "quiz" && incoming.page.quiz.key === page.quiz.key) {
+        if (incoming.page.quiz.manifestPath !== page.quiz.manifestPath)
+          setPage(incoming.page);
         const index = incoming.reviewQuestionNo
           ? questionRecords.findIndex(record => String(record.question_no) === incoming.reviewQuestionNo) : -1;
         const selectionChanged = index >= 0 && index !== compareQuestionIndex;
-        if (incoming.quizTab !== quizTab || incoming.standaloneReview !== standaloneReview || selectionChanged) {
-          setQuizTab(incoming.quizTab);
-          setStandaloneReview(incoming.standaloneReview);
-          if (selectionChanged) setCompareQuestionIndex(index);
-          return;
-        }
+        setReviewQuestionInRoute(Boolean(incoming.reviewQuestionNo));
+        if (incoming.quizTab !== quizTab) setQuizTab(incoming.quizTab);
+        if (incoming.standaloneReview !== standaloneReview) setStandaloneReview(incoming.standaloneReview);
+        if (selectionChanged) setCompareQuestionIndex(index);
+        return;
       }
     }
     if (page.kind === "contests") {
@@ -549,7 +569,7 @@ export function QuizManager({
       if (singleQuestionTab && restored.reviewQuestionNo && !questionRecords.length)
         return;
       const reviewQuestion = singleQuestionTab
-        ? questionRecords[compareQuestionIndex]?.question_no
+        && reviewQuestionInRoute ? questionRecords[compareQuestionIndex]?.question_no
         : undefined;
       const reviewQuestionRouteId = reviewQuestion === undefined
         ? undefined
@@ -578,16 +598,19 @@ export function QuizManager({
     contestTab,
     compareQuestionIndex,
     questionRecords,
+    reviewQuestionInRoute,
     standaloneReview,
   ]);
 
   useEffect(() => {
     if (page.kind !== "quiz") return;
     let active = true;
+    const manifestPath = page.quiz.manifestPath;
     setSourceLoading(true);
+    setSettledQuestionSource(null);
     setSourceError(null);
     Promise.all([
-      managerApi.loadQuizQuestions(page.quiz.manifestPath),
+      managerApi.loadQuizQuestions(manifestPath),
       page.quiz.type === "alphabet"
         ? managerApi.loadAlphabetDictionary(page.quiz.manifestPath)
         : Promise.resolve<AlphabetDictionary>({ schemaVersion: 1, words: [] }),
@@ -620,7 +643,10 @@ export function QuizManager({
           );
       })
       .finally(() => {
-        if (active) setSourceLoading(false);
+        if (active) {
+          setSettledQuestionSource(manifestPath);
+          setSourceLoading(false);
+        }
       });
     return () => {
       active = false;
@@ -664,8 +690,8 @@ export function QuizManager({
 
   const backFromStandaloneReview = useCallback(() => {
     setStandaloneReview(false);
-    setQuizTab("questions");
-  }, []);
+    setQuizTab(dataset === "v3" ? "review" : "questions");
+  }, [dataset]);
 
   const openQuiz = useCallback((quiz: QuizSummary) => {
     setSharedCodeDrawerOpen(false);
@@ -681,6 +707,14 @@ export function QuizManager({
     setPage({ kind: "quiz", quiz });
   }, [dataset]);
   const goBack = useCallback(() => {
+    console.info("[GetGo Tools][Quiz navigation] page fallback", {
+      dataset,
+      page: page.kind,
+      contest: page.kind === "contest" ? page.contest : page.kind === "quiz" ? page.quiz.contest : null,
+      quiz: page.kind === "quiz" ? page.quiz.id : null,
+      requestedV3Path,
+      topicRelativePath,
+    });
     setSharedCodeDrawerOpen(false);
     if (page.kind === "quiz") {
       setContestTab("quizzes");
@@ -702,6 +736,14 @@ export function QuizManager({
         : page.kind === "quiz" && selectedQuestion !== null ? backToQuestions
         : page.kind === "quiz" && standaloneReview ? backFromStandaloneReview
           : goBack;
+    console.info("[GetGo Tools][Quiz navigation] register back action", {
+      dataset,
+      page: page.kind,
+      requestedV3Path,
+      selectedQuestion,
+      standaloneReview,
+      action: action === backToQuestions ? "questions" : action === backFromStandaloneReview ? "review" : action ? "page-fallback" : "none",
+    });
     onBackActionChange(action);
     return () => onBackActionChange(null);
   }, [
@@ -763,13 +805,17 @@ export function QuizManager({
       questionOrder,
       questionRecords,
       quizInfoDirty,
+      quizDialog,
       quizPublishCopy,
       quizTab,
       dynamicReviewBusy,
       setDynamicReviewBusy,
       dynamicReviewDirty,
       setDynamicReviewDirty,
+      moveTopicDialogOpen,
+      setMoveTopicDialogOpen,
       routeMode,
+      rootRoute,
       version,
       dataset,
       runButtonAction,
@@ -779,7 +825,7 @@ export function QuizManager({
       sharedCodeDrawerOpen,
       standaloneReview,
       setAlphabetEditorTab,
-      setCompareQuestionIndex,
+      setCompareQuestionIndex: selectCompareQuestion,
       setPage,
       setPendingQuestionNo,
       setPreviewQuestion,
@@ -789,6 +835,7 @@ export function QuizManager({
       setQuestionOrder,
       setQuestionRecords,
       setQuizInfoDirty,
+      setQuizDialog,
       setQuizTab,
       setSaving,
       setSavingVerification,
@@ -798,7 +845,7 @@ export function QuizManager({
       setSourceError,
       snapshot,
       sourceError,
-      sourceLoading,
+      sourceLoading: sourceLoading || settledQuestionSource !== page.quiz.manifestPath,
       speechSettings,
       toast,
       updateQuestionDraft,
@@ -823,6 +870,8 @@ export function QuizManager({
     migrateLegacyQuizzes,
     migrationForQuiz,
     migrationResults,
+    moveTopicDialogOpen,
+    folderInfoDialogOpen,
     recentActivity,
     openQuiz,
     onOpenJobs,
@@ -841,6 +890,8 @@ export function QuizManager({
     setContestDialog,
     setContestTab,
     setMigrationResults,
+    setMoveTopicDialogOpen,
+    setFolderInfoDialogOpen,
     setPage,
     setTopicGrades,
     setTopicSearchQuery,

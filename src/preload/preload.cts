@@ -13,6 +13,14 @@ ipcRenderer.on("app:open-route", (_event, route: string) => {
 });
 
 const api: DesktopApi = {
+  listContentV3FolderChildren: (relativePath) => ipcRenderer.invoke("content-v3:folder:children", relativePath),
+  createContentV3Folder: (parentPath, name) => ipcRenderer.invoke("content-v3:folder:create", parentPath, name),
+  createContentV3Topic: (parentPath, topic) => ipcRenderer.invoke("content-v3:topic:create", parentPath, topic),
+  saveContentV3FolderInfo: (relativePath, info) => ipcRenderer.invoke("content-v3:folder-info:save", relativePath, info),
+  moveContentV3Topic: (topicPath, destinationPath) => ipcRenderer.invoke("content-v3:topic:move", topicPath, destinationPath),
+  trashContentV3Topic: (topicPath) => ipcRenderer.invoke("content-v3:topic:trash", topicPath),
+  moveContentV3Quiz: (topicPath, quizId, destinationPath) => ipcRenderer.invoke("content-v3:quiz:move", topicPath, quizId, destinationPath),
+  showContentV3Folder: (relativePath) => ipcRenderer.invoke("content-v3:folder:show", relativePath),
   previewContentV3FolderMigration: () => ipcRenderer.invoke("content-v3:folders:migration:preview"),
   migrateContentV3FolderStructure: () => ipcRenderer.invoke("content-v3:folders:migration:run"),
   discoverAmcArchive: () => ipcRenderer.invoke("amc-import:archive:discover"),
@@ -112,8 +120,8 @@ const api: DesktopApi = {
     ipcRenderer.on("content-safety:warning", handler);
     return () => ipcRenderer.removeListener("content-safety:warning", handler);
   },
-  loadContentV2Topic: (topicId) =>
-    ipcRenderer.invoke("content-v2:topic:load", topicId),
+  loadContentV2Topic: (topicId, dataset) =>
+    ipcRenderer.invoke("content-v2:topic:load", topicId, dataset),
   loadContentV2Route: (topicId, dataset) =>
     ipcRenderer.invoke("content-v2:route:load", topicId, dataset),
   loadContentV2SyncPreview: () =>
@@ -130,12 +138,14 @@ const api: DesktopApi = {
     ipcRenderer.invoke("content-v2:quiz:source-bundle:ensure-topic", manifestPath, sectionId),
   ensureQuizSourceExtraction: (manifestPath) =>
     ipcRenderer.invoke("content-v2:quiz:source-extract:ensure", manifestPath),
+  listQuizPickerAssets: (manifestPath) => ipcRenderer.invoke("content-v2:quiz:picker-assets", manifestPath),
+  copyQuizPickerAsset: (source, destination, reference) => ipcRenderer.invoke("content-v2:quiz:picker-asset:copy", source, destination, reference),
   readQuizSourceExtractImage: (manifestPath, asset) =>
     ipcRenderer.invoke("content-v2:quiz:source-extract:image:read", manifestPath, asset) as Promise<string>,
-  replaceQuizAssetFromSourceExtract: (manifestPath, targetReference, asset) =>
-    ipcRenderer.invoke("content-v2:quiz:source-extract:image:replace", manifestPath, targetReference, asset),
-  addQuizAssetFromSourceExtract: (manifestPath, asset) =>
-    ipcRenderer.invoke("content-v2:quiz:source-extract:image:add", manifestPath, asset),
+  replaceQuizAssetFromSourceExtract: (manifestPath, targetReference, asset, sourceManifestPath) =>
+    ipcRenderer.invoke("content-v2:quiz:source-extract:image:replace", manifestPath, targetReference, asset, sourceManifestPath),
+  addQuizAssetFromSourceExtract: (manifestPath, asset, sourceManifestPath) =>
+    ipcRenderer.invoke("content-v2:quiz:source-extract:image:add", manifestPath, asset, sourceManifestPath),
   openContentSource: (src, ownerPath) =>
     ipcRenderer.invoke("content-v2:source:open", src, ownerPath) as Promise<void>,
   loadContentV2Question: (topicId, quizId, questionId, dataset) =>
@@ -165,14 +175,14 @@ const api: DesktopApi = {
     ipcRenderer.invoke("content-v2:topic:asset:trash", topicId, filename),
   showContentV2TopicAssetsFolder: (topicId) =>
     ipcRenderer.invoke("content-v2:topic:assets:show", topicId),
-  saveContentV2Topic: (topic) =>
-    ipcRenderer.invoke("content-v2:topic:save", topic),
+  saveContentV2Topic: (topic, dataset) =>
+    ipcRenderer.invoke("content-v2:topic:save", topic, dataset),
   setContentV2MarketplaceState: (target, ids, state, topicId) =>
     ipcRenderer.invoke("content-v2:marketplace-state:set", target, ids, state, topicId),
   applyContentV2MarketplaceAccess: () =>
     ipcRenderer.invoke("content-v2:marketplace-access:apply"),
-  saveContentV2Quiz: (topicId, quiz) =>
-    ipcRenderer.invoke("content-v2:quiz:save", topicId, quiz),
+  saveContentV2Quiz: (topicId, quiz, dataset) =>
+    ipcRenderer.invoke("content-v2:quiz:save", topicId, quiz, dataset),
   saveContentV2Question: (topicId, quizId, question, dataset) =>
     ipcRenderer.invoke("content-v2:question:save", topicId, quizId, question, dataset),
   previewContentV2QuizPublish: (topicId, quizId) =>
@@ -183,8 +193,8 @@ const api: DesktopApi = {
     ipcRenderer.invoke("content-v2:questions:review-all", topicId, quizId),
   deleteContentV2Topic: (topicId) =>
     ipcRenderer.invoke("content-v2:topic:delete", topicId),
-  deleteContentV2Quiz: (topicId, quizId) =>
-    ipcRenderer.invoke("content-v2:quiz:delete", topicId, quizId),
+  deleteContentV2Quiz: (topicId, quizId, dataset) =>
+    ipcRenderer.invoke("content-v2:quiz:delete", topicId, quizId, dataset),
   deleteContentV2Question: (topicId, quizId, questionId) =>
     ipcRenderer.invoke(
       "content-v2:question:delete",

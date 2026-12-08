@@ -27,6 +27,18 @@ export function V3FolderContentsTable({ locale, snapshot, currentPath, query, ro
     onRouteChange(v3ContentRoute(rootRoute, row.path));
     setPage(row.topic ? { kind: "contest", contest: row.topic.id } : { kind: "contests" });
   };
+  const reviewCounts = (row: V3FolderRow) => {
+    const source = row.topic ?? row.contentQuiz;
+    if (!source) return null;
+    const total = source.questionCount ?? 0;
+    return {
+      total,
+      static: source.staticReviewedQuestionCount ?? 0,
+      dynamic: source.dynamicReviewedQuestionCount ?? 0,
+    };
+  };
+  const reviewCountTone = (reviewed: number, total: number) =>
+    total > 0 && reviewed === total ? "success" : reviewed > 0 ? "warning" : "danger";
   if (!allRows.length) return <ui.EmptyState icon={<FolderOpen />} title={copy.emptyFolder}
     description={copy.emptyFolderDescription} />;
   return <ui.DataTable rows={rows} rowKey={row => `${row.kind}:${row.path}`} ariaLabel={copy.folderContents}
@@ -42,5 +54,20 @@ export function V3FolderContentsTable({ locale, snapshot, currentPath, query, ro
         row.kind === "quiz" ? copy.quiz : row.kind === "folder" ? copy.folder : copy.topic },
       { key: "items", title: copy.items, width: 100, align: "center", render: row =>
         row.topic?.quizCount ?? row.contentQuiz?.questionCount ?? row.quiz?.questionCount ?? "—" },
+      { key: "review", title: copy.review, width: 150, align: "right", render: row => {
+        const counts = reviewCounts(row);
+        if (!counts) return "—";
+        const label = copy.reviewSummary
+          .replace("{static}", String(counts.static))
+          .replace("{dynamic}", String(counts.dynamic))
+          .replace("{total}", String(counts.total));
+        return <span className="v3-review-counts" aria-label={label}>
+          <span className={`is-${reviewCountTone(counts.static, counts.total)}`}>{counts.static}</span>
+          <span aria-hidden="true">/</span>
+          <span className={`is-${reviewCountTone(counts.dynamic, counts.total)}`}>{counts.dynamic}</span>
+          <span aria-hidden="true">/</span>
+          <span>{counts.total}</span>
+        </span>;
+      } },
     ]} />;
 }

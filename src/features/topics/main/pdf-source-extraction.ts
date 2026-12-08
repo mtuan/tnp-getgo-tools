@@ -197,12 +197,16 @@ export async function readQuizSourceExtractImage(root: string, manifestPath: unk
   return `data:${mimeType};base64,${(await fs.readFile(assetPath)).toString("base64")}`;
 }
 
-export async function replaceQuizAssetFromSourceExtract(root: string, manifestPath: unknown, targetReference: unknown, sourceAssetValue: unknown): Promise<{ preview: string }> {
+export async function replaceQuizAssetFromSourceExtract(root: string, manifestPath: unknown, targetReference: unknown, sourceAssetValue: unknown, sourceManifestPath?: unknown): Promise<{ preview: string }> {
   if (typeof manifestPath !== "string" || typeof targetReference !== "string" || !targetReference.startsWith("asset:") || typeof sourceAssetValue !== "string")
     throw new Error("Invalid image selection.");
-  const sourcePdf = await resolveQuizSourcePdfPath(root, manifestPath);
-  const extractDirectory = path.join(path.dirname(sourcePdf), "source-extract");
-  const sourceAsset = safeChild(extractDirectory, sourceAssetValue, "extracted image path");
+  const targetRelative = path.relative(root, manifestPath);
+  if (!path.isAbsolute(manifestPath) || targetRelative.startsWith("..") || path.isAbsolute(targetRelative)) throw new Error("Invalid destination quiz.");
+  const sourceOwner = sourceManifestPath ?? manifestPath;
+  if (typeof sourceOwner !== "string" || path.relative(root, sourceOwner).startsWith("..")) throw new Error("Invalid source quiz.");
+  const sourcePdf = sourceAssetValue.startsWith("asset:") ? null : await resolveQuizSourcePdfPath(root, sourceOwner);
+  const extractDirectory = path.join(path.dirname(sourcePdf ?? sourceOwner), sourcePdf ? "source-extract" : "assets");
+  const sourceAsset = safeChild(extractDirectory, sourceAssetValue.startsWith("asset:") ? imageAssetPath(sourceAssetValue) : sourceAssetValue, "extracted image path");
   const assetsDirectory = path.join(path.dirname(manifestPath), "assets");
   const targetAsset = safeChild(assetsDirectory, imageAssetPath(targetReference), "quiz asset path");
   await fs.mkdir(assetsDirectory, { recursive: true });
@@ -226,10 +230,13 @@ export async function addQuizAssetFromSourceExtract(
   root: string,
   manifestPath: unknown,
   sourceAssetValue: unknown,
+  sourceManifestPath?: unknown,
 ): Promise<{ reference: string; preview: string }> {
   if (typeof manifestPath !== "string" || typeof sourceAssetValue !== "string")
     throw new Error("Invalid image selection.");
-  const sourcePdf = await resolveQuizSourcePdfPath(root, manifestPath);
+  const targetRelative = path.relative(root, manifestPath);
+  if (!path.isAbsolute(manifestPath) || targetRelative.startsWith("..") || path.isAbsolute(targetRelative)) throw new Error("Invalid destination quiz.");
+  const sourcePdf = await resolveQuizSourcePdfPath(root, sourceManifestPath ?? manifestPath);
   const extractDirectory = path.join(path.dirname(sourcePdf), "source-extract");
   const sourceAsset = safeChild(extractDirectory, sourceAssetValue, "extracted image path");
   const extension = path.extname(sourceAsset).toLowerCase();

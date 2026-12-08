@@ -46,3 +46,27 @@ test("V3 topic rows remain visible while the derived manager quiz list refreshes
     [["quiz", "2009"]],
   );
 });
+
+test("V3 folder table keeps one review column with static, dynamic, and total counts", async () => {
+  const source = await import("node:fs/promises").then(fs => fs.readFile(
+    new URL("../src/features/topics/pages/quiz-manager/V3FolderContentsTable.tsx", import.meta.url),
+    "utf8",
+  ));
+  assert.match(source, /key: "review"/);
+  assert.doesNotMatch(source, /<ui\.StatusBadge/);
+  assert.match(source, /key: "review"[^\n]+align: "right"/);
+  assert.match(source, /reviewed > 0 \? "warning" : "danger"/);
+  assert.match(source, /reviewCountTone\(counts\.static, counts\.total\)/);
+  assert.match(source, /reviewCountTone\(counts\.dynamic, counts\.total\)/);
+});
+
+test("V3 review count colors use concrete light and dark theme values", async () => {
+  const styles = await import("node:fs/promises").then(fs => fs.readFile(
+    new URL("../src/renderer/styles.css", import.meta.url),
+    "utf8",
+  ));
+  assert.match(styles, /\.v3-review-counts \.is-danger\s*\{\s*color: #b91c1c;/);
+  assert.match(styles, /\.v3-review-counts \.is-warning\s*\{\s*color: #b45309;/);
+  assert.match(styles, /\.v3-review-counts \.is-success\s*\{\s*color: #047857;/);
+  assert.match(styles, /@media \(prefers-color-scheme: dark\)[\s\S]*\.v3-review-counts \.is-success\s*\{\s*color: #a7f3d0;/);
+});

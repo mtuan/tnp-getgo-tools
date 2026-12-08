@@ -1,4 +1,5 @@
 import { questionService } from "./question-service";
+import { normalizeOtherChoiceAnswer } from "../domain/question-other-choice";
 import { ConversationTurn } from "../../ai/components/ConversationTurn";
 import { QuestionAiConversation, QuestionAiProcessingTime } from "../../ai/components/QuestionAiConversation";
 import { conversationProcessingTime } from "../../ai/domain/conversation-processing-time";
@@ -171,6 +172,19 @@ export function DynamicQuestionAi({
   const [discardingDraft, setDiscardingDraft] = useState(false);
   const [busy, setBusy] = useState(false);
   const [jobProgress, setJobProgress] = useState<Pick<DynamicQuestionAiJob, "id" | "status" | "startedAt"> | null>(null);
+  const hasUnsettledJobTurn = turns.some(turn => turn.jobId && !turn.reply);
+  useEffect(() => {
+    if (!hasUnsettledJobTurn) return;
+    let active = true;
+    const reconcile = () => void window.getgo.getDynamicQuestionAiJobs().then(({ jobs }) => {
+      if (!active) return;
+      const ids = new Set(jobs.map(job => job.id));
+      setTurns(current => current.map(turn => turn.jobId && !turn.reply && !ids.has(turn.jobId)
+        ? { ...turn, reply: editorCopy.aiJobHistoryCleared } : turn));
+    }).catch(() => undefined);
+    const timer = window.setInterval(reconcile, 2500);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [hasUnsettledJobTurn, editorCopy.aiJobHistoryCleared]);
   const [regenerating, setRegenerating] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const attemptStorageKey = lastAiAttemptStorageKey(context, record.question_no);
@@ -178,6 +192,7 @@ export function DynamicQuestionAi({
     () => loadLastAiAttempt(attemptStorageKey),
   );
   const [lastAttemptErrorOpen, setLastAttemptErrorOpen] = useState(false);
+  const [conflictingProposal, setConflictingProposal] = useState<DynamicQuestionAiJob | null>(null);
   const regenerationIntent = shouldRegenerateDynamicQuestion(
     mode,
     instructions,
@@ -207,6 +222,11 @@ export function DynamicQuestionAi({
       const jobs = (await window.getgo.getDynamicQuestionAiJobs()).jobs;
       if (version !== requestVersion.current) return;
       const questionJobs = jobs.filter(job => job.input.route === url.pathname);
+      const existingJobIds = new Set(jobs.map(job => job.id));
+      setTurns(current => current.map(turn =>
+        turn.jobId && !turn.reply && !existingJobIds.has(turn.jobId)
+          ? { ...turn, reply: editorCopy.aiJobHistoryCleared }
+          : turn));
       const completedJobs = new Map(questionJobs.filter(job => job.status === "completed")
         .map(job => [job.id, job]));
       setTurns(current => current.map(turn => {
@@ -245,6 +265,11 @@ export function DynamicQuestionAi({
         throw new Error(job.error ?? "The AI job did not produce a result.");
       }
       const startedAt = Date.parse(job.startedAt ?? job.createdAt);
+      if (job.previewConflicts?.length) {
+        setConflictingProposal(job);
+        completeRestoredTurn(job, job.previewConflicts.join("\n"));
+        return;
+      }
       const startedFrom = job.input.question as ContestQuizQuestionRecord;
       const previous: ContestQuizQuestionRecord = {
         ...record,
@@ -363,6 +388,9 @@ export function DynamicQuestionAi({
     const candidate = withQuestionStatus(
       {
         ...previous,
+        answer: normalizeOtherChoiceAnswer(previous.answer),
+        reviewStages: { ...previous.reviewStages, static: normalizeOtherChoiceAnswer(previous.answer) === previous.answer
+          ? Boolean(previous.reviewStages?.static) : false, dynamic: false },
         authoringMode: "advanced-dynamic",
         advancedDynamic: generatedDynamic,
         aiResponse: {
@@ -389,6 +417,7 @@ export function DynamicQuestionAi({
     const result = job.result as DynamicQuestionFixResult;
     const commandName = findDynamicConversationCommand(job.input.instructions)?.name;
     const explanationOnly = commandName === "/fix-solution";
+    const questionPresentationOnly = commandName === "/fix-mismatch";
     const history = Array.isArray(previous.aiFixHistory) ? previous.aiFixHistory : [];
     const currentProposal = history.at(-1)?.proposal ?? previous.aiResponse?.proposal ?? {
       ...previous.advancedDynamic!,
@@ -404,6 +433,11 @@ export function DynamicQuestionAi({
       if (version !== requestVersion.current) return;
       if (explanationOnly && result.changes.some(({ field }) => field !== "explanationGeneratorTs"))
         throw new Error(editorCopy.aiDynamicExplanationContentChanged);
+      if (questionPresentationOnly && (result.changes.some(({ field }) => field !== "questionGeneratorTs")
+        || result.staticQuestionChanges?.length))
+        throw new Error(locale === "vi"
+          ? "/fix-mismatch chỉ được sửa cách trình bày câu hỏi động."
+          : "/fix-mismatch may only change dynamic question presentation.");
       const staticDraft = applyStaticQuestionChanges(previous,
         requestsStaticQuestionEdit(job.input.instructions) ? result.staticQuestionChanges : []);
       const advancedDynamic = { ...staticDraft.advancedDynamic!, ...changed };
@@ -559,6 +593,11 @@ export function DynamicQuestionAi({
       if (completed.status === "cancelled") throw new Error("AI request cancelled.");
       if (completed.status !== "completed" || !completed.result)
         throw new Error(completed.error ?? "AI job failed without a result.");
+      if (completed.previewConflicts?.length) {
+        setConflictingProposal(completed);
+        reply(completed.previewConflicts.join("\n"), undefined, processingTimeMs);
+        return;
+      }
       if (conversation && completed.operation === "fix"
         && (completed.result as DynamicQuestionFixResult).changes.length === 0
         && !(completed.result as DynamicQuestionFixResult).staticQuestionChanges?.length) {
@@ -730,6 +769,18 @@ export function DynamicQuestionAi({
                   {turn.changedFields.map(key => sourceLabels[key]).join(", ")}
                 </p>
                 : <p>{editorCopy.aiDynamicNoChanges}</p>)}
+              {conflictingProposal && turn.jobId === conflictingProposal.id && <ui.Button
+                disabled={busy} onClick={async () => {
+                  const job = conflictingProposal;
+                  const version = requestVersion.current;
+                  const startedAt = Date.parse(job.startedAt ?? job.createdAt);
+                  const changes = job.operation === "fix"
+                    ? await applyFixed(job, startedAt, version)
+                    : await applyGenerated(job.result as DynamicQuestionProposalResult, startedAt, version, job.operation === "regenerate");
+                  onDraftJobChange?.(job.id, record);
+                  completeRestoredTurn(job, locale === "vi" ? "Đã áp dụng bản nháp có khác biệt để xem xét." : "Applied the conflicting proposal as a draft for review.", changes);
+                  setConflictingProposal(null);
+                }}>{locale === "vi" ? "Vẫn áp dụng bản nháp" : "Apply anyway"}</ui.Button>}
               {(duration !== undefined || viewJobId || discardDraft) && <div className="question-ai-reply-footer">
                 {duration !== undefined && <QuestionAiProcessingTime durationMs={duration} />}
                 {(viewJobId || discardDraft) && <div className="question-ai-reply-actions">

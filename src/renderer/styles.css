@@ -4513,10 +4513,14 @@ tbody tr:hover {
   }
 }
 .ui-page-loading {
-  min-height: calc(100vh - 150px);
+  min-height: 0;
+  height: 100%;
   display: grid;
   place-items: center;
   width: 100%;
+}
+.page-transition:has(> .ui-page-loading) {
+  display: grid;
 }
 .ui-page-loading-spinner {
   width: 36px;
@@ -5173,10 +5177,11 @@ tbody tr:hover {
 }
 .crud-dialog.presentation-modal.pdf-extracted-image-dialog {
   width: min(920px, calc(100vw - 48px));
+  height: min(760px, calc(100dvh - 48px));
   max-height: min(760px, calc(100vh - 48px));
 }
 .pdf-extracted-image-dialog .crud-body {
-  min-height: 280px;
+  min-height: 0;
   overflow: auto;
 }
 .pdf-extracted-image-loading {
@@ -5187,6 +5192,28 @@ tbody tr:hover {
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 12px;
 }
+.ui-path-input {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 42px;
+  padding: 4px 10px;
+  margin-bottom: 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--getgo-panel);
+  color: var(--text);
+}
+.ui-path-input > svg { width: 18px; height: 18px; flex: none; }
+.ui-path-input-segments { display: flex; align-items: center; overflow-x: auto; flex: 1; min-width: 0; }
+.ui-path-input-segments > span { display: flex; align-items: center; flex: none; }
+.ui-path-input-segments i { font-style: normal; color: var(--muted); }
+.ui-path-input-segments .ui-button { white-space: nowrap; padding: 5px 8px; }
+.pdf-extracted-image-grid > .pdf-extracted-image-option { display: grid; height: auto; white-space: normal; }
+.pdf-extracted-image-option > .ui-button-content { display: grid; gap: 8px; width: 100%; text-align: left; }
+.pdf-extracted-image-option > .ui-button-content > span:last-child { color: var(--muted); font-size: calc(12px + var(--interface-font-size-increase)); font-weight: 600; overflow-wrap: anywhere; }
+.pdf-extracted-image-option > span:last-child { overflow-wrap: anywhere; }
 .pdf-extracted-image-option {
   display: grid;
   min-width: 0;
@@ -5730,6 +5757,32 @@ tbody tr:hover {
 .v3-folder-entry-copy span {
   color: var(--theme-text-muted);
   font-size: calc(12px + var(--interface-font-size-increase));
+}
+.v3-review-counts {
+  display: inline-flex;
+  justify-content: flex-end;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+.v3-review-counts .is-danger {
+  color: #b91c1c;
+}
+.v3-review-counts .is-warning {
+  color: #b45309;
+}
+.v3-review-counts .is-success {
+  color: #047857;
+}
+@media (prefers-color-scheme: dark) {
+  .v3-review-counts .is-danger {
+    color: #fecaca;
+  }
+  .v3-review-counts .is-warning {
+    color: #fde68a;
+  }
+  .v3-review-counts .is-success {
+    color: #a7f3d0;
+  }
 }
 .question-image-indicator {
   display: inline-flex;
@@ -6415,6 +6468,17 @@ tbody tr:hover {
   margin: 0;
   font-size: calc(17px + var(--interface-font-size-increase));
 }
+.crud-dialog-heading {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+.crud-dialog-heading p {
+  margin: 0;
+  color: #64748b;
+  font-size: calc(11px + var(--interface-font-size-increase));
+}
+.dark .crud-dialog-heading p { color: #94a3b8; }
 .crud-dialog > header button {
   display: grid;
   place-items: center;
@@ -12505,6 +12569,35 @@ body:has(.question-detail-page .advanced-question-layout.is-comparison-layout) {
   overflow: auto;
   border-right: 1px solid #dbe3ee;
   background: #f8fafc;
+}
+.topic-move-dialog {
+  height: min(720px, calc(100dvh - 48px));
+}
+.topic-move-dialog form,
+.topic-move-dialog .crud-body { min-height: 0; }
+.topic-move-dialog .crud-body {
+  display: flex;
+  flex-direction: column;
+  padding-block: 18px;
+}
+.topic-move-folder-picker {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  border: 1px solid #dbe3ee;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.topic-move-folder-loading {
+  min-height: 0;
+  flex: 1;
+}
+.topic-move-folder-picker > .ui-tree-view { border-right: 0; }
+.topic-move-folder-picker > .ui-tree-view + .ui-tree-view { border-top: 1px solid #dbe3ee; }
+.dark .topic-move-folder-picker { border-color: #334155; background: #0f172a; }
+.ui-tree-view [role="treeitem"][aria-disabled="true"] {
+  color: #94a3b8;
 }
 .ui-tree-group {
   margin: 0;

@@ -18,6 +18,7 @@ import { questionService } from "../../quiz-editor/components/question-service";
 import { formatQuestionCode, normalizeDynamicCodeUnicodeEscapes } from "../../quiz-editor/domain/question-dynamics";
 import { currentQuizBuilderApiVersion } from "../../../shared/domain/models";
 import { codexQuestionGeneratorMarker } from "../../ai/domain/bulk-question-generation";
+import { reconcileQuestionReviewSummary } from "../domain/content-v2-review-summary";
 
 const defaultAlphabetQuizSpeechSettings = {
   letterRate: 0.75,
@@ -424,7 +425,13 @@ export function ContentV2QuizManager(props: Props) {
           question,
           dataset,
         );
-        await reloadFromFiles(quiz.topicId);
+        props.onSnapshotChange(reconcileQuestionReviewSummary(
+          props.snapshot,
+          quiz.topicId,
+          quiz.id,
+          stored,
+          next,
+        ));
         return toManagerQuestion(next);
       },
       markAllQuizQuestionsReviewed: async (manifestPath) => {
@@ -515,7 +522,7 @@ export function ContentV2QuizManager(props: Props) {
       applyContentV2MarketplaceAccess: window.getgo.applyContentV2MarketplaceAccess,
       loadContentV2Quiz: (topicId, quizId) => window.getgo.loadContentV2Quiz(topicId, quizId, dataset),
       saveContentV2Quiz: async (topicId, quiz) => {
-        await window.getgo.saveContentV2Quiz(topicId, quiz);
+        await window.getgo.saveContentV2Quiz(topicId, quiz, dataset);
         return reloadFromFiles(topicId);
       },
       publishMarketplaceTopic: async (topicId, state) => {
@@ -530,7 +537,7 @@ export function ContentV2QuizManager(props: Props) {
       },
       updateQuiz: async (manifestPath, input) => {
         const summary = findQuiz(props.snapshot, manifestPath);
-        const stored = await window.getgo.loadContentV2Quiz(summary.topicId, summary.id);
+        const stored = await window.getgo.loadContentV2Quiz(summary.topicId, summary.id, dataset);
         // An editor for one quiz concern must preserve every unrelated field,
         // especially marketplace state. Reconstructing a partial quiz here used
         // to drop marketplace and let its default resolve to "unlisted".
@@ -541,18 +548,18 @@ export function ContentV2QuizManager(props: Props) {
           : input.type === "pronunciation"
             ? { ...common, type: "pronunciation", language: "vi", speech: stored.type === "pronunciation" ? stored.speech : defaultAlphabetQuizSpeechSettings }
             : { ...common, type: "alphabet", language: input.language ?? "en", speech: stored.type === "alphabet" ? stored.speech : defaultAlphabetQuizSpeechSettings };
-        await window.getgo.saveContentV2Quiz(summary.topicId, next);
+        await window.getgo.saveContentV2Quiz(summary.topicId, next, dataset);
         return reloadFromFiles(summary.topicId);
       },
       createQuiz: async (topicId, input: QuizCrudInput) => {
-        const topic = await window.getgo.loadContentV2Topic(topicId);
+        const topic = await window.getgo.loadContentV2Topic(topicId, dataset);
         const order = props.snapshot.contentV2.quizzes.filter((item) => item.topicId === topicId).length;
         const quiz: ContentV2Quiz = topic.type === "kid-learning"
           ? input.type === "pronunciation"
             ? { schemaVersion: 2, id: input.id, src: input.src?.trim() || undefined, topicId, type: "pronunciation", title: input.title, icon: input.icon || undefined, description: input.description ?? "", marketplace: { subjects: input.subject ? [input.subject] : [] }, sharedCode: input.sharedCode ?? "", status: "pending", order, language: "vi", speech: defaultAlphabetQuizSpeechSettings }
             : { schemaVersion: 2, id: input.id, src: input.src?.trim() || undefined, topicId, type: "alphabet", title: input.title, icon: input.icon || undefined, description: input.description ?? "", marketplace: { subjects: input.subject ? [input.subject] : [] }, sharedCode: input.sharedCode ?? "", status: "pending", order, language: input.language ?? "en", speech: defaultAlphabetQuizSpeechSettings }
           : { schemaVersion: 2, id: input.id, src: input.src?.trim() || undefined, topicId, type: "competition-paper", title: input.title, icon: input.icon || undefined, description: input.description ?? "", marketplace: { subjects: input.subject ? [input.subject] : [] }, sharedCode: input.sharedCode ?? "", status: "pending", order, supportedLanguages: input.supportedLanguages?.length ? input.supportedLanguages : topic.supportedLanguages, grade: input.grade ?? "Unknown", round: input.round ?? "main", year: input.year ?? "Unknown" };
-        await window.getgo.saveContentV2Quiz(topicId, quiz);
+        await window.getgo.saveContentV2Quiz(topicId, quiz, dataset);
         return reloadFromFiles(topicId);
       },
       createContest: async (settings) => {
@@ -560,11 +567,11 @@ export function ContentV2QuizManager(props: Props) {
         const topic: ContentV2Topic = settings.book.topicType === "kid-learning"
           ? { schemaVersion: 2, id: settings.book.code, src: settings.book.src?.trim() || undefined, type: "kid-learning", title: { en: settings.book.title, vi: settings.book.titleVi ?? settings.book.title }, icon: settings.book.icon || undefined, description: { en: settings.book.description ?? "", vi: settings.book.descriptionVi ?? settings.book.description ?? "" }, subjects: settings.book.subjects ?? [], grades: settings.book.supportedGrades ?? [], status: "pending", order, supportedLanguages: settings.book.supportedLanguages ?? ["en", "vi"], recommendedAgeRange: { minimum: 3, maximum: 7 } }
           : { schemaVersion: 2, id: settings.book.code, src: settings.book.src?.trim() || undefined, type: "competition", title: { en: settings.book.title, vi: settings.book.titleVi ?? settings.book.title }, icon: settings.book.icon || undefined, description: { en: settings.book.description ?? "", vi: settings.book.descriptionVi ?? settings.book.description ?? "" }, subjects: settings.book.subjects ?? ["mathematics"], grades: settings.book.supportedGrades ?? [], supportedLanguages: settings.book.supportedLanguages ?? ["en", "vi"], status: "pending", order, subject: settings.book.subjects?.[0] ?? "mathematics", rounds: [], gradeGroups: [] };
-        await window.getgo.saveContentV2Topic(topic);
+        await window.getgo.saveContentV2Topic(topic, dataset);
         return reloadFromFiles();
       },
       updateContest: async (id, settings) => {
-        const stored = await window.getgo.loadContentV2Topic(id);
+        const stored = await window.getgo.loadContentV2Topic(id, dataset);
         const common = {
           schemaVersion: 2 as const,
           id: stored.id,
@@ -605,14 +612,15 @@ export function ContentV2QuizManager(props: Props) {
               supportedLanguages: stored.type === "kid-learning" ? stored.supportedLanguages : ["en", "vi"],
               recommendedAgeRange: stored.type === "kid-learning" ? stored.recommendedAgeRange : { minimum: 3, maximum: 7 },
             };
-        await window.getgo.saveContentV2Topic(next);
+        await window.getgo.saveContentV2Topic(next, dataset);
         return reloadFromFiles(id);
       },
       deleteContest: async (id) => { await window.getgo.deleteContentV2Topic(id); return reloadFromFiles(); },
     };
     if (dataset === "v2") return managerApi;
     const allowed = new Set(["inspectContentSafety", "loadTopicsOverview", "loadTopicQuizzes", "getAiMigrationJobs",
-      "showInFolder", "showQuizQuestionInFolder", "loadQuizQuestions", "saveQuizQuestion", "resetQuizQuestion", "loadContentV2Quiz"]);
+      "showInFolder", "showQuizQuestionInFolder", "loadQuizQuestions", "saveQuizQuestion", "resetQuizQuestion", "loadContentV2Quiz",
+      "updateQuiz", "updateContest"]);
     return new Proxy(managerApi, {
       get(target, key) {
         if (typeof key === "string" && allowed.has(key)) return Reflect.get(target, key);

@@ -3,6 +3,7 @@ export * from "./preferences";
 export * from "./ActionMenu";
 export * from "./AssetListField";
 export * from "./Breadcrumbs";
+export * from "./PathInput";
 export * from "./Button";
 export * from "./Checkbox";
 export * from "./ControlGroup";

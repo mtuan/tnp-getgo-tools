@@ -1,9 +1,11 @@
 import { v3FolderLabel, v3TopicRelativePath } from "../../domain/content-v3-folders";
-import { FolderOpen, Trash2 } from "lucide-react";
+import { FileUp, FolderInput, FolderOpen, FolderPlus, Pencil, Trash2 } from "lucide-react";
 import type { QuizCrudInput, RepositoryViewData } from "../../../../shared/domain/models";
+import type { ContentV2Topic } from "../../domain/content-v2";
 import { QuizCrudDialog } from "../../components/CrudDialogs";
 import { PdfQuizCreateDialog } from "../../components/PdfQuizCreateDialog";
 import { ContestSettingsDialog } from "../../components/ContestSettingsDialog";
+import { V3TopicCreateDialog } from "../../components/V3TopicCreateDialog";
 import { MigrationResultsDrawer } from "../../components/MigrationResultsDrawer";
 import { Button } from "../../../../shared/ui/Button";
 import { PageHeader } from "../../../../shared/ui/PageHeader";
@@ -23,6 +25,9 @@ import vi from "../../../../shared/localization/vi.json";
 import { V3FolderContentsTable } from "./V3FolderContentsTable";
 import { v3FolderRows } from "../../domain/v3-folder-rows";
 import { localizedText } from "../../../../shared/domain/localized-text";
+import { ActionMenu } from "../../../../shared/ui/ActionMenu";
+import { V3TopicMoveDialog } from "../../components/V3TopicMoveDialog";
+import { V3FolderInfoDialog } from "../../components/V3FolderInfoDialog";
 
 type ManagerPageContext = Record<string, any> & {
   snapshot: RepositoryViewData;
@@ -43,6 +48,8 @@ export function renderManagerPage(context: ManagerPageContext) {
     contests,
     locale,
     managerApi,
+    moveTopicDialogOpen,
+    folderInfoDialogOpen,
     migrationResults,
     onOpenJobs,
     onRouteChange,
@@ -58,6 +65,8 @@ export function renderManagerPage(context: ManagerPageContext) {
     setContestDialog,
     setContestTab,
     setMigrationResults,
+    setMoveTopicDialogOpen,
+    setFolderInfoDialogOpen,
     setPage,
     setQuizDialog,
     setTopicDictionary,
@@ -158,8 +167,18 @@ export function renderManagerPage(context: ManagerPageContext) {
             ? `${selectedContest?.quizzes.length ?? 0} quizzes in this ${topicMode ? "topic" : "contest"}`
             : `${contests.length} ${topicMode ? "topics" : "contests"} across the local repository`
         }
-        titleAction={
-          isContest && selectedContest ? (
+        titleAction={isV3 ? (<>
+          {currentV3Path && <Button className="ui-page-header-folder" icon={<Pencil />} variant="icon"
+            aria-label={folderCopy.editInfo} title={folderCopy.editInfo}
+            onClick={() => setFolderInfoDialogOpen(true)} />}
+          <ActionMenu iconButton buttonClassName="ui-page-header-folder" label={folderCopy.folderActions}
+            triggerIcon={<FolderOpen />} disabled={Boolean(buttonAction)} items={[
+              { id: "open-folder", label: folderCopy.openFolder, icon: FolderOpen,
+                onSelect: () => void runButtonAction("show-v3-folder", () => window.getgo.showContentV3Folder(currentV3Path)) },
+              { id: "move-folder", label: folderCopy.moveToAnotherFolder, icon: FolderInput,
+                disabled: !currentV3Path, onSelect: () => setMoveTopicDialogOpen(true) },
+            ]} />
+        </>) : isContest && selectedContest ? (
             <Button
               className="ui-page-header-folder"
               icon={<FolderOpen />}
@@ -173,8 +192,7 @@ export function renderManagerPage(context: ManagerPageContext) {
                 )
               }
             />
-          ) : undefined
-        }
+          ) : undefined}
         actions={
           <>
             {isContest && topicMode && contestTab === "info" && (
@@ -188,7 +206,22 @@ export function renderManagerPage(context: ManagerPageContext) {
                 onClick={() => setTopicEditorLanguage(topicEditorLanguage === "vi" ? "en" : "vi")}
               />
             )}
-            {(!isContest || contestTab === "quizzes") && <ManagerHeaderControls {...context} isContest={isContest} topicMode={topicMode} headerStateControl={isContest && !isV3 ? topicStateControl : null} />}
+            {!isV3 && (!isContest || contestTab === "quizzes") && <ManagerHeaderControls {...context} isContest={isContest} topicMode={topicMode} headerStateControl={isContest ? topicStateControl : null} />}
+            {isV3 && <>
+              <Button
+                color="neutral"
+                icon={<FolderPlus />}
+                onClick={() => setContestDialog("create")}
+              >{folderCopy.createTopic}</Button>
+              <Button
+                variant="solid"
+                color="primary"
+                icon={<FileUp />}
+                disabled={!isContest || !selectedContest}
+                title={!isContest || !selectedContest ? folderCopy.importRequiresTopic : undefined}
+                onClick={() => setQuizDialog("pdf-create")}
+              >{folderCopy.importQuiz}</Button>
+            </>}
             {!isV3 && isContest && selectedContest && (
               <>
                 {contestTab !== "quizzes" && topicStateControl}
@@ -330,7 +363,78 @@ export function renderManagerPage(context: ManagerPageContext) {
             query={isContest ? context.quizSearchQuery : context.topicSearchQuery} rootRoute={rootRoute}
             onRouteChange={onRouteChange} openQuiz={openQuiz} setPage={setPage} />
         : renderManagerList({ ...context, isContest, topicMode } as any)}
-      {contestDialog && (
+      {isV3 && moveTopicDialogOpen && currentV3Path && <V3TopicMoveDialog
+        locale={locale}
+        currentPath={currentV3Path}
+        loadChildren={path => window.getgo.listContentV3FolderChildren(path)}
+        createFolder={(parentPath, name) => window.getgo.createContentV3Folder(parentPath, name)}
+        onClose={() => setMoveTopicDialogOpen(false)}
+        onMove={async destinationPath => {
+          const nextPath = await window.getgo.moveContentV3Topic(currentV3Path, destinationPath);
+          const next = await managerApi.loadTopicsOverview();
+          onSnapshotChange(next);
+          setMoveTopicDialogOpen(false);
+          onRouteChange(`${rootRoute}/${nextPath.split("/").map(encodeURIComponent).join("/")}`);
+          // The destination is still this topic. Keeping the topic page active
+          // avoids a redundant overview reload while the route and refreshed
+          // snapshot settle after the filesystem move.
+          setPage({ kind: "contest", contest: page.contest });
+          toast.show({ title: folderCopy.topicMoved, description: folderCopy.topicMovedDescription });
+        }}
+      />}
+      {isV3 && folderInfoDialogOpen && currentV3Path && <V3FolderInfoDialog
+        locale={locale}
+        initial={{
+          name: v3PathLabel(currentV3Path, v3Segments.at(-1) ?? currentV3Path),
+          description: selectedTopic ? localizedText(selectedTopic.localizedDescription ?? selectedTopic.description, locale) : "",
+          subjects: selectedTopic?.subjects ?? [], grades: selectedTopic?.grades ?? [],
+        }}
+        onClose={() => setFolderInfoDialogOpen(false)}
+        onDelete={async () => {
+          await window.getgo.trashContentV3Topic(currentV3Path);
+          const next = await managerApi.loadTopicsOverview();
+          onSnapshotChange(next);
+          setFolderInfoDialogOpen(false);
+          const parentPath = currentV3Path.split("/").slice(0, -1).join("/");
+          const parentTopic = next.contentV2.topics.find((topic: { filePath: string }) =>
+            v3TopicRelativePath(topic.filePath) === parentPath);
+          setPage(parentTopic ? { kind: "contest", contest: parentTopic.id } : { kind: "contests" });
+          const parent = parentPath.split("/").filter(Boolean).map(encodeURIComponent).join("/");
+          onRouteChange(parent ? `${rootRoute}/${parent}` : rootRoute);
+        }}
+        onSave={async input => {
+          await window.getgo.saveContentV3FolderInfo(currentV3Path, input);
+          const next = await managerApi.loadTopicsOverview();
+          onSnapshotChange(next);
+          setFolderInfoDialogOpen(false);
+          toast.show({ title: folderCopy.infoSaved, description: folderCopy.infoSavedDescription });
+        }}
+      />}
+      {contestDialog === "create" && isV3 && (
+        <V3TopicCreateDialog
+          locale={locale}
+          existingIds={snapshot.contentV2.topics.map(topic => topic.id)}
+          onClose={() => setContestDialog(null)}
+          onCreate={async input => {
+            const order = v3FolderRows(snapshot, currentV3Path).length;
+            const topic: ContentV2Topic = {
+              schemaVersion: 2, id: input.id, type: "competition",
+              title: { en: input.name, vi: input.name },
+              description: { en: input.description, vi: input.description },
+              subjects: input.subjects, grades: input.grades,
+              supportedLanguages: ["en", "vi"], status: "pending", order,
+              subject: input.subjects[0] ?? "mathematics", rounds: [], gradeGroups: [],
+            };
+            await window.getgo.createContentV3Topic(currentV3Path, topic);
+            const next = await (managerApi.loadTopicsOverview?.() ?? Promise.resolve(snapshot));
+            onSnapshotChange(next);
+            setContestDialog(null);
+            toast.show({ title: folderCopy.topicCreated,
+              description: folderCopy.topicCreatedDescription.replace("{name}", input.name) });
+          }}
+        />
+      )}
+      {contestDialog && !(contestDialog === "create" && isV3) && (
         <ContestSettingsDialog
           topicMode={topicMode}
           contest={contestDialog === "create" ? undefined : contestDialog}

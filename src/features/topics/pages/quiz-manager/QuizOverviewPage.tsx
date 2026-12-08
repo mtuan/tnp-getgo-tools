@@ -1,6 +1,6 @@
-import { v3FolderLabel } from "../../domain/content-v3-folders";
+import { v3FolderLabel, v3TopicRelativePath } from "../../domain/content-v3-folders";
 import { lazy, Suspense, type Dispatch, type SetStateAction } from "react";
-import { CheckCheck, ExternalLink, FolderOpen, ListOrdered, Plus, RefreshCw, Sparkles, Trash2 } from "lucide-react";
+import { CheckCheck, ExternalLink, FolderInput, FolderOpen, ListOrdered, Pencil, Plus, RefreshCw, Sparkles, Trash2 } from "lucide-react";
 import type { ContestQuizQuestionRecord, QuizSummary } from "../../../../shared/domain/models";
 import { QuizCrudDialog } from "../../components/CrudDialogs";
 import { Button } from "../../../../shared/ui/Button";
@@ -28,7 +28,7 @@ import { createQuizReviewSaveActions } from "./quiz-review-save-actions";
 import { PdfReimportAction } from "./PdfReimportAction";
 import { QuizAiJobs } from "../../../jobs/components/QuizAiJobs";
 import { adjacentQuestionValue } from "../../../../shared/ui/question-navigation";
-import { QuizSourceBundleTab } from "./QuizSourceBundleTab";
+import { V3TopicMoveDialog } from "../../components/V3TopicMoveDialog";
 
 const DynamicQuestionEditor = lazy(() => import("../../../v2/pages/V2DynamicQuestionEditPage")
   .then(module => ({ default: module.V2DynamicQuestionEditPage })));
@@ -61,6 +61,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
     goBack,
     locale,
     managerApi,
+    moveTopicDialogOpen,
     markAllQuestionsReviewed,
     moveOrderedQuestionTo,
     onRouteChange,
@@ -71,16 +72,19 @@ export function renderQuizOverview(context: QuizOverviewContext) {
     questionRecords,
     questions,
     quiz,
+    quizDialog,
     quizContest,
     quizPublishCopy,
     quizTab,
     routeMode,
+    rootRoute,
     runButtonAction,
     saveQuestionOrder,
     setPage,
     setContestTab,
     setDynamicReviewBusy,
     setDynamicReviewDirty,
+    setMoveTopicDialogOpen,
     setCompareQuestionIndex,
     setPendingQuestionNo,
     setQuestionEditorTab,
@@ -88,6 +92,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
     setQuestionOrder,
     setQuestionRecords,
     setQuizTab,
+    setQuizDialog,
     setSelectedQuestion,
     setStandaloneReview,
     sourceError,
@@ -103,6 +108,12 @@ export function renderQuizOverview(context: QuizOverviewContext) {
   const compareCopy = (locale === "vi" ? vi : en).quizCompare;
   const contentCopy = (locale === "vi" ? vi : en).contentV2;
   const bulkAiCopy = (locale === "vi" ? vi : en).quizBulkAi;
+  const folderCopy = (locale === "vi" ? vi : en).contentV3Folders;
+  const topicByPath = new Map<string, { title: string }>(snapshot.contentV2.topics.map(
+    (topic: { filePath: string; title: string }) => [v3TopicRelativePath(topic.filePath), topic],
+  ));
+  const owningTopic = snapshot.contentV2.topics.find((topic: { id: string }) => topic.id === quiz.contest);
+  const ancestorSegments = owningTopic ? v3TopicRelativePath(owningTopic.filePath).split("/").filter(Boolean).slice(0, -1) : [];
   const contentQuiz = snapshot.contentV2.quizzes.find(
     (item: { topicId: string; id: string }) =>
       item.topicId === quiz.contest && item.id === quiz.id,
@@ -165,7 +176,11 @@ export function renderQuizOverview(context: QuizOverviewContext) {
               label: isV3 ? "V3" : routeMode === "topics" ? "Topics" : "Contests",
               onClick: () => context.openTopicList(),
             },
-            ...(context.parentFolder ? [{
+            ...(isV3 ? ancestorSegments.map((segment: string, index: number) => {
+              const path = ancestorSegments.slice(0, index + 1).join("/");
+              return { label: topicByPath.get(path)?.title ?? v3FolderLabel(segment, folderCopy.other),
+                onClick: () => context.openTopicList(path) };
+            }) : context.parentFolder ? [{
               label: v3FolderLabel(context.parentFolder, (locale === "vi" ? vi : en).contentV3Folders.other),
               onClick: () => context.openTopicList(context.parentFolder),
             }] : []),
@@ -177,7 +192,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
               label: quiz.title,
               onClick: () => {
                 setStandaloneReview(false);
-                setQuizTab("questions");
+                setQuizTab(isV3 && quiz.type === "contest" ? "review" : "questions");
               },
             }] : []),
           ]}
@@ -201,23 +216,26 @@ export function renderQuizOverview(context: QuizOverviewContext) {
                     },
                   });
                 }} />}
-              <Button
-                className="ui-page-header-folder"
-                icon={<FolderOpen />}
-                variant="icon"
-                disabled={Boolean(buttonAction)}
-                aria-label="Show quiz in folder"
-                title="Show quiz in folder"
-                onClick={() =>
-                  void runButtonAction("show-quiz-folder", () =>
-                    managerApi.showInFolder(quiz.manifestPath),
-                  )
-                }
-              />
+              {isV3 ? <ActionMenu iconButton buttonClassName="ui-page-header-folder"
+                label={folderCopy.folderActions} triggerIcon={<FolderOpen />} disabled={Boolean(buttonAction)} items={[
+                  { id: "open-folder", label: folderCopy.openFolder, icon: FolderOpen,
+                    onSelect: () => void runButtonAction("show-quiz-folder", () => managerApi.showInFolder(quiz.manifestPath)) },
+                  { id: "move-folder", label: folderCopy.moveToAnotherFolder, icon: FolderInput,
+                    onSelect: () => setMoveTopicDialogOpen(true) },
+                ]} /> : <Button
+                  className="ui-page-header-folder" icon={<FolderOpen />} variant="icon"
+                  disabled={Boolean(buttonAction)} aria-label={folderCopy.openFolder} title={folderCopy.openFolder}
+                  onClick={() => void runButtonAction("show-quiz-folder", () => managerApi.showInFolder(quiz.manifestPath))}
+                />}
+              {isV3 && <Button className="ui-page-header-folder" icon={<Pencil />} variant="icon"
+                aria-label={folderCopy.editInfo} title={folderCopy.editInfo}
+                onClick={() => setQuizDialog(quiz)} />}
             </>
           }
           navigation={(quizTab === "review" || quizTab === "dynamic") && questions.length > 0 ? (
-            <div className="quiz-question-navigation-actions"><QuizAiJobs locale={locale} route={`/v2/topics/${isV3 ? "content-v3" : "content"}/${quiz.contest}/quizzes/${quiz.id}`} onNavigate={(route) => {
+            <div className="quiz-question-navigation-actions"><QuizAiJobs locale={locale}
+              stage={isV3 ? quizTab === "dynamic" ? "dynamic" : "static" : undefined}
+              route={isV3 ? `${contestRoute(quiz.contest).replace(/^\/topics/, "/v2/topics/content-v3")}/quizzes/${encodeURIComponent(quiz.id)}` : `/v2/topics/content/${quiz.contest}/quizzes/${quiz.id}`} onNavigate={(route) => {
               const number = new URL(route, "http://getgo.local").searchParams.get("question");
               const index = questions.findIndex(question => question.number === number);
               if (index >= 0) selectReviewQuestion(index);
@@ -239,7 +257,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
               onValueChange={(value) => selectReviewQuestion(Number(value))}
             /></div>
           ) : undefined}
-          actions={standaloneReview || isV3 ? undefined :
+          actions={standaloneReview ? undefined : isV3 ? undefined :
             <>
               {contentQuiz && (
                   <MarketplaceStateCell
@@ -419,6 +437,48 @@ export function renderQuizOverview(context: QuizOverviewContext) {
             </>
           }
         />
+        {moveTopicDialogOpen && (() => {
+          const currentTopic = snapshot.contentV2.topics.find((topic: { id: string }) => topic.id === quiz.contest);
+          const currentPath = currentTopic ? v3TopicRelativePath(currentTopic.filePath) : "";
+          return <V3TopicMoveDialog
+            locale={locale}
+            currentPath={currentPath}
+            itemType="quiz"
+            itemName={quiz.title}
+            loadChildren={path => window.getgo.listContentV3FolderChildren(path)}
+            createFolder={(parentPath, name) => window.getgo.createContentV3Folder(parentPath, name)}
+            onClose={() => setMoveTopicDialogOpen(false)}
+            onMove={async destinationPath => {
+              const nextPath = await window.getgo.moveContentV3Quiz(currentPath, quiz.id, destinationPath);
+              const next = await managerApi.loadTopicsOverview();
+              onSnapshotChange(next);
+              setMoveTopicDialogOpen(false);
+              onRouteChange(`${rootRoute}/${nextPath.split("/").map(encodeURIComponent).join("/")}/quizzes/${encodeURIComponent(quiz.id)}?tab=${quizTab}`);
+              const destinationTopic = next.contentV2.topics.find((topic: { filePath: string }) =>
+                v3TopicRelativePath(topic.filePath) === nextPath);
+              const movedQuiz = next.quizzes.find((candidate: QuizSummary) =>
+                candidate.id === quiz.id && candidate.contest === destinationTopic?.id);
+              if (movedQuiz) setPage({ kind: "quiz", quiz: movedQuiz });
+              toast.show({ title: folderCopy.quizMoved, description: folderCopy.quizMovedDescription });
+            }}
+          />;
+        })()}
+        {isV3 && quizDialog && typeof quizDialog === "object" && quizDialog.key === quiz.key && quizContest &&
+          <QuizCrudDialog quiz={quiz} contest={quizContest} onClose={() => setQuizDialog(null)}
+            onDeleted={async () => {
+              await window.getgo.deleteContentV2Quiz(quiz.contest, quiz.id, "v3");
+              onSnapshotChange(await managerApi.loadTopicsOverview());
+              setQuizDialog(null);
+              setPage({ kind: "contest", contest: quiz.contest });
+            }}
+            onSaved={async input => {
+              const next = await managerApi.updateQuiz(quiz.manifestPath, input);
+              onSnapshotChange(next);
+              const updated = next.quizzes.find((item: QuizSummary) => item.id === quiz.id && item.contest === quiz.contest);
+              if (updated) setPage({ kind: "quiz", quiz: updated });
+              setQuizDialog(null);
+              toast.show({ title: folderCopy.infoSaved, description: folderCopy.infoSavedDescription });
+            }} />}
         {!standaloneReview && <Tabs<QuizDetailTab>
           variant="underline"
           className={`contest-detail-tabs${quizTab === "review" ? " is-compare" : ""}`}
@@ -431,7 +491,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
             setQuizTab(tab);
           }}
           items={[
-            quiz.type === "contest" || quiz.type === "pronunciation"
+            (!isV3 && quiz.type === "contest") || quiz.type === "pronunciation"
               ? {
                   id: "questions" as const,
                   label: "Questions",
@@ -446,7 +506,6 @@ export function renderQuizOverview(context: QuizOverviewContext) {
               ? { id: "review" as const, label: isV3 ? compareCopy.staticPanel : compareCopy.tab }
               : null,
             isV3 && quiz.type === "contest" ? { id: "dynamic" as const, label: compareCopy.dynamicPanel } : null,
-            isV3 && quiz.type === "contest" && quiz.hasSourcePdf ? { id: "source" as const, label: locale === "vi" ? "PDF nguồn" : "Source bundle" } : null,
             !isV3 ? { id: "info" as const, label: "Info" } : null,
             quiz.relativePath.startsWith("content-v2/") &&
             quiz.type === "contest"
@@ -516,11 +575,6 @@ export function renderQuizOverview(context: QuizOverviewContext) {
             notify={(title, description, error) => toast.show({ title, description, ...(error ? { variant: "error" } : {}) })}
           />
         )}
-        {isV3 && quizTab === "source" && quiz.hasSourcePdf && (
-          <QuizSourceBundleTab locale={locale} manifestPath={quiz.manifestPath}
-            year={String(quiz.year ?? "")} round={String(quiz.round ?? "main")}
-            onRouteChange={onRouteChange} toast={toast} />
-        )}
         {isV3 && quizTab === "dynamic" && quiz.type === "contest" && questions[compareQuestionIndex] && (
           <Suspense fallback={<PageLoading label={compareCopy.dynamicPageLoading} />}>
             <DynamicQuestionEditor
@@ -539,13 +593,16 @@ export function renderQuizOverview(context: QuizOverviewContext) {
           </Suspense>
         )}
         {quizTab === "review" && quiz.type === "contest" && (
-          <QuizCompareTab
-            staticReview={staticReview}
-            locale={locale}
-            manifestPath={quiz.manifestPath}
-            hasSourcePdf={quiz.hasSourcePdf}
-            questions={questionRecords as ContestQuizQuestionRecord[]}
-            activeQuestionNumber={questions[compareQuestionIndex]?.number}
+          sourceLoading ? (
+            <PageLoading label={compareCopy.loading} />
+          ) : (
+            <QuizCompareTab
+              staticReview={staticReview}
+              locale={locale}
+              manifestPath={quiz.manifestPath}
+              hasSourcePdf={quiz.hasSourcePdf}
+              questions={questionRecords as ContestQuizQuestionRecord[]}
+              activeQuestionNumber={questions[compareQuestionIndex]?.number}
             onLocateStaticQuestion={(record, card) => {
               const number = String(record.question_no);
               const index = questions.findIndex(question => question.number === number);
@@ -652,7 +709,8 @@ export function renderQuizOverview(context: QuizOverviewContext) {
               setQuestionEditorTab("dynamic");
               setPendingQuestionNo(String(record.question_no));
             }}
-          />
+            />
+          )
         )}
         {quizTab === "questions" && (
           <>

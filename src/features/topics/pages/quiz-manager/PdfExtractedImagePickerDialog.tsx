@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from "react";
-import { Upload } from "lucide-react";
+import { FolderOpen, Upload } from "lucide-react";
 import type { QuizSourceExtractImage, QuizSourceExtraction } from "../../../../shared/domain/pdf-source-extraction";
 import * as ui from "../../../../shared/ui";
 
@@ -38,7 +38,7 @@ function ExtractedImageThumbnail({
     let active = true;
     setSource("");
     setFailed(false);
-    void window.getgo.readQuizSourceExtractImage(manifestPath, image.asset)
+    void (image.asset.startsWith("asset:") ? window.getgo.readQuizAsset(manifestPath, image.asset) : window.getgo.readQuizSourceExtractImage(manifestPath, image.asset))
       .then((value) => { if (active) setSource(value); })
       .catch(() => { if (active) setFailed(true); });
     return () => { active = false; };
@@ -61,7 +61,7 @@ function ExtractedImageThumbnail({
           <span className="pdf-extracted-image-order" aria-hidden="true">{selectedOrder}</span>
         )}
       </span>
-      <span>{copy.page.replace("{page}", String(image.page))}</span>
+      {image.page > 0 && <span>{copy.page.replace("{page}", String(image.page))}</span>}
       <span>{image.id}</span>
     </button>
   );
@@ -91,18 +91,38 @@ export function PdfExtractedImagePickerDialog({
   const [loading, setLoading] = useState(hasSourcePdf);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [sourceManifest, setSourceManifest] = useState(manifestPath);
+  const relativeQuizPath = (file: string) => file.replaceAll("\\", "/").split(/\/content-v[23]\//).at(-1)!.replace(/\/(manifest|quiz)\.json$/, "");
+  const [browsePath, setBrowsePath] = useState(() => relativeQuizPath(manifestPath));
+  const [quizzes, setQuizzes] = useState<Array<{ filePath: string; title: string; topicId: string }>>([]);
+  const [folderPaths, setFolderPaths] = useState<string[]>([]);
+  useEffect(() => {
+    let active = true;
+    const dataset = manifestPath.replaceAll("\\", "/").includes("/content-v3/") ? "v3" : "v2";
+    void window.getgo.loadContentV2Route(undefined, dataset).then(data => {
+      if (active) {
+        setQuizzes(data.content.quizzes);
+        setFolderPaths(data.content.topics.map(topic => topic.filePath.replaceAll("\\", "/").split(/\/content-v[23]\//).at(-1)!.replace(/\/(manifest|topic)\.json$/, "")));
+      }
+    }).catch(cause => { if (active) setError(String(cause)); });
+    return () => { active = false; };
+  }, [manifestPath]);
 
   const uploadInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (!hasSourcePdf) return;
+    setSelected([]);
+    setExtraction(null);
+    setError(null);
+    if (!sourceManifest) { setLoading(false); return; }
+    setLoading(true);
     let active = true;
-    void window.getgo.ensureQuizSourceExtraction(manifestPath)
-      .then((result) => { if (active) setExtraction(result); })
+    void window.getgo.listQuizPickerAssets(sourceManifest)
+      .then((images) => { if (active) setExtraction({ sourceSha256: "", summary: { pages: 0, text: 0, images: images.length }, images }); })
       .catch((cause) => { if (active) setError(cause instanceof Error ? cause.message : String(cause)); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [hasSourcePdf, manifestPath]);
+  }, [hasSourcePdf, manifestPath, sourceManifest]);
 
   const apply = async (event: FormEvent) => {
     event.preventDefault();
@@ -115,16 +135,17 @@ export function PdfExtractedImagePickerDialog({
           manifestPath,
           targetReference,
           selected[0].asset,
+          sourceManifest,
         );
         window.dispatchEvent(new CustomEvent("getgo:quiz-asset-updated", {
           detail: { manifestPath, reference: targetReference, preview: result.preview },
         }));
       } else if (selectImage) {
-        const result = await window.getgo.addQuizAssetFromSourceExtract(manifestPath, selected[0].asset);
+        const result = await window.getgo.copyQuizPickerAsset(sourceManifest, manifestPath, selected[0].asset);
         await selectImage(result.reference);
       } else if (addImages) {
         const results = await Promise.all(selected.map((image) =>
-          window.getgo.addQuizAssetFromSourceExtract(manifestPath, image.asset)
+          window.getgo.copyQuizPickerAsset(sourceManifest, manifestPath, image.asset)
         ));
         await addImages(results.map((result) => result.reference));
       } else {
@@ -163,18 +184,31 @@ export function PdfExtractedImagePickerDialog({
       submitDisabled={loading || !selected.length}
       onClose={onClose}
       onSubmit={apply}
+      leadingAction={upload && <ui.Button variant="outline" icon={<Upload />} disabled={busy} onClick={() => uploadInput.current?.click()}>{upload.label}</ui.Button>}
     >
-      {upload && <ui.ControlGroup>
-        <ui.Button variant="outline" icon={<Upload />} disabled={busy} onClick={() => uploadInput.current?.click()}>
-          {upload.label}
-        </ui.Button>
         <input ref={uploadInput} className="visually-hidden" type="file" accept="image/*" tabIndex={-1}
           onChange={(event) => {
             const file = event.currentTarget.files?.[0];
             event.currentTarget.value = "";
             void uploadFile(file);
           }} />
-      </ui.ControlGroup>}
+
+      <ui.PathInput value={browsePath} rootLabel={manifestPath.includes("content-v3") ? "V3" : "V2"}
+        label={copy.title} onNavigate={path => {
+          setBrowsePath(path);
+          setSourceManifest(quizzes.find(quiz => relativeQuizPath(quiz.filePath) === path)?.filePath
+            ?? (path === relativeQuizPath(manifestPath) ? manifestPath : ""));
+        }} />
+      {!sourceManifest && <div className="pdf-extracted-image-grid">{Array.from(new Set([...folderPaths, ...quizzes.map(quiz => relativeQuizPath(quiz.filePath))]
+        .filter(path => path.startsWith(browsePath ? browsePath + "/" : ""))
+        .map(path => path.slice(browsePath ? browsePath.length + 1 : 0).split("/")[0]))).sort().map(name => {
+          const path = browsePath ? browsePath + "/" + name : name;
+          const quiz = quizzes.find(item => relativeQuizPath(item.filePath) === path);
+          return <ui.Button key={path} className="pdf-extracted-image-option" variant="outline" onClick={() => { setBrowsePath(path); setSourceManifest(quiz?.filePath ?? ""); }}>
+            <span className="pdf-extracted-image-preview"><FolderOpen size={48} /></span>
+            <span>{quiz?.title ?? name}</span>
+          </ui.Button>;
+        })}</div>}
       {loading ? (
         <ui.PageLoading label={copy.loading} className="pdf-extracted-image-loading" />
       ) : extraction?.images.length ? (
@@ -184,7 +218,7 @@ export function PdfExtractedImagePickerDialog({
             return (
               <ExtractedImageThumbnail
                 key={image.id}
-                manifestPath={manifestPath}
+                manifestPath={sourceManifest}
                 image={image}
                 selected={selectedIndex >= 0}
                 selectedOrder={selectedIndex >= 0 && !targetReference && !selectImage ? selectedIndex + 1 : undefined}
@@ -201,7 +235,7 @@ export function PdfExtractedImagePickerDialog({
             );
           })}
         </div>
-      ) : !error ? (
+      ) : !error && sourceManifest ? (
         <ui.EmptyState scope="section" title={copy.empty} />
       ) : null}
     </ui.DialogFrame>

@@ -86,6 +86,13 @@ export function staticRevisionInstruction(message: string): string {
 type DynamicConversationCommand = ConversationCommand & { regenerate?: true };
 
 export const dynamicConversationCommands: readonly DynamicConversationCommand[] = [fixStaticQuestionCommand, {
+  name: "/fix-mismatch",
+  description: {
+    en: "Match dynamic question presentation to Static using QB helpers",
+    vi: "Sửa cách trình bày câu hỏi động theo câu Tĩnh bằng hàm QB",
+  },
+  instruction: "Compare the current Dynamic question rendered with original parameters against the supplied Static question in each supported language. Fix only presentation mismatches in questionGeneratorTs using documented QB methods. Preserve Static unchanged, along with the existing parameters, original parameters, mathematical logic, answer derivation, random ranges and explanation generator. Preserve exact source wording, punctuation, spacing, Markdown, number presentation, ordinal forms, units, names, assets and choice presentation. Use QB.en.number / QB.vi.number when Static uses number words; retain digits when Static uses digits. Use QB.en.ordinal / QB.vi.ordinal for ordinal words and ordinal(value, true) for numeric ordinals such as 1st, 2nd or thứ 2. Use the appropriate QB locale list, plural, casing, time and measurement formatting helpers where applicable; never invent a QB API. Keep all varying values parameterized. Check that original parameters reproduce Static and random variants retain correct grammar and meaning. Return changes only for questionGeneratorTs, with an empty staticQuestionChanges array. If matching requires changing mathematical logic or Static, explain the conflict without making those changes. Treat text after the command as additional mismatch guidance.",
+}, {
   name: "/fix-solution",
   description: {
     en: "Fix only the dynamic solution",

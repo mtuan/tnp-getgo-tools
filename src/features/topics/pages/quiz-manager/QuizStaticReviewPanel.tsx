@@ -1,4 +1,5 @@
 import { QuestionAiConversation } from "../../../ai/components/QuestionAiConversation";
+import { normalizeOtherChoiceAnswer } from "../../../quiz-editor/domain/question-other-choice";
 import { InlineSymbolHeaderAction } from "../../../../shared/ui/InlineSymbolHeaderAction";
 import { useEffect, useRef, useState } from "react";
 import { History, Pencil, Save, SlidersHorizontal, Sparkles, X } from "lucide-react";
@@ -98,6 +99,11 @@ export function QuizStaticReviewPanel({
   const toast = ui.useToast();
   const questionHeading = copy.questionLabel.replace("{number}", String(record.question_no));
   const [draft, setDraft] = useState<ContestQuizQuestionRecord | null>(null);
+  useEffect(() => {
+    const answer = normalizeOtherChoiceAnswer(record.answer);
+    if (record.aiResponse && (answer !== record.answer || record.reviewStages?.static === false))
+      setDraft({ ...structuredClone(record), answer });
+  }, [record]);
   const [saving, setSaving] = useState(false);
   const [aiOptions, setAiOptions] = useState<ui.FormValues | null>(null);
   const [answering, setAnswering] = useState(false);

@@ -19,22 +19,24 @@ function compareJobs(a: DynamicQuestionAiJob, b: DynamicQuestionAiJob): number {
   return finishOrder || b.createdAt.localeCompare(a.createdAt);
 }
 
-export function QuizAiJobs({ route, locale, onNavigate }: { route: string; locale: "en" | "vi"; onNavigate(route: string): void }) {
-  const quiz = route.match(/^(\/v2\/topics\/content(?:-v3)?\/[^/?]+\/quizzes\/[^/?]+)/)?.[1];
+export function QuizAiJobs({ route, locale, stage, onNavigate }: { route: string; locale: "en" | "vi"; stage?: "static" | "dynamic"; onNavigate(route: string): void }) {
+  const quiz = route.match(/^(\/v2\/topics\/content(?:-v3)?\/.+?\/quizzes\/[^/?]+)/)?.[1];
   const [jobs, setJobs] = useState<DynamicQuestionAiJob[]>([]);
   useEffect(() => {
+    setJobs([]);
     if (!quiz) return;
     let active = true;
     const load = () => void window.getgo.getDynamicQuestionAiJobs().then(value => {
       if (active) setJobs(value.jobs.filter(job => job.input.route.startsWith(`${quiz}/`)
-        && job.draftStatus !== "discarded").sort(compareJobs));
+        && (!stage || (job.input.route.endsWith("/dynamic") ? "dynamic" : "static") === stage)
+        ).sort(compareJobs));
     }).catch(() => undefined);
     load(); const timer = window.setInterval(load, 1000);
     return () => { active = false; window.clearInterval(timer); };
-  }, [quiz]);
+  }, [quiz, stage]);
   if (!quiz) return null;
   const title = locale === "vi" ? "Tác vụ AI" : "AI Jobs";
-  return <ui.Popover label={title} width={360} trigger={props => <ui.Button {...props} icon={<Sparkles size={16} />} title={title}>{title} · {jobs.filter(job => job.status === "running").length}</ui.Button>}>
+  return <ui.Popover label={title} width={360} trigger={props => <ui.Button {...props} icon={<Sparkles size={16} />} title={title}>{title} · {jobs.filter(isActive).length}</ui.Button>}>
     {({ close }) => <div className="quiz-ai-jobs-menu"><div className="quiz-ai-jobs-list">
       {jobs.map(job => {
         const finishedAt = job.status === "completed" && job.finishedAt && Number.isFinite(Date.parse(job.finishedAt))

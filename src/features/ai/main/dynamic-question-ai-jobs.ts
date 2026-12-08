@@ -1,4 +1,5 @@
 import { fixStaticQuestionImages } from "./fix-static-question-images.js";
+import { normalizeOtherChoiceAnswer } from "../../quiz-editor/domain/question-other-choice.js";
 import { reviewedQuestionReferences } from "./reviewed-question-references.js";
 import { completeAiImageDimensions, completeAiSiblingChoiceDimensions, questionImageFilenames } from "../domain/ai-image-dimensions.js";
 import { setStaticAnswer } from "../domain/set-static-answer.js";
@@ -27,7 +28,7 @@ import { pdfImportSteps, trackPdfImport } from "./pdf-import-progress.js";
 import { imageAssetPath } from "../../../shared/domain/image-asset-reference.js";
 import { inlineImageAssetReferences } from "../../../shared/domain/inline-image-asset.js";
 import { v2StaticQuestionEditRoute } from "../../v2/domain/v2-static-question-route.js";
-import { contentTopicsRoot, withContentDataset } from "../../topics/repository/content-source.js";
+import { contentTopicsRoot, groupedContentV3TopicId, withContentDataset, withGroupedContentV3 } from "../../topics/repository/content-source.js";
 import { contentTopicDirectory, markContentV2QuizDeprecated } from "../../topics/repository/content-v2-repository.js";
 import { resolveQuizSourcePdfPath } from "../../topics/main/pdf-source-extraction.js";
 import { parsePdfQuizCreateInput } from "../domain/pdf-quiz-create-input.js";
@@ -304,7 +305,7 @@ export class DynamicQuestionAiJobManager {
 
   async clearFinished() {
     await this.ensureLoaded();
-    this.jobs = this.jobs.filter((job) => ["queued", "running", "paused"].includes(job.status) || job.draftStatus === "pending");
+    this.jobs = this.jobs.filter((job) => ["queued", "running", "paused"].includes(job.status));
     await this.persist();
     return this.snapshot();
   }
@@ -363,14 +364,19 @@ export class DynamicQuestionAiJobManager {
         return;
       }
       if (input.operation === "pdf-create") {
-        const match = /^\/v2\/topics\/content-v3\/([a-z][a-z0-9_-]*)\/quizzes\/([a-z][a-z0-9_-]*)$/.exec(input.route);
+        const match = /^\/v2\/topics\/content-v3\/(.+)\/quizzes\/([a-z][a-z0-9_-]*)$/.exec(input.route);
         if (!match || !this.repositoryRoot) throw new Error("The destination quiz route is invalid.");
         const created = parsePdfQuizCreateInput(input.context);
         if (created.quizId !== match[2]) throw new Error("The destination quiz ID does not match its route.");
-        const result = await createV3QuizFromPdf(
-          await this.repositoryRoot(), match[1], created, job.id, createCodex(),
-          () => job.status !== "running", progress!,
-        );
+        const root = await this.repositoryRoot();
+        const result = await withGroupedContentV3(root, async () => {
+          const topicId = groupedContentV3TopicId(match[1]);
+          if (!topicId) throw new Error("The destination topic could not be found.");
+          return createV3QuizFromPdf(
+            root, topicId, created, job.id, createCodex(),
+            () => job.status !== "running", progress!,
+          );
+        });
         job.resultRoute = result.route;
         job.status = "completed";
         return;
@@ -510,6 +516,7 @@ export class DynamicQuestionAiJobManager {
         const validation = await this.validatePreview({
           record: {
             ...input.question,
+            answer: normalizeOtherChoiceAnswer(input.question.answer),
             authoringMode: "advanced-dynamic",
             advancedDynamic: candidateDynamic,
           } as ContestQuizQuestionRecord,
@@ -518,6 +525,10 @@ export class DynamicQuestionAiJobManager {
             : "",
         });
         if (validation.status === "error") {
+          const mismatchOnly = validation.diagnostics.every(message =>
+            message.startsWith("Original parameters:") && message.includes("did not reproduce the static question"));
+          if (mismatchOnly) job.previewConflicts = validation.diagnostics;
+          else
           throw new Error(
             `Generated dynamic question failed validation: ${validation.diagnostics.join(" ")}`,
           );

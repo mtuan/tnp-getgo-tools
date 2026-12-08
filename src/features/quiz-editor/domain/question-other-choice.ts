@@ -4,6 +4,7 @@ type ChoiceAnswer = Record<string, unknown> & {
 };
 
 const catchAllChoicePatterns = [
+  /^more than \d+$/,
   /\bnone of (?:the above|these)\b/,
   /\ball of (?:the above|these)\b/,
   /\bneither of (?:the above|these)\b/,
@@ -60,14 +61,16 @@ export function detectOtherChoiceKey(answer: ChoiceAnswer): string | undefined {
   return currentKey;
 }
 
-export function normalizeOtherChoiceAnswer<T extends ChoiceAnswer>(answer: T): T {
-  const detectedKey = detectOtherChoiceKey(answer);
-  const currentKey = typeof answer.otherChoiceKey === "string" ? answer.otherChoiceKey : undefined;
+export function normalizeOtherChoiceAnswer<T>(answer: T): T {
+  if (!answer || typeof answer !== "object" || Array.isArray(answer)) return answer;
+  const choice = answer as ChoiceAnswer;
+  const detectedKey = detectOtherChoiceKey(choice);
+  const currentKey = typeof choice.otherChoiceKey === "string" ? choice.otherChoiceKey : undefined;
   if (detectedKey === currentKey) return answer;
-  const normalized = { ...answer };
+  const normalized = { ...choice };
   if (detectedKey) normalized.otherChoiceKey = detectedKey;
   else delete normalized.otherChoiceKey;
-  return normalized;
+  return normalized as T;
 }
 
 export function normalizeGeneratedOtherChoice<

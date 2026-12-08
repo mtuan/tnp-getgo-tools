@@ -117,6 +117,9 @@ test("v3 browser back synchronizes manager state before route effects can restor
   const manager = readFileSync(new URL("../src/features/topics/pages/QuizManager.tsx", import.meta.url), "utf8");
   assert.match(manager, /incoming\?\.page\.kind === "contests"[\s\S]*setPage\(incoming\.page\);[\s\S]*return;/);
   assert.match(manager, /incoming\?\.page\.kind === "contest"[\s\S]*page\.contest !== incoming\.page\.contest/);
+  assert.match(manager, /incoming\?\.page\.kind === "quiz"[\s\S]*page\.quiz\.key !== incoming\.page\.quiz\.key[\s\S]*setPage\(incoming\.page\);[\s\S]*return;/);
+  assert.match(manager, /setReviewQuestionInRoute\(Boolean\(incoming\.reviewQuestionNo\)\);[\s\S]*return;/);
+  assert.match(manager, /singleQuestionTab\s*&& reviewQuestionInRoute \? questionRecords\[compareQuestionIndex\]\?\.question_no/);
 });
 
 test("topic hydration rejects an overview response before it can replace one V3 topic", () => {
@@ -196,6 +199,7 @@ test("v2 topics owns its landing route and detailed workspace", () => {
   const inlinePreview = readFileSync(new URL("../src/features/topics/pages/quiz-manager/QuestionInlinePreviewEditor.tsx", import.meta.url), "utf8");
   const manager = readFileSync(new URL("../src/features/topics/pages/QuizManager.tsx", import.meta.url), "utf8");
   const quizPage = readFileSync(new URL("../src/features/topics/pages/quiz-manager/QuizPage.tsx", import.meta.url), "utf8");
+  const dialog = readFileSync(new URL("../src/features/topics/components/V3TopicMoveDialog.tsx", import.meta.url), "utf8");
   const editorTabs = readFileSync(new URL("../src/features/quiz-editor/components/QuestionEditorTabs.tsx", import.meta.url), "utf8");
   const advancedEditor = readFileSync(new URL("../src/features/quiz-editor/components/AdvancedQuestionEditor.tsx", import.meta.url), "utf8");
   const dynamicQuestionAi = readFileSync(new URL("../src/features/quiz-editor/components/DynamicQuestionAi.tsx", import.meta.url), "utf8");
@@ -389,8 +393,10 @@ test("v2 topics owns its landing route and detailed workspace", () => {
   assert.match(app, /v2DynamicQuestionEdit[\s\S]*<V2DynamicQuestionEditPage/);
   assert.match(app, /<RouteHeaderPortalProvider[\s\S]*enabled=\{isV2Route\}/);
   assert.match(app, /<div className="v2-route-header-slot" ref=\{setRouteHeaderTarget\} \/>/);
-  assert.match(app, /disabled=\{routeHistory\.current\.length === 0\}/);
-  assert.match(app, /onClick=\{goBack\}/);
+  assert.match(app, /routeHistory\.current = \[\];[\s\S]*historyCleared: true/);
+  assert.match(app, /disabled=\{routeHistory\.current\.length === 0 && !canNavigateBack && !parentRouteFor\(currentRoute\)\}/);
+  assert.match(app, /if \(routeHistory\.current\.length > 0\)[\s\S]*goBack\(\);[\s\S]*quizBackAction\.current\?\.\(\)/);
+  assert.match(app, /onClick=\{handleBack\}/);
   assert.match(app, /isCanonicalV2QuestionDetailRedirect\(currentRoute, nextRoute\)/);
   assert.match(manager, /&question=\$\{encodeURIComponent\(String\(reviewQuestion\)\)\}/);
   assert.match(manager, /\$\{encodeURIComponent\(reviewQuestionRouteId\)\}/);
@@ -553,6 +559,90 @@ test("v3 quiz review links distinguish static and dynamic tabs and keep old link
     assert.equal(result.reviewQuestionNo, "16");
     assert.equal(result.standaloneReview, false);
   }
+});
+
+test("v3 competition quizzes expose review tabs without questions or source bundle tabs", () => {
+  const overview = readFileSync(new URL("../src/features/topics/pages/quiz-manager/QuizOverviewPage.tsx", import.meta.url), "utf8");
+  assert.match(overview, /\(!isV3 && quiz\.type === "contest"\) \|\| quiz\.type === "pronunciation"/);
+  assert.doesNotMatch(overview, /id: "source"/);
+  assert.doesNotMatch(overview, /QuizSourceBundleTab/);
+});
+
+test("v3 folder headers omit legacy search, grade, and more controls", () => {
+  const page = readFileSync(new URL("../src/features/topics/pages/quiz-manager/ManagerPage.tsx", import.meta.url), "utf8");
+  assert.match(page, /\{!isV3 && \(!isContest \|\| contestTab === "quizzes"\) && <ManagerHeaderControls/);
+});
+
+test("v3 folder headers expose topic creation and PDF quiz import actions", () => {
+  const source = readFileSync(new URL("../src/features/topics/pages/quiz-manager/ManagerPage.tsx", import.meta.url), "utf8");
+  assert.match(source, /folderCopy\.createTopic/);
+  assert.match(source, /folderCopy\.importQuiz/);
+  assert.match(source, /setContestDialog\("create"\)/);
+  assert.match(source, /setQuizDialog\("pdf-create"\)/);
+  assert.match(source, /window\.getgo\.createContentV3Topic\(currentV3Path, topic\)/);
+});
+
+test("v3 folder headers use the shared folder action menu", () => {
+  const source = readFileSync(new URL("../src/features/topics/pages/quiz-manager/ManagerPage.tsx", import.meta.url), "utf8");
+  const manager = readFileSync(new URL("../src/features/topics/pages/QuizManager.tsx", import.meta.url), "utf8");
+  assert.match(source, /<ActionMenu iconButton[\s\S]*label=\{folderCopy\.folderActions\}/);
+  assert.match(source, /window\.getgo\.showContentV3Folder\(currentV3Path\)/);
+  assert.match(source, /folderCopy\.moveToAnotherFolder/);
+  assert.match(source, /disabled: !currentV3Path/);
+  assert.match(source, /<V3TopicMoveDialog/);
+  assert.match(source, /folderCopy\.editInfo[\s\S]*setFolderInfoDialogOpen\(true\)/);
+  assert.match(source, /<V3FolderInfoDialog/);
+  assert.match(source, /saveContentV3FolderInfo\(currentV3Path, input\)/);
+  assert.match(manager, /renderManagerPage\(\{[\s\S]*moveTopicDialogOpen,[\s\S]*setMoveTopicDialogOpen,/);
+});
+
+test("v3 quiz pages expose the containing topic move workflow", () => {
+  const overview = readFileSync(new URL("../src/features/topics/pages/quiz-manager/QuizOverviewPage.tsx", import.meta.url), "utf8");
+  const managerPage = readFileSync(new URL("../src/features/topics/pages/quiz-manager/ManagerPage.tsx", import.meta.url), "utf8");
+  const manager = readFileSync(new URL("../src/features/topics/pages/QuizManager.tsx", import.meta.url), "utf8");
+  const quizPage = readFileSync(new URL("../src/features/topics/pages/quiz-manager/QuizPage.tsx", import.meta.url), "utf8");
+  const dialog = readFileSync(new URL("../src/features/topics/components/V3TopicMoveDialog.tsx", import.meta.url), "utf8");
+  const ipc = readFileSync(new URL("../src/features/topics/main/content-v2-crud-ipc.ts", import.meta.url), "utf8");
+  const tree = readFileSync(new URL("../src/shared/ui/TreeView.tsx", import.meta.url), "utf8");
+  assert.match(overview, /label=\{folderCopy\.folderActions\}/);
+  assert.match(overview, /folderCopy\.openFolder/);
+  assert.match(overview, /folderCopy\.moveToAnotherFolder/);
+  assert.match(overview, /setMoveTopicDialogOpen\(true\)/);
+  assert.match(overview, /listContentV3FolderChildren\(path\)/);
+  assert.match(overview, /itemType="quiz"/);
+  assert.match(overview, /folderCopy\.editInfo[\s\S]*setQuizDialog\(quiz\)/);
+  assert.match(overview, /<QuizCrudDialog quiz=\{quiz\} contest=\{quizContest\}/);
+  assert.match(overview, /managerApi\.updateQuiz\(quiz\.manifestPath, input\)/);
+  assert.match(manager, /renderQuizPage\(\{[\s\S]*quizDialog,[\s\S]*setQuizDialog,/);
+  assert.match(quizPage, /renderQuizOverview\(\{[\s\S]*quizDialog,[\s\S]*setQuizDialog,/);
+  assert.match(overview, /window\.getgo\.moveContentV3Quiz\(currentPath, quiz\.id, destinationPath\)/);
+  assert.doesNotMatch(overview, /window\.getgo\.moveContentV3Topic\(currentPath, destinationPath\)/);
+  assert.match(overview, /destinationTopic[\s\S]*movedQuiz[\s\S]*setPage\(\{ kind: "quiz", quiz: movedQuiz \}\)/);
+  assert.match(managerPage, /setPage\(\{ kind: "contest", contest: page\.contest \}\)/);
+  assert.match(manager, /incoming\.page\.quiz\.manifestPath !== page\.quiz\.manifestPath[\s\S]*setPage\(incoming\.page\)/);
+  assert.match(quizPage, /renderQuizOverview\(\{[\s\S]*moveTopicDialogOpen,[\s\S]*setMoveTopicDialogOpen,/);
+  assert.match(dialog, /item\.path !== currentPath && !item\.path\.startsWith\(`\$\{currentPath\}\//);
+  assert.match(ipc, /destinationParent\.startsWith\(`\$\{source\}\$\{path\.sep\}`\)/);
+  assert.match(ipc, /contentV3FolderKind\(source\)/);
+  assert.match(ipc, /contentV3FolderKind\(destinationParent\)/);
+  assert.match(ipc, /await fs\.rename\(source, destination\)/);
+  assert.match(dialog, /<ui\.TreeView[\s\S]*selectBranches/);
+  assert.match(dialog, /<ui\.PageLoading label=\{copy\.loadingFolders\}/);
+  assert.match(dialog, /defaultExpandedIds=\{\["__root__"\]\}/);
+  assert.match(dialog, /onExpand=\{id => load/);
+  assert.match(dialog, /leadingAction=\{<ui\.Button[\s\S]*copy\.newFolder/);
+  assert.match(tree, /onExpand\?\.\(item\.id\)/);
+  assert.doesNotMatch(dialog, /Search folders|searchFolders|<ui\.Input/);
+  assert.doesNotMatch(dialog, /type: "select"/);
+});
+
+test("page loading fills its route container without adding viewport overflow", () => {
+  const styles = readFileSync(new URL("../src/renderer/styles.css", import.meta.url), "utf8");
+  const loadingRule = styles.match(/\.ui-page-loading\s*\{([\s\S]*?)\}/)?.[1] ?? "";
+  assert.match(loadingRule, /height:\s*100%/);
+  assert.match(loadingRule, /min-height:\s*0/);
+  assert.doesNotMatch(loadingRule, /100vh|100dvh/);
+  assert.match(styles, /\.page-transition:has\(> \.ui-page-loading\)\s*\{\s*display:\s*grid/);
 });
 
 test("dynamic question AI inputs do not take focus automatically", () => {

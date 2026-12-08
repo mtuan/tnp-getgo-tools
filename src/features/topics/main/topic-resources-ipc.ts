@@ -239,9 +239,10 @@ ipcMain.handle("content-v2:sync-preview:load", async () => {
     },
   };
 });
-ipcMain.handle("content-v2:topic:load", async (_event, topicId: unknown) => {
+ipcMain.handle("content-v2:topic:load", async (_event, topicId: unknown, dataset: unknown) => {
   if (typeof topicId !== "string") throw new Error("Invalid topic ID.");
-  return loadContentV2Topic(await repositoryRoot(), topicId);
+  const root = await repositoryRoot();
+  return withContentDataset(root, dataset, () => loadContentV2Topic(root, topicId));
 });
 ipcMain.handle(
   "content-v2:quiz:load",

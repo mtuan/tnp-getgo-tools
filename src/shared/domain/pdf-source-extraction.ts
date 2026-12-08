@@ -18,16 +18,20 @@ export interface QuizSourceExtraction {
 
 declare module "./models.js" {
   interface DesktopApi {
+    listQuizPickerAssets(manifestPath: string): Promise<QuizSourceExtractImage[]>;
+    copyQuizPickerAsset(sourceManifest: string, destinationManifest: string, reference: string): Promise<{ reference: string; preview: string }>;
     ensureQuizSourceExtraction(manifestPath: string): Promise<QuizSourceExtraction>;
     readQuizSourceExtractImage(manifestPath: string, asset: string): Promise<string>;
     replaceQuizAssetFromSourceExtract(
       manifestPath: string,
       targetReference: string,
       asset: string,
+      sourceManifestPath?: string,
     ): Promise<{ preview: string }>;
     addQuizAssetFromSourceExtract(
       manifestPath: string,
       asset: string,
+      sourceManifestPath?: string,
     ): Promise<{ reference: string; preview: string }>;
   }
 }

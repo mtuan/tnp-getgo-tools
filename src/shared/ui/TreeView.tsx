@@ -7,6 +7,8 @@ export interface TreeViewItem {
   kind?: "collection" | "document" | "folder" | "file";
   meta?: string;
   children?: TreeViewItem[];
+  hasChildren?: boolean;
+  selectable?: boolean;
 }
 
 interface Props {
@@ -15,10 +17,14 @@ interface Props {
   selectedId: string | null;
   onSelect(id: string): void;
   selectBranches?: boolean;
+  defaultExpandedIds?: string[];
+  onExpand?(id: string): void | Promise<void>;
 }
 
-export function TreeView({ ariaLabel, items, selectedId, onSelect, selectBranches = false }: Props) {
+export function TreeView({ ariaLabel, items, selectedId, onSelect, selectBranches = false, defaultExpandedIds, onExpand }: Props) {
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
+  const [expandedOnly, setExpandedOnly] = useState<Set<string>>(() => new Set(defaultExpandedIds ?? []));
+  const explicitExpansion = defaultExpandedIds !== undefined;
   const moveFocus = (
     event: KeyboardEvent<HTMLButtonElement>,
     offset: number | "first" | "last",
@@ -39,8 +45,8 @@ export function TreeView({ ariaLabel, items, selectedId, onSelect, selectBranche
   const renderItems = (nodes: TreeViewItem[], depth: number) => (
     <ul className="ui-tree-group" role={depth ? "group" : "tree"} aria-label={depth ? undefined : ariaLabel}>
       {nodes.map((item) => {
-        const branch = Boolean(item.children?.length);
-        const expanded = branch && !collapsed.has(item.id);
+        const branch = Boolean(item.hasChildren || item.children?.length);
+        const expanded = branch && (explicitExpansion ? expandedOnly.has(item.id) : !collapsed.has(item.id));
         const ItemIcon = item.kind === "document" ? FileText : item.kind === "file" ? File : Folder;
         return (
           <li key={item.id} role="none">
@@ -49,17 +55,25 @@ export function TreeView({ ariaLabel, items, selectedId, onSelect, selectBranche
               role="treeitem"
               aria-expanded={branch ? expanded : undefined}
               aria-selected={selectedId === item.id}
+              aria-disabled={item.selectable === false || undefined}
               className={selectedId === item.id ? "selected" : ""}
               style={{ paddingInlineStart: 10 + depth * 18 }}
               onClick={() => {
-                if (branch)
-                  setCollapsed((current) => {
+                if (branch) {
+                  if (!expanded) void onExpand?.(item.id);
+                  if (explicitExpansion) setExpandedOnly(current => {
+                    const next = new Set(current);
+                    if (expanded) next.delete(item.id); else next.add(item.id);
+                    return next;
+                  });
+                  else setCollapsed((current) => {
                     const next = new Set(current);
                     if (expanded) next.add(item.id);
                     else next.delete(item.id);
                     return next;
                   });
-                if (!branch || selectBranches) onSelect(item.id);
+                }
+                if (item.selectable !== false && (!branch || selectBranches)) onSelect(item.id);
               }}
               onKeyDown={(event) => {
                 if (event.key === "ArrowDown") moveFocus(event, 1);
@@ -68,14 +82,19 @@ export function TreeView({ ariaLabel, items, selectedId, onSelect, selectBranche
                 else if (event.key === "End") moveFocus(event, "last");
                 else if (event.key === "ArrowRight" && branch && !expanded) {
                   event.preventDefault();
-                  setCollapsed((current) => {
+                  void onExpand?.(item.id);
+                  if (explicitExpansion) setExpandedOnly(current => new Set([...current, item.id]));
+                  else setCollapsed((current) => {
                     const next = new Set(current);
                     next.delete(item.id);
                     return next;
                   });
                 } else if (event.key === "ArrowLeft" && branch && expanded) {
                   event.preventDefault();
-                  setCollapsed((current) => new Set([...current, item.id]));
+                  if (explicitExpansion) setExpandedOnly(current => {
+                    const next = new Set(current); next.delete(item.id); return next;
+                  });
+                  else setCollapsed((current) => new Set([...current, item.id]));
                 }
               }}
             >

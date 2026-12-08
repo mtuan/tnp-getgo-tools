@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { useLayoutEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { createPortal } from "react-dom";
 
 interface PopoverTriggerProps {
@@ -30,7 +30,7 @@ export function Popover({ label, trigger, children, className = "", width = 300 
     if (restoreFocus) window.requestAnimationFrame(() => triggerRef.current?.focus());
   };
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return;
     const place = () => {
       const rect = triggerRef.current?.getBoundingClientRect();
@@ -47,7 +47,7 @@ export function Popover({ label, trigger, children, className = "", width = 300 
       if (!triggerRef.current?.contains(event.target as Node) && !contentRef.current?.contains(event.target as Node)) close();
     };
     place();
-    window.requestAnimationFrame(() => {
+    const focusFrame = window.requestAnimationFrame(() => {
       const content = contentRef.current;
       if (!content || content.contains(document.activeElement)) return;
       const control = content.querySelector<HTMLElement>(
@@ -59,6 +59,7 @@ export function Popover({ label, trigger, children, className = "", width = 300 
     window.addEventListener("resize", place);
     document.addEventListener("scroll", place, true);
     return () => {
+      window.cancelAnimationFrame(focusFrame);
       document.removeEventListener("mousedown", closeOutside);
       window.removeEventListener("resize", place);
       document.removeEventListener("scroll", place, true);
