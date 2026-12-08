@@ -1,11 +1,17 @@
 import path from "node:path";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { readdir } from "node:fs/promises";
+import { discoverContentV3Folders, type ContentV3FolderIndex } from "./content-v3-folder-discovery.js";
 
-const groupedTopics = new AsyncLocalStorage<Map<string, string>>();
+const groupedFolders = new AsyncLocalStorage<ContentV3FolderIndex>();
 
 export function groupedContentTopics() {
-  return groupedTopics.getStore();
+  const index = groupedFolders.getStore();
+  return index ? new Map([...index.topics].map(([id, node]) => [id, node.directory])) : undefined;
+}
+
+export function groupedContentV3Folders() {
+  return groupedFolders.getStore();
 }
 
 export function withContentDataset<T>(repositoryPath: string, dataset: unknown, operation: () => Promise<T>): Promise<T> {
@@ -16,26 +22,8 @@ export function withContentDataset<T>(repositoryPath: string, dataset: unknown, 
 
 export async function withGroupedContentV3<T>(repositoryPath: string, operation: () => Promise<T>): Promise<T> {
   const root = path.join(repositoryPath, "content-v3");
-  const readDirectories = async (directory: string) => (await readdir(directory, { withFileTypes: true }).catch(error => {
-    if (error.code === "ENOENT") return [];
-    throw error;
-  })).filter(entry => entry.isDirectory()).map(entry => entry.name);
-  const topics = new Map<string, string>();
-  for (const family of await readDirectories(root)) {
-    if (!/^[A-Z][A-Z0-9_-]*$/.test(family) && family !== "topics") continue;
-    const familyPath = path.join(root, family);
-    const candidates = [familyPath, ...(family === "topics"
-      ? (await readDirectories(familyPath)).filter(name => /^[A-Z][A-Z0-9_-]*$/.test(name)).map(name => path.join(familyPath, name))
-      : [])];
-    for (const parent of candidates) {
-      for (const id of await readDirectories(parent)) {
-        if (!/^[a-z][a-z0-9_-]*$/.test(id)) continue;
-        if (topics.has(id)) throw new Error(`Duplicate v3 topic: ${id}.`);
-        topics.set(id, path.join(parent, id));
-      }
-    }
-  }
-  return groupedTopics.run(topics, operation);
+  await readdir(root).catch(error => { if (error.code !== "ENOENT") throw error; });
+  return groupedFolders.run(await discoverContentV3Folders(root), operation);
 }
 
 export type GetGoContentSource = "content" | "content-v2";

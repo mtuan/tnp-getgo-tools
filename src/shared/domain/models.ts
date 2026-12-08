@@ -100,8 +100,23 @@ export interface RepositoryViewData {
   contentV2: ContentV2Snapshot;
 }
 
+export interface ContentV3FolderMigrationPlan {
+  required: boolean;
+  topicCount: number;
+  quizCount: number;
+  bundleCount: number;
+  actions: string[];
+}
+
+export interface ContentV3FolderMigrationResult extends ContentV3FolderMigrationPlan {
+  backupPath: string;
+  completedAt: string;
+}
+
 export interface ContentV2TopicSummary {
   id: string;
+  parentTopicId?: string;
+  folderConfiguration?: Record<string, unknown>;
   contestId?: string;
   src?: string;
   type: "competition" | "kid-learning";
@@ -1062,6 +1077,8 @@ export interface FirebaseCliAccessSnapshot {
 }
 
 export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDesktopApi, ScreenshotManagerDesktopApi, DesignProjectsDesktopApi, AmcImportDesktopApi, PdfSourceBundleDesktopApi {
+  previewContentV3FolderMigration(): Promise<ContentV3FolderMigrationPlan>;
+  migrateContentV3FolderStructure(): Promise<ContentV3FolderMigrationResult>;
   restartApp(): Promise<void>;
   getAppearance(): Promise<{ source: "system" | "light" | "dark"; dark: boolean }>;
   setAppearance(source: "system" | "light" | "dark"): Promise<{ source: "system" | "light" | "dark"; dark: boolean }>;

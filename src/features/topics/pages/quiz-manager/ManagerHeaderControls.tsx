@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CheckCheck, ExternalLink, Eye, EyeOff, ListOrdered, Plus, RefreshCw, Rows3, ShieldCheck, Sparkles, X } from "lucide-react";
+import { CheckCheck, ExternalLink, Eye, EyeOff, FolderTree, ListOrdered, Plus, RefreshCw, Rows3, ShieldCheck, Sparkles, X } from "lucide-react";
 import type { BackgroundJob, MarketplaceStateUpdateResult, MarketplaceSyncJobItem, RepositoryViewData } from "../../../../shared/domain/models";
 import { marketplaceTopicState, type MarketplaceTopicState } from "../../../../features/topics/domain/marketplace-topic-state";
 import * as ui from "../../../../shared/ui";
@@ -11,6 +11,7 @@ import { ManagerSearchInput } from "./ManagerSearchInput";
 import { useAuth } from "../../../authentication/components/AuthContext";
 import { MarketplaceAccessManager } from "../../components/MarketplaceAccessManager";
 import { isActiveMarketplaceSyncJob } from "../../domain/marketplace-sync-job";
+import { ContentV3FolderMigrationDialog } from "../../components/ContentV3FolderMigrationDialog";
 
 type Context = Record<string, any> & { snapshot: RepositoryViewData };
 
@@ -105,6 +106,7 @@ export function ManagerHeaderControls(context: Context) {
   const [accessManagerOpen, setAccessManagerOpen] = useState(false);
   const [accessManagerBusy, setAccessManagerBusy] = useState(false);
   const [accessManagerError, setAccessManagerError] = useState<string | null>(null);
+  const [folderMigrationOpen, setFolderMigrationOpen] = useState(false);
   const openSyncPreview = async () => {
     setSyncPreview(null);
     setSyncPreviewError(null);
@@ -299,6 +301,7 @@ export function ManagerHeaderControls(context: Context) {
     toast.show({ title: migrationCopy.queued });
   });
   const items: ui.ActionMenuItem[] = [
+    ...(context.dataset === "v3" && !isContest ? [{ id: "migrate-v3-folders", label: (locale === "vi" ? vi : en).contentV3Folders.menu, icon: FolderTree, onSelect: () => setFolderMigrationOpen(true) }] : []),
     ...(context.version === "v2" ? [
       { id: "migrate-all-v3", label: filteredTopicIds ? migrationCopy.filtered : migrationCopy.all,
         icon: RefreshCw, disabled: filteredTopicIds?.length === 0,
@@ -345,10 +348,17 @@ export function ManagerHeaderControls(context: Context) {
         onClick={clearTopicFilters}
       >{copy.filters.clear}</ui.Button>}
     </ui.ControlGroup>
+    {folderMigrationOpen && <ContentV3FolderMigrationDialog locale={locale} onClose={() => setFolderMigrationOpen(false)} onCompleted={async result => {
+      const next = await window.getgo.loadContentV2Route(undefined, "v3");
+      onSnapshotChange({ ...snapshot, loadedAt: next.loadedAt, contentV2: next.content });
+      setFolderMigrationOpen(false);
+      const migrationText = (locale === "vi" ? vi : en).contentV3Folders;
+      toast.show({ title: migrationText.completed, description: migrationText.completedDescription.replace("{backup}", result.backupPath), variant: "success" });
+    }} />}
     {headerStateControl}
     {context.dataset === "v3" && isContest && <ui.Button variant="solid" color="primary" icon={<Plus size={16} />}
       disabled={Boolean(buttonAction)} onClick={() => setQuizDialog("pdf-create")}>{createCopy.action}</ui.Button>}
-    {context.dataset !== "v3" && <ui.ActionMenu label="More" disabled={Boolean(buttonAction)} items={items} />}
+    {(context.dataset !== "v3" || !isContest) && <ui.ActionMenu label="More" disabled={Boolean(buttonAction)} items={items} />}
     {syncPreviewOpen && <MarketplaceSyncDrawer
       topics={syncPreview?.topics ?? []}
       quizzes={syncPreview?.quizzes ?? []}

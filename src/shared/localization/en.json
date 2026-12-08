@@ -5,7 +5,17 @@
     "topics": "Topics",
     "empty": "No V3 topics yet.",
     "other": "Other topics",
-    "topicCount": "Topics in this folder ({count})"
+    "topicCount": "Topics in this folder ({count})",
+    "menu": "Migrate V3 folders",
+    "title": "Migrate V3 folder structure",
+    "loading": "Checking V3 folders",
+    "summary": "This will convert {topics} topics, {quizzes} quizzes, and {bundles} source bundles.",
+    "current": "The V3 workspace already uses the recursive folder structure.",
+    "backup": "A complete backup is created before the migrated workspace replaces the current one.",
+    "cancel": "Cancel",
+    "run": "Migrate folders",
+    "completed": "V3 folders migrated",
+    "completedDescription": "The recursive folder structure is active. Backup: {backup}"
   },
   "contentV3Migration": {
     "workspaceUnavailable": "V3 requires a restart of GetGo Tools. If a migration is running, let it finish first.",

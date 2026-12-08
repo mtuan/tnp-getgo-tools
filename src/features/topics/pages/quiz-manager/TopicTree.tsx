@@ -65,36 +65,37 @@ isContest,
                     >;
                   }
                 | { kind: "quiz"; quiz: QuizSummary };
-              const rows: TreeDataRow<TopicTreeRow>[] = visibleContests.flatMap(
-                (contest) => {
+              const rowForTopic = (contest: (typeof visibleContests)[number]): TreeDataRow<TopicTreeRow> | undefined => {
                   const summary = snapshot.contentV2.topics.find(
                     (topic) => topic.id === contest.id,
                   );
-                  return summary
-                    ? [
-                        {
+                  if (!summary) return undefined;
+                  const childTopics = visibleContests
+                    .filter(candidate => snapshot.contentV2.topics.find(topic => topic.id === candidate.id)?.parentTopicId === contest.id)
+                    .map(rowForTopic)
+                    .filter((row): row is TreeDataRow<TopicTreeRow> => Boolean(row));
+                  const quizRows = orderByRecent(
+                    snapshot.quizzes.filter(quiz => quiz.contest === contest.id),
+                    recentActivity.quizzes,
+                    quiz => quizActivityKey(quiz.contest, quiz.id),
+                  ).map(quiz => ({ row: { kind: "quiz" as const, quiz } }));
+                  const hasChildren = childTopics.length > 0 || summary.quizCount > 0;
+                  return {
                           row: { kind: "topic" as const, contest, summary },
-                          hasChildren: summary.quizCount > 0,
-                          ...(topicsView === "tree" && treeTopicQuizzes[contest.id]
-                            ? {
-                                children: orderByRecent(
-                                  snapshot.quizzes.filter(
-                                    (quiz) => quiz.contest === contest.id,
-                                  ),
-                                  recentActivity.quizzes,
-                                  (quiz) => quizActivityKey(quiz.contest, quiz.id),
-                                ).map(
-                                  (quiz) => ({
-                                    row: { kind: "quiz" as const, quiz },
-                                  }),
-                                ),
-                              }
+                          hasChildren,
+                          ...(topicsView === "tree" && (childTopics.length > 0 || treeTopicQuizzes[contest.id])
+                            ? { children: [...childTopics, ...quizRows] }
                             : {}),
-                        },
-                      ]
-                    : [];
-                },
-              );
+                  };
+              };
+              const visibleTopicIds = new Set(visibleContests.map(topic => topic.id));
+              const rows: TreeDataRow<TopicTreeRow>[] = visibleContests
+                .filter(contest => {
+                  const parent = snapshot.contentV2.topics.find(topic => topic.id === contest.id)?.parentTopicId;
+                  return !parent || !visibleTopicIds.has(parent);
+                })
+                .map(rowForTopic)
+                .filter((row): row is TreeDataRow<TopicTreeRow> => Boolean(row));
               const stageCounts = (row: TopicTreeRow, stage: "static" | "dynamic") => {
                 const topicId = row.kind === "topic" ? row.summary.id : row.quiz.contest;
                 return snapshot.contentV2.quizzes.reduce((counts, quiz) => {

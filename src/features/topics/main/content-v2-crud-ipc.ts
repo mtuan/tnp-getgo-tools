@@ -1,7 +1,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { shell, type IpcMain } from "electron";
+import { app, shell, type IpcMain } from "electron";
 import {
   loadContentV2Quiz,
   loadContentV2Topic,
@@ -17,6 +17,7 @@ import { contentTopicsRoot, withContentDataset } from "../repository/content-sou
 import { stripQuestionAssetDimensions } from "../../../shared/domain/image-asset-reference.js";
 import { addQuizAssetFromSourceExtract, ensureQuizSourceExtraction, readQuizSourceExtractImage, replaceQuizAssetFromSourceExtract, resolveQuizSourcePdfPath } from "./pdf-source-extraction.js";
 import { ensurePdfSourceBundleTopic, loadPdfSourceBundle } from "./pdf-source-bundle.js";
+import { migrateContentV3FolderStructure, planContentV3FolderMigration } from "./content-v3-folder-migration.js";
 
 interface Dependencies { repositoryRoot(): Promise<string> }
 const idPattern = /^[a-z][a-z0-9_-]*$/;
@@ -29,6 +30,12 @@ function validId(value: unknown, label: string): string {
 export function registerContentV2CrudIpc(ipcMain: IpcMain, { repositoryRoot }: Dependencies): void {
   const sourcePdfPath = (manifestPathValue: unknown) =>
     repositoryRoot().then((root) => resolveQuizSourcePdfPath(root, manifestPathValue));
+
+  ipcMain.handle("content-v3:folders:migration:preview", async () =>
+    planContentV3FolderMigration(await repositoryRoot()));
+
+  ipcMain.handle("content-v3:folders:migration:run", async () =>
+    migrateContentV3FolderStructure(await repositoryRoot(), path.join(app.getPath("userData"), "backups")));
 
   ipcMain.handle("content-v2:source:open", async (_event, srcValue: unknown, ownerPathValue: unknown) => {
     if (typeof srcValue !== "string" || !srcValue.trim() || srcValue.length > 8192)

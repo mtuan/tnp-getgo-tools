@@ -1,6 +1,6 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import { contentTopicDirectory } from "../../topics/repository/content-v2-repository.js";
+import { contentQuizDirectory, contentTopicDirectory, contentTopicManifestPath } from "../../topics/repository/content-v2-repository.js";
 import { withGroupedContentV3 } from "../../topics/repository/content-source.js";
 import { parsePdfQuizCreateInput } from "../domain/pdf-quiz-create-input.js";
 import type { CodexCliAiProvider } from "./codex-cli-ai.js";
@@ -28,17 +28,16 @@ export async function createV3QuizFromPdf(
     if (input.sourcePages?.length) await createPdfPageSubset(input.sourcePdfPath, sectionSource, input.sourcePages);
     const result = await withGroupedContentV3(root, async () => {
     const topicDirectory = contentTopicDirectory(root, topicId);
-    const topic = JSON.parse(await fs.readFile(path.join(topicDirectory, "topic.json"), "utf8")) as { grades?: unknown };
-    const quizzesDirectory = path.join(topicDirectory, "quizzes");
-    const destination = path.join(quizzesDirectory, input.quizId);
+    const topicDocument = JSON.parse(await fs.readFile(contentTopicManifestPath(root, topicId), "utf8"));
+    const topic = (topicDocument.type === "topic" ? topicDocument.fields : topicDocument) as { grades?: unknown };
+    const destination = contentQuizDirectory(root, topicId, input.quizId);
     await fs.access(destination).then(
       () => { throw new Error(`Quiz ${input.quizId} already exists.`); },
       error => { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; },
     );
-    await fs.mkdir(quizzesDirectory, { recursive: true });
-    const order = (await fs.readdir(quizzesDirectory, { withFileTypes: true }))
+    const order = [...(await fs.readdir(topicDirectory, { withFileTypes: true }))]
       .filter(entry => entry.isDirectory()).length;
-    return reimportPdfQuiz(root, path.join(topicDirectory, "topic.json"), jobId, codex, cancelled, progress, destination, {
+    return reimportPdfQuiz(root, contentTopicManifestPath(root, topicId), jobId, codex, cancelled, progress, destination, {
       sourcePdfPath: sectionSource,
       topicId,
       resultDataset: "v3",

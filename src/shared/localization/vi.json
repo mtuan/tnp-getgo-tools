@@ -5,7 +5,17 @@
     "topics": "Chủ đề",
     "empty": "Chưa có chủ đề V3.",
     "other": "Chủ đề khác",
-    "topicCount": "Chủ đề trong thư mục này ({count})"
+    "topicCount": "Chủ đề trong thư mục này ({count})",
+    "menu": "Chuyển đổi thư mục V3",
+    "title": "Chuyển đổi cấu trúc thư mục V3",
+    "loading": "Đang kiểm tra thư mục V3",
+    "summary": "Thao tác này sẽ chuyển đổi {topics} chủ đề, {quizzes} bài thi và {bundles} bộ tài liệu nguồn.",
+    "current": "Không gian V3 đã sử dụng cấu trúc thư mục đệ quy.",
+    "backup": "Một bản sao lưu đầy đủ được tạo trước khi không gian đã chuyển đổi thay thế cấu trúc hiện tại.",
+    "cancel": "Hủy",
+    "run": "Chuyển đổi thư mục",
+    "completed": "Đã chuyển đổi thư mục V3",
+    "completedDescription": "Cấu trúc thư mục đệ quy đã hoạt động. Bản sao lưu: {backup}"
   },
   "contentV3Migration": {
     "workspaceUnavailable": "Cần khởi động lại GetGo Tools để mở V3. Nếu đang chuyển dữ liệu, hãy chờ tác vụ hoàn tất.",

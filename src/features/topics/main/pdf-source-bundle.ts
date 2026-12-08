@@ -2,7 +2,8 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import type { PdfSourceBundleSummary } from "../domain/pdf-source-bundle.js";
 import { detectPdfBundleSections, selectPdfBundleSection } from "../../ai/domain/pdf-bundle-sections.js";
-import { withGroupedContentV3, groupedContentTopics } from "../repository/content-source.js";
+import { withGroupedContentV3, groupedContentTopics, groupedContentV3Folders } from "../repository/content-source.js";
+import { folderManifest } from "../domain/content-v3-folder-manifest.js";
 
 const readJson = async (file: string) => JSON.parse(await fs.readFile(file, "utf8")) as Record<string, any>;
 const topicIds = {
@@ -11,12 +12,10 @@ const topicIds = {
 } as const;
 
 function resolveBundleFiles(root: string, manifestPath: unknown) {
-  if (typeof manifestPath !== "string" || !path.isAbsolute(manifestPath) || path.basename(manifestPath) !== "quiz.json")
+  if (typeof manifestPath !== "string" || !path.isAbsolute(manifestPath) || !["quiz.json", "manifest.json"].includes(path.basename(manifestPath)))
     throw new Error("Invalid quiz path.");
   const relative = path.relative(path.resolve(root, "content-v3"), manifestPath);
-  const parts = relative.split(path.sep);
-  if (relative.startsWith("..") || path.isAbsolute(relative) || ![5, 6].includes(parts.length)
-    || parts.at(-3) !== "quizzes" || !/^[a-z][a-z0-9_-]*$/.test(parts.at(-2) ?? ""))
+  if (relative.startsWith("..") || path.isAbsolute(relative))
     throw new Error("Quiz is outside the selected V3 repository.");
   return { manifestPath, sourcePdfPath: path.join(path.dirname(manifestPath), "source.pdf") };
 }
@@ -33,7 +32,7 @@ export async function loadPdfSourceBundle(root: string, manifestPath: unknown): 
   const extractionDirectory = canonical === files.sourcePdfPath ? path.join(quizDirectory, "source-extract") : path.join(path.dirname(canonical), "source-extract");
   const [document, currentQuiz] = await Promise.all([
     readJson(path.join(extractionDirectory, "document.json")),
-    readJson(path.join(quizDirectory, "quiz.json")),
+    readJson(files.manifestPath).then(value => value.type === "quiz" ? value.fields : value),
   ]);
   const sourceSha256 = String(document.source?.sha256 ?? "");
   const sections = detectPdfBundleSections(Array.isArray(document.pages) ? document.pages : []);
@@ -44,14 +43,12 @@ export async function loadPdfSourceBundle(root: string, manifestPath: unknown): 
     const topicBySection = new Map(sections.map(section => [section.id,
       topics.has(topicIds[section.id]) ? topicIds[section.id] : undefined]));
     const links = new Map<string, { topicId: string; quizId: string; title: string }>();
-    for (const [topicId, topicDirectory] of topics) {
-      const quizRoot = path.join(topicDirectory, "quizzes");
-      for (const entry of await fs.readdir(quizRoot, { withFileTypes: true }).catch(() => [])) {
-        if (!entry.isDirectory()) continue;
-        const directory = path.join(quizRoot, entry.name);
+    for (const [key, node] of groupedContentV3Folders()?.quizzes ?? []) {
+        const [topicId] = key.split("/");
+        const directory = node.directory;
         try {
           const [candidate, candidateDocument, candidateBundle] = await Promise.all([
-            readJson(path.join(directory, "quiz.json")),
+            Promise.resolve(node.fields),
             readJson(path.join(directory, "source-extract", "document.json")),
             readJson(path.join(directory, "source-bundle.json")).catch(() => null),
           ]);
@@ -59,7 +56,6 @@ export async function loadPdfSourceBundle(root: string, manifestPath: unknown): 
           const section = selectPdfBundleSection(sections, topicId, String(candidate.grade ?? ""));
           if (section) links.set(section.id, { topicId, quizId: String(candidate.id), title: String(candidate.title ?? candidate.id) });
         } catch { /* A quiz without this source bundle is unrelated. */ }
-      }
     }
     const currentSection = selectPdfBundleSection(sections, String(currentQuiz.topicId ?? ""), String(currentQuiz.grade ?? ""));
     return {
@@ -88,15 +84,21 @@ export async function ensurePdfSourceBundleTopic(root: string, manifestPath: unk
   if (typeof sectionId !== "string" || !(sectionId in topicIds)) throw new Error("Invalid PDF section.");
   const id = sectionId as keyof typeof topicIds;
   const topicId = topicIds[id];
-  const topicDirectory = path.resolve(files.manifestPath, "../../../");
+  return withGroupedContentV3(root, async () => {
+  const quizNode = groupedContentV3Folders()?.quizzes.size
+    ? [...groupedContentV3Folders()!.quizzes.values()].find(node => node.manifestPath === files.manifestPath)
+    : undefined;
+  const topicDirectory = quizNode ? groupedContentV3Folders()?.topics.get(quizNode.parentTopicId ?? "")?.directory : undefined;
+  if (!topicDirectory) throw new Error("The quiz topic folder could not be resolved.");
   const familyDirectory = path.dirname(topicDirectory);
   const destination = path.join(familyDirectory, topicId);
-  if (await fs.access(path.join(destination, "topic.json")).then(() => true, () => false)) return { topicId };
-  const source = await readJson(path.join(topicDirectory, "topic.json"));
+  if (groupedContentV3Folders()?.topics.has(topicId)) return { topicId };
+  const sourceNode = groupedContentV3Folders()?.topics.get(quizNode?.parentTopicId ?? "");
+  const source = sourceNode?.fields ?? {};
   const sections = detectPdfBundleSections((await readJson(path.join(path.dirname(files.manifestPath), "source-extract", "document.json"))).pages ?? []);
   const section = sections.find(item => item.id === id);
   if (!section) throw new Error("The selected section was not detected in this PDF.");
-  const marketplace = { ...(source.marketplace ?? {}), state: "unlisted", listed: false, featured: false, preview: false };
+  const marketplace: Record<string, unknown> = { ...(source.marketplace ?? {}), state: "unlisted", listed: false, featured: false, preview: false };
   delete marketplace.publishedHash;
   delete marketplace.publishedAt;
   const topic: Record<string, unknown> = {
@@ -109,11 +111,13 @@ export async function ensurePdfSourceBundleTopic(root: string, manifestPath: unk
   delete topic.publishedAt;
   await fs.mkdir(destination, { recursive: false });
   try {
-    await fs.mkdir(path.join(destination, "quizzes"));
-    await fs.writeFile(path.join(destination, "topic.json"), `${JSON.stringify(topic, null, 2)}\n`, { encoding: "utf8", flag: "wx" });
+    const legacy = sourceNode?.legacy === true;
+    if (legacy) await fs.mkdir(path.join(destination, "quizzes"));
+    await fs.writeFile(path.join(destination, legacy ? "topic.json" : "manifest.json"), `${JSON.stringify(legacy ? topic : folderManifest("topic", topic), null, 2)}\n`, { encoding: "utf8", flag: "wx" });
   } catch (error) {
     await fs.rm(destination, { recursive: true, force: true });
     throw error;
   }
   return { topicId };
+  });
 }

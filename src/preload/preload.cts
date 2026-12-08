@@ -13,6 +13,8 @@ ipcRenderer.on("app:open-route", (_event, route: string) => {
 });
 
 const api: DesktopApi = {
+  previewContentV3FolderMigration: () => ipcRenderer.invoke("content-v3:folders:migration:preview"),
+  migrateContentV3FolderStructure: () => ipcRenderer.invoke("content-v3:folders:migration:run"),
   discoverAmcArchive: () => ipcRenderer.invoke("amc-import:archive:discover"),
   previewAmcPaper: (contest, year) => ipcRenderer.invoke("amc-import:paper:preview", contest, year),
   importAmcPaper: (preview, overwrite) => ipcRenderer.invoke("amc-import:paper:import", preview, overwrite),

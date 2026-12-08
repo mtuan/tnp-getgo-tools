@@ -45,12 +45,11 @@ export async function resolveQuizSourcePdfPath(root: string, manifestPathValue: 
   }
   const v3 = repositoryRelative.split(path.sep);
   if (v3[0] === "content-v3") {
-    const tail = v3.slice(-4);
-    if ((v3.length !== 6 && !(v3.length === 7 && v3[1] === "topics")) ||
-      tail[1] !== "quizzes" || tail[3] !== "quiz.json")
-      throw new Error("Invalid v3 quiz path.");
-    validId(tail[0], "topic ID");
-    validId(tail[2], "quiz ID");
+    const document = JSON.parse(await fs.readFile(manifestPathValue, "utf8"));
+    const fields = path.basename(manifestPathValue) === "manifest.json" ? document.fields : document;
+    if (path.basename(manifestPathValue) === "manifest.json" && document.type !== "quiz")
+      throw new Error("The selected V3 folder is not a quiz.");
+    validId(String(fields?.id ?? ""), "quiz ID");
     const pdf = path.join(path.dirname(manifestPathValue), "source.pdf");
     await fs.access(pdf);
     return pdf;

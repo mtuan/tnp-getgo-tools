@@ -26,7 +26,8 @@ import type { ContentV2QuestionSummary, ContentV2QuizSummary, ContentV2Snapshot,
 import type { ContentV2QuizPublishState, ContentV2TopicPublishState } from "../../../features/topics/domain/content-v2-publish-state.js";
 import { parseAlphabetDictionary, parseKidLearningDictionary, reviewedKidLearningDictionary } from "../../quiz-editor/repository/alphabet-dictionary.js";
 import { sanitizeVietnamesePronunciationQuestion } from "../../quiz-editor/domain/pronunciation-safety.js";
-import { contentTopicsRoot, groupedContentTopics } from "./content-source.js";
+import { contentTopicsRoot, groupedContentTopics, groupedContentV3Folders } from "./content-source.js";
+import { folderManifest, isFolderManifest } from "../domain/content-v3-folder-manifest.js";
 import {
   guestPreviewQuizIds,
   withMarketplaceQuizDefaults,
@@ -69,12 +70,34 @@ export function contentTopicDirectory(repositoryPath: string, rawTopicId: string
   return directory;
 }
 
+export function contentTopicManifestPath(repositoryPath: string, topicId: string): string {
+  const node = groupedContentV3Folders()?.topics.get(validateId(topicId, "Topic ID"));
+  return node?.manifestPath ?? path.join(contentTopicDirectory(repositoryPath, topicId), "topic.json");
+}
+
+export function contentQuizDirectory(repositoryPath: string, topicId: string, quizId: string): string {
+  const safeQuizId = validateId(quizId, "Quiz ID");
+  const node = groupedContentV3Folders()?.quizzes.get(`${validateId(topicId, "Topic ID")}/${safeQuizId}`);
+  return node?.directory ?? path.join(contentTopicDirectory(repositoryPath, topicId), ...(groupedContentV3Folders() ? [] : ["quizzes"]), safeQuizId);
+}
+
+export function contentQuizManifestPath(repositoryPath: string, topicId: string, quizId: string): string {
+  const node = groupedContentV3Folders()?.quizzes.get(`${validateId(topicId, "Topic ID")}/${validateId(quizId, "Quiz ID")}`);
+  return node?.manifestPath ?? path.join(contentQuizDirectory(repositoryPath, topicId, quizId), groupedContentV3Folders() ? "manifest.json" : "quiz.json");
+}
+
+function topicQuizNodes(topicId: string) {
+  const index = groupedContentV3Folders();
+  return index ? [...index.quizzes.values()].filter(node => node.parentTopicId === topicId) : undefined;
+}
+
 async function readJson(filePath: string): Promise<unknown> {
   const stat = await fs.stat(filePath);
   const cached = jsonFileCache.get(filePath);
   if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size)
     return cached.value;
-  const value = JSON.parse(await fs.readFile(filePath, "utf8"));
+  const raw = JSON.parse(await fs.readFile(filePath, "utf8"));
+  const value = isFolderManifest(raw) ? raw.fields : raw;
   jsonFileCache.set(filePath, { mtimeMs: stat.mtimeMs, size: stat.size, value });
   return value;
 }
@@ -82,7 +105,12 @@ async function readJson(filePath: string): Promise<unknown> {
 async function writeJson(filePath: string, value: unknown, _safetyChecked = false): Promise<void> {
   await fs.mkdir(path.dirname(filePath), { recursive: true });
   const temporary = `${filePath}.tmp`;
-  await fs.writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`, "utf8");
+  const existing = await fs.readFile(filePath, "utf8").then(JSON.parse).catch(() => null);
+  const output = isFolderManifest(existing) ? { ...existing, fields: value }
+    : path.basename(filePath) === "manifest.json" && value && typeof value === "object"
+      ? folderManifest("topicId" in (value as Record<string, unknown>) ? "quiz" : "topic", value as Record<string, unknown>)
+      : value;
+  await fs.writeFile(temporary, `${JSON.stringify(output, null, 2)}\n`, "utf8");
   await fs.rename(temporary, filePath);
   jsonFileCache.delete(filePath);
 }
@@ -152,7 +180,7 @@ export async function resolveContentV2QuizSourcePdf(
   const safeQuizId = validateId(quizId, "Quiz ID");
   const legacyContestId = validateId(safeQuizId.split("-")[0], "legacy contest ID");
   const candidates = [
-    path.join(contentTopicDirectory(repositoryPath, safeTopicId), "quizzes", safeQuizId, "source.pdf"),
+    path.join(contentQuizDirectory(repositoryPath, safeTopicId, safeQuizId), "source.pdf"),
     ...(groupedContentTopics() ? [] : [
       path.join(repositoryPath, "quizzes", legacyContestId, safeQuizId, "source.pdf"),
       path.join(repositoryPath, "quizzes", legacyContestId, safeQuizId.replaceAll("-", "_"), "source.pdf"),
@@ -189,7 +217,7 @@ export async function loadContentV2WorkspaceFromFiles(
   for (const topicDirectoryName of topicDirectories) {
     const topicStartedAt = Date.now();
     const topicDirectory = contentTopicDirectory(repositoryPath, topicDirectoryName);
-    const topicFile = path.join(topicDirectory, "topic.json");
+    const topicFile = contentTopicManifestPath(repositoryPath, topicDirectoryName);
     let topic: ContentV2Topic;
     try {
       topic = contentV2TopicSchema.parse(await readJson(topicFile));
@@ -207,10 +235,13 @@ export async function loadContentV2WorkspaceFromFiles(
 
     const lightweight = options.lightweight === true;
     const topicQuizzes: ContentV2QuizSummary[] = [];
-    const quizzesRoot = path.join(topicDirectory, "quizzes");
-    for (const quizDirectoryName of await directories(quizzesRoot)) {
+    const quizNodes = topicQuizNodes(topic.id);
+    const quizEntries = quizNodes?.map(node => ({ id: node.id, directory: node.directory, manifestPath: node.manifestPath }))
+      ?? (await directories(path.join(topicDirectory, "quizzes"))).map(id => ({ id, directory: path.join(topicDirectory, "quizzes", id), manifestPath: path.join(topicDirectory, "quizzes", id, "quiz.json") }));
+    for (const quizEntry of quizEntries) {
       const quizStartedAt = Date.now();
-      const quizFile = path.join(quizzesRoot, quizDirectoryName, "quiz.json");
+      const quizDirectoryName = quizEntry.id;
+      const quizFile = quizEntry.manifestPath;
       let quiz: ContentV2Quiz;
       try {
         quiz = contentV2QuizSchema.parse(await readJson(quizFile));
@@ -236,7 +267,7 @@ export async function loadContentV2WorkspaceFromFiles(
         summary: ContentV2QuestionSummary;
       }> = [];
       const questionsStartedAt = Date.now();
-      const files = await questionFiles(path.join(path.dirname(quizFile), "questions"));
+      const files = await questionFiles(path.join(quizEntry.directory, "questions"));
       for (let offset = 0; offset < files.length; offset += 32) {
         const batch = files.slice(offset, offset + 32);
         const results = await Promise.allSettled(batch.map(file => readJson(file)));
@@ -448,6 +479,8 @@ export async function loadContentV2WorkspaceFromFiles(
       : await loadContentV2TopicAssets(repositoryPath, topic, false);
     topics.push({
       id: topic.id,
+      parentTopicId: groupedContentV3Folders()?.topics.get(topic.id)?.parentTopicId,
+      folderConfiguration: groupedContentV3Folders()?.topics.get(topic.id)?.configuration,
       src: topic.src,
       type: topic.type,
       title: localizedText(topic.title),
@@ -577,8 +610,7 @@ export async function saveContentV2Topic(
           ...(value as Record<string, unknown>),
           icon: await saveMetadataIcon(
             path.join(
-              contentRoot(repositoryPath),
-              validateId(String(rawTopic.id), "Topic ID"),
+              contentTopicDirectory(repositoryPath, validateId(String(rawTopic.id), "Topic ID")),
               "assets",
               "icons",
             ),
@@ -589,12 +621,11 @@ export async function saveContentV2Topic(
       : value;
   let topic = contentV2TopicSchema.parse(normalizedTopic);
   const filePath = path.join(
-    contentRoot(repositoryPath),
-    validateId(topic.id, "Topic ID"),
-    "topic.json",
+    contentTopicDirectory(repositoryPath, validateId(topic.id, "Topic ID")),
+    groupedContentV3Folders() ? "manifest.json" : "topic.json",
   );
-  const existing = await fs.readFile(filePath, "utf8")
-    .then((source) => contentV2TopicSchema.parse(JSON.parse(source)))
+  const existing = await readJson(filePath)
+    .then((source) => contentV2TopicSchema.parse(source))
     .catch(() => null);
   if (!existing) topic = withMarketplaceTopicDefaults(topic);
   const previousAutomaticTags = new Set(
@@ -631,10 +662,7 @@ export async function loadContentV2Topic(
 ): Promise<ContentV2Topic> {
   return contentV2TopicSchema.parse(
     await readJson(
-      path.join(
-        contentTopicDirectory(repositoryPath, topicId),
-        "topic.json",
-      ),
+      contentTopicManifestPath(repositoryPath, topicId),
     ),
   );
 }
@@ -644,7 +672,7 @@ export async function patchContentV2TopicMarketplacePolicy(
   topicId: string,
   patch: { preview?: boolean; experimental?: boolean; pricing?: { type: "subscription"; currency: "VND" } },
 ): Promise<ContentV2Topic> {
-  const filePath = path.join(contentRoot(repositoryPath), validateId(topicId, "Topic ID"), "topic.json");
+  const filePath = contentTopicManifestPath(repositoryPath, topicId);
   const raw = await readJson(filePath) as Record<string, unknown>;
   const currentMarketplace = raw.marketplace && typeof raw.marketplace === "object"
     ? raw.marketplace as Record<string, unknown>
@@ -666,18 +694,13 @@ export async function loadContentV2Quiz(
 ): Promise<ContentV2Quiz> {
   return contentV2QuizSchema.parse(
     await readJson(
-      path.join(
-        contentTopicDirectory(repositoryPath, topicId),
-        "quizzes",
-        validateId(quizId, "Quiz ID"),
-        "quiz.json",
-      ),
+      contentQuizManifestPath(repositoryPath, topicId, quizId),
     ),
   );
 }
 
 export async function markContentV2QuizDeprecated(repositoryPath: string, topicId: string, quizId: string): Promise<void> {
-  const filePath = path.join(contentRoot(repositoryPath), validateId(topicId, "Topic ID"), "quizzes", validateId(quizId, "Quiz ID"), "quiz.json");
+  const filePath = contentQuizManifestPath(repositoryPath, topicId, quizId);
   const raw = await readJson(filePath) as Record<string, unknown>;
   const quiz = contentV2QuizSchema.parse(raw);
   if (quiz.type !== "competition-paper" || quiz.id !== quizId || quiz.topicId !== topicId)
@@ -692,12 +715,7 @@ export async function patchContentV2QuizMarketplacePolicy(
   quizId: string,
   patch: { preview?: boolean; inheritPricing?: boolean; pricing?: { type: "free"; currency: "VND" } },
 ): Promise<ContentV2Quiz> {
-  const filePath = path.join(
-    contentTopicDirectory(repositoryPath, topicId),
-    "quizzes",
-    validateId(quizId, "Quiz ID"),
-    "quiz.json",
-  );
+  const filePath = contentQuizManifestPath(repositoryPath, topicId, quizId);
   const raw = await readJson(filePath) as Record<string, unknown>;
   const marketplace = raw.marketplace && typeof raw.marketplace === "object"
     ? { ...raw.marketplace as Record<string, unknown> }
@@ -718,11 +736,7 @@ export async function loadContentV2Question(
   quizId: string,
   questionId: string,
 ): Promise<ContentV2Question> {
-  const quizDirectory = path.join(
-    contentTopicDirectory(repositoryPath, topicId),
-    "quizzes",
-    validateId(quizId, "Quiz ID"),
-  );
+  const quizDirectory = contentQuizDirectory(repositoryPath, topicId, quizId);
   const normalized = await extractContentV2InlineImageAssets(
     await readJson(path.join(quizDirectory, "questions", `${validateId(questionId, "Question ID")}.json`)),
     path.join(quizDirectory, "assets"),
@@ -861,7 +875,7 @@ export async function loadContentV2Assets(
 ): Promise<ContentV2Asset[]> {
   const topicDirectory = contentTopicDirectory(repositoryPath, topicId);
   const quizDirectory = quizId
-    ? path.join(topicDirectory, "quizzes", validateId(quizId, "Quiz ID"))
+    ? contentQuizDirectory(repositoryPath, topicId, quizId)
     : null;
   const mimeTypes: Record<string, string> = {
     ".avif": "image/avif",
@@ -938,9 +952,7 @@ export async function calculateContentV2QuizHash(
   const topic = await loadContentV2Topic(repositoryPath, topicId);
   const quiz = await loadContentV2Quiz(repositoryPath, topicId, quizId);
   const questionDirectory = path.join(
-    contentTopicDirectory(repositoryPath, topicId),
-    "quizzes",
-    quizId,
+    contentQuizDirectory(repositoryPath, topicId, quizId),
     "questions",
   );
   const questions = await Promise.all(
@@ -991,7 +1003,7 @@ export async function saveContentV2Quiz(
       ? {
           ...(value as Record<string, unknown>),
           icon: await saveMetadataIcon(
-            path.join(contentRoot(repositoryPath), topic.id, "assets", "icons"),
+            path.join(contentTopicDirectory(repositoryPath, topic.id), "assets", "icons"),
             validateId(String(rawQuiz.id), "Quiz ID"),
             rawQuiz.icon,
           ),
@@ -1001,14 +1013,15 @@ export async function saveContentV2Quiz(
   if (parsedQuiz.topicId !== topic.id)
     throw new Error("Quiz topicId does not match its parent topic.");
   assertContentV2Relationship(topic.type, parsedQuiz.type, "quiz");
-  const filePath = path.join(
+  const existingNode = groupedContentV3Folders()?.quizzes.get(`${topic.id}/${parsedQuiz.id}`);
+  const directory = existingNode?.directory ?? path.join(
     contentTopicDirectory(repositoryPath, topic.id),
-    "quizzes",
+    ...(groupedContentV3Folders() ? [] : ["quizzes"]),
     validateId(parsedQuiz.id, "Quiz ID"),
-    "quiz.json",
   );
-  const existingQuiz = await fs.readFile(filePath, "utf8")
-    .then((source) => contentV2QuizSchema.parse(JSON.parse(source)))
+  const filePath = existingNode?.manifestPath ?? path.join(directory, groupedContentV3Folders() ? "manifest.json" : "quiz.json");
+  const existingQuiz = await readJson(filePath)
+    .then((source) => contentV2QuizSchema.parse(source))
     .catch(() => null);
   const normalizedStoredQuiz = existingQuiz ? parsedQuiz : withMarketplaceQuizDefaults(parsedQuiz);
   const { publishedHash: _publishedHash, publishedAt: _publishedAt, ...quiz } = normalizedStoredQuiz;
@@ -1034,12 +1047,11 @@ export async function reconcileContentV2GuestPreview(
   topicId: string,
   preferredQuizId?: string,
 ): Promise<{ selectedQuizId?: string; selectedQuizIds: string[]; changedQuizIds: string[] }> {
-  const quizzesRoot = path.join(contentRoot(repositoryPath), topicId, "quizzes");
-  const directories = (await fs.readdir(quizzesRoot, { withFileTypes: true }).catch(() => []))
-    .filter((entry) => entry.isDirectory());
-  const records = await Promise.all(directories.map(async (entry) => {
-    const quiz = await loadContentV2Quiz(repositoryPath, topicId, entry.name);
-    const questionsRoot = path.join(quizzesRoot, entry.name, "questions");
+  const quizIds = topicQuizNodes(topicId)?.map(node => node.id)
+    ?? await directories(path.join(contentTopicDirectory(repositoryPath, topicId), "quizzes"));
+  const records = await Promise.all(quizIds.map(async (quizId) => {
+    const quiz = await loadContentV2Quiz(repositoryPath, topicId, quizId);
+    const questionsRoot = path.join(contentQuizDirectory(repositoryPath, topicId, quizId), "questions");
     const questionFiles = (await fs.readdir(questionsRoot, { withFileTypes: true }).catch(() => []))
       .filter((item) => item.isFile() && item.name.endsWith(".json"));
     const questions = await Promise.all(questionFiles.map((item) =>
@@ -1079,11 +1091,7 @@ export async function saveContentV2Question(
 ): Promise<ContentV2Question> {
   if (quiz.topicId !== topic.id)
     throw new Error("Quiz does not belong to the selected topic.");
-  const quizDirectory = path.join(
-    contentTopicDirectory(repositoryPath, topic.id),
-    "quizzes",
-    quiz.id,
-  );
+  const quizDirectory = contentQuizDirectory(repositoryPath, topic.id, quiz.id);
   const normalized = await extractContentV2InlineImageAssets(
     value,
     path.join(quizDirectory, "assets"),
@@ -1112,7 +1120,7 @@ export async function saveContentV2Question(
   ) !== hashContentV2(sanitizeContentV2Question(question));
   await writeJson(filePath, question, true);
   if (contentChanged)
-    await invalidateQuizPublished(path.join(path.dirname(path.dirname(filePath)), "quiz.json"));
+    await invalidateQuizPublished(contentQuizManifestPath(repositoryPath, topic.id, quiz.id));
   return question;
 }
 
@@ -1126,9 +1134,7 @@ export async function normalizeContentV2QuizQuestionAssets(
     loadContentV2Quiz(repositoryPath, topicId, quizId),
   ]);
   const questionsDirectory = path.join(
-    contentTopicDirectory(repositoryPath, topicId),
-    "quizzes",
-    quizId,
+    contentQuizDirectory(repositoryPath, topicId, quizId),
     "questions",
   );
   let repaired = 0;
@@ -1148,9 +1154,9 @@ export async function normalizeContentV2TopicQuestionAssets(
   repositoryPath: string,
   topicId: string,
 ): Promise<number> {
-  const quizzesRoot = path.join(contentRoot(repositoryPath), topicId, "quizzes");
   let repaired = 0;
-  for (const entry of await directories(quizzesRoot))
+  for (const entry of topicQuizNodes(topicId)?.map(node => node.id)
+    ?? await directories(path.join(contentTopicDirectory(repositoryPath, topicId), "quizzes")))
     repaired += await normalizeContentV2QuizQuestionAssets(
       repositoryPath,
       topicId,
@@ -1195,9 +1201,9 @@ async function markTopicPublishStateDirty(topicFilePath: string): Promise<void> 
 }
 
 async function invalidateTopicQuizPublishStates(repositoryPath: string, topicId: string): Promise<void> {
-  const quizzesRoot = path.join(contentRoot(repositoryPath), validateId(topicId, "Topic ID"), "quizzes");
-  await Promise.all((await directories(quizzesRoot)).map((quizId) =>
-    invalidateQuizPublished(path.join(quizzesRoot, quizId, "quiz.json"))));
+  const quizIds = topicQuizNodes(validateId(topicId, "Topic ID"))?.map(node => node.id)
+    ?? await directories(path.join(contentTopicDirectory(repositoryPath, topicId), "quizzes"));
+  await Promise.all(quizIds.map((quizId) => invalidateQuizPublished(contentQuizManifestPath(repositoryPath, topicId, quizId))));
 }
 
 export async function recordContentV2Published(

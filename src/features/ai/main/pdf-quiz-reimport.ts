@@ -13,6 +13,7 @@ import type { ContentV2Quiz } from "../../topics/domain/content-v2.js";
 import { addImportWarning, collectValidScanRegions, importFeedbackIssues, sourceDisplayReference } from "./pdf-import-tolerance.js";
 import { detectPdfBundleSections, selectPdfBundleSection } from "../domain/pdf-bundle-sections.js";
 import { validatePdfDraftQuiz } from "./pdf-draft-validation.js";
+import { folderManifest } from "../../topics/domain/content-v3-folder-manifest.js";
 import type { trackPdfImport } from "./pdf-import-progress.js";
 import { checkpointSourceMatches, copyVerifiedSourceExtraction, pdfImportCheckpoint } from "./pdf-import-checkpoints.js";
 import { generatePdfAiOutput, normalizePdfQuestions } from "./pdf-ai-generation.js";
@@ -527,6 +528,11 @@ export async function reimportPdfQuiz(
       await progress.update(`Draft validation found ${validation.issues.length} issue(s); files are being retained for manual repair. ${validation.issues.join(" ")}`);
     if (validation.loadedQuestions !== questionIds.length)
       await progress.update(`Draft validator opened ${validation.loadedQuestions} of ${questionIds.length} question files; all source drafts are being retained for manual repair.`);
+    if (directSource) {
+      const quiz = await read(path.join(stagedQuiz, "quiz.json"));
+      await write(path.join(stagedQuiz, "manifest.json"), folderManifest("quiz", quiz));
+      await fs.rm(path.join(stagedQuiz, "quiz.json"));
+    }
     if (cancelled()) throw new Error("PDF import cancelled.");
     try {
       await fs.access(destination);
