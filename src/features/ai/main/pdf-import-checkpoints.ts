@@ -1,0 +1,45 @@
+import { createHash } from "node:crypto";
+import { promises as fs } from "node:fs";
+import path from "node:path";
+
+export type PdfImportStage = "extract" | "assemble" | "normalize";
+
+export function pdfImportCheckpoint(root: string, jobId: string) {
+  if (!/^[a-z0-9-]+$/i.test(jobId)) throw new Error("Invalid PDF import job ID.");
+  const staging = path.join(path.dirname(root), ".getgo-pdf-import-checkpoints", jobId);
+  const marker = (stage: PdfImportStage) => path.join(staging, ".checkpoints", `${stage}.json`);
+  return {
+    staging,
+    async completed(stage: PdfImportStage) {
+      return fs.access(marker(stage)).then(() => true, () => false);
+    },
+    async mark(stage: PdfImportStage) {
+      await fs.mkdir(path.dirname(marker(stage)), { recursive: true });
+      await fs.writeFile(marker(stage), `${JSON.stringify({ stage, completedAt: new Date().toISOString() })}\n`, { flag: "wx" });
+    },
+    invalidate: (stage: PdfImportStage) => fs.rm(marker(stage), { force: true }),
+    async reset() {
+      await fs.rm(staging, { recursive: true, force: true });
+      await fs.mkdir(staging, { recursive: true });
+    },
+    discard: () => fs.rm(staging, { recursive: true, force: true }),
+  };
+}
+
+export async function checkpointSourceMatches(sourcePdf: string, stagedPdf: string) {
+  const [source, staged] = await Promise.all([
+    fs.readFile(sourcePdf).catch(() => null),
+    fs.readFile(stagedPdf).catch(() => null),
+  ]);
+  return Boolean(source && staged && source.equals(staged));
+}
+
+export async function copyVerifiedSourceExtraction(sourcePdf: string, target: string) {
+  const source = path.join(path.dirname(sourcePdf), "source-extract");
+  const documentFile = path.join(source, "document.json");
+  const document = await fs.readFile(documentFile, "utf8").then(JSON.parse).catch(() => null);
+  const bytes = await fs.readFile(sourcePdf);
+  if (!document?.source?.sha256 || document.source.sha256 !== createHash("sha256").update(bytes).digest("hex")) return false;
+  await fs.cp(source, target, { recursive: true, errorOnExist: true, force: false });
+  return true;
+}

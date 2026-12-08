@@ -54,3 +54,34 @@ test("accepts object-form distractors and complete positional choices", () => {
     assert.deepEqual(validateDynamicProposalSource(proposal("{ mary: QB.i18n.name('Mary', 'Mary') }", source)), []);
   }
 });
+
+test("rejects source newlines that split an ordinary sentence around interpolation", () => {
+  const broken = proposal("{ mary: QB.i18n.name('Mary', 'Mary') }");
+  broken.questionGeneratorTs = `({ mary }) => ({
+    text_en: QB.fmt\`How many times did
+      \${mary.en.subject} get 6 spots?\`,
+  })`;
+  const diagnostics = validateDynamicProposalSource(broken);
+  assert.equal(diagnostics.length, 1);
+  assert.match(diagnostics[0], /sentence is split by a source newline/);
+});
+
+test("allows an intentional standalone calculation line with a unit", () => {
+  const formatted = proposal("{ mary: QB.i18n.name('Mary', 'Mary') }");
+  formatted.questionGeneratorTs = `({ calculation }) => ({
+    text_en: QB.fmt\`The perimeter is
+      \${calculation} cm\`,
+  })`;
+  assert.deepEqual(validateDynamicProposalSource(formatted), []);
+});
+
+test("rejects long prose wrapped before a lowercase continuation", () => {
+  const broken = proposal("{ mary: QB.i18n.name('Mary', 'Mary') }");
+  broken.questionGeneratorTs = `() => ({
+    text_en: QB.fmt\`This deliberately long ordinary sentence has enough words to be prose and ends with a comma,
+      then continues in the middle of the same sentence.\`,
+  })`;
+  const diagnostics = validateDynamicProposalSource(broken);
+  assert.equal(diagnostics.length, 1);
+  assert.match(diagnostics[0], /ordinary prose is line-wrapped/);
+});

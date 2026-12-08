@@ -1,9 +1,8 @@
-import { choiceDisplayValue, displayQuestionValue } from "../domain/question-value-display";
-import { questionService, type RuntimeQuestion } from "./question-service";
+import { questionService } from "./question-service";
 import { ConversationTurn } from "../../ai/components/ConversationTurn";
 import { QuestionAiConversation, QuestionAiProcessingTime } from "../../ai/components/QuestionAiConversation";
 import { conversationProcessingTime } from "../../ai/domain/conversation-processing-time";
-import { clearConversationCommand, clearsConversation, dynamicConversationCommands, dynamicReviewCommands, findDynamicConversationCommand, matchesDynamicOptionStructure } from "../../ai/domain/conversation-commands";
+import { clearsConversation, dynamicConversationCommands, findDynamicConversationCommand } from "../../ai/domain/conversation-commands";
 import { requestsStaticQuestionEdit } from "../../ai/domain/static-question-edit-intent";
 import { createPortal } from "react-dom";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -53,32 +52,6 @@ function changedSourceKeys(previous: ContestQuizQuestionRecord, next: ContestQui
     (previous.advancedDynamic?.[key] ?? "").trim() !== (next.advancedDynamic?.[key] ?? "").trim());
 }
 
-function unchangedQuestionContent(before: RuntimeQuestion, after: RuntimeQuestion): boolean {
-  const content = ({ answer, ...question }: RuntimeQuestion) => {
-    const { choices, correct, otherChoiceKey, fixed: _fixed, unit, ...answerSettings } = answer;
-    const correctValue = typeof correct === "string" && choices && Object.hasOwn(choices, correct)
-      ? renderedOption(answer, correct, choices[correct]) : correct;
-    const otherChoice = otherChoiceKey ? choices?.[otherChoiceKey] : undefined;
-    return { question, answerSettings, correctValue, otherChoice };
-  };
-  const canonical = (question: RuntimeQuestion) => JSON.stringify(content(question), (_key, value) =>
-    value && typeof value === "object" && !Array.isArray(value)
-      ? Object.fromEntries(Object.entries(value).sort(([left], [right]) => left.localeCompare(right)))
-      : value);
-  return canonical(before) === canonical(after);
-}
-
-function renderedOption(answer: RuntimeQuestion["answer"], key: string, value: unknown): string {
-  const displayed = choiceDisplayValue(value, key === answer.otherChoiceKey ? undefined : answer.unit);
-  return [displayQuestionValue(displayed.value), displayed.trailingUnit].filter(Boolean).join(" ");
-}
-
-function hasNewDistractor(before: RuntimeQuestion["answer"], after: RuntimeQuestion["answer"]): boolean {
-  const previous = new Set(Object.entries(before.choices ?? {}).map(([key, value]) => renderedOption(before, key, value)));
-  return Object.entries(after.choices ?? {}).some(([key, value]) =>
-    key !== after.correct && key !== after.otherChoiceKey && !previous.has(renderedOption(after, key, value)));
-}
-
 const hasExplanationContent = (value: unknown): boolean => {
   if (typeof value === "string") return value.trim().length > 0;
   if (Array.isArray(value)) return value.some(hasExplanationContent);
@@ -121,7 +94,6 @@ export function DynamicQuestionAi({
   context,
   locale,
   diagnostics,
-  quizSharedCode,
   hasGeneratedExplanation = false,
   onApply,
   onHistoryOpen,
@@ -140,7 +112,6 @@ export function DynamicQuestionAi({
   context: Record<string, unknown>;
   locale: AppSettings["locale"];
   diagnostics: string[];
-  quizSharedCode?: string;
   hasGeneratedExplanation?: boolean;
   onApply(record: ContestQuizQuestionRecord): void;
   onHistoryOpen(): void;
@@ -166,10 +137,7 @@ export function DynamicQuestionAi({
       ? "fix"
       : "generate";
   const [instructions, setInstructions] = useState("");
-  const localCommands = conversation?.reviewActions ? dynamicReviewCommands : [];
-  const availableConversationCommands = clearsConversation(instructions)
-    || localCommands.some(command => command.name === instructions)
-    ? [] : [...dynamicConversationCommands, ...localCommands, clearConversationCommand];
+  const availableConversationCommands = dynamicConversationCommands;
   const conversationKey = `dynamic-ai-conversation:${new URL(route, "app://getgo").pathname}`;
   const isConversation = Boolean(conversation);
   const clearKey = `${conversationKey}:cleared`;
@@ -202,7 +170,6 @@ export function DynamicQuestionAi({
   } | null>(null);
   const [discardingDraft, setDiscardingDraft] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [reviewing, setReviewing] = useState(false);
   const [jobProgress, setJobProgress] = useState<Pick<DynamicQuestionAiJob, "id" | "status" | "startedAt"> | null>(null);
   const [regenerating, setRegenerating] = useState(false);
   const [elapsed, setElapsed] = useState(0);
@@ -421,8 +388,7 @@ export function DynamicQuestionAi({
   ) {
     const result = job.result as DynamicQuestionFixResult;
     const commandName = findDynamicConversationCommand(job.input.instructions)?.name;
-    const optionsOnly = commandName === "/dynamic-options";
-    const explanationOnly = commandName === "/update-explanation";
+    const explanationOnly = commandName === "/fix-solution";
     const history = Array.isArray(previous.aiFixHistory) ? previous.aiFixHistory : [];
     const currentProposal = history.at(-1)?.proposal ?? previous.aiResponse?.proposal ?? {
       ...previous.advancedDynamic!,
@@ -436,9 +402,6 @@ export function DynamicQuestionAi({
         await formatSource(change.field, change.source),
       ])));
       if (version !== requestVersion.current) return;
-      if (optionsOnly && result.changes.some(({ field }) =>
-        field !== "questionGeneratorTs" && changed[field] !== previous.advancedDynamic?.[field]?.trim()))
-        throw new Error(editorCopy.aiDynamicOptionsContentChanged);
       if (explanationOnly && result.changes.some(({ field }) => field !== "explanationGeneratorTs"))
         throw new Error(editorCopy.aiDynamicExplanationContentChanged);
       const staticDraft = applyStaticQuestionChanges(previous,
@@ -453,30 +416,9 @@ export function DynamicQuestionAi({
           processingTimeMs: Date.now() - startedAt,
         }],
       }, "pending");
-      draft = optionsOnly ? candidate : await formatQuestionCode(candidate) as ContestQuizQuestionRecord;
-      if (optionsOnly) {
-        const staticAnswer = questionService.loadStatic(previous).question.answer;
-        for (const useOrigin of [true, false, false]) {
-          if (version !== requestVersion.current) return;
-          const generated = await questionService.generateDynamic(draft, useOrigin, quizSharedCode);
-          if (!matchesDynamicOptionStructure(staticAnswer, generated.question.answer))
-            throw new Error(editorCopy.aiDynamicOptionsMismatch);
-          const baseline = useOrigin ? previous : {
-            ...previous,
-            advancedDynamic: {
-              ...previous.advancedDynamic!,
-              originParamsTs: JSON.stringify(generated.params ?? {}),
-            },
-          };
-          const original = await questionService.generateDynamic(baseline, true, quizSharedCode);
-          if (!unchangedQuestionContent(original.question, generated.question))
-            throw new Error(editorCopy.aiDynamicOptionsContentChanged);
-          if (!useOrigin && !hasNewDistractor(original.question.answer, generated.question.answer))
-            throw new Error(editorCopy.aiDynamicOptionsNoDistractors);
-        }
-      }
+      draft = await formatQuestionCode(candidate) as ContestQuizQuestionRecord;
     } catch (cause) {
-      if ((optionsOnly || explanationOnly) && version === requestVersion.current) {
+      if (explanationOnly && version === requestVersion.current) {
         await window.getgo.resolveDynamicQuestionAiJobDraft(job.id, "discarded");
         completeRestoredTurn(job, cause instanceof Error ? cause.message : String(cause));
       }
@@ -498,7 +440,6 @@ export function DynamicQuestionAi({
         : sourceKeys.map(key => [key, (job.result as DynamicQuestionProposalResult).proposal[key]] as const);
       const formatted = await Promise.all(entries.map(async ([key, source]) =>
         [key, await formatSource(key, source ?? "")] as const));
-      const optionsOnly = findDynamicConversationCommand(job.input.instructions)?.name === "/dynamic-options";
       const next = {
         ...previous,
         advancedDynamic: {
@@ -506,7 +447,7 @@ export function DynamicQuestionAi({
           ...Object.fromEntries(formatted),
         } as NonNullable<ContestQuizQuestionRecord["advancedDynamic"]>,
       };
-      const displayed = optionsOnly ? next : await formatQuestionCode(next) as ContestQuizQuestionRecord;
+      const displayed = await formatQuestionCode(next) as ContestQuizQuestionRecord;
       const fields = changedSourceKeys(previous, displayed).map(key => ({
         key,
         before: previous.advancedDynamic?.[key] ?? "",
@@ -544,29 +485,6 @@ export function DynamicQuestionAi({
       writePreference(clearKey, Date.now());
       setTurns([]);
       setInstructions("");
-      return;
-    }
-    const [commandName] = requestInstructions.trim().split(/\s/, 1);
-    const localCommand = localCommands.find(command => command.name === commandName);
-    if (localCommand && conversation?.reviewActions) {
-      requestInFlight.current = true;
-      setReviewing(true);
-      setInstructions("");
-      const turn = turns.length;
-      setTurns(current => [...current, { request: requestInstructions }]);
-      let reply: string;
-      try {
-        const completed = await conversation.reviewActions[localCommand.action]();
-        reply = completed
-          ? localCommand.action === "reset" ? editorCopy.aiDynamicResetDone : editorCopy.aiDynamicVerifyDone
-          : editorCopy.aiDynamicReviewIncomplete;
-      } catch (cause) {
-        reply = cause instanceof Error ? cause.message : String(cause);
-      } finally {
-        requestInFlight.current = false;
-        setReviewing(false);
-      }
-      setTurns(current => current.map((item, index) => index === turn ? { ...item, reply } : item));
       return;
     }
     const command = conversation ? findDynamicConversationCommand(requestInstructions) : undefined;
@@ -781,8 +699,8 @@ export function DynamicQuestionAi({
         commands={availableConversationCommands}
         busy={busy}
         canSubmit={Boolean(instructions.trim())}
-        disabled={reviewing || discardingDraft}
-        stopDisabled={reviewing || discardingDraft}
+        disabled={discardingDraft}
+        stopDisabled={discardingDraft}
         placeholder={editorCopy.aiFixPlaceholder}
         submitLabel={editorCopy.aiRun}
         stopLabel={editorCopy.aiConversationStop}
@@ -800,8 +718,7 @@ export function DynamicQuestionAi({
             return <ConversationTurn key={index} request={<p>{turn.request}</p>}>
               {turn.reply ? <p>{turn.reply}</p> : <div className="question-ai-progress">
                 <span className="mini-spinner" aria-hidden="true" />
-                <span role="status">{reviewing ? editorCopy.aiConversationWorking
-                  : turn.jobId && turn.jobId === jobProgress?.id && jobProgress?.status === "running" ? editorCopy.aiConversationRunning
+                <span role="status">{turn.jobId && turn.jobId === jobProgress?.id && jobProgress?.status === "running" ? editorCopy.aiConversationRunning
                   : turn.jobId && turn.jobId === jobProgress?.id && jobProgress?.status === "paused" ? editorCopy.aiConversationPaused
                   : turn.jobId && turn.jobId === jobProgress?.id && jobProgress?.status === "completed" ? editorCopy.aiConversationWorking
                   : editorCopy.aiConversationQueued}</span>

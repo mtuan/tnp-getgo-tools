@@ -2,6 +2,7 @@ import { v3FolderLabel } from "../../domain/content-v3-folders";
 import { Folder, FolderOpen, Trash2 } from "lucide-react";
 import type { QuizCrudInput, RepositoryViewData } from "../../../../shared/domain/models";
 import { QuizCrudDialog } from "../../components/CrudDialogs";
+import { PdfQuizCreateDialog } from "../../components/PdfQuizCreateDialog";
 import { ContestSettingsDialog } from "../../components/ContestSettingsDialog";
 import { MigrationResultsDrawer } from "../../components/MigrationResultsDrawer";
 import { Button } from "../../../../shared/ui/Button";
@@ -40,6 +41,7 @@ export function renderManagerPage(context: ManagerPageContext) {
     locale,
     managerApi,
     migrationResults,
+    onOpenJobs,
     onRouteChange,
     onSnapshotChange,
     page,
@@ -374,6 +376,26 @@ export function renderManagerPage(context: ManagerPageContext) {
               title: "Quiz created",
               description: `${input.title} is ready to edit.`,
             });
+          }}
+        />
+      )}
+      {quizDialog === "pdf-create" && isV3 && isContest && selectedContest && (
+        <PdfQuizCreateDialog
+          locale={locale}
+          existingIds={selectedContest.quizzes.map((quiz: { id: string }) => quiz.id)}
+          onClose={() => setQuizDialog(null)}
+          onCreated={async (input) => {
+            await window.getgo.startDynamicQuestionAiJob({
+              operation: "pdf-create",
+              route: `/v2/topics/content-v3/${selectedContest.id}/quizzes/${input.quizId}`,
+              question: { question_no: "" },
+              context: { ...input },
+              instructions: "",
+            });
+            setQuizDialog(null);
+            const copy = (locale === "vi" ? vi : en).pdfQuizCreate;
+            toast.show({ title: copy.queued, description: copy.queuedDescription, variant: "success",
+              action: { label: copy.viewJobs, onSelect: onOpenJobs } });
           }}
         />
       )}

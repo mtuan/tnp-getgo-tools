@@ -7,6 +7,7 @@ import {
   questionContentDifferences,
   type QuestionContentDifference,
 } from "../domain/question-comparison";
+import { questionTextDiff, type DiffPart } from "../domain/question-text-diff";
 
 export type MatchDetailsCopy = MatchCopy & {
   comparisonDetailsTitle: string;
@@ -25,55 +26,12 @@ export type MatchDetailsCopy = MatchCopy & {
   comparisonEmptyValue: string;
   comparisonDynamicOnly: string;
   comparisonStaticOnly: string;
+  comparisonAdded: string;
+  comparisonUpdated: string;
+  comparisonDeleted: string;
   comparisonWhitespaceHint: string;
   comparisonFix: string;
 };
-
-type DiffPart = { kind: "equal" | "dynamic" | "static"; value: string };
-
-function tokenize(value: string): string[] {
-  return value.match(/(\s+|[\p{L}\p{N}_]+|[^\s\p{L}\p{N}_])/gu) ?? [];
-}
-
-function diffText(dynamicValue: string, staticValue: string): DiffPart[] {
-  const left = tokenize(dynamicValue);
-  const right = tokenize(staticValue);
-  const lengths = Array.from({ length: left.length + 1 }, () =>
-    new Uint32Array(right.length + 1));
-  for (let leftIndex = left.length - 1; leftIndex >= 0; leftIndex -= 1) {
-    for (let rightIndex = right.length - 1; rightIndex >= 0; rightIndex -= 1) {
-      lengths[leftIndex][rightIndex] = left[leftIndex] === right[rightIndex]
-        ? lengths[leftIndex + 1][rightIndex + 1] + 1
-        : Math.max(lengths[leftIndex + 1][rightIndex], lengths[leftIndex][rightIndex + 1]);
-    }
-  }
-  const parts: DiffPart[] = [];
-  const append = (kind: DiffPart["kind"], value: string) => {
-    const previous = parts.at(-1);
-    if (previous?.kind === kind) previous.value += value;
-    else parts.push({ kind, value });
-  };
-  let leftIndex = 0;
-  let rightIndex = 0;
-  while (leftIndex < left.length || rightIndex < right.length) {
-    if (left[leftIndex] === right[rightIndex]) {
-      append("equal", left[leftIndex]);
-      leftIndex += 1;
-      rightIndex += 1;
-    } else if (
-      rightIndex >= right.length
-      || (leftIndex < left.length
-        && lengths[leftIndex + 1][rightIndex] >= lengths[leftIndex][rightIndex + 1])
-    ) {
-      append("dynamic", left[leftIndex]);
-      leftIndex += 1;
-    } else {
-      append("static", right[rightIndex]);
-      rightIndex += 1;
-    }
-  }
-  return parts;
-}
 
 function visibleDifference(value: string): string {
   return value.replace(/ /g, "·").replace(/\t/g, "→").replace(/\n/g, "↵\n");
@@ -106,23 +64,24 @@ function DifferenceValue({ side, parts }: {
     if (part.kind !== "equal" && part.kind !== side) return null;
     return part.kind === "equal"
       ? <span key={index}>{part.value}</span>
-      : <mark key={index} className={`question-match-highlight is-${side}`}>
+      : <mark key={index} className={`question-match-highlight is-${part.change}`}>
           {visibleDifference(part.value)}
         </mark>;
   })}</pre>;
 }
 
-function DifferenceRow({ difference, copy, onFix, busy, pathLabel, actionIcon }: {
+function DifferenceRow({ difference, copy, onFix, busy, pathLabel, actionIcon, newSide }: {
   difference: QuestionContentDifference;
   copy: MatchDetailsCopy;
   onFix?: () => void;
   busy?: boolean;
   pathLabel?(path: string): string;
   actionIcon?: ReactNode;
+  newSide: "dynamic" | "static";
 }) {
   const dynamicValue = displayValue(difference.dynamicValue, copy);
   const staticValue = displayValue(difference.staticValue, copy);
-  const parts = diffText(dynamicValue, staticValue);
+  const parts = questionTextDiff(dynamicValue, staticValue, newSide);
   return <article className="question-match-difference">
     <h3>{pathLabel?.(difference.path) ?? differenceLabel(difference.path, copy)}{onFix && <ui.Button variant="icon" color="primary"
       title={copy.comparisonFix} aria-label={copy.comparisonFix} icon={actionIcon ?? <Wrench size={16} />}
@@ -140,7 +99,7 @@ function DifferenceRow({ difference, copy, onFix, busy, pathLabel, actionIcon }:
   </article>;
 }
 
-export function QuestionDifferencesDialog({ differences, copy, onClose, onFix, onFixAll, fixAllLabel, actionIcon, pathLabel, controls }: {
+export function QuestionDifferencesDialog({ differences, copy, onClose, onFix, onFixAll, fixAllLabel, actionIcon, pathLabel, controls, newSide = "dynamic" }: {
   differences: QuestionContentDifference[];
   copy: MatchDetailsCopy;
   onClose(): void;
@@ -150,6 +109,7 @@ export function QuestionDifferencesDialog({ differences, copy, onClose, onFix, o
   actionIcon?: ReactNode;
   pathLabel?(path: string): string;
   controls?: ReactNode;
+  newSide?: "dynamic" | "static";
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -180,8 +140,9 @@ export function QuestionDifferencesDialog({ differences, copy, onClose, onFix, o
     <p className="question-match-description">{copy.comparisonDetailsDescription}</p>
     {controls}
     <div className="question-match-legend" aria-label={copy.comparisonWhitespaceHint}>
-      <span><i className="is-dynamic" />{copy.comparisonDynamicOnly}</span>
-      <span><i className="is-static" />{copy.comparisonStaticOnly}</span>
+      <span><i className="is-added" />{copy.comparisonAdded}</span>
+      <span><i className="is-updated" />{copy.comparisonUpdated}</span>
+      <span><i className="is-deleted" />{copy.comparisonDeleted}</span>
       <small>{copy.comparisonWhitespaceHint}</small>
     </div>
     {differences.length
@@ -193,6 +154,7 @@ export function QuestionDifferencesDialog({ differences, copy, onClose, onFix, o
             busy={busy}
             pathLabel={pathLabel}
             actionIcon={actionIcon}
+            newSide={newSide}
             onFix={onFix ? () => {
               run(() => onFix(difference));
             } : undefined}

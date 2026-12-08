@@ -2,6 +2,7 @@ import type { ContentIcon } from "./content-icon.js";
 import type { StartupEnvironmentDesktopApi } from "../../features/settings/domain/startup-environment.js"; import type { AvatarSetDesktopApi } from "../../features/avatar-sets/domain/avatar-set.js";
 import type { ScreenshotManagerDesktopApi } from "../../features/screenshot-manager/domain/screenshot-project.js"; import type { DesignProjectsDesktopApi } from "../../features/design-projects/domain/design-project.js";
 import type { AmcImportDesktopApi } from "../../features/amc-import/domain/amc-import.js";
+import type { PdfSourceBundleDesktopApi } from "../../features/topics/domain/pdf-source-bundle.js";
 import type { GetGoAccessPolicy } from "../../features/payment-packages/domain/access-policy.js";
 
 export const contentStatuses = [
@@ -667,7 +668,7 @@ export interface AiMigrationJobsSnapshot {
   jobs: AiMigrationJob[];
 }
 
-export type DynamicQuestionAiJobOperation = "generate" | "regenerate" | "fix" | "answer" | "revise-static" | "pdf-reimport" | "content-v3-migration";
+export type DynamicQuestionAiJobOperation = "generate" | "regenerate" | "fix" | "answer" | "revise-static" | "pdf-create" | "pdf-reimport" | "content-v3-migration";
 export interface StaticQuestionAnswerResult {
   answerOnly?: true;
   aiResponse?: string;
@@ -1060,7 +1061,7 @@ export interface FirebaseCliAccessSnapshot {
   projects: FirebaseCliProjectAccess[];
 }
 
-export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDesktopApi, ScreenshotManagerDesktopApi, DesignProjectsDesktopApi, AmcImportDesktopApi {
+export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDesktopApi, ScreenshotManagerDesktopApi, DesignProjectsDesktopApi, AmcImportDesktopApi, PdfSourceBundleDesktopApi {
   restartApp(): Promise<void>;
   getAppearance(): Promise<{ source: "system" | "light" | "dark"; dark: boolean }>;
   setAppearance(source: "system" | "light" | "dark"): Promise<{ source: "system" | "light" | "dark"; dark: boolean }>;
@@ -1281,6 +1282,7 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   }): Promise<AiMigrationJob>;
   getAiMigrationJobs(): Promise<AiMigrationJobsSnapshot>;
   startDynamicQuestionAiJob(input: DynamicQuestionAiJobInput): Promise<DynamicQuestionAiJob>;
+  chooseQuizSourcePdf(locale: AppSettings["locale"]): Promise<string | null>;
   onDynamicValidation(handler: (input: DynamicValidationInput) => Promise<DynamicValidationResult>): void;
   getDynamicQuestionAiJobs(): Promise<DynamicQuestionAiJobsSnapshot>;
   getDynamicQuestionAiJob(jobId: string): Promise<DynamicQuestionAiJob | null>;

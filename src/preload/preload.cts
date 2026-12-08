@@ -122,6 +122,10 @@ const api: DesktopApi = {
     ipcRenderer.invoke("content-v2:quiz:source-pdf:open", manifestPath) as Promise<void>,
   readQuizSourcePdf: (manifestPath) =>
     ipcRenderer.invoke("content-v2:quiz:source-pdf:read", manifestPath) as Promise<Uint8Array>,
+  loadQuizSourceBundle: (manifestPath) =>
+    ipcRenderer.invoke("content-v2:quiz:source-bundle:load", manifestPath),
+  ensureQuizSourceBundleTopic: (manifestPath, sectionId) =>
+    ipcRenderer.invoke("content-v2:quiz:source-bundle:ensure-topic", manifestPath, sectionId),
   ensureQuizSourceExtraction: (manifestPath) =>
     ipcRenderer.invoke("content-v2:quiz:source-extract:ensure", manifestPath),
   readQuizSourceExtractImage: (manifestPath, asset) =>
@@ -328,6 +332,7 @@ const api: DesktopApi = {
     ipcRenderer.invoke("ai-migration:topics:start", input),
   getAiMigrationJobs: () => ipcRenderer.invoke("ai-migration:list"),
   startDynamicQuestionAiJob: (input) => ipcRenderer.invoke("ai:question-job:start", input),
+  chooseQuizSourcePdf: (locale) => ipcRenderer.invoke("ai:pdf-quiz:choose-source", locale),
   onDynamicValidation: (handler: (input: import("../shared/domain/models.js").DynamicValidationInput) =>
     Promise<import("../shared/domain/models.js").DynamicValidationResult>) => {
     ipcRenderer.on("ai:validate-dynamic-preview", (_event, id, input) => {

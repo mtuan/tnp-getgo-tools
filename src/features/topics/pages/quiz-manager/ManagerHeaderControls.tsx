@@ -280,6 +280,7 @@ export function ManagerHeaderControls(context: Context) {
     }
   };
   if (!topicMode) return null;
+  const createCopy = (locale === "vi" ? vi : en).pdfQuizCreate;
   const migrationCopy = (locale === "vi" ? vi : en).contentV3Migration;
   const filteredTopicIds = !isContest && hasTopicFilters
     ? (context.visibleContests as Array<{ id: string }>).map(topic => topic.id)
@@ -345,6 +346,8 @@ export function ManagerHeaderControls(context: Context) {
       >{copy.filters.clear}</ui.Button>}
     </ui.ControlGroup>
     {headerStateControl}
+    {context.dataset === "v3" && isContest && <ui.Button variant="solid" color="primary" icon={<Plus size={16} />}
+      disabled={Boolean(buttonAction)} onClick={() => setQuizDialog("pdf-create")}>{createCopy.action}</ui.Button>}
     {context.dataset !== "v3" && <ui.ActionMenu label="More" disabled={Boolean(buttonAction)} items={items} />}
     {syncPreviewOpen && <MarketplaceSyncDrawer
       topics={syncPreview?.topics ?? []}

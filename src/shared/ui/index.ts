@@ -18,6 +18,7 @@ export * from "./EditTable";
 export * from "./ErrorFrame";
 export * from "./ProcessingOverlay";
 export * from "./Form";
+export * from "./FormFileControl";
 export * from "./PageHeader";
 export * from "./RouteHeaderPortal";
 export * from "./PageLoading";

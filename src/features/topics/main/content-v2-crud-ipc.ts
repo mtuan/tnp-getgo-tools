@@ -16,6 +16,7 @@ import { applyMarketplaceAccessManagement, setContentV2MarketplaceState } from "
 import { contentTopicsRoot, withContentDataset } from "../repository/content-source.js";
 import { stripQuestionAssetDimensions } from "../../../shared/domain/image-asset-reference.js";
 import { addQuizAssetFromSourceExtract, ensureQuizSourceExtraction, readQuizSourceExtractImage, replaceQuizAssetFromSourceExtract, resolveQuizSourcePdfPath } from "./pdf-source-extraction.js";
+import { ensurePdfSourceBundleTopic, loadPdfSourceBundle } from "./pdf-source-bundle.js";
 
 interface Dependencies { repositoryRoot(): Promise<string> }
 const idPattern = /^[a-z][a-z0-9_-]*$/;
@@ -68,6 +69,12 @@ export function registerContentV2CrudIpc(ipcMain: IpcMain, { repositoryRoot }: D
       throw new Error("The quiz source PDF is invalid.");
     return new Uint8Array(data);
   });
+
+  ipcMain.handle("content-v2:quiz:source-bundle:load", async (_event, manifestPathValue: unknown) =>
+    loadPdfSourceBundle(await repositoryRoot(), manifestPathValue));
+
+  ipcMain.handle("content-v2:quiz:source-bundle:ensure-topic", async (_event, manifestPathValue: unknown, sectionId: unknown) =>
+    ensurePdfSourceBundleTopic(await repositoryRoot(), manifestPathValue, sectionId));
 
   ipcMain.handle("content-v2:quiz:source-extract:ensure", async (_event, manifestPathValue: unknown) =>
     ensureQuizSourceExtraction(await repositoryRoot(), manifestPathValue));

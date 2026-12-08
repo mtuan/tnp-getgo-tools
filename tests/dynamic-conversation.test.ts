@@ -1,7 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { LocalAiService } from "../src/features/ai/main/local-ai.js";
-import { findDynamicConversationCommand } from "../src/features/ai/domain/conversation-commands.js";
+import { dynamicConversationCommands, findDynamicConversationCommand } from "../src/features/ai/domain/conversation-commands.js";
+
+test("dynamic AI exposes only the four supported commands", () => {
+  assert.deepEqual(dynamicConversationCommands.map(command => command.name), [
+    "/fix-static", "/fix-solution", "/generate", "/refer",
+  ]);
+  for (const removed of [
+    "/update-explanation", "/regenerate-from-static", "/use-reviewed-reference",
+    "/match-static-content", "/dynamic-options", "/reset", "/verify", "/ok",
+  ]) assert.equal(findDynamicConversationCommand(removed), undefined);
+  assert.equal(findDynamicConversationCommand("/generate")?.regenerate, true);
+});
 
 test("dynamic conversation supports answers without requiring code changes", async () => {
   const service = new LocalAiService({});
@@ -82,8 +93,8 @@ test("dynamic conversation applies the shared static repair command without chan
 });
 
 test("reviewed reference command reuses calculations while preserving static output", () => {
-  const command = findDynamicConversationCommand("/use-reviewed-reference");
-  assert.equal(command?.name, "/use-reviewed-reference");
+  const command = findDynamicConversationCommand("/refer");
+  assert.equal(command?.name, "/refer");
   assert.match(command?.instruction ?? "", /Reuse only its computational dynamic logic/);
   assert.match(command?.instruction ?? "", /Static question is the immutable source of truth for all rendered output/);
   assert.match(command?.instruction ?? "", /must reproduce the current Static question exactly/);
@@ -92,8 +103,8 @@ test("reviewed reference command reuses calculations while preserving static out
 });
 
 test("update explanation command changes only the explanation generator", () => {
-  const command = findDynamicConversationCommand("/update-explanation show the calculation more clearly");
-  assert.equal(command?.name, "/update-explanation");
+  const command = findDynamicConversationCommand("/fix-solution show the calculation more clearly");
+  assert.equal(command?.name, "/fix-solution");
   assert.match(command?.instruction ?? "", /Edit only explanationGeneratorTs/);
   assert.match(command?.instruction ?? "", /questionGeneratorTs[\s\S]*already correct and immutable/);
   assert.match(command?.instruction ?? "", /Do not return changes for any other code field/);

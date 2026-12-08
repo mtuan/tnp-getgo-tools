@@ -27,6 +27,7 @@ export interface DataTableProps<T> {
   defaultSort?: { key: string; direction?: "asc" | "desc" };
   sortLocale?: string;
   horizontalScroll?: boolean;
+  stickyActions?: boolean;
   /** The owning panel provides the outer border, radius, and clipping. */
   embedded?: boolean;
   preferenceKey?: string;
@@ -77,6 +78,7 @@ export function DataTable<T>({
   defaultSort,
   sortLocale,
   horizontalScroll = false,
+  stickyActions = true,
   embedded = false,
   preferenceKey,
 }: DataTableProps<T>) {
@@ -110,7 +112,7 @@ export function DataTable<T>({
       .map((item) => item.row);
   }, [columns, onRowMove, rows, sort, sortLocale]);
   return (
-    <div className={`ui-data-table ${horizontalScroll ? "ui-data-table-horizontal" : ""} ${embedded ? "ui-data-table-embedded" : ""}`.trim()}>
+    <div className={`ui-data-table ${horizontalScroll ? "ui-data-table-horizontal" : ""} ${!stickyActions ? "ui-data-table-actions-static" : ""} ${embedded ? "ui-data-table-embedded" : ""}`.trim()}>
       <div className="ui-data-table-scroll">
         <table aria-label={ariaLabel}>
           <thead>

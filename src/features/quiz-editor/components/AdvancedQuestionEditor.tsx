@@ -575,7 +575,6 @@ export function AdvancedQuestionEditor({
       record={record}
       context={{ ...context, manifestPath }}
       locale={locale}
-      quizSharedCode={quizSharedCode}
       diagnostics={errors.map((error) => error.summary)}
       hasGeneratedExplanation={Boolean(
         text(preview.question.explanation?.en).trim() ||

@@ -30,9 +30,9 @@ import { v2StaticQuestionEditRoute } from "../../v2/domain/v2-static-question-ro
 import { contentTopicsRoot, withContentDataset } from "../../topics/repository/content-source.js";
 import { contentTopicDirectory, markContentV2QuizDeprecated } from "../../topics/repository/content-v2-repository.js";
 import { resolveQuizSourcePdfPath } from "../../topics/main/pdf-source-extraction.js";
-
+import { parsePdfQuizCreateInput } from "../domain/pdf-quiz-create-input.js";
+import { createV3QuizFromPdf } from "./pdf-quiz-create.js";
 import { readSourceAssetRegistry } from "../../topics/main/source-asset-registry.js";
-
 async function readSourceDisplayDimensions(manifestPath: string) {
   const directory = path.join(path.dirname(manifestPath), "source-extract");
   const document = await fs.readFile(path.join(directory, "document.json"), "utf8").then(JSON.parse).catch(() => null);
@@ -185,6 +185,10 @@ export class DynamicQuestionAiJobManager {
   }
 
   async start(input: DynamicQuestionAiJobInput) {
+    if (input.operation === "pdf-create") {
+      parsePdfQuizCreateInput(input.context);
+      return this.enqueue(input);
+    }
     if (input.operation !== "pdf-reimport") return this.enqueue(input);
     const start = this.pdfStartChain.then(async () => {
       const match = /^\/v2\/topics\/content\/([a-z0-9_-]+)\/quizzes\/([a-z0-9_-]+)$/.exec(input.route);
@@ -224,7 +228,7 @@ export class DynamicQuestionAiJobManager {
       operation: input.operation,
       input: structuredClone(input),
       status: "queued",
-      ...(input.operation === "pdf-reimport" ? { steps: pdfImportSteps() } : {}),
+      ...(["pdf-create", "pdf-reimport"].includes(input.operation) ? { steps: pdfImportSteps() } : {}),
       createdAt: new Date().toISOString(),
     };
     this.jobs.unshift(job);
@@ -251,14 +255,22 @@ export class DynamicQuestionAiJobManager {
     await this.ensureLoaded();
     const job = this.jobs.find((item) => item.id === id);
     if (job && ["failed", "cancelled"].includes(job.status)) {
-      let input = job.input;
-      if (input.operation === "answer" && input.fixImages && input.manifestPath && this.repositoryRoot
-        && input.route.startsWith("/v2/topics/content/")) {
-        const manifest = path.relative(await this.repositoryRoot(), input.manifestPath);
+      if (job.input.operation === "answer" && job.input.fixImages && job.input.manifestPath && this.repositoryRoot
+        && job.input.route.startsWith("/v2/topics/content/")) {
+        const manifest = path.relative(await this.repositoryRoot(), job.input.manifestPath);
         if (manifest.split(path.sep)[0] === "content-v3")
-          input = { ...input, route: input.route.replace("/v2/topics/content/", "/v2/topics/content-v3/") };
+          job.input = { ...job.input, route: job.input.route.replace("/v2/topics/content/", "/v2/topics/content-v3/") };
       }
-      await this.start(input);
+      job.status = "queued";
+      job.startedAt = undefined;
+      job.finishedAt = undefined;
+      job.error = undefined;
+      job.result = undefined;
+      job.resultRoute = undefined;
+      job.draftStatus = undefined;
+      (job.logs ??= []).push({ timestamp: new Date().toISOString(), stream: "system", message: "Retry queued." });
+      await this.persist();
+      this.schedule();
     }
     return this.snapshot();
   }
@@ -323,14 +335,14 @@ export class DynamicQuestionAiJobManager {
     job.finishedAt = undefined;
     job.error = undefined;
     job.result = undefined;
-    const progress = job.operation === "pdf-reimport" ? trackPdfImport(job, () => this.persist()) : undefined;
+    const progress = ["pdf-create", "pdf-reimport"].includes(job.operation) ? trackPdfImport(job, () => this.persist()) : undefined;
     await this.persist();
     try {
       const input = job.input;
       const interactiveContext = input.context.dynamicCodeConversation === true
         ? {
             ...input.context,
-            ...(/^\/use-reviewed-reference(?:\s|$)/.test(input.instructions.trim())
+            ...(/^\/refer(?:\s|$)/.test(input.instructions.trim())
               && typeof input.context.manifestPath === "string" ? {
                 reviewedQuestionReferences: await reviewedQuestionReferences(input.context.manifestPath, input.question),
               } : {}),
@@ -348,6 +360,19 @@ export class DynamicQuestionAiJobManager {
         if (!this.validatePreview) throw new Error("Dynamic question preview validation is unavailable.");
         await migrateContentV3(await this.repositoryRoot(), match[1] ? [match[1]] : selected, job, createCodex, this.validatePreview, () => this.persist());
         if (job.status === "running") job.status = "completed";
+        return;
+      }
+      if (input.operation === "pdf-create") {
+        const match = /^\/v2\/topics\/content-v3\/([a-z][a-z0-9_-]*)\/quizzes\/([a-z][a-z0-9_-]*)$/.exec(input.route);
+        if (!match || !this.repositoryRoot) throw new Error("The destination quiz route is invalid.");
+        const created = parsePdfQuizCreateInput(input.context);
+        if (created.quizId !== match[2]) throw new Error("The destination quiz ID does not match its route.");
+        const result = await createV3QuizFromPdf(
+          await this.repositoryRoot(), match[1], created, job.id, createCodex(),
+          () => job.status !== "running", progress!,
+        );
+        job.resultRoute = result.route;
+        job.status = "completed";
         return;
       }
       if (input.operation === "pdf-reimport") {
@@ -519,7 +544,7 @@ export class DynamicQuestionAiJobManager {
         job.error = cause instanceof Error ? cause.message : String(cause);
       }
     } finally {
-      if (job.status !== "completed" && job.operation === "pdf-reimport")
+      if (job.status !== "completed" && ["pdf-create", "pdf-reimport"].includes(job.operation))
         progress?.stop(job.error ? "failed" : "cancelled", job.error ?? "PDF import cancelled.");
       job.finishedAt ??= new Date().toISOString();
       this.runtimes.delete(job.id);

@@ -14,11 +14,9 @@ import {
   Copy,
   FolderOpen,
   LogIn,
-  Moon,
   PanelLeftClose,
   PanelLeftOpen,
   RefreshCw,
-  Sun,
 } from "lucide-react";
 import type {
   AppSettings,
@@ -46,6 +44,7 @@ import { SettingsPage } from "../../features/settings/components/SettingsPage";
 import en from "../../shared/localization/en.json";
 import vi from "../../shared/localization/vi.json";
 import { JobsNotificationCenter } from "../../features/jobs/components/JobsNotificationCenter";
+import { InterfaceScaleMenu } from "../../features/settings/components/InterfaceScaleMenu";
 
 const rendererStartedAt = performance.now();
 const rendererStartupLog = (
@@ -261,6 +260,7 @@ export function App() {
   const jobDetailId = jobIdFromRoute(currentRoute);
   const environmentCheckId = useRef(0);
   const deploymentRouteSyncRef = useRef<string | null>(null);
+  const localeChangeId = useRef(0);
   const quizBackAction = useRef<(() => void) | null>(null);
   const routeHistory = useRef<string[]>([]);
   const navigatingBack = useRef(false);
@@ -375,9 +375,27 @@ export function App() {
     }
   }
   async function changeLocale(locale: AppSettings["locale"]) {
-    const next = await window.getgo.setLocale(locale);
-    setSettings(next);
+    if (locale === settings.locale) return;
+    const previousLocale = settings.locale;
+    const requestId = ++localeChangeId.current;
+    setSettings((current) => ({ ...current, locale }));
     document.documentElement.lang = locale;
+    try {
+      const next = await window.getgo.setLocale(locale);
+      if (requestId !== localeChangeId.current) return;
+      setSettings((current) => ({ ...current, locale: next.locale }));
+      document.documentElement.lang = next.locale;
+    } catch (cause) {
+      if (requestId !== localeChangeId.current) return;
+      setSettings((current) => ({ ...current, locale: previousLocale }));
+      document.documentElement.lang = previousLocale;
+      const copy = (locale === "vi" ? vi : en).v2Dashboard;
+      toast.show({
+        title: copy.localeChangeFailed,
+        description: cause instanceof Error ? cause.message : String(cause),
+        variant: "error",
+      });
+    }
   }
   async function changeSpeechSettings(
     language: SpeechLanguage,
@@ -704,9 +722,14 @@ export function App() {
           <Button className="route-common-action" variant="icon" icon={routeCopied ? <Check size={17} /> : <Copy size={17} />} aria-label={routeCopied ? "Route copied" : "Copy route"} title={routeCopied ? "Copied" : "Copy route"} onClick={() => void copyCurrentRoute()} />
           <Button className="route-common-action" variant="icon" icon={<RefreshCw size={17} />} aria-label="Refresh route" title="Refresh route" onClick={refreshCurrentRoute} />
           <JobsNotificationCenter locale={settings.locale} onNavigate={goToRoute} />
-          <Button className="route-locale-toggle" variant="icon" aria-label={settings.locale === "vi" ? "Switch to English" : "Chuyển sang tiếng Việt"} title={settings.locale === "vi" ? "Switch to English" : "Chuyển sang tiếng Việt"} onClick={() => void changeLocale(settings.locale === "vi" ? "en" : "vi")}>{settings.locale.toUpperCase()}</Button>
-          <Button className="route-common-action" variant="icon" icon={appearance?.dark ? <Sun size={17} /> : <Moon size={17} />} aria-label={appearance?.dark ? "Use light appearance" : "Use dark appearance"} title={appearance?.dark ? "Use light appearance" : "Use dark appearance"} onClick={() => void window.getgo.setAppearance(appearance?.dark ? "light" : "dark").then(setAppearance)} />
-          <Button className="route-common-action route-version-switch-icon" variant="icon" icon={<ArrowLeftRight size={17} />} aria-label={v2NavigationCopy.switchToV1} title={v2NavigationCopy.switchToV1} onClick={() => goToRoute(versionCounterpartRoute(currentRoute))} />
+          <InterfaceScaleMenu
+            copy={v2NavigationCopy}
+            locale={settings.locale}
+            dark={Boolean(appearance?.dark)}
+            onLocaleChange={locale => void changeLocale(locale)}
+            onAppearanceChange={source => void window.getgo.setAppearance(source).then(setAppearance)}
+            onVersionChange={() => goToRoute(versionCounterpartRoute(currentRoute))}
+          />
         </>}
       </div>
       <aside className={`sidebar ${isV2Route ? "v2-sidebar" : ""}`.trim()}>
@@ -730,13 +753,13 @@ export function App() {
           onNavigateRoute={goToRoute}
         />
         <div className="sidebar-footer">
-          <div className="sidebar-footer-info">
+          {!isV2Route && <div className="sidebar-footer-info">
             <span className="sidebar-workspace">
               <span className="status-dot" />
               Local workspace
             </span>
-            <strong>{isV2Route ? "v2" : "v0.1.0"}</strong>
-          </div>
+            <strong>v0.1.0</strong>
+          </div>}
           <Button
             className="ui-page-header-folder sidebar-toggle"
             icon={sidebarCollapsed ? <PanelLeftOpen /> : <PanelLeftClose />}

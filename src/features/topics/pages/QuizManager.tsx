@@ -125,7 +125,7 @@ export function QuizManager({
   const [contestDialog, setContestDialog] = useState<
     ContestSummary | "create" | null
   >(null);
-  const [quizDialog, setQuizDialog] = useState<QuizSummary | "create" | null>(
+  const [quizDialog, setQuizDialog] = useState<QuizSummary | "create" | "pdf-create" | null>(
     null,
   );
   const [contestTab, setContestTab] = useState<ContestDetailTab>(() => {
@@ -757,6 +757,7 @@ export function QuizManager({
       locale,
       managerApi,
       onRouteChange,
+      onOpenJobs,
       onSnapshotChange,
       onSpeechSettingsChange,
       page,

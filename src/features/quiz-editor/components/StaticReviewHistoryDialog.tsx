@@ -70,6 +70,7 @@ export function StaticReviewHistoryDialog({ history, locale, onClose, onUndo }: 
       onValueChange={setSelectedId}
     /> : undefined}
     pathLabel={path => fieldLabel(path, copy)}
+    newSide="static"
     onClose={onClose}
     actionIcon={<Undo2 size={16} />}
     onFix={difference => onUndo(selected, [difference.path])}

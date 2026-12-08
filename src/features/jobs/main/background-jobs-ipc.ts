@@ -39,12 +39,12 @@ export function registerBackgroundJobsIpc(
     const questionJobs = questionAi.jobs.map((job) => ({
       id: job.id,
       kind: "ai-question" as const,
-      name: (job.input.context.conversationMode ? "AI conversation" : job.operation === "content-v3-migration" ? "Migrate content to v3" : job.operation === "pdf-reimport" ? "Reimport source PDF" : job.operation === "revise-static" ? "Revise static question" : job.operation === "answer"
+      name: (job.input.context.conversationMode ? "AI conversation" : job.operation === "content-v3-migration" ? "Migrate content to v3" : job.operation === "pdf-create" ? "Create quiz from PDF" : job.operation === "pdf-reimport" ? "Reimport source PDF" : job.operation === "revise-static" ? "Revise static question" : job.operation === "answer"
         ? job.input.fixImages ? (job.input.solveQuestion === false ? "Fix question images" : "Fix images and solve question") : "Answer static question"
         : `${job.operation === "fix" ? "Fix" : job.operation === "regenerate" ? "Regenerate" : "Generate"} dynamic question`)
-        + (!["content-v3-migration", "pdf-reimport"].includes(job.operation)
+        + (!["content-v3-migration", "pdf-create", "pdf-reimport"].includes(job.operation)
           ? ` · ${String(job.input.context.title ?? job.input.context.quizId ?? "Quiz")} · Q${job.input.question.question_no}` : ""),
-      description: job.operation === "content-v3-migration" ? String(job.input.context.title ?? "All topics") : job.operation === "pdf-reimport"
+      description: job.operation === "content-v3-migration" ? String(job.input.context.title ?? "All topics") : ["pdf-create", "pdf-reimport"].includes(job.operation)
         ? String(job.input.context.title ?? "Quiz")
         : `Question ${String(job.input.question.question_no)} · ${String(job.input.context.title ?? job.input.context.quizId ?? "Quiz")}`,
       status: job.status,

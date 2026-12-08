@@ -158,7 +158,7 @@ export type ManagerPage =
   | { kind: "contest"; contest: string }
   | { kind: "quiz"; quiz: QuizSummary };
 export type QuizDetailTab =
-  "questions" | "review" | "dynamic" | "alphabets" | "dictionary" | "info" | "code";
+  "questions" | "review" | "dynamic" | "source" | "alphabets" | "dictionary" | "info" | "code";
 export type ContestDetailTab =
   "info" | "quizzes" | "reviews" | "dictionaries" | "assets";
 
@@ -404,7 +404,7 @@ export function restoredPage(
   let quizTab: QuizDetailTab =
     (requestedQuizTab === "compare" || (dataset === "v3" && requestedQuizTab === "static"))
       ? "review"
-      : requestedQuizTab === "info" || requestedQuizTab === "code" || requestedQuizTab === "review" || (dataset === "v3" && requestedQuizTab === "dynamic")
+      : requestedQuizTab === "info" || requestedQuizTab === "code" || requestedQuizTab === "review" || (dataset === "v3" && (requestedQuizTab === "dynamic" || requestedQuizTab === "source"))
       ? requestedQuizTab
       : "questions";
   const contest = snapshot.contests.find(
@@ -445,10 +445,11 @@ export function restoredPage(
     };
   if (dataset === "v3" && quiz.type === "contest" && !isQuestionRoute && !url.searchParams.has("tab"))
     quizTab = rememberedQuizTab() ?? quizTab;
-  if (quizTab !== "info" && quizTab !== "code" && quizTab !== "review" && quizTab !== "dynamic")
+  if (quizTab !== "info" && quizTab !== "code" && quizTab !== "review" && quizTab !== "dynamic" && quizTab !== "source")
     quizTab = quiz.type === "alphabet" ? "alphabets" : "questions";
   if ((quizTab === "review" || quizTab === "dynamic") && quiz.type !== "contest")
     quizTab = "questions";
+  if (quizTab === "source" && (!quiz.hasSourcePdf || dataset !== "v3")) quizTab = "questions";
   const requestedQuestionNo = isCanonicalQuestionRoute
     ? parts[canonicalQuestionIndex]
     : isLegacyQuestionRoute ? parts[questionIndex] : null;

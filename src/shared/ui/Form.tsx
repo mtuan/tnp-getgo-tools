@@ -14,6 +14,7 @@ import { isTextContentIconText } from "../domain/content-icon"
 import { FormValidationContext } from "./form-validation-context"
 import { AssetListField } from "./AssetListField"
 import { FormImageControl } from "./FormImageControl"
+import { FormFileControl } from "./FormFileControl"
 
 export type { SelectOption } from "./Select"
 export interface FieldRules {
@@ -41,6 +42,7 @@ export type FormField =
   | (FieldBase & { type: "textarea"; placeholder?: string; rows?: number; autoCompact?: boolean; maxLines?: number })
   | (FieldBase & { type: "code"; path: string; language?: "typescript" | "json"; minHeight?: number })
   | (FieldBase & { type: "image"; accept?: string; maxBytes?: number; previewSrc?: string })
+  | (FieldBase & { type: "file"; accept?: string; emptyLabel: string; browseLabel: string; onBrowse(): Promise<string | null>; resolveDroppedFile(file: File): Promise<string> | string; onError?(error: unknown): void })
   | (FieldBase & { type: "icon"; accept?: string; maxBytes?: number; previewSrc?: string; symbols?: string[] })
   | (FieldBase & { type: "number"; min?: number; max?: number; step?: number; placeholder?: string; presentation?: "default" | "row" })
   | (FieldBase & { type: "select"; options: SelectOption[]; placeholder?: string; presentation?: "auto" | "dropdown" | "segmented" })
@@ -316,6 +318,7 @@ export function FormControl({ field, values, onChange, autoFocus = false }: { fi
   if (field.type === "textarea") return <TextareaControl field={field} value={value} disabled={disabled} autoFocus={autoFocus} onChange={next => onChange(field.name, next)} />
   if (field.type === "code") return <CodeControl field={field} value={value} disabled={disabled} autoFocus={autoFocus} onChange={next => onChange(field.name, next)} />
   if (field.type === "image") return <FormImageControl value={value} disabled={disabled} autoFocus={autoFocus} accept={field.accept} maxBytes={field.maxBytes} previewSrc={field.previewSrc} onChange={next => onChange(field.name, next)} />
+  if (field.type === "file") return <FormFileControl value={value} disabled={disabled} autoFocus={autoFocus} emptyLabel={field.emptyLabel} browseLabel={field.browseLabel} onBrowse={field.onBrowse} resolveDroppedFile={field.resolveDroppedFile} onError={field.onError} onChange={next => onChange(field.name, next)} />
   if (field.type === "icon") return <IconControl field={field} value={value} disabled={disabled} autoFocus={autoFocus} onChange={next => onChange(field.name, next)} />
   if (field.type === "select") return <SelectControl field={field} value={value} disabled={disabled} autoFocus={autoFocus} onChange={next => onChange(field.name, next)} />
   if (field.type === "multi-select") return <MultiSelectControl field={field} value={value} disabled={disabled} autoFocus={autoFocus} onChange={next => onChange(field.name, next)} />

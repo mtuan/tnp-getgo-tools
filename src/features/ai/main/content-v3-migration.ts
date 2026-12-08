@@ -247,10 +247,16 @@ export async function migrateContentV3(
       };
       await note(existing ? "Using existing v3 quiz to fill missing dynamic code." : "Starting fresh PDF import.");
       if (!existing) await reimportPdfQuiz(root, manifest, job.id, codex, cancelled, {
+        previouslyCompleted: () => false,
         start: phase => {
           phaseIndex = staticPhases.findIndex(step => step.id === phase);
           updateProgress(phaseIndex);
           return note(`Starting ${phase}.`);
+        },
+        reuse: (phase, message) => {
+          phaseIndex = staticPhases.findIndex(step => step.id === phase);
+          updateProgress(phaseIndex + 1);
+          return note(message);
         },
         update: (message, completed, total) => {
           if (completed !== undefined && total) updateProgress(phaseIndex, completed / total);

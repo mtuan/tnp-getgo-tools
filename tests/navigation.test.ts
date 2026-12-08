@@ -394,19 +394,36 @@ test("v2 topics owns its landing route and detailed workspace", () => {
 test("v2 adopts the reference shell without replacing the v1 header path", () => {
   const app = readFileSync(new URL("../src/app/renderer/App.tsx", import.meta.url), "utf8");
   const styles = readFileSync(new URL("../src/renderer/styles.css", import.meta.url), "utf8");
+  const scalePreference = readFileSync(new URL("../src/features/settings/domain/interface-scale-preference.ts", import.meta.url), "utf8");
+  const filesystemManager = readFileSync(new URL("../src/features/topics/pages/FilesystemContentV2Manager.tsx", import.meta.url), "utf8");
   assert.match(app, /isV2Route \? "v2-app-shell"/);
   assert.match(app, /isV2Route \? "v2-app-header" : settings\.environment === "production" \? "production-header"/);
   assert.match(styles, /\.v2-app-shell\s*\{[^}]*--topbar-height:\s*112px[^}]*grid-template-rows:\s*var\(--routebar-height\) var\(--topbar-height\) minmax\(0, 1fr\)/s);
   assert.match(styles, /\.v2-app-shell \.v2-app-header\s*\{[^}]*grid-column:\s*1 \/ -1/s);
   assert.match(app, /<div className="v2-route-header-slot" ref=\{setRouteHeaderTarget\} \/>/);
   assert.match(styles, /\.topbar\.production-header\s*\{/);
-  assert.match(app, /className="route-common-action route-version-switch-icon"/);
+  assert.match(app, /<InterfaceScaleMenu[\s\S]*onVersionChange=\{\(\) => goToRoute\(versionCounterpartRoute\(currentRoute\)\)\}/);
+  assert.match(app, /async function changeLocale[\s\S]*setSettings\(\(current\) => \(\{ \.\.\.current, locale \}\)\);[\s\S]*await window\.getgo\.setLocale\(locale\)/);
+  assert.match(app, /localeChangeId\.current/);
+  assert.doesNotMatch(app, /className="route-common-action route-version-switch-icon"/);
+  assert.doesNotMatch(app, /className="route-locale-toggle"/);
   assert.match(app, /!isV2Route && <div className="top-actions">/);
   assert.match(app, /!isV2Route && <div className="brand">/);
   assert.match(app, /isV2Route \? "v2-sidebar" : ""/);
   assert.match(styles, /\.v2-app-shell \.content\s*\{[^}]*padding:\s*18px var\(--page-content-inline-spacing\) 32px/s);
   assert.match(styles, /\.v2-job-page > \.ui-page-header\s*\{\s*margin-bottom:\s*0;/s);
   assert.match(app, /<div className="sidebar-footer">[\s\S]*className="ui-page-header-folder sidebar-toggle"/);
+  assert.match(app, /\{!isV2Route && <div className="sidebar-footer-info">/);
+  assert.match(styles, /\.sidebar-navigation\s*\{[^}]*min-height:\s*0[^}]*overflow-x:\s*hidden[^}]*overflow-y:\s*auto[^}]*overscroll-behavior:\s*contain/s);
+  assert.match(styles, /\.sidebar-footer\s*\{[^}]*flex:\s*0 0 auto/s);
+  assert.match(styles, /\.v2-sidebar \.sidebar-footer\s*\{[^}]*justify-content:\s*flex-end[^}]*margin-top:\s*6px[^}]*padding:\s*8px 4px 0/s);
+  assert.doesNotMatch(scalePreference, /style\.setProperty\("zoom"/);
+  assert.match(scalePreference, /style\.removeProperty\("zoom"\)/);
+  assert.match(scalePreference, /--interface-font-size-increase/);
+  assert.match(styles, /font-size:\s*calc\(13px \+ var\(--interface-font-size-increase\)\)/);
+  assert.match(filesystemManager, /const localeRef = useRef\(props\.locale\);/);
+  assert.match(filesystemManager, /\}, \[initialTopicId, props\.environment, pdfImport, requestedQuizId, dataset\]\);/);
+  assert.doesNotMatch(filesystemManager, /\[[^\]]*(?:copy\.resultMissing|v3Unavailable)[^\]]*\]/);
   assert.doesNotMatch(styles, /\.sidebar-toggle[^}]*position:\s*absolute/s);
 });
 
@@ -502,7 +519,7 @@ test("dynamic question AI inputs do not take focus automatically", () => {
 
 test("explanation-only AI changes reject edits to other generator fields", () => {
   const source = readFileSync(new URL("../src/features/quiz-editor/components/DynamicQuestionAi.tsx", import.meta.url), "utf8");
-  assert.match(source, /commandName === "\/update-explanation"/);
+  assert.match(source, /commandName === "\/fix-solution"/);
   assert.match(source, /field !== "explanationGeneratorTs"/);
   assert.match(source, /aiDynamicExplanationContentChanged/);
 });

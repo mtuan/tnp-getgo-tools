@@ -11,11 +11,14 @@ export function pdfImportSteps() {
 }
 
 export function trackPdfImport(job: DynamicQuestionAiJob, persist: () => Promise<void>) {
+  const previouslyCompleted = new Set(job.steps?.filter(step => step.status === "completed").map(step => step.id) ?? []);
   const steps = job.steps = pdfImportSteps();
-  job.logs = [{ timestamp: new Date().toISOString(), stream: "system", message: "Started PDF import." }];
+  job.logs ??= [];
+  job.logs.push({ timestamp: new Date().toISOString(), stream: "system", message: job.logs.length ? "Resumed PDF import." : "Started PDF import." });
   const log = (message: string, stream: "system" | "stderr" = "system") =>
     job.logs!.push({ timestamp: new Date().toISOString(), stream, message });
   return {
+    previouslyCompleted: (id: string) => previouslyCompleted.has(id),
     activity(message: string) {
       if (job.status !== "running") return;
       log(message);
@@ -25,6 +28,13 @@ export function trackPdfImport(job: DynamicQuestionAiJob, persist: () => Promise
       const task = steps.find(step => step.id === id)!;
       startJobTask(task);
       log(task.label);
+      await persist();
+    },
+    async reuse(id: string, message: string) {
+      const task = steps.find(step => step.id === id)!;
+      startJobTask(task);
+      finishJobTask(task, "completed", [message]);
+      log(message);
       await persist();
     },
     async update(message: string, completed?: number, total?: number) {

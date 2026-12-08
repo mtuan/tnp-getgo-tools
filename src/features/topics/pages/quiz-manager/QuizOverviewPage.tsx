@@ -28,6 +28,7 @@ import { createQuizReviewSaveActions } from "./quiz-review-save-actions";
 import { PdfReimportAction } from "./PdfReimportAction";
 import { QuizAiJobs } from "../../../jobs/components/QuizAiJobs";
 import { adjacentQuestionValue } from "../../../../shared/ui/question-navigation";
+import { QuizSourceBundleTab } from "./QuizSourceBundleTab";
 
 const DynamicQuestionEditor = lazy(() => import("../../../v2/pages/V2DynamicQuestionEditPage")
   .then(module => ({ default: module.V2DynamicQuestionEditPage })));
@@ -445,6 +446,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
               ? { id: "review" as const, label: isV3 ? compareCopy.staticPanel : compareCopy.tab }
               : null,
             isV3 && quiz.type === "contest" ? { id: "dynamic" as const, label: compareCopy.dynamicPanel } : null,
+            isV3 && quiz.type === "contest" && quiz.hasSourcePdf ? { id: "source" as const, label: locale === "vi" ? "PDF nguồn" : "Source bundle" } : null,
             !isV3 ? { id: "info" as const, label: "Info" } : null,
             quiz.relativePath.startsWith("content-v2/") &&
             quiz.type === "contest"
@@ -513,6 +515,11 @@ export function renderQuizOverview(context: QuizOverviewContext) {
             onQuizChange={(updated) => setPage({ kind: "quiz", quiz: updated })}
             notify={(title, description, error) => toast.show({ title, description, ...(error ? { variant: "error" } : {}) })}
           />
+        )}
+        {isV3 && quizTab === "source" && quiz.hasSourcePdf && (
+          <QuizSourceBundleTab locale={locale} manifestPath={quiz.manifestPath}
+            year={String(quiz.year ?? "")} round={String(quiz.round ?? "main")}
+            onRouteChange={onRouteChange} toast={toast} />
         )}
         {isV3 && quizTab === "dynamic" && quiz.type === "contest" && questions[compareQuestionIndex] && (
           <Suspense fallback={<PageLoading label={compareCopy.dynamicPageLoading} />}>

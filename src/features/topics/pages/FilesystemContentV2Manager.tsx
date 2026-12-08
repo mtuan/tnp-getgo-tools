@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AppSettings, RepositoryViewData, SpeechLanguage, SpeechLanguageSettings } from "../../../shared/domain/models";
 import { PageLoading } from "../../../shared/ui";
 import { cacheContentV2Route, cachedContentV2Route } from "../domain/content-v2-route-cache";
@@ -43,8 +43,8 @@ export function FilesystemContentV2Manager(props: Props) {
   const url = new URL(props.initialRoute, "https://getgo.local");
   const pdfImport = url.searchParams.get("pdfImport");
   const requestedQuizId = /^\/topics\/[^/]+\/quizzes\/([^/]+)/.exec(url.pathname)?.[1];
-  const copy = (props.locale === "vi" ? vi : en).pdfReimport;
-  const v3Unavailable = (props.locale === "vi" ? vi : en).contentV3Migration.workspaceUnavailable;
+  const localeRef = useRef(props.locale);
+  localeRef.current = props.locale;
   const [loaded, setLoaded] = useState<{
     environment: AppSettings["environment"];
     data: RepositoryViewData;
@@ -62,12 +62,14 @@ export function FilesystemContentV2Manager(props: Props) {
     // overview first: doing both creates avoidable work and delays two-quiz
     // topics behind hundreds of unrelated quiz manifests.
     void window.getgo.loadContentV2Route(initialTopicId, dataset).then((next) => {
-      if (dataset === "v3" && next.dataset !== "v3") throw new Error(v3Unavailable);
+      const translations = localeRef.current === "vi" ? vi : en;
+      if (dataset === "v3" && next.dataset !== "v3")
+        throw new Error(translations.contentV3Migration.workspaceUnavailable);
       if (dataset === "v2") cacheContentV2Route(props.environment, next, initialTopicId);
       if (active && pdfImport && requestedQuizId && !next.content.quizzes.some(
         quiz => quiz.topicId === initialTopicId && quiz.id === requestedQuizId,
       )) {
-        setError(copy.resultMissing);
+        setError(translations.pdfReimport.resultMissing);
         return;
       }
       if (active) setLoaded({
@@ -78,7 +80,7 @@ export function FilesystemContentV2Manager(props: Props) {
       if (active) setError(cause instanceof Error ? cause.message : String(cause));
     });
     return () => { active = false; };
-  }, [initialTopicId, props.environment, pdfImport, requestedQuizId, copy.resultMissing, dataset, v3Unavailable]);
+  }, [initialTopicId, props.environment, pdfImport, requestedQuizId, dataset]);
   const data = loaded?.environment === props.environment ? loaded.data : null;
   if (error) return <div className="ui-error-frame">{error}</div>;
   // The manager resolves its initial route at mount time. A cached topic

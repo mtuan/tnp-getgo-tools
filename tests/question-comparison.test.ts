@@ -7,6 +7,7 @@ import {
   normalizedRawRenderedText,
   type ComparableQuestion,
 } from "../src/features/quiz-editor/domain/question-comparison";
+import { questionTextDiff } from "../src/features/quiz-editor/domain/question-text-diff";
 
 const baseQuestion: ComparableQuestion = {
   text_en: "Find the answer.\n",
@@ -21,6 +22,42 @@ const baseQuestion: ComparableQuestion = {
 };
 
 const identity = (_answer: object, value: unknown) => value;
+
+test("question text diff classifies additions, updates, and deletions", () => {
+  assert.deepEqual(
+    questionTextDiff("A bright cat", "A cat")
+      .filter(part => part.kind !== "equal")
+      .map(part => ({ kind: part.kind, value: part.value, change: part.change })),
+    [{ kind: "dynamic", value: "bright ", change: "added" }],
+  );
+  assert.deepEqual(
+    questionTextDiff("A dog", "A cat")
+      .filter(part => part.kind !== "equal")
+      .map(part => part.change),
+    ["updated", "updated"],
+  );
+  assert.deepEqual(
+    questionTextDiff("A cat", "A bright cat")
+      .filter(part => part.kind !== "equal")
+      .map(part => ({ kind: part.kind, value: part.value, change: part.change })),
+    [{ kind: "static", value: "bright ", change: "deleted" }],
+  );
+});
+
+test("question text diff supports before-to-after history direction", () => {
+  assert.deepEqual(
+    questionTextDiff("Before", "After", "static")
+      .filter(part => part.kind !== "equal")
+      .map(part => part.change),
+    ["updated", "updated"],
+  );
+  assert.deepEqual(
+    questionTextDiff("A cat", "A bright cat", "static")
+      .filter(part => part.kind !== "equal")
+      .map(part => part.change),
+    ["added"],
+  );
+});
 
 test("question comparison matches equivalent rendered content", () => {
   const staticQuestion: ComparableQuestion = {

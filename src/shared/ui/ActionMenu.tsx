@@ -28,8 +28,10 @@ export function ActionMenu({
   variant = "outline",
   color = "neutral",
   iconOnly = false,
+  iconButton = false,
   compact = false,
   buttonClassName = "",
+  menuClassName = "",
   triggerIcon,
   triggerTabIndex,
 }: {
@@ -39,8 +41,10 @@ export function ActionMenu({
   variant?: ButtonVariant;
   color?: ButtonColor;
   iconOnly?: boolean;
+  iconButton?: boolean;
   compact?: boolean;
   buttonClassName?: string;
+  menuClassName?: string;
   triggerIcon?: ReactNode;
   triggerTabIndex?: number;
 }) {
@@ -51,8 +55,8 @@ export function ActionMenu({
     color,
     disabled,
     tabIndex: triggerTabIndex,
-    "aria-label": iconOnly || compact ? label : undefined,
-    title: iconOnly || compact ? label : undefined,
+    "aria-label": iconOnly || iconButton || compact ? label : undefined,
+    title: iconOnly || iconButton || compact ? label : undefined,
     "aria-haspopup": "menu" as const,
     "aria-controls": menuId,
     "aria-expanded": dropdown.open,
@@ -67,7 +71,9 @@ export function ActionMenu({
   };
   return (
     <div className="ui-action-menu-trigger" ref={dropdown.ref}>
-      {iconOnly ? (
+      {iconButton ? (
+        <Button {...triggerProps} variant="icon" icon={triggerIcon ?? <MoreHorizontal />} />
+      ) : iconOnly ? (
         <TableActionButton {...triggerProps} variant={variant} icon={triggerIcon ?? <MoreHorizontal />} />
       ) : compact ? (
         <Button {...triggerProps} variant={variant} icon={triggerIcon ?? <MoreHorizontal />}>
@@ -85,7 +91,7 @@ export function ActionMenu({
           <div
             id={menuId}
             ref={dropdown.menuRef}
-            className="ui-action-menu"
+            className={`ui-action-menu ${menuClassName}`.trim()}
             role="menu"
             onKeyDown={dropdown.onMenuKeyDown}
             style={{

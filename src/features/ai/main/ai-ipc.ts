@@ -1,4 +1,4 @@
-import type { IpcMain } from "electron";
+import { dialog, type IpcMain } from "electron";
 import type { QuizQuestionRecord } from "../../../shared/domain/models.js";
 import type { AiMigrationJobManager } from "./ai-migration-jobs.js";
 import type { DynamicQuestionAiJobManager } from "./dynamic-question-ai-jobs.js";
@@ -16,6 +16,15 @@ async function run<T>(operation: "generate" | "fix", action: () => Promise<T>): 
 }
 
 export function registerAiIpc(ipcMain: IpcMain, localAi: LocalAiService, jobs: AiMigrationJobManager, questionJobs: DynamicQuestionAiJobManager, repositoryRoot: () => Promise<string>) {
+  ipcMain.handle("ai:pdf-quiz:choose-source", async (_event, locale: unknown) => {
+    if (locale !== "en" && locale !== "vi") throw new Error("Invalid locale.");
+    const selection = await dialog.showOpenDialog({
+      title: locale === "vi" ? "Chọn PDF nguồn" : "Choose source PDF",
+      properties: ["openFile"],
+      filters: [{ name: "PDF documents", extensions: ["pdf"] }],
+    });
+    return selection.canceled ? null : selection.filePaths[0] ?? null;
+  });
   const dynamicQuestion = (input: unknown, provider: "openai" | "codex-cli") => {
     if (!input || typeof input !== "object") throw new Error("Invalid AI request.");
     const value = input as Record<string, unknown>;
@@ -53,7 +62,7 @@ export function registerAiIpc(ipcMain: IpcMain, localAi: LocalAiService, jobs: A
   ipcMain.handle("ai:question-job:start", (_event, input: unknown) => {
     if (!input || typeof input !== "object") throw new Error("Invalid dynamic question AI job.");
     const value = input as Record<string, unknown>;
-    if (!(["generate", "regenerate", "fix", "answer", "revise-static", "pdf-reimport", "content-v3-migration"] as unknown[]).includes(value.operation))
+    if (!(["generate", "regenerate", "fix", "answer", "revise-static", "pdf-create", "pdf-reimport", "content-v3-migration"] as unknown[]).includes(value.operation))
       throw new Error("Invalid dynamic question AI operation.");
     if (!value.question || typeof value.question !== "object" || Array.isArray(value.question))
       throw new Error("A local question record is required.");
@@ -63,6 +72,8 @@ export function registerAiIpc(ipcMain: IpcMain, localAi: LocalAiService, jobs: A
     if (typeof value.route !== "string" || !value.route.startsWith("/v2/")
       || (value.operation === "content-v3-migration"
         ? value.route !== "/v2/topics/content?scope=filtered" && !/^\/v2\/topics\/content(?:\/[a-z][a-z0-9_-]*)?$/.test(value.route)
+        : value.operation === "pdf-create"
+        ? !/^\/v2\/topics\/content-v3\/[a-z][a-z0-9_-]*\/quizzes\/[a-z][a-z0-9_-]*$/.test(value.route)
         : value.operation === "pdf-reimport"
         ? !/^\/v2\/topics\/content\/[a-z0-9_-]+\/quizzes\/[a-z0-9_-]+$/.test(value.route)
         : value.operation === "revise-static"
