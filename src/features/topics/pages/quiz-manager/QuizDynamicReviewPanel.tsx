@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { History, Pencil, RefreshCcw, RefreshCw, Save, SlidersHorizontal, Sparkles, X, Zap } from "lucide-react";
+import { QuestionDynamicHistoryButton } from "./QuestionDynamicHistoryButton";
 import type { ContestQuizQuestionRecord } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
 import { DynamicQuestionAiProcessing } from "../../../quiz-editor/components/QuestionAiControls";
@@ -217,6 +218,7 @@ export function QuizDynamicReviewPanel({ locale, record, generated, staticQuesti
           onClick={displayed && displayedMatch ? () => setComparisonOpen(true) : undefined} />
       </h2>
       <span className="question-preview-actions">
+        <QuestionDynamicHistoryButton record={record} locale={locale} />
         {inlineDraft && <InlineSymbolHeaderAction />}
         <ui.Popover label={copy.aiInstruction} className="question-ai-instruction-popover" width={390}
           trigger={(props) => <ui.Button {...props} type="button" variant="icon" color={hasAiInstruction ? "primary" : "neutral"}

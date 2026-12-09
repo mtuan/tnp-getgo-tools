@@ -5,6 +5,7 @@ import {
   formatAuthoringChoice,
   type RuntimeQuestion,
 } from "../../features/quiz-editor/components/question-service";
+import { parseMathText } from "@tnp/getgo-logics/quiz-builder";
 import { choiceDisplayValue, displayQuestionValue } from "../../features/quiz-editor/domain/question-value-display";
 import { MathText } from "./MathText";
 import { localizedPreviewText } from "./question-preview-language";
@@ -80,16 +81,19 @@ type QuestionTextCaret = {
   range: Range;
 };
 
-function InlineEditableText({ value, label, className = "", spacedLines = false, onChange, onCaret }: {
+function InlineEditableText({ value, label, className = "", spacedLines = false, onChange, onCaret, renderAssetImage }: {
   value: string;
   label: string;
   className?: string;
   spacedLines?: boolean;
   onChange(value: string): void;
   onCaret?(element: HTMLDivElement, range: Range): void;
+  renderAssetImage?: (reference: string, alt: string) => ReactNode;
 }) {
   const element = useRef<HTMLDivElement>(null);
   const preserveSelectionOnMouseUp = useRef(false);
+  const [editing, setEditing] = useState(false);
+  const hasMath = parseMathText(value).some(segment => segment.type === "math");
   const rememberCaret = (field: HTMLDivElement) => {
     const selection = window.getSelection();
     if (!onCaret || !selection?.focusNode || !field.contains(selection.focusNode)) return;
@@ -102,9 +106,25 @@ function InlineEditableText({ value, label, className = "", spacedLines = false,
     if (!element.current || document.activeElement === element.current) return;
     if (element.current.innerText !== value) setInlineEditableValue(element.current, value, spacedLines);
   }, [spacedLines, value]);
+  useLayoutEffect(() => {
+    if (editing && element.current && document.activeElement !== element.current) element.current.focus();
+  }, [editing]);
+  const classes = `question-preview-inline-editable${spacedLines ? " is-spaced-lines" : ""} ${className}`.trim();
+  if (hasMath && !editing) return <div
+    className={classes}
+    role="textbox"
+    aria-label={label}
+    aria-multiline="true"
+    data-placeholder={label}
+    tabIndex={0}
+    onClick={() => setEditing(true)}
+    onFocus={() => setEditing(true)}
+  >
+    <MathText value={value} markdown spacedLines={spacedLines} renderAssetImage={renderAssetImage} />
+  </div>;
   return <div
     ref={element}
-    className={`question-preview-inline-editable${spacedLines ? " is-spaced-lines" : ""} ${className}`.trim()}
+    className={classes}
     contentEditable
     suppressContentEditableWarning
     role="textbox"
@@ -133,6 +153,7 @@ function InlineEditableText({ value, label, className = "", spacedLines = false,
     onBlur={(event) => {
       rememberCaret(event.currentTarget);
       preserveSelectionOnMouseUp.current = false;
+      if (hasMath) setEditing(false);
     }}
     onInput={(event) => {
       rememberCaret(event.currentTarget);
@@ -157,8 +178,8 @@ function LocalizedPreviewText({
   onQuestionCaret?(caret: QuestionTextCaret): void;
 }) {
   if (editor) return <>
-    {supportedLanguages.includes("en") && <InlineEditableText spacedLines value={questionText(textEn)} label={editor.labels.englishQuestion} onChange={(value) => editor.onQuestionTextChange("en", value)} onCaret={onQuestionCaret ? (element, range) => onQuestionCaret({ language: "en", element, range }) : undefined} />}
-    {supportedLanguages.includes("vi") && <InlineEditableText spacedLines className="question-preview-translation" value={questionText(textVn)} label={editor.labels.vietnameseQuestion} onChange={(value) => editor.onQuestionTextChange("vi", value)} onCaret={onQuestionCaret ? (element, range) => onQuestionCaret({ language: "vi", element, range }) : undefined} />}
+    {supportedLanguages.includes("en") && <InlineEditableText spacedLines value={questionText(textEn)} label={editor.labels.englishQuestion} onChange={(value) => editor.onQuestionTextChange("en", value)} onCaret={onQuestionCaret ? (element, range) => onQuestionCaret({ language: "en", element, range }) : undefined} renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} />}
+    {supportedLanguages.includes("vi") && <InlineEditableText spacedLines className="question-preview-translation" value={questionText(textVn)} label={editor.labels.vietnameseQuestion} onChange={(value) => editor.onQuestionTextChange("vi", value)} onCaret={onQuestionCaret ? (element, range) => onQuestionCaret({ language: "vi", element, range }) : undefined} renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} />}
   </>;
   const text = localizedPreviewText(textEn, textVn, supportedLanguages);
   if (!text.primary) return null;
@@ -506,11 +527,11 @@ function QuestionPreviewContent({
     explanationImages.length > 0;
   const explanationContent = hasExplanation ? <>
     {showEnglish && englishExplanation.trim() && (editor
-      ? <InlineEditableText className="question-preview-explanation-text" value={englishExplanation} label={editor.labels.englishExplanation} onChange={(value) => editor.onExplanationChange("en", value)} />
+      ? <InlineEditableText className="question-preview-explanation-text" value={englishExplanation} label={editor.labels.englishExplanation} onChange={(value) => editor.onExplanationChange("en", value)} renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} />
       : <div className="question-preview-explanation-text"><MathText value={englishExplanation} markdown /></div>
     )}
     {showVietnameseExplanation && (editor
-      ? <InlineEditableText className={showEnglish && englishExplanation.trim() ? "question-preview-explanation-text question-preview-translation" : "question-preview-explanation-text"} value={vietnameseExplanation} label={editor.labels.vietnameseExplanation} onChange={(value) => editor.onExplanationChange("vi", value)} />
+      ? <InlineEditableText className={showEnglish && englishExplanation.trim() ? "question-preview-explanation-text question-preview-translation" : "question-preview-explanation-text"} value={vietnameseExplanation} label={editor.labels.vietnameseExplanation} onChange={(value) => editor.onExplanationChange("vi", value)} renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} />
       : (
       <div className={showEnglish && englishExplanation.trim()
         ? "question-preview-explanation-text question-preview-translation"
@@ -643,6 +664,7 @@ function QuestionPreviewContent({
                   value={questionText(choiceValue)}
                   label={editor!.labels.choiceLabel.replace("{label}", label)}
                   onChange={(next) => editor!.onChoiceChange(label, next)}
+                  renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />}
                 /> : <>
                   <PreviewValue manifestPath={manifestPath} value={displayChoice.value} alt={`Choice ${label}`} onImageClick={onImageClick} imageActionLabel={imageActionLabel} />
                   {displayChoice.trailingUnit ? ` ${displayChoice.trailingUnit}` : ""}

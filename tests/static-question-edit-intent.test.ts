@@ -7,7 +7,10 @@ test("requires the user to name the static question target", () => {
   assert.equal(requestsStaticQuestionEdit("Make the static answer correct."), true);
   assert.equal(requestsStaticQuestionEdit("Sửa đáp án tĩnh cho đúng."), true);
   assert.equal(requestsStaticQuestionEdit("/fix-static the answer and explanation disagree"), true);
+  assert.equal(requestsStaticQuestionEdit("/latex fix static first"), true);
+  assert.equal(requestsStaticQuestionEdit("/latex convert the static to LaTeX"), true);
   assert.equal(requestsStaticQuestionEdit("/fix-statics"), false);
+  assert.equal(requestsStaticQuestionEdit("/latex convert the dynamic formula"), false);
   assert.equal(requestsStaticQuestionEdit("Fix the dynamic code choices."), false);
   assert.equal(requestsStaticQuestionEdit("Regenerate dynamic code from static."), false);
 });

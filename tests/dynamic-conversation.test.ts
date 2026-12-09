@@ -5,7 +5,7 @@ import { dynamicConversationCommands, findDynamicConversationCommand } from "../
 
 test("dynamic AI exposes the supported commands", () => {
   assert.deepEqual(dynamicConversationCommands.map(command => command.name), [
-    "/fix-static", "/fix-mismatch", "/fix-solution", "/generate", "/refer",
+    "/fix-static", "/fix-mismatch", "/fix-solution", "/generate", "/latex", "/refer",
   ]);
   for (const removed of [
     "/update-explanation", "/regenerate-from-static", "/use-reviewed-reference",
@@ -63,7 +63,8 @@ test("dynamic conversation resolves a broad static-answer correction instruction
 test("dynamic conversation applies the shared static repair command without changing dynamic code", async () => {
   const command = findDynamicConversationCommand("/fix-static the answer and explanation disagree");
   assert.equal(command?.name, "/fix-static");
-  assert.match(command?.instruction ?? "", /Whenever the correct answer changes/);
+  assert.match(command?.instruction ?? "", /complete set patch at \/answer/);
+  assert.match(command?.instruction ?? "", /even when the correct letter remains unchanged/);
   const service = new LocalAiService({});
   Object.defineProperty(service, "codexProvider", { value: {
     async generate(request: { systemPrompt: string; payload: { context: Record<string, unknown> } }) {
@@ -109,6 +110,49 @@ test("update explanation command changes only the explanation generator", () => 
   assert.match(command?.instruction ?? "", /questionGeneratorTs[\s\S]*already correct and immutable/);
   assert.match(command?.instruction ?? "", /Do not return changes for any other code field/);
   assert.match(command?.instruction ?? "", /every possible variant/);
+});
+
+test("latex command converts only reproducible dynamic notation", () => {
+  const command = findDynamicConversationCommand("/latex replace the fraction image");
+  assert.equal(command?.name, "/latex");
+  assert.match(command?.instruction ?? "", /Edit only questionGeneratorTs and explanationGeneratorTs/);
+  assert.match(command?.instruction ?? "", /semantic QB\.latex helpers/);
+  assert.match(command?.instruction ?? "", /call render\(\) at the final text boundary/);
+  assert.match(command?.instruction ?? "", /image contains solely mathematical notation/);
+  assert.match(command?.instruction ?? "", /Preserve images containing diagrams/);
+  assert.match(command?.instruction ?? "", /Keep paramsGeneratorTs and originParamsTs unchanged/);
+  assert.match(command?.instruction ?? "", /Static question first through staticQuestionChanges/);
+  assert.match(command?.instruction ?? "", /empty staticQuestionChanges array unless/);
+});
+
+test("latex command preserves explicitly requested static-first changes", async () => {
+  const instructions = "/latex fix static first";
+  const command = findDynamicConversationCommand(instructions);
+  const service = new LocalAiService({});
+  Object.defineProperty(service, "codexProvider", { value: {
+    async generate(request: { payload: { context: Record<string, unknown> } }) {
+      assert.equal(request.payload.context.dynamicConversationInstruction, command?.instruction);
+      return { output: {
+        reply: "Converted the Static formula first, then aligned the Dynamic generator.",
+        changes: [{ field: "questionGeneratorTs", source: "() => ({ text_en: latex })", reason: "Render LaTeX" }],
+        staticQuestionChanges: [{
+          path: "/text/en", operation: "set", valueJson: '"Use $x^2$."', reason: "Replace raw formula text",
+        }],
+      }, model: "test" };
+    },
+  } });
+  const result = await service.fixDynamicQuestion({
+    originalQuestion: { question_no: 13 },
+    currentCode: { paramsGeneratorTs: "() => ({})", originParamsTs: "{}",
+      questionGeneratorTs: "() => ({})", explanationGeneratorTs: "() => ({})" },
+    currentSummary: { parameterizedValues: [], explanation: "", assumptions: [], warnings: [], confidence: 1 },
+    context: { dynamicCodeConversation: true, dynamicConversationInstruction: command?.instruction },
+    instructions,
+  });
+  assert.deepEqual(result.changes.map(change => change.field), ["questionGeneratorTs"]);
+  assert.deepEqual(result.staticQuestionChanges, [{
+    path: "/text/en", operation: "set", value: "Use $x^2$.", reason: "Replace raw formula text",
+  }]);
 });
 
 test("dynamic-only instructions cannot mutate the static question", async () => {

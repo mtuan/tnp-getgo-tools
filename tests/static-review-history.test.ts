@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { competitionQuestionV2Schema } from "../src/features/topics/domain/content-v2.js";
+import { competitionQuestionV2Schema, sanitizeContentV2Question } from "../src/features/topics/domain/content-v2.js";
 import { appendStaticReviewHistory } from "../src/features/topics/domain/static-review-history.js";
 
 const base = competitionQuestionV2Schema.parse({
@@ -61,4 +61,17 @@ test("passes static review history into the editor record", () => {
     import.meta.url,
   ), "utf8");
   assert.match(adapter, /staticReviewHistory: question\.staticReviewHistory/);
+});
+
+test("dynamic explanation revisions survive authoring parsing but are excluded from published content", () => {
+  const summary = { parameterizedValues: [], explanation: "Before", assumptions: [], warnings: [], confidence: 1 };
+  const proposal = { ...summary, paramsGeneratorTs: "() => ({})", questionGeneratorTs: "() => ({})", originParamsTs: "{}", explanationGeneratorTs: "() => ({ en: 'Before' })" };
+  const aiResponse = { proposal, generatedAt: "2026-12-08T00:00:00.000Z", model: "baseline", usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, cachedInputTokens: 0, cacheWriteTokens: 0 } };
+  const aiFixHistory = [{ ...aiResponse, proposal: { ...proposal, explanationGeneratorTs: "() => ({ en: 'After' })" }, changes: [{ field: "explanationGeneratorTs" as const, source: "() => ({ en: 'After' })", reason: "Clearer" }], explanation: "Clearer", summary, warnings: [], staticQuestionChanges: [] }];
+  const parsed = competitionQuestionV2Schema.parse({ ...base, aiResponse, aiFixHistory });
+  assert.deepEqual(parsed.aiResponse, aiResponse);
+  assert.deepEqual(parsed.aiFixHistory, aiFixHistory);
+  const published = sanitizeContentV2Question(parsed);
+  assert.equal("aiResponse" in published, false);
+  assert.equal("aiFixHistory" in published, false);
 });

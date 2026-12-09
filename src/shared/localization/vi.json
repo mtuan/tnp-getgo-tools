@@ -303,6 +303,7 @@
     "aiViewCodeChanges": "Xem thay đổi mã",
     "aiDynamicChanges": "Các phần mã đã thay đổi",
     "aiDynamicNoChanges": "Không có phần mã nào thay đổi",
+    "aiStaticQuestion": "Câu hỏi tĩnh",
     "aiDynamicSourceFields": {
       "paramsGeneratorTs": "Hàm tạo tham số",
       "questionGeneratorTs": "Hàm tạo câu hỏi",
@@ -317,6 +318,7 @@
     "aiDynamicReviewIncomplete": "Thao tác chưa hoàn tất.",
     "aiConversationQueued": "Đang chờ bắt đầu…",
     "aiJobHistoryCleared": "Lịch sử tác vụ đã được xóa",
+    "dynamicChangeHistory": "Lịch sử thay đổi câu hỏi động",
     "aiConversationWorking": "Đang xử lý yêu cầu của bạn…",
     "aiConversationClose": "Đóng cuộc trò chuyện AI",
     "aiConversationStop": "Dừng công việc",

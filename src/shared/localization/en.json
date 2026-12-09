@@ -305,6 +305,7 @@
     "aiViewCodeChanges": "View code changes",
     "aiDynamicChanges": "Changed code sections",
     "aiDynamicNoChanges": "No code sections changed",
+    "aiStaticQuestion": "Static question",
     "aiDynamicSourceFields": {
       "paramsGeneratorTs": "Parameter generator",
       "questionGeneratorTs": "Question generator",
@@ -319,6 +320,7 @@
     "aiDynamicReviewIncomplete": "The action did not complete.",
     "aiConversationQueued": "Waiting to start…",
     "aiJobHistoryCleared": "Job history cleared",
+    "dynamicChangeHistory": "Dynamic change history",
     "aiConversationWorking": "Working on your request…",
     "aiConversationStop": "Stop job",
     "aiConversationStopped": "Job stopped.",

@@ -18,7 +18,7 @@ import type {
   DynamicQuestionProposalResult,
 } from "../../../shared/domain/models.js";
 import { applyAiAnswer } from "../../quiz-editor/domain/apply-ai-answer.js";
-import { validateStaticQuestionChanges } from "../../quiz-editor/domain/apply-static-question-changes.js";
+import { applyStaticQuestionChanges, validateStaticQuestionChanges } from "../../quiz-editor/domain/apply-static-question-changes.js";
 import { LocalAiService, type LocalAiConfiguration } from "./local-ai.js";
 import { CodexCliAiProvider } from "./codex-cli-ai.js";
 import { reimportPdfQuiz } from "./pdf-quiz-reimport.js";
@@ -513,10 +513,14 @@ export class DynamicQuestionAiJobManager {
       if (candidateDynamic) {
         if (!this.validatePreview)
           throw new Error("Dynamic question preview validation is unavailable.");
+        const previewQuestion = applyStaticQuestionChanges(
+          input.question as ContestQuizQuestionRecord,
+          staticQuestionChanges,
+        );
         const validation = await this.validatePreview({
           record: {
-            ...input.question,
-            answer: normalizeOtherChoiceAnswer(input.question.answer),
+            ...previewQuestion,
+            answer: normalizeOtherChoiceAnswer(previewQuestion.answer),
             authoringMode: "advanced-dynamic",
             advancedDynamic: candidateDynamic,
           } as ContestQuizQuestionRecord,

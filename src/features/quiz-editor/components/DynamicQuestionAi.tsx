@@ -47,6 +47,7 @@ const sourceKeys = [
   "paramsGeneratorTs", "questionGeneratorTs", "explanationGeneratorTs", "originParamsTs",
 ] as const;
 type SourceKey = (typeof sourceKeys)[number];
+type ChangedSection = SourceKey | "staticQuestion";
 
 function changedSourceKeys(previous: ContestQuizQuestionRecord, next: ContestQuizQuestionRecord): SourceKey[] {
   return sourceKeys.filter(key =>
@@ -142,14 +143,14 @@ export function DynamicQuestionAi({
   const conversationKey = `dynamic-ai-conversation:${new URL(route, "app://getgo").pathname}`;
   const isConversation = Boolean(conversation);
   const clearKey = `${conversationKey}:cleared`;
-  const [turns, setTurns] = useState<Array<{ request: string; jobId?: string; reply?: string; changedFields?: SourceKey[]; durationMs?: number }>>(
+  const [turns, setTurns] = useState<Array<{ request: string; jobId?: string; reply?: string; changedFields?: ChangedSection[]; durationMs?: number }>>(
     () => isConversation ? readPreference(conversationKey, []) : [],
   );
   const requestHistory = turns.map(turn => turn.request).filter(Boolean);
   useEffect(() => {
     if (isConversation) writePreference(conversationKey, turns);
   }, [conversationKey, isConversation, turns]);
-  const completeRestoredTurn = (job: DynamicQuestionAiJob, reply: string, changedFields?: SourceKey[]) => {
+  const completeRestoredTurn = (job: DynamicQuestionAiJob, reply: string, changedFields?: ChangedSection[]) => {
     if (job.input.context.dynamicCodeConversation !== true
       || Date.parse(job.createdAt) <= readPreference(clearKey, 0)) return;
     const durationMs = conversationProcessingTime(job.startedAt, job.finishedAt);
@@ -460,7 +461,12 @@ export function DynamicQuestionAi({
     }
     if (version !== requestVersion.current) return;
     onApply(draft);
-    return changedSourceKeys(previous, draft);
+    const staticChanged = requestsStaticQuestionEdit(job.input.instructions)
+      && Boolean(result.staticQuestionChanges?.length);
+    return [
+      ...(staticChanged ? ["staticQuestion" as const] : []),
+      ...changedSourceKeys(previous, draft),
+    ];
   }
 
   async function showCodeChanges(jobId: string) {
@@ -539,7 +545,7 @@ export function DynamicQuestionAi({
       setTurns(current => [...current, { request: requestInstructions }]);
       setInstructions("");
     }
-    const reply = (message: string, changedFields?: SourceKey[], durationMs?: number) => {
+    const reply = (message: string, changedFields?: ChangedSection[], durationMs?: number) => {
       if (conversationTurn >= 0) setTurns(current => current.map((turn, index) =>
         index === conversationTurn ? { ...turn, reply: message, changedFields, durationMs } : turn));
     };
@@ -728,7 +734,10 @@ export function DynamicQuestionAi({
             : "aiRequestFix"
       ]
     : "";
-  const sourceLabels: Record<SourceKey, string> = editorCopy.aiDynamicSourceFields;
+  const sourceLabels: Record<ChangedSection, string> = {
+    staticQuestion: editorCopy.aiStaticQuestion,
+    ...editorCopy.aiDynamicSourceFields,
+  };
   const conversationPanel = conversation?.open && conversation.target ? createPortal(
     <ui.Panel className="dynamic-code-ai-panel" title={editorCopy.aiConversationTitle}>
       <QuestionAiConversation
@@ -750,7 +759,7 @@ export function DynamicQuestionAi({
         onSubmit={() => void submit()}
         onStop={() => cancel(false)}
         messages={turns.map((turn, index) => {
-            const viewJobId = turn.changedFields?.length ? turn.jobId : undefined;
+            const viewJobId = turn.changedFields?.some(field => field !== "staticQuestion") ? turn.jobId : undefined;
             const discardDraft = turn.jobId && turn.jobId === context.previousDynamicDraftJobId
               ? conversation.discardDraft : undefined;
             const duration = turn.reply ? turn.durationMs : undefined;

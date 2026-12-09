@@ -38,6 +38,12 @@ test("Markdown explanations render loose and nested lists without recursive wrap
       assert.equal((tight.match(/<li>/g) ?? []).length, 2);
       assert.ok(tight.includes('First'));
       assert.ok(tight.includes('Second'));
+      const loose = renderToStaticMarkup(createElement(MathText, {
+        markdown: true,
+        value: '1. First item.\\n2. Second item.\\n\\n   Therefore, done.',
+      }));
+      assert.ok(!loose.includes('<li><span class="getgo-text-preserve-lines">\\n</span>'));
+      assert.ok(loose.includes('<li><p><span class="getgo-text-preserve-lines">First item.'));
     } finally { await server.close(); }
   `], { cwd: process.cwd(), encoding: "utf8", timeout: 15_000, maxBuffer: 1_000_000 });
   assert.ifError(result.error);

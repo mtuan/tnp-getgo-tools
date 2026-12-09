@@ -83,7 +83,10 @@ const markdownComponents: Components = {
   },
   li: function MarkdownListItem({ children, node: _node, ...props }) {
     const context = useContext(MarkdownContext);
-    return <li {...props}>{context ? <MarkdownChildren {...context}>{children}</MarkdownChildren> : children}</li>;
+    const normalizedChildren = Array.isArray(children)
+      ? children.filter(child => typeof child !== "string" || !/^\s*\n\s*$/u.test(child))
+      : children;
+    return <li {...props}>{context ? <MarkdownChildren {...context}>{normalizedChildren}</MarkdownChildren> : normalizedChildren}</li>;
   },
   img: function MarkdownImage({ node: _node, src, alt, ...props }) {
     const renderAssetImage = useContext(MarkdownContext)?.renderAssetImage;

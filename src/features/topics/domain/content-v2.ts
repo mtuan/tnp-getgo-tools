@@ -435,6 +435,8 @@ export type CompetitionStaticReviewSnapshot = z.infer<typeof competitionStaticRe
 export const competitionQuestionV2Schema = z.object({
   ...questionBase,
   type: z.literal("competition-question"),
+  aiResponse: z.custom<NonNullable<import("../../../shared/domain/models.js").ContestQuizQuestionRecord["aiResponse"]>>().optional(),
+  aiFixHistory: z.custom<NonNullable<import("../../../shared/domain/models.js").ContestQuizQuestionRecord["aiFixHistory"]>>().optional(),
   reviewStages: z.object({
     static: z.boolean(),
     dynamic: z.boolean(),
@@ -714,6 +716,8 @@ export function sanitizeContentV2Question(
     status: _status,
     reviewStages: _reviewStages,
     staticReviewHistory: _staticReviewHistory,
+    aiResponse: _aiResponse,
+    aiFixHistory: _aiFixHistory,
     feedback: _feedback,
     aiInstruction: _aiInstruction,
     dynamicValidation: _dynamicValidation,
@@ -725,6 +729,8 @@ export function sanitizeContentV2Question(
     feedback?: unknown;
     reviewStages?: unknown;
     staticReviewHistory?: unknown;
+    aiResponse?: unknown;
+    aiFixHistory?: unknown;
   };
   return sanitizeVietnamesePronunciationQuestion(runtime);
 }

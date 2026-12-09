@@ -64,12 +64,33 @@ export function validateStaticQuestionChanges(
 ) {
   if (!changes?.length) return;
   const next = applyStaticQuestionChanges(question, changes);
+  const changesProblemContent = changes.some(change =>
+    /^\/(?:text_en|text_vn|image_datas|answer)(?:\/|$)/.test(change.path));
+  const changesWording = changes.some(change => /^\/(?:text_en|text_vn)(?:\/|$)/.test(change.path));
   const previousAnswer = question.answer as { correct?: unknown } | undefined;
-  const nextAnswer = next.answer as { correct?: unknown } | undefined;
+  const nextAnswer = next.answer as { correct?: unknown; choices?: unknown } | undefined;
+  if (changesProblemContent) {
+    const completeAnswer = changes.find(change => change.path === "/answer" && change.operation === "set");
+    if (!completeAnswer || !completeAnswer.value || typeof completeAnswer.value !== "object")
+      throw new Error("Changing static question content requires a complete /answer set patch.");
+    const previousChoices = previousAnswer && "choices" in previousAnswer
+      ? (previousAnswer as { choices?: unknown }).choices : undefined;
+    if (previousChoices && (!nextAnswer?.choices || typeof nextAnswer.choices !== "object"))
+      throw new Error("The complete static /answer patch must preserve a valid choices object.");
+    if (nextAnswer?.choices && typeof nextAnswer.correct === "string"
+      && !Object.hasOwn(nextAnswer.choices as object, nextAnswer.correct))
+      throw new Error("The complete static /answer patch must contain its correct choice.");
+  }
   const previousCorrect = previousAnswer?.correct;
   const nextCorrect = nextAnswer?.correct;
-  if (previousCorrect === nextCorrect) return;
   for (const locale of ["en", "vi"] as const) {
+    const textPath = locale === "en" ? "/text_en" : "/text_vn";
+    const previousText = question[locale === "en" ? "text_en" : "text_vn"];
+    if (changesWording && typeof previousText === "string") {
+      const textPatch = changes.find(change => change.path === textPath && change.operation === "set");
+      if (!textPatch || typeof textPatch.value !== "string" || !textPatch.value.trim())
+        throw new Error(`Changing static question wording requires a non-empty ${textPath} patch.`);
+    }
     const explanation = question.explanation as { en?: unknown; vi?: unknown } | undefined;
     const previousExplanation = explanation?.[locale];
     const supported = typeof previousExplanation === "string"
@@ -77,8 +98,9 @@ export function validateStaticQuestionChanges(
     if (!supported) continue;
     const path = `/explanation/${locale}`;
     const patch = changes.find(change => change.path === path && change.operation === "set");
-    if (!patch || typeof patch.value !== "string" || !patch.value.trim())
-      throw new Error(`Changing the static correct answer requires a non-empty ${path} patch.`);
+    if (changesProblemContent && (!patch || typeof patch.value !== "string" || !patch.value.trim()))
+      throw new Error(`Changing static question content requires a non-empty ${path} patch.`);
+    if (previousCorrect === nextCorrect || !patch || typeof patch.value !== "string") continue;
     const oldReferences = conclusionChoiceReferences(previousExplanation);
     if (typeof previousCorrect === "string" && oldReferences.includes(previousCorrect.toUpperCase())
       && typeof nextCorrect === "string"

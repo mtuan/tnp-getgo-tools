@@ -13088,7 +13088,10 @@ body:has(.question-detail-page .advanced-question-layout.is-comparison-layout) {
   display: list-item !important;
   margin: 0 !important;
   padding-inline-start: 0.15em;
-  white-space: pre-wrap;
+  /* React Markdown may place formatting whitespace before the item paragraph.
+     Preserve authored line breaks in the inner text span, not on the list item,
+     so the marker and first line of content share the same row. */
+  white-space: normal;
 }
 
 .getgo-markdown li + li {

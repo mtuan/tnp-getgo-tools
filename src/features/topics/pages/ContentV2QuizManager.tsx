@@ -192,6 +192,8 @@ export function toManagerQuestion(question: ContentV2Question): QuizQuestionReco
       dynamic: question.status === "reviewed",
     },
     staticReviewHistory: question.staticReviewHistory,
+    aiResponse: question.aiResponse,
+    aiFixHistory: question.aiFixHistory,
     category: question.category,
     aiInstruction: question.aiInstruction,
     dynamicValidation: question.dynamicValidation,
@@ -245,6 +247,10 @@ export function fromManagerQuestion(
     : undefined;
   return {
     ...stored,
+    ...(question.type === undefined || question.type === "question" ? {
+      aiResponse: (question as ContestQuizQuestionRecord).aiResponse,
+      aiFixHistory: (question as ContestQuizQuestionRecord).aiFixHistory,
+    } : {}),
     src: question.src?.trim() || undefined,
     status: reviewStatus(question),
     reviewStages: (question as ContestQuizQuestionRecord).reviewStages,

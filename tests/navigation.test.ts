@@ -208,6 +208,7 @@ test("v2 topics owns its landing route and detailed workspace", () => {
   const staticEditPage = readFileSync(new URL("../src/features/v2/pages/V2StaticQuestionEditPage.tsx", import.meta.url), "utf8");
   const questionEditLoader = readFileSync(new URL("../src/features/v2/pages/load-v2-question-edit.ts", import.meta.url), "utf8");
   const staticComparisonEditor = readFileSync(new URL("../src/features/quiz-editor/components/StaticQuestionComparisonEditor.tsx", import.meta.url), "utf8");
+  const questionPreview = readFileSync(new URL("../src/shared/ui/QuestionPreview.tsx", import.meta.url), "utf8");
   const contentV2Manager = readFileSync(new URL("../src/features/topics/pages/ContentV2QuizManager.tsx", import.meta.url), "utf8");
   assert.match(review, /panel-count-\$\{panelCount\}/);
   assert.doesNotMatch(review, /ControlGroup|visiblePanels|togglePanel/);
@@ -360,6 +361,9 @@ test("v2 topics owns its landing route and detailed workspace", () => {
   );
   assert.match(advancedEditor, /questionService\.loadStatic\(record\)\.question/);
   assert.match(staticReview, /<ui\.QuestionReviewPreview/);
+  assert.match(questionPreview, /hasMath && !editing[\s\S]*<MathText value=\{value\} markdown/);
+  assert.match(questionPreview, /onFocus=\{\(\) => setEditing\(true\)\}/);
+  assert.match(questionPreview, /if \(hasMath\) setEditing\(false\)/);
   assert.match(advancedEditor, /layout === "comparison" \? QuestionReviewPreview : QuestionPreview/);
   assert.match(advancedEditor, /<QuestionReviewPreview\s+question=\{staticQuestion\}/);
   assert.match(manager, /searchParams\.get\("question"\)/);
@@ -420,6 +424,8 @@ test("v2 topics owns its landing route and detailed workspace", () => {
   assert.match(styles, /\.question-preview\.is-density-compact \.question-preview-choices > \.is-correct\s*\{[^}]*background:\s*#ecfdf5/s);
   assert.match(styles, /\.getgo-text-preserve-lines\s*\{[^}]*white-space:\s*pre-wrap/s);
   assert.doesNotMatch(styles, /\.getgo-markdown \.getgo-text-preserve-lines\s*\{[^}]*white-space:\s*normal/s);
+  assert.match(styles, /\.getgo-markdown li\s*\{[^}]*white-space:\s*normal/s);
+  assert.match(styles, /\.getgo-markdown li > p\s*\{[^}]*display:\s*inline/s);
   assert.match(styles, /\.advanced-question-layout\.is-comparison-layout\s*\{[^}]*grid-template-columns:\s*minmax\(0, 2fr\) repeat\(2, minmax\(0, 1fr\)\)/s);
   assert.match(styles, /\.ai-generator-form textarea\s*\{[^}]*margin:\s*0/s);
   assert.match(styles, /--routebar-height:\s*48px/);
