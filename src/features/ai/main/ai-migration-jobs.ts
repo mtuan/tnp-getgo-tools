@@ -15,6 +15,7 @@ import { createJobTask, finishJobTask, finishPendingJobTasks, resetInterruptedJo
 import { ensureAiQuestionTasks, storedAiQuestionTasks } from "./ai-question-job-report.js"
 import { discoverTopicAiTargets, eligibleTopicAiTargets, quizAiTarget, runQuizAiMigration, runTopicAiMigration, storedTopicAiTargets, topicQuizTaskId, type AiMigrationRuntime, type AiQuizTarget, type AiQuestionProcessResult } from "./ai-migration-runner.js"
 import { isAiServiceUnavailableError } from "./ai-service-availability.js"
+import { createJobAiRuntime } from "./ai-job-cli-providers.js"
 
 interface StoredState { concurrency: number; jobs: AiMigrationJob[] }
 
@@ -365,7 +366,7 @@ export class AiMigrationJobManager {
       const result = await runtime.service.createDynamicQuestionProposal({
         question: latest,
         context: target.context,
-        provider: "codex-cli",
+        provider: "cli",
       })
       if (runtime.cancelled) return { status: "cancelled" }
       const current = (await this.loadRecords(target)).find(record => String(record.question_no) === questionNo)
@@ -393,7 +394,7 @@ export class AiMigrationJobManager {
   }
 
   private async run(job: AiMigrationJob, _context: Record<string, unknown>) {
-    const service = new LocalAiService(this.aiConfiguration)
+    const { service } = createJobAiRuntime(job, this.aiConfiguration, () => this.persistJob(job))
     const runtime: AiMigrationRuntime = { service, cancelled: false, paused: false }
     this.runtimes.set(job.id, runtime); job.status = "running"; job.startedAt = new Date().toISOString(); await this.persistJob(job)
     try {

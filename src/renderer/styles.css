@@ -2209,6 +2209,11 @@ main {
   cursor: pointer;
 }
 
+.ui-action-menu-item-text { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.ui-action-menu-item-text > span,
+.ui-action-menu-item-text > small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ui-action-menu-item-text > small { color: var(--text-muted); font-weight: 400; font-size: calc(11px + var(--interface-font-size-increase)); }
+
 .ui-action-menu-label {
   margin-top: 6px;
   padding: 10px 12px 5px;
@@ -13842,9 +13847,16 @@ body {
 .question-ai-assistant details { font-size: calc(12px + var(--interface-font-size-increase)); color: var(--muted); }
 .question-ai-assistant summary { cursor: pointer; }
 .question-ai-assistant pre { max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
-.question-ai-composer { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.question-ai-composer { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; }
+.question-ai-composer > .ui-action-menu-trigger { grid-column: 2; grid-row: 1; }
+.question-ai-composer:has(.question-ai-attachments) > .ui-action-menu-trigger { grid-row: 2; }
+.question-ai-provider-menu { width: 260px; }
+.ai-provider-logo { display: inline-block; flex-shrink: 0; width: 16px; height: 16px; }
+.ai-provider-logo-codex { background-position: center; background-size: contain; background-repeat: no-repeat; }
+.ai-provider-logo-claude-code { background-color: #d97757; -webkit-mask-position: center; mask-position: center; -webkit-mask-size: contain; mask-size: contain; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
+.question-ai-provider-picker.ui-button { height: 32px; padding: 0 10px; gap: 6px; border-radius: 999px; font-weight: 500; color: var(--muted); }
 .question-ai-composer > .ui-button, .question-ai-reply-actions > .ui-button { border-radius: 50%; }
-.question-ai-composer > .ui-button { grid-column: 2; grid-row: 1; justify-self: end; }
+.question-ai-composer > .ui-button { grid-column: 3; grid-row: 1; justify-self: end; }
 .question-ai-composer textarea { min-height: 38px; max-height: 120px; }
 .question-ai-attachments { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; }
 .question-ai-attachments > div { position: relative; width: 80px; }
@@ -13858,6 +13870,9 @@ body {
 .question-ai-composer textarea { display: block; margin: 0; }
 .question-ai-progress { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: calc(13px + var(--interface-font-size-increase)); }
 .question-ai-progress .mini-spinner { flex-shrink: 0; }
+.question-ai-progress .question-ai-provider { color: var(--muted); font-size: calc(12px + var(--interface-font-size-increase)); }
+.question-ai-progress .question-ai-provider::before { content: "·"; margin-right: 8px; }
+.ai-provider-failure { display: grid; gap: 8px; justify-items: start; }
 .question-ai-reply-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .question-ai-reply-actions { display: flex; align-items: center; gap: 8px; }
 .question-ai-heading-progress { display: inline-flex; align-items: center; margin-inline-start: 8px; vertical-align: middle; }
@@ -13877,7 +13892,7 @@ body {
 .quiz-ai-jobs-list > .ui-button > .ui-button-content { width: 100%; display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; }
 .quiz-ai-jobs-list .ui-button-content > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; font-size: calc(13px + var(--interface-font-size-increase)); }
 .quiz-ai-job-status { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
-.quiz-ai-job-status time { color: var(--muted); font-size: calc(12px + var(--interface-font-size-increase)); font-weight: 400; }
+.quiz-ai-job-status time, .quiz-ai-job-status .quiz-ai-job-provider { color: var(--muted); font-size: calc(12px + var(--interface-font-size-increase)); font-weight: 400; }
 .question-ai-command-suggestions { grid-column: 1 / -1; grid-row: 1; display: grid; gap: 6px; min-width: 0; max-height: min(240px, 30vh); overflow-y: auto; }
 .question-ai-command-suggestions .ui-button { justify-content: flex-start; flex-wrap: wrap; height: auto; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); text-align: left; gap: 8px; box-shadow: none; }
 .question-ai-command-suggestions .ui-button:hover,

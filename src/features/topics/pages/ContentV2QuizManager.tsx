@@ -17,7 +17,7 @@ import { QuizManager, type QuizManagerApi } from "./QuizManager";
 import { questionService } from "../../quiz-editor/components/question-service";
 import { formatQuestionCode, normalizeDynamicCodeUnicodeEscapes } from "../../quiz-editor/domain/question-dynamics";
 import { currentQuizBuilderApiVersion } from "../../../shared/domain/models";
-import { codexQuestionGeneratorMarker } from "../../ai/domain/bulk-question-generation";
+import { codexQuestionGeneratorMarker, isAiCliModel } from "../../ai/domain/bulk-question-generation";
 import { reconcileQuestionReviewSummary } from "../domain/content-v2-review-summary";
 
 const defaultAlphabetQuizSpeechSettings = {
@@ -269,7 +269,7 @@ export function fromManagerQuestion(
     reference: question.authoringMode === "reference" ? question.reference : undefined,
     dynamic: question.authoringMode !== "reference" && dynamic
       ? {
-          paramsGeneratorTs: question.aiResponse?.model === "codex-cli" && !dynamic.paramsGeneratorTs.includes(codexQuestionGeneratorMarker)
+          paramsGeneratorTs: isAiCliModel(question.aiResponse?.model) && !dynamic.paramsGeneratorTs.includes(codexQuestionGeneratorMarker)
             ? `${codexQuestionGeneratorMarker}\n${dynamic.paramsGeneratorTs}`
             : dynamic.paramsGeneratorTs,
           questionGeneratorTs: dynamic.questionGeneratorTs,

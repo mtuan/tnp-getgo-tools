@@ -209,6 +209,11 @@ const api: DesktopApi = {
     ) as Promise<AppSettings>,
   setAiProfile: (profile) =>
     ipcRenderer.invoke("settings:ai-profile", profile) as Promise<AppSettings>,
+  setAiCliProvider: (provider) =>
+    ipcRenderer.invoke("settings:ai-cli-provider", provider) as Promise<AppSettings>,
+  signInAiProvider: (provider) =>
+    ipcRenderer.invoke("ai:provider-sign-in", provider) as Promise<void>,
+  getAiProviderStatuses: () => ipcRenderer.invoke("ai:provider-status"),
   setLocale: (locale) =>
     ipcRenderer.invoke("settings:locale", locale) as Promise<AppSettings>,
   setSpeechSettings: (language, settings) =>

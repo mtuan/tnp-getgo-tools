@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { hasCompleteV3DynamicQuestions, validateV3DynamicQuestions } from "../src/features/ai/main/content-v3-dynamic.js";
-import type { CodexCliAiProvider } from "../src/features/ai/main/codex-cli-ai.js";
+import type { CliAiProvider } from "../src/features/ai/main/cli-ai-provider.js";
 
 test("V3 validation keeps passing repairs and records repeated failures for review", async (t) => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "getgo-v3-validation-"));
@@ -38,7 +38,7 @@ test("V3 validation keeps passing repairs and records repeated failures for revi
         explanation: "Replaced the invalid bound.", warnings: [],
       },
     };
-  } } as unknown as CodexCliAiProvider;
+  } } as unknown as CliAiProvider;
   assert.equal(await hasCompleteV3DynamicQuestions(directory), false);
   const attempts: number[] = [];
   const failures = await validateV3DynamicQuestions(directory, codex, async ({ record, quizSharedCode }) => {

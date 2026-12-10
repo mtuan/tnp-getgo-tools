@@ -1,6 +1,6 @@
 import { ChevronDown, Dot, MoreHorizontal, type LucideIcon } from "lucide-react";
 import { createPortal } from "react-dom";
-import { useId, type MouseEvent, type ReactNode } from "react";
+import { useId, type ComponentType, type MouseEvent, type ReactNode } from "react";
 import { Button, type ButtonColor, type ButtonVariant } from "./Button";
 import { TableActionButton } from "./TableActionButton";
 import { useSelectDropdown } from "./Select";
@@ -8,7 +8,10 @@ import { useSelectDropdown } from "./Select";
 export interface ActionMenuItem {
   id: string;
   label?: string;
-  icon?: LucideIcon;
+  /** Secondary text shown under the label, such as a status. */
+  description?: string;
+  /** A Lucide icon, or another icon component such as a brand logo. */
+  icon?: LucideIcon | ComponentType<{ className?: string }>;
   trailingIcon?: LucideIcon;
   type?: "item" | "label" | "separator";
   disabled?: boolean;
@@ -34,6 +37,7 @@ export function ActionMenu({
   menuClassName = "",
   triggerIcon,
   triggerTabIndex,
+  onOpen,
 }: {
   label?: string;
   items: ActionMenuItem[];
@@ -47,6 +51,7 @@ export function ActionMenu({
   menuClassName?: string;
   triggerIcon?: ReactNode;
   triggerTabIndex?: number;
+  onOpen?(): void;
 }) {
   const dropdown = useSelectDropdown();
   const menuId = useId();
@@ -63,6 +68,7 @@ export function ActionMenu({
     onKeyDown: dropdown.onTriggerKeyDown,
     onClick: (event: MouseEvent<HTMLButtonElement>) => {
       event.stopPropagation();
+      if (!dropdown.open) onOpen?.();
       dropdown.setOpen((open) => {
         if (!open) dropdown.focusItem("first");
         return !open;
@@ -130,7 +136,7 @@ export function ActionMenu({
                   }}
                 >
                   <Icon />
-                  <span>{item.label}</span>
+                  {item.description ? <span className="ui-action-menu-item-text"><span>{item.label}</span><small>{item.description}</small></span> : <span>{item.label}</span>}
                   {TrailingIcon && (
                     <TrailingIcon className="ui-action-menu-trailing-icon" />
                   )}

@@ -3,7 +3,7 @@ import path from "node:path";
 import { contentQuizDirectory, contentTopicDirectory, contentTopicManifestPath } from "../../topics/repository/content-v2-repository.js";
 import { withGroupedContentV3 } from "../../topics/repository/content-source.js";
 import { parsePdfQuizCreateInput } from "../domain/pdf-quiz-create-input.js";
-import type { CodexCliAiProvider } from "./codex-cli-ai.js";
+import type { CliAiProvider } from "./cli-ai-provider.js";
 import type { trackPdfImport } from "./pdf-import-progress.js";
 import { reimportPdfQuiz } from "./pdf-quiz-reimport.js";
 import { createPdfPageSubset } from "./pdf-page-subset.js";
@@ -13,7 +13,7 @@ export async function createV3QuizFromPdf(
   topicId: string,
   rawInput: unknown,
   jobId: string,
-  codex: CodexCliAiProvider,
+  codex: CliAiProvider,
   cancelled: () => boolean,
   progress: ReturnType<typeof trackPdfImport>,
 ) {

@@ -4,6 +4,7 @@ import type { DynamicQuestionAiJob } from "../../../shared/domain/models";
 import { relativeTime } from "../../../shared/domain/relative-time";
 import * as ui from "../../../shared/ui";
 import { JobStatusBadge } from "./JobStatusBadge";
+import { aiCliProvidersLabel } from "../../../shared/domain/ai-cli-provider";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
 
@@ -53,6 +54,7 @@ export function QuizAiJobs({ route, locale, stage, onNavigate }: { route: string
         }}>
           <span>{(locale === "vi" ? vi : en).quizCompare.questionLabel.replace("{number}", String(job.input.question.question_no))}</span>
           <span className="quiz-ai-job-status">
+            {job.aiProviders?.length ? <small className="quiz-ai-job-provider">{aiCliProvidersLabel(job.aiProviders)}</small> : null}
             {finishedAt && <time dateTime={finishedAt} title={new Date(finishedAt).toLocaleString(locale)}>
               {relativeTime(finishedAt, locale, "narrow")}
             </time>}

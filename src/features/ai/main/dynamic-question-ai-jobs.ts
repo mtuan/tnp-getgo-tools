@@ -19,8 +19,8 @@ import type {
 } from "../../../shared/domain/models.js";
 import { applyAiAnswer } from "../../quiz-editor/domain/apply-ai-answer.js";
 import { applyStaticQuestionChanges, validateStaticQuestionChanges } from "../../quiz-editor/domain/apply-static-question-changes.js";
-import { LocalAiService, type LocalAiConfiguration } from "./local-ai.js";
-import { CodexCliAiProvider } from "./codex-cli-ai.js";
+import type { LocalAiConfiguration } from "./local-ai.js";
+import { createJobAiRuntime } from "./ai-job-cli-providers.js";
 import { reimportPdfQuiz } from "./pdf-quiz-reimport.js";
 import type { DynamicPreviewValidator } from "./dynamic-preview-validation.js";
 import { hydrateV3MigrationTopicTitles, hydrateV3QuizJobRoutes, migrateContentV3 } from "./content-v3-migration.js";
@@ -320,17 +320,8 @@ export class DynamicQuestionAiJobManager {
   }
 
   private async run(job: DynamicQuestionAiJob) {
-    const service = new LocalAiService(this.configuration);
-    const providers = new Set<CodexCliAiProvider>();
-    const createCodex = () => {
-      const provider = new CodexCliAiProvider(this.configuration.workspacePath ?? process.cwd());
-      providers.add(provider);
-      return provider;
-    };
-    this.runtimes.set(job.id, () => {
-      service.cancelDynamicQuestionAi();
-      for (const provider of providers) provider.cancel();
-    });
+    const { service, createCliProvider: createCodex, cancel } = createJobAiRuntime(job, this.configuration, () => this.persist());
+    this.runtimes.set(job.id, cancel);
     job.status = "running";
     job.startedAt = new Date().toISOString();
     job.finishedAt = undefined;
@@ -429,13 +420,13 @@ export class DynamicQuestionAiJobManager {
             context: interactiveContext,
             diagnostics: input.diagnostics,
             instructions: input.instructions,
-            provider: "codex-cli",
+            provider: "cli",
           })
         : await service.createDynamicQuestionProposal({
             question: input.question,
             context: interactiveContext,
             instructions: input.instructions || undefined,
-            provider: "codex-cli",
+            provider: "cli",
           }));
       if (["generate", "regenerate"].includes(input.operation) && job.result) {
         const diagnostics = validateDynamicProposalSource((job.result as DynamicQuestionProposalResult).proposal);
@@ -454,7 +445,7 @@ export class DynamicQuestionAiJobManager {
               "The previous proposal failed deterministic source validation. Correct every diagnostic below and return a complete replacement proposal.",
               ...diagnostics,
             ].filter(Boolean).join("\n\n"),
-            provider: "codex-cli",
+            provider: "cli",
           });
           const retryDiagnostics = validateDynamicProposalSource((job.result as DynamicQuestionProposalResult).proposal);
           if (retryDiagnostics.length) {

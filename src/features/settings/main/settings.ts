@@ -9,6 +9,7 @@ const defaults: AppSettings = {
   environment: "development",
   localWebProtocol: "https",
   aiProfile: "thorough",
+  aiCliProvider: "auto",
   locale: "en",
   appearance: "system",
   speech: defaultSpeechSettings,

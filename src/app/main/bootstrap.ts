@@ -397,24 +397,18 @@ app.whenReady().then(async () => {
   );
   const publishing = new FirestorePublishingService(firebaseAuth);
   const questionFeedbackSync = new QuestionFeedbackSyncService(firebaseAuth);
-  const localAi = new LocalAiService({
+  // Each manager gets its own copy because profile changes are applied per manager.
+  const aiConfiguration = () => ({
     apiKey: process.env.GETGO_AI_OPENAI_API_KEY ?? process.env.OPENAI_API_KEY,
     model: process.env.GETGO_AI_OPENAI_MODEL,
     workspacePath: app.getAppPath(),
     profile: initialSettings.aiProfile,
+    cliProvider: async () => (await settings.read()).aiCliProvider,
   });
-  const aiMigrationJobs = new AiMigrationJobManager(app.getPath("userData"), {
-    apiKey: process.env.GETGO_AI_OPENAI_API_KEY ?? process.env.OPENAI_API_KEY,
-    model: process.env.GETGO_AI_OPENAI_MODEL,
-    workspacePath: app.getAppPath(),
-    profile: initialSettings.aiProfile,
-  }, repositoryRoot);
-  const dynamicQuestionAiJobs = new DynamicQuestionAiJobManager(app.getPath("userData"), {
-    apiKey: process.env.GETGO_AI_OPENAI_API_KEY ?? process.env.OPENAI_API_KEY,
-    model: process.env.GETGO_AI_OPENAI_MODEL,
-    workspacePath: app.getAppPath(),
-    profile: initialSettings.aiProfile,
-  }, repositoryRoot, createDynamicPreviewValidator(ipcMain, () => mainWindow?.webContents));
+  const localAi = new LocalAiService(aiConfiguration());
+  const aiMigrationJobs = new AiMigrationJobManager(app.getPath("userData"), aiConfiguration(), repositoryRoot);
+  const dynamicQuestionAiJobs = new DynamicQuestionAiJobManager(app.getPath("userData"), aiConfiguration(),
+    repositoryRoot, createDynamicPreviewValidator(ipcMain, () => mainWindow?.webContents));
   const publishJobs = new PublishJobManager(app.getPath("userData"));
   const webDeploymentJobs = new WebDeploymentJobManager(
     app.getPath("userData"),

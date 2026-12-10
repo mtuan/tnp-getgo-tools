@@ -1,7 +1,7 @@
 import type { DynamicQuestionAiJob, StaticQuestionAnswerResult, ContestQuizQuestionRecord } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
 import { ConversationTurn } from "../../../ai/components/ConversationTurn";
-import { QuestionAiProcessingTime } from "../../../ai/components/QuestionAiConversation";
+import { AiProviderFailureNotice, AiProviderInUse, QuestionAiProcessingTime } from "../../../ai/components/QuestionAiConversation";
 import { conversationProcessingTime } from "../../../ai/domain/conversation-processing-time";
 import { applyAiAnswer } from "../../../quiz-editor/domain/apply-ai-answer";
 import { questionService } from "../../../quiz-editor/components/question-service";
@@ -37,8 +37,9 @@ export function StaticQuestionAiTurns({ locale, jobs, manifestPath, supportedLan
           <span>{job.status === "queued" ? copy.aiConversationQueued
             : job.status === "paused" ? copy.aiConversationPaused : copy.aiConversationRunning}</span>
           {job.status === "running" && <QuestionAiProcessingTime startedAt={job.startedAt} running inline />}
+          {job.status === "running" && <AiProviderInUse locale={locale} providers={job.aiProviders} />}
         </div> : job.status === "cancelled" ? <p role="status">{copy.aiConversationStopped}</p>
-          : job.error ? <ui.ErrorFrame message={job.error} detailsLabel={copy.aiErrorDetails} /> : <p>{response || copy.aiResponseReceived}</p>}
+          : job.error ? <AiProviderFailureNotice locale={locale} message={job.error} /> : <p>{response || copy.aiResponseReceived}</p>}
         {!pending && durationMs !== undefined && <div className="question-ai-reply-footer">
           <QuestionAiProcessingTime durationMs={durationMs} />
         </div>}

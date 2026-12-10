@@ -240,7 +240,7 @@ export function App() {
     repositoryPath: null,
     environment: "development",
     localWebProtocol: "https",
-    aiProfile: "thorough",
+    aiProfile: "thorough", aiCliProvider: "auto",
     locale: "en",
     appearance: "system",
     speech: structuredClone(defaultSpeechSettings),
@@ -1139,7 +1139,7 @@ export function App() {
               <Suspense fallback={<PageLoading label={settings.locale === "vi" ? "Đang tải trang" : "Loading page"} />}><ContentSafetyPage locale={settings.locale} /></Suspense>
             )}
             {settings.repositoryPath && view === "settings" && (
-              <SettingsPage settings={settings} initialRoute={routeRequest.route} loading={loading} choosingRepository={choosingRepository} checkingEnvironment={checkingEnvironment} savingAiProfile={savingAiProfile} restartingApp={restartingApp} onRouteChange={setCurrentRoute} onChooseRepository={() => void choose()} onChangeEnvironment={value => void changeEnvironment(value)} onChangeLocale={value => void changeLocale(value)} onChangeAiProfile={value => void changeAiProfile(value)} onRestart={() => void restartApp()} />
+              <SettingsPage settings={settings} initialRoute={routeRequest.route} loading={loading} choosingRepository={choosingRepository} checkingEnvironment={checkingEnvironment} savingAiProfile={savingAiProfile} restartingApp={restartingApp} onRouteChange={setCurrentRoute} onChooseRepository={() => void choose()} onChangeEnvironment={value => void changeEnvironment(value)} onChangeLocale={value => void changeLocale(value)} onChangeAiProfile={value => void changeAiProfile(value)} onSettingsChange={setSettings} onRestart={() => void restartApp()} />
             )}
           </PageTransition>
         </div>

@@ -1,6 +1,8 @@
 import type { QuizQuestionRecord } from "../../../shared/domain/models.js";
 import { questionContainsImages } from "../../quiz-editor/domain/question-images.js";
 import { questionHasDynamicParams } from "../../quiz-editor/domain/question-dynamics.js";
+import { isAiCliModel } from "../../../shared/domain/ai-cli-provider.js";
+export { isAiCliModel };
 
 export const codexQuestionGenerator = "getgo-convert-static-quiz@1";
 export const codexQuestionGeneratorMarker = `// @generated-by ${codexQuestionGenerator}`;
@@ -10,7 +12,7 @@ export function hasCurrentCodexSkillMarker(source?: string): boolean {
 }
 
 export function wasGeneratedByCurrentCodexSkill(question: QuizQuestionRecord): boolean {
-  return question.aiResponse?.model === "codex-cli"
+  return isAiCliModel(question.aiResponse?.model)
     || hasCurrentCodexSkillMarker(question.advancedDynamic?.paramsGeneratorTs);
 }
 

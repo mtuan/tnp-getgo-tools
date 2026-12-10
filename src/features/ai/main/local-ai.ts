@@ -9,7 +9,7 @@ import {
 } from "@tnp/getgo-logics/authoring"
 import type { DynamicQuestionFixResult, DynamicQuestionProposalResult, QuizQuestionRecord, StaticQuestionAnswerResult } from "../../../shared/domain/models.js"
 import { sanitizeQuestionForAi } from "../../../features/ai/domain/ai-question-sanitizer.js"
-import { CodexCliAiProvider } from "./codex-cli-ai.js"
+import { CliAiProviderRouter, type CliAiProvider, type CliAiProviderEvent, type CliAiProviderOptions } from "./cli-ai-provider.js"
 import type { ConversationImageAction } from "../domain/conversation-commands.js"
 import { conversationImageSchema, parseConversationImageRevision } from "./conversation-image-revision.js"
 
@@ -65,6 +65,8 @@ export interface LocalAiConfiguration {
   model?: string
   profile?: "thorough" | "fast"
   workspacePath?: string
+  cliProvider?: CliAiProviderOptions["preference"] // read when each request starts
+  onCliProvider?: (event: CliAiProviderEvent) => void
 }
 
 type OpenAiErrorPayload = {
@@ -234,26 +236,26 @@ function withLatexInstruction(question: QuizQuestionRecord, instructions?: strin
 
 export class LocalAiService {
   private readonly service: GetGoDynamicQuestionAiService
-  private readonly codexService: GetGoDynamicQuestionAiService
+  private readonly cliService: GetGoDynamicQuestionAiService
   private readonly provider: LocalOpenAiProvider
-  private readonly codexProvider: CodexCliAiProvider
+  private readonly cliProvider: CliAiProvider
 
   constructor(configuration: LocalAiConfiguration) {
     this.provider = new LocalOpenAiProvider(configuration)
     this.service = new GetGoDynamicQuestionAiService(this.provider)
-    this.codexProvider = new CodexCliAiProvider(configuration.workspacePath ?? process.cwd())
-    this.codexService = new GetGoDynamicQuestionAiService(this.codexProvider)
+    this.cliProvider = new CliAiProviderRouter(configuration.workspacePath ?? process.cwd(), { preference: configuration.cliProvider, onProvider: configuration.onCliProvider })
+    this.cliService = new GetGoDynamicQuestionAiService(this.cliProvider)
   }
 
-  cancelDynamicQuestionAi() { this.provider.cancel(); this.codexProvider.cancel() }
+  cancelDynamicQuestionAi() { this.provider.cancel(); this.cliProvider.cancel() }
   setProfile(profile: "thorough" | "fast") { this.provider.setProfile(profile) }
 
-  async createDynamicQuestionProposal(input: { question: QuizQuestionRecord; context?: Record<string, unknown>; instructions?: string; provider?: "openai" | "codex-cli" }): Promise<DynamicQuestionProposalResult> {
-    const service = input.provider === "codex-cli" ? this.codexService : this.service
+  async createDynamicQuestionProposal(input: { question: QuizQuestionRecord; context?: Record<string, unknown>; instructions?: string; provider?: "openai" | "cli" }): Promise<DynamicQuestionProposalResult> {
+    const service = input.provider === "cli" ? this.cliService : this.service
     return service.createProposal({ question: toAiQuestion(input.question), context: input.context, instructions: withLatexInstruction(input.question, input.instructions) })
   }
 
-  async fixDynamicQuestion(input: { originalQuestion: QuizQuestionRecord; currentCode: NonNullable<QuizQuestionRecord["advancedDynamic"]>; currentSummary: GetGoDynamicQuestionSummary; context?: Record<string, unknown>; diagnostics?: string[]; instructions: string; provider?: "openai" | "codex-cli" }): Promise<DynamicQuestionFixResult> {
+  async fixDynamicQuestion(input: { originalQuestion: QuizQuestionRecord; currentCode: NonNullable<QuizQuestionRecord["advancedDynamic"]>; currentSummary: GetGoDynamicQuestionSummary; context?: Record<string, unknown>; diagnostics?: string[]; instructions: string; provider?: "openai" | "cli" }): Promise<DynamicQuestionFixResult> {
     if (input.context?.dynamicCodeConversation === true) {
       const fields = ["paramsGeneratorTs", "questionGeneratorTs", "originParamsTs", "explanationGeneratorTs"] as const;
       const schema = z.object({
@@ -263,7 +265,7 @@ export class LocalAiService {
           path: z.string().startsWith("/"), operation: z.enum(["set", "remove"]), valueJson: z.string(), reason: z.string(),
         })),
       });
-      const response = await this.codexProvider.generate({
+      const response = await this.cliProvider.generate({
         promptCacheKey: "getgo-qb-chat-v1",
         systemPrompt: "Respond naturally to the latest user message. Apply context.dynamicConversationInstruction as a mandatory command contract when it is present. Questions asking why, how, or for explanations require an answer with empty changes and staticQuestionChanges arrays. Propose changes only if the latest message explicitly requests an update, fix, or generation, or invokes an edit command. Suggestions in your own answer are not authorization to edit. Treat ordinary intent-level requests such as 'fix the static question', 'fix the static question with the correct answer', or 'make the static answer correct' as complete edit instructions: independently solve the supplied question, inspect its choices and current dynamic code as supporting evidence, determine the correct stored answer representation, and return the necessary staticQuestionChanges without asking the user for a field path, choice label, or value. A request naming only the static question authorizes static changes only; keep already-correct dynamic generator code unchanged. Use changes only for explicitly requested dynamic generator edits. Each static path is an RFC 6901 JSON pointer. Put the JSON-encoded replacement value in valueJson for set operations and use null for remove operations. Whenever wording, images, choices, answer values, answer type, unit, or correct key changes, return the complete final answer object as one /answer set patch and return non-empty /explanation/en and /explanation/vi set patches for every supported locale. Re-solve the revised question, re-evaluate every choice, and update every dependent value even when the correct letter remains unchanged. Return complete wording-locale patches whenever wording changes. Explanation-only edits may leave the question and answer unchanged. Never patch advancedDynamic, aiResponse, aiFixHistory, or authoringMode. You may return static and dynamic changes together when both are requested. For requested generator edits, follow the existing getgo-convert-static-quiz skill, repository conventions, examples, and QuizBuilder APIs. Explain every applied change in reply. Never claim that anything was updated, fixed, corrected, changed, or applied unless at least one corresponding structured edit is present. When both edit arrays are empty, explicitly say that no changes were applied. Never edit files directly.",
         payload: { task: "Respond to the Dynamic conversation.", currentDate: new Date().toISOString().slice(0, 10),
@@ -297,18 +299,18 @@ export class LocalAiService {
         usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, cachedInputTokens: 0, cacheWriteTokens: 0, ...response.usage } };
     }
     const { paramsGeneratorTs, questionGeneratorTs, originParamsTs, explanationGeneratorTs } = input.currentCode
-    const service = input.provider === "codex-cli" ? this.codexService : this.service
+    const service = input.provider === "cli" ? this.cliService : this.service
     return service.fixProposal({ originalQuestion: toAiQuestion(input.originalQuestion), currentCode: { paramsGeneratorTs, questionGeneratorTs, originParamsTs, explanationGeneratorTs }, currentSummary: input.currentSummary, context: input.context, diagnostics: input.diagnostics, instructions: withLatexInstruction(input.originalQuestion, input.instructions) ?? input.instructions })
   }
 
   answerStaticQuestion(input: StaticAnswerInput): Promise<StaticQuestionAnswerResult> {
-    return solveStaticQuestion(this.codexProvider, input)
+    return solveStaticQuestion(this.cliProvider, input)
   }
 }
 
 type StaticAnswerInput = { question: QuizQuestionRecord; context?: Record<string, unknown>; imagePaths?: string[]; revisionInstruction?: string; comment?: string; imageAction?: ConversationImageAction }
 
-export async function solveStaticQuestion(codex: CodexCliAiProvider, input: StaticAnswerInput): Promise<StaticQuestionAnswerResult> {
+export async function solveStaticQuestion(codex: CliAiProvider, input: StaticAnswerInput): Promise<StaticQuestionAnswerResult> {
     if (input.imageAction) {
       const response = await codex.generate({
         promptCacheKey: "getgo-static-revision-image-v1",

@@ -74,6 +74,7 @@ export function registerBackgroundJobsIpc(
       aiQuizTitle: String(job.input.context.title ?? job.input.context.quizId ?? "Quiz"),
       retryable: ["failed", "cancelled"].includes(job.status),
       error: job.error,
+      aiProviders: job.aiProviders,
     }));
     const migrated = migration.jobs.map((job) => ({
       id: job.id, kind: "ai-migrate" as const,
@@ -98,7 +99,7 @@ export function registerBackgroundJobsIpc(
         ? `/topics/${encodeURIComponent(job.contestId)}`
         : `/topics/${encodeURIComponent(job.contestId)}/quizzes/${encodeURIComponent(job.quizId)}?tab=questions`,
       cancellable: ["queued", "running", "paused"].includes(job.status),
-      retryable: ["failed", "cancelled"].includes(job.status), error: job.errors.at(-1)?.message,
+      retryable: ["failed", "cancelled"].includes(job.status), error: job.errors.at(-1)?.message, aiProviders: job.aiProviders,
       report: createAiQuestionJobReport(job),
       logs: [
         { timestamp: job.createdAt, stream: "system" as const, message: `${job.scope === "all-topics" ? "All-topic AI generation" : job.scope === "topic" ? "Topic AI generation" : "AI question generation"} queued.` },

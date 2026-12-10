@@ -5,14 +5,14 @@ import { imageAssetPath } from "../../../shared/domain/image-asset-reference.js"
 import { reconcileAnswerFeedback } from "./pdf-import-tolerance.js";
 import type { trackPdfImport } from "./pdf-import-progress.js";
 import { solveStaticQuestion } from "./local-ai.js";
-import type { CodexCliAiProvider } from "./codex-cli-ai.js";
+import type { CliAiProvider } from "./cli-ai-provider.js";
 
 type Progress = ReturnType<typeof trackPdfImport>;
 const read = async (file: string) => JSON.parse(await fs.readFile(file, "utf8"));
 const write = (file: string, data: unknown) => fs.writeFile(file, JSON.stringify(data, null, 2) + "\n");
 
 export async function generatePdfAiOutput(
-  codex: CodexCliAiProvider, request: Parameters<CodexCliAiProvider["generate"]>[0], activity: string, progress: Progress,
+  codex: CliAiProvider, request: Parameters<CliAiProvider["generate"]>[0], activity: string, progress: Progress,
 ) {
   const started = Date.now();
   let lastActivity = started;
@@ -33,7 +33,7 @@ export async function generatePdfAiOutput(
 }
 
 export async function normalizePdfQuestions(
-  directory: string, questionIds: string[], codex: CodexCliAiProvider, cancelled: () => boolean, progress: Progress,
+  directory: string, questionIds: string[], codex: CliAiProvider, cancelled: () => boolean, progress: Progress,
 ) {
   const properties = { id: { type: "string" }, en: { type: "string" }, vi: { type: "string" }, correct: { type: "string" }, explanationEn: { type: "string" }, explanationVi: { type: "string" } };
   const count = questionIds.length;

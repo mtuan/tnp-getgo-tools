@@ -4,6 +4,7 @@ import { withSpeechLanguageSettings } from "../../speech/domain/speech-settings.
 import type { AiMigrationJobManager } from "../../ai/main/ai-migration-jobs.js";
 import type { LocalAiService } from "../../ai/main/local-ai.js";
 import type { SettingsStore } from "./settings.js";
+import { isAiCliProviderPreference } from "../../../shared/domain/ai-cli-provider.js";
 
 export function registerSettingsIpc(
   ipc: IpcMain,
@@ -30,6 +31,10 @@ export function registerSettingsIpc(
       return next;
     },
   );
+  ipc.handle("settings:ai-cli-provider", (_event, provider: unknown) => {
+    if (!isAiCliProviderPreference(provider)) throw new Error("Invalid AI provider");
+    return settings.update({ aiCliProvider: provider });
+  });
   ipc.handle("settings:locale", (_event, locale: AppSettings["locale"]) => {
     if (!["en", "vi"].includes(locale)) throw new Error("Invalid locale");
     return settings.update({ locale });

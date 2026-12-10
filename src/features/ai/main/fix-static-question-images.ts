@@ -11,7 +11,7 @@ import { withContentDataset } from "../../topics/repository/content-source.js";
 import { createExtraction, renderSourceFigures, resolveQuizSourcePdfPath } from "../../topics/main/pdf-source-extraction.js";
 import { v2StaticQuestionEditRoute } from "../../v2/domain/v2-static-question-route.js";
 import { normalizedSourceImageCrop, sourceImageDisplaySize } from "../domain/source-image-crop.js";
-import type { CodexCliAiProvider } from "./codex-cli-ai.js";
+import type { CliAiProvider } from "./cli-ai-provider.js";
 
 type SourceElement = { id: string; type: string; page: number; bbox?: number[]; asset?: string; sha256?: string; role?: string };
 type Figure = { target: string; elementIds: string[]; page: number; bbox: number[] };
@@ -23,7 +23,7 @@ const figureSchema = {
 };
 
 export async function fixStaticQuestionImages(
-  root: string, input: DynamicQuestionAiJobInput, codex: CodexCliAiProvider, cancelled: () => boolean,
+  root: string, input: DynamicQuestionAiJobInput, codex: CliAiProvider, cancelled: () => boolean,
   log: (message: string) => void,
 ): Promise<StaticQuestionAnswerResult> {
   const route = v2StaticQuestionEditRoute(input.route + "/static");

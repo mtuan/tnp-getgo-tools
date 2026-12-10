@@ -5,7 +5,7 @@ import { contentTopicsRoot, getGoContentSource, groupedContentTopics, withGroupe
 import { resolveContentV2QuizSourcePdf } from "../../topics/repository/content-v2-repository.js";
 import { createJobTask, finishJobTask, startJobTask } from "../../jobs/main/job-task-tracker.js";
 import type { DynamicPreviewValidator } from "./dynamic-preview-validation.js";
-import type { CodexCliAiProvider } from "./codex-cli-ai.js";
+import type { CliAiProvider } from "./cli-ai-provider.js";
 import { planV3QuizIds } from "../domain/v3-quiz-identity.js";
 import { pdfImportSteps } from "./pdf-import-progress.js";
 import { reimportPdfQuiz } from "./pdf-quiz-reimport.js";
@@ -115,7 +115,7 @@ async function groupedTopicDirectory(root: string, topic: string, contestId: unk
 
 export async function migrateContentV3(
   root: string, topicIds: string[] | undefined, job: DynamicQuestionAiJob,
-  createCodex: () => CodexCliAiProvider, validatePreview: DynamicPreviewValidator, persist: () => Promise<void>,
+  createCodex: () => CliAiProvider, validatePreview: DynamicPreviewValidator, persist: () => Promise<void>,
 ) {
   if (getGoContentSource() !== "content-v2")
     throw new Error("V3 migration requires content-v2 as the configured source.");
@@ -206,7 +206,7 @@ export async function migrateContentV3(
   const staticPhases = pdfImportSteps();
   const phaseCount = staticPhases.length + 2;
   const topicDestinations = new Map<string, Promise<string>>();
-  const migrateQuiz = async ({ topic, destinationId, directory, manifest, contestId, task }: typeof entries[number], codex: CodexCliAiProvider) => {
+  const migrateQuiz = async ({ topic, destinationId, directory, manifest, contestId, task }: typeof entries[number], codex: CliAiProvider) => {
     const key = task.id;
     startJobTask(task);
     const note = async (message: string) => {

@@ -3,6 +3,7 @@ import type { QuizQuestionRecord } from "../../../shared/domain/models.js";
 import type { AiMigrationJobManager } from "./ai-migration-jobs.js";
 import type { DynamicQuestionAiJobManager } from "./dynamic-question-ai-jobs.js";
 import type { LocalAiService } from "./local-ai.js";
+import { registerAiProviderSignInIpc } from "./ai-provider-sign-in.js";
 import { assertRepositoryContentSafe } from "../../content-safety/repository/content-safety-repository.js";
 
 async function run<T>(operation: "generate" | "fix", action: () => Promise<T>): Promise<T> {
@@ -25,7 +26,7 @@ export function registerAiIpc(ipcMain: IpcMain, localAi: LocalAiService, jobs: A
     });
     return selection.canceled ? null : selection.filePaths[0] ?? null;
   });
-  const dynamicQuestion = (input: unknown, provider: "openai" | "codex-cli") => {
+  const dynamicQuestion = (input: unknown, provider: "openai" | "cli") => {
     if (!input || typeof input !== "object") throw new Error("Invalid AI request.");
     const value = input as Record<string, unknown>;
     if (!value.question || typeof value.question !== "object" || Array.isArray(value.question)) throw new Error("A local question record is required.");
@@ -41,7 +42,7 @@ export function registerAiIpc(ipcMain: IpcMain, localAi: LocalAiService, jobs: A
     });
   };
   ipcMain.handle("ai:dynamic-question", (_event, input: unknown) => dynamicQuestion(input, "openai"));
-  ipcMain.handle("ai:dynamic-question:codex", (_event, input: unknown) => dynamicQuestion(input, "codex-cli"));
+  ipcMain.handle("ai:dynamic-question:codex", (_event, input: unknown) => dynamicQuestion(input, "cli"));
   ipcMain.handle("ai:fix-dynamic-question", (_event, input: unknown) => {
     if (!input || typeof input !== "object") throw new Error("Invalid AI fix request.");
     const value = input as Record<string, unknown>;
@@ -52,13 +53,14 @@ export function registerAiIpc(ipcMain: IpcMain, localAi: LocalAiService, jobs: A
     return run("fix", async () => {
       const result = await localAi.fixDynamicQuestion({
         ...(value as Parameters<typeof localAi.fixDynamicQuestion>[0]),
-        provider: "codex-cli",
+        provider: "cli",
       });
       await assertRepositoryContentSafe(await repositoryRoot(), "AI-generated question fix", result);
       return result;
     });
   });
   ipcMain.handle("ai:cancel-dynamic-question", () => localAi.cancelDynamicQuestionAi());
+  registerAiProviderSignInIpc(ipcMain);
   ipcMain.handle("ai:question-job:start", (_event, input: unknown) => {
     if (!input || typeof input !== "object") throw new Error("Invalid dynamic question AI job.");
     const value = input as Record<string, unknown>;

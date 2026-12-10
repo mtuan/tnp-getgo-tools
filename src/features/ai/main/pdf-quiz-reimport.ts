@@ -6,7 +6,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { createExtraction, renderSourceFigures, resolveQuizSourcePdfPath } from "../../topics/main/pdf-source-extraction.js";
 import { contentTopicsRoot } from "../../topics/repository/content-source.js";
-import { CodexCliAiProvider } from "./codex-cli-ai.js";
+import type { CliAiProvider } from "./cli-ai-provider.js";
 import { v3QuizTitle } from "../domain/v3-quiz-identity.js";
 import { imageAssetPath, formatImageAssetReference } from "../../../shared/domain/image-asset-reference.js";
 import type { ContentV2Quiz } from "../../topics/domain/content-v2.js";
@@ -38,7 +38,7 @@ export interface DirectPdfQuizSource {
 }
 
 export async function reimportPdfQuiz(
-  root: string, manifest: string, id: string, codex: CodexCliAiProvider, cancelled: () => boolean, progress: Progress,
+  root: string, manifest: string, id: string, codex: CliAiProvider, cancelled: () => boolean, progress: Progress,
   migrationDestination?: string,
   directSource?: DirectPdfQuizSource,
 ) {

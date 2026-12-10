@@ -1,7 +1,7 @@
 import { questionService } from "./question-service";
 import { normalizeOtherChoiceAnswer } from "../domain/question-other-choice";
 import { ConversationTurn } from "../../ai/components/ConversationTurn";
-import { QuestionAiConversation, QuestionAiProcessingTime } from "../../ai/components/QuestionAiConversation";
+import { AiProviderInUse, AiReplyText, QuestionAiConversation, QuestionAiProcessingTime } from "../../ai/components/QuestionAiConversation";
 import { conversationProcessingTime } from "../../ai/domain/conversation-processing-time";
 import { clearsConversation, dynamicConversationCommands, findDynamicConversationCommand } from "../../ai/domain/conversation-commands";
 import { requestsStaticQuestionEdit } from "../../ai/domain/static-question-edit-intent";
@@ -172,7 +172,7 @@ export function DynamicQuestionAi({
   } | null>(null);
   const [discardingDraft, setDiscardingDraft] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [jobProgress, setJobProgress] = useState<Pick<DynamicQuestionAiJob, "id" | "status" | "startedAt"> | null>(null);
+  const [jobProgress, setJobProgress] = useState<Pick<DynamicQuestionAiJob, "id" | "status" | "startedAt" | "aiProviders"> | null>(null);
   const hasUnsettledJobTurn = turns.some(turn => turn.jobId && !turn.reply);
   useEffect(() => {
     if (!hasUnsettledJobTurn) return;
@@ -506,7 +506,7 @@ export function DynamicQuestionAi({
       const job = await window.getgo.getDynamicQuestionAiJob(jobId);
       if (!job) throw new Error("The AI job could not be found.");
       if (version !== requestVersion.current) return job;
-      setJobProgress({ id: job.id, status: job.status, startedAt: job.startedAt });
+      setJobProgress({ id: job.id, status: job.status, startedAt: job.startedAt, aiProviders: job.aiProviders });
       if (!["queued", "running", "paused"].includes(job.status)) return job;
       await new Promise((resolve) => window.setTimeout(resolve, 750));
     }
@@ -764,14 +764,14 @@ export function DynamicQuestionAi({
               ? conversation.discardDraft : undefined;
             const duration = turn.reply ? turn.durationMs : undefined;
             return <ConversationTurn key={index} request={<p>{turn.request}</p>}>
-              {turn.reply ? <p>{turn.reply}</p> : <div className="question-ai-progress">
+              {turn.reply ? <AiReplyText locale={locale} text={turn.reply} /> : <div className="question-ai-progress">
                 <span className="mini-spinner" aria-hidden="true" />
                 <span role="status">{turn.jobId && turn.jobId === jobProgress?.id && jobProgress?.status === "running" ? editorCopy.aiConversationRunning
                   : turn.jobId && turn.jobId === jobProgress?.id && jobProgress?.status === "paused" ? editorCopy.aiConversationPaused
                   : turn.jobId && turn.jobId === jobProgress?.id && jobProgress?.status === "completed" ? editorCopy.aiConversationWorking
                   : editorCopy.aiConversationQueued}</span>
                 {turn.jobId && turn.jobId === jobProgress?.id && jobProgress?.status === "running"
-                  && <QuestionAiProcessingTime startedAt={jobProgress.startedAt} running inline />}
+                  && <><QuestionAiProcessingTime startedAt={jobProgress.startedAt} running inline /><AiProviderInUse locale={locale} providers={jobProgress.aiProviders} /></>}
               </div>}
               {turn.changedFields && (turn.changedFields.length > 0
                 ? <p><strong>{editorCopy.aiDynamicChanges}</strong>{" · "}

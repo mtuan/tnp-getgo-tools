@@ -6,6 +6,8 @@ import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
 import { DeploymentJobReportDrawer } from "../../deployment/components/DeploymentJobReportDrawer";
 import { JobStatusBadge } from "./JobStatusBadge";
+import { aiCliProvidersLabel } from "../../../shared/domain/ai-cli-provider";
+import { aiProviderFailureSummary } from "../../ai/components/AiProviderStatus";
 
 export type BackgroundJobAction = "pause" | "resume" | "cancel" | "retry" | "delete";
 export type BusyBackgroundJobAction = { jobId: string; action: BackgroundJobAction } | null;
@@ -58,8 +60,8 @@ export function BackgroundJobsTable({
   }, [hasActive]);
   const jobKind = (job: BackgroundJob) => job.kind === "ai-question" || job.kind === "ai-migrate" ? copy.aiMigration : job.kind === "publish" ? copy.publishing : job.kind === "amc-import" ? copy.amcImport : copy.webDeployment;
   const columns: ui.DataColumn<BackgroundJob>[] = [
-    { key: "name", title: copy.name, width: "22%", render: (job) => <div className="job-table-name"><strong>{job.name}</strong><small>{jobKind(job)}</small></div> },
-    { key: "description", title: copy.description, render: (job) => <div className="job-table-description"><span>{job.description}</span>{["queued", "running", "paused"].includes(job.status) && job.progressLabel && <small className="job-table-current-step">{job.progressLabel}</small>}{job.error && <small className="job-table-error">{job.error}</small>}</div> },
+    { key: "name", title: copy.name, width: "22%", render: (job) => <div className="job-table-name"><strong>{job.name}</strong><small>{[jobKind(job), aiCliProvidersLabel(job.aiProviders)].filter(Boolean).join(" · ")}</small></div> },
+    { key: "description", title: copy.description, render: (job) => <div className="job-table-description"><span>{job.description}</span>{["queued", "running", "paused"].includes(job.status) && job.progressLabel && <small className="job-table-current-step">{job.progressLabel}</small>}{job.error && <small className="job-table-error" title={job.error}>{(jobKind(job) === copy.aiMigration && aiProviderFailureSummary(job.error, locale)) || job.error}</small>}</div> },
     { key: "status", title: copy.status, width: 120, render: (job) => <JobStatusBadge status={job.status} locale={locale} /> },
     { key: "progress", title: copy.progress, width: 190, render: (job) => { const known = job.total > 0; const percent = known ? Math.min(100, Math.round(job.completed / job.total * 100)) : 0; return <div className="job-table-progress"><div><progress max={100} {...(known ? { value: percent } : {})} />{known && <strong>{percent}%</strong>}</div><small>{known ? `${job.completed}/${job.total}` : "—"}</small></div>; } },
     { key: "time", title: copy.time, width: 90, align: "right", render: (job) => <span className="job-table-time">{durationLabel(job, now)}</span> },

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { solveStaticQuestion } from "../src/features/ai/main/local-ai.js";
-import type { CodexCliAiProvider } from "../src/features/ai/main/codex-cli-ai.js";
+import type { CliAiProvider } from "../src/features/ai/main/cli-ai-provider.js";
 import { onDemandValidationPolicy, withOnDemandValidationPolicy } from "../src/features/ai/main/codex-cli-ai.js";
 import { applyAiAnswer } from "../src/features/quiz-editor/domain/apply-ai-answer.js";
 import { dynamicConversationCommands, findConversationCommand, staticRevisionInstruction } from "../src/features/ai/domain/conversation-commands.js";
@@ -61,8 +61,8 @@ test("a static revision carries guidance and images and produces an editable dra
       correctChoice: "", correctValue: "11", explanation: { en: "English solution", vi: "Lời giải" },
       revision: { textEn: "Revised wording", textVi: "Đề bài", unit: "cm", choices: [] },
     } };
-  } } as Pick<CodexCliAiProvider, "generate">;
-  const result = await solveStaticQuestion(provider as CodexCliAiProvider, {
+  } } as Pick<CliAiProvider, "generate">;
+  const result = await solveStaticQuestion(provider as CliAiProvider, {
     question, revisionInstruction: instructions, imagePaths: ["/quiz/assets/figure.png"],
   });
   const draft = applyAiAnswer(question, result);
@@ -161,8 +161,8 @@ test("cleanup forwards the direction after its command and returns an image-only
       aiResponse: "Cleaned option A.", bodyImages: null, textEn: null, textVi: null,
       choices: [{ key: "A", value: "asset:clean.png" }],
     } };
-  } } as Pick<CodexCliAiProvider, "generate">;
-  const result = await solveStaticQuestion(provider as CodexCliAiProvider, {
+  } } as Pick<CliAiProvider, "generate">;
+  const result = await solveStaticQuestion(provider as CliAiProvider, {
     question, comment: message, context: { commandInstruction: command?.instruction }, imageAction: command?.imageAction,
   });
   assert.deepEqual(applyAiAnswer(question, result), { ...question, answer: { ...question.answer, choices: { A: "asset:clean.png" } } });

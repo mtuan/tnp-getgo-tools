@@ -16,7 +16,7 @@ test("dynamic AI exposes the supported commands", () => {
 
 test("dynamic conversation supports answers without requiring code changes", async () => {
   const service = new LocalAiService({});
-  Object.defineProperty(service, "codexProvider", { value: {
+  Object.defineProperty(service, "cliProvider", { value: {
     async generate(request: { promptCacheKey: string; systemPrompt: string; outputSchema: { properties: { changes: { minItems?: number } } } }) {
       assert.equal(request.promptCacheKey, "getgo-qb-chat-v1");
       assert.match(request.systemPrompt, /empty changes and staticQuestionChanges arrays/);
@@ -38,7 +38,7 @@ test("dynamic conversation supports answers without requiring code changes", asy
 
 test("dynamic conversation resolves a broad static-answer correction instruction", async () => {
   const service = new LocalAiService({});
-  Object.defineProperty(service, "codexProvider", { value: {
+  Object.defineProperty(service, "cliProvider", { value: {
     async generate(request: { systemPrompt: string; payload: { administratorInstructions: string } }) {
       assert.match(request.systemPrompt, /without asking the user for a field path, choice label, or value/);
       assert.match(request.systemPrompt, /static changes only/);
@@ -66,7 +66,7 @@ test("dynamic conversation applies the shared static repair command without chan
   assert.match(command?.instruction ?? "", /complete set patch at \/answer/);
   assert.match(command?.instruction ?? "", /even when the correct letter remains unchanged/);
   const service = new LocalAiService({});
-  Object.defineProperty(service, "codexProvider", { value: {
+  Object.defineProperty(service, "cliProvider", { value: {
     async generate(request: { systemPrompt: string; payload: { context: Record<string, unknown> } }) {
       assert.match(request.systemPrompt, /dynamicConversationInstruction as a mandatory command contract/);
       assert.equal(request.payload.context.dynamicConversationInstruction, command?.instruction);
@@ -129,7 +129,7 @@ test("latex command preserves explicitly requested static-first changes", async 
   const instructions = "/latex fix static first";
   const command = findDynamicConversationCommand(instructions);
   const service = new LocalAiService({});
-  Object.defineProperty(service, "codexProvider", { value: {
+  Object.defineProperty(service, "cliProvider", { value: {
     async generate(request: { payload: { context: Record<string, unknown> } }) {
       assert.equal(request.payload.context.dynamicConversationInstruction, command?.instruction);
       return { output: {
@@ -157,7 +157,7 @@ test("latex command preserves explicitly requested static-first changes", async 
 
 test("dynamic-only instructions cannot mutate the static question", async () => {
   const service = new LocalAiService({});
-  Object.defineProperty(service, "codexProvider", { value: {
+  Object.defineProperty(service, "cliProvider", { value: {
     async generate() {
       return { output: { reply: "Fixed the dynamic choices.", changes: [{
         field: "questionGeneratorTs", source: "() => ({})", reason: "Fix generated choices",
@@ -178,7 +178,7 @@ test("dynamic-only instructions cannot mutate the static question", async () => 
 
 test("rejects a false applied-change claim with no structured edits", async () => {
   const service = new LocalAiService({});
-  Object.defineProperty(service, "codexProvider", { value: {
+  Object.defineProperty(service, "cliProvider", { value: {
     async generate(request: { systemPrompt: string }) {
       assert.match(request.systemPrompt, /Never claim that anything was updated/);
       return { output: {

@@ -6,7 +6,7 @@ import { codexQuestionGeneratorMarker } from "../domain/bulk-question-generation
 import { compileDynamicQuestion } from "./dynamic-question-compiler.js";
 import { buildDynamicQuestionAiRequest, GetGoDynamicQuestionAiService, validateDynamicQuestionProposal } from "@tnp/getgo-logics/authoring";
 import type { DynamicPreviewValidator } from "./dynamic-preview-validation.js";
-import type { CodexCliAiProvider } from "./codex-cli-ai.js";
+import type { CliAiProvider } from "./cli-ai-provider.js";
 import { sanitizeQuestionForAi } from "../domain/ai-question-sanitizer.js";
 
 async function questionFiles(directory: string) {
@@ -42,7 +42,7 @@ export async function hasCompleteV3DynamicQuestions(directory: string) {
 }
 
 export async function generateV3DynamicQuestions(
-  directory: string, codex: CodexCliAiProvider, cancelled: () => boolean,
+  directory: string, codex: CliAiProvider, cancelled: () => boolean,
   update: (message: string, completed?: number, total?: number) => Promise<void>,
   activity?: (message: string) => void,
 ) {
@@ -153,7 +153,7 @@ async function writeQuestion(file: string, question: unknown) {
 }
 
 export async function validateV3DynamicQuestions(
-  directory: string, codex: CodexCliAiProvider, validatePreview: DynamicPreviewValidator,
+  directory: string, codex: CliAiProvider, validatePreview: DynamicPreviewValidator,
   cancelled: () => boolean,
   update: (message: string, completed: number, total: number) => Promise<void>,
 ) {

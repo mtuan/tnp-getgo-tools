@@ -4,6 +4,7 @@ import type { AppSettings } from "../../../shared/domain/models";
 import type { StartupEnvironmentReadiness } from "../domain/startup-environment";
 import * as ui from "../../../shared/ui";
 import { StartupEnvironmentPage } from "./StartupEnvironmentPage";
+import { AiProviderSetting } from "./AiProviderSetting";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
 
@@ -20,7 +21,7 @@ const tabFromRoute = (route: string): SettingsTab => {
   catch { return "application"; }
 };
 
-export function SettingsPage({ settings, initialRoute, loading, choosingRepository, checkingEnvironment, savingAiProfile, restartingApp, onRouteChange, onChooseRepository, onChangeEnvironment, onChangeLocale, onChangeAiProfile, onRestart }: {
+export function SettingsPage({ settings, initialRoute, loading, choosingRepository, checkingEnvironment, savingAiProfile, restartingApp, onRouteChange, onChooseRepository, onChangeEnvironment, onChangeLocale, onChangeAiProfile, onSettingsChange, onRestart }: {
   settings: AppSettings;
   initialRoute: string;
   loading: boolean;
@@ -33,6 +34,7 @@ export function SettingsPage({ settings, initialRoute, loading, choosingReposito
   onChangeEnvironment(value: AppSettings["environment"]): void;
   onChangeLocale(value: AppSettings["locale"]): void;
   onChangeAiProfile(value: AppSettings["aiProfile"]): void;
+  onSettingsChange(settings: AppSettings): void;
   onRestart(): void;
 }) {
   const copy = (settings.locale === "vi" ? vi : en).startupEnvironment;
@@ -70,6 +72,7 @@ export function SettingsPage({ settings, initialRoute, loading, choosingReposito
       <ui.SegmentedControl value={settings.locale} options={localeOptions} ariaLabel="Locale" onValueChange={value => onChangeLocale(value as AppSettings["locale"])} />
       <label>AI generation profile<span>Thorough preserves the current full-reference behavior. Fast uses a compact reference and lower reasoning latency.</span></label>
       <ui.SegmentedControl value={settings.aiProfile} options={aiProfileOptions} disabled={savingAiProfile} ariaLabel="AI generation profile" onValueChange={value => onChangeAiProfile(value as AppSettings["aiProfile"])} />
+      <AiProviderSetting settings={settings} onSettingsChange={onSettingsChange} />
       <label>Restart application<span>Development restarts keep the Vite hot-update connection active. Packaged builds relaunch GetGo Tools.</span></label>
       <div><ui.Button icon={<RotateCcw />} loading={restartingApp} variant="secondary" onClick={onRestart}>Restart GetGo Tools</ui.Button></div>
     </div>,

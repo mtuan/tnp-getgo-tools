@@ -4,6 +4,8 @@ import type { ConversationCommand } from "../domain/conversation-commands";
 import * as ui from "../../../shared/ui";
 import { ConversationCommandSuggestions } from "./ConversationCommandSuggestions";
 import { useConversationComposerNavigation } from "./useConversationComposerNavigation";
+import { AiProviderPicker } from "./AiProviderPicker";
+export { AiProviderFailureNotice, AiProviderInUse, AiReplyText } from "./AiProviderStatus";
 
 type ConversationCommandOption = Pick<ConversationCommand, "name" | "description">;
 
@@ -155,6 +157,7 @@ export function QuestionAiConversation({
             navigation.resetHistory();
             onChange(String(next ?? ""));
           }} />
+        <AiProviderPicker locale={locale} />
         <ui.Button variant="icon" type={busy || withinForm ? "button" : "submit"}
           aria-label={busy ? stopLabel : submitLabel}
           title={busy ? stopLabel : submitLabel}
