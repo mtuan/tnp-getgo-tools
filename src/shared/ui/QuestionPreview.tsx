@@ -52,8 +52,12 @@ export type QuestionPreviewEditor = {
   onChooseQuestionImage(index: number): void;
   onDeleteQuestionImage(index: number): void;
   onEditQuestionImageLabel?(index: number): void;
-  onEditImageProperties?(target: { kind: "question"; index: number } | { kind: "choice"; label: string } | { kind: "inline"; reference: string }): void;
+  onEditImageProperties?(target: { kind: "question"; index: number } | { kind: "explanation"; index: number } | { kind: "choice"; label: string } | { kind: "inline"; reference: string }): void;
   onAddQuestionImage(): void;
+  onChooseExplanationImage?(index: number): void;
+  onDeleteExplanationImage?(index: number): void;
+  onEditExplanationImageLabel?(index: number): void;
+  onAddExplanationImage?(): void;
   canEditChoice?(label: string, value: unknown): boolean;
   allowChoiceStateChanges?: boolean;
   allowImageCollectionChanges?: boolean;
@@ -373,6 +377,64 @@ function PreviewValue({
   } />;
 }
 
+type EditableGalleryItem = { image: unknown; index: number; inline: boolean };
+
+function EditableImageGallery({ items, editor, manifestPath, altPrefix, onImageClick, imageActionLabel, canInsertInline, onChoose, onProperties, onInsertInline, onEditLabel, onDelete, onAdd }: {
+  items: EditableGalleryItem[];
+  editor?: QuestionPreviewEditor;
+  manifestPath: string;
+  altPrefix: string;
+  onImageClick?: (value: string) => void;
+  imageActionLabel?: string;
+  canInsertInline: boolean;
+  onChoose?(index: number): void;
+  onProperties?(item: EditableGalleryItem & { image: string }): void;
+  onInsertInline?(reference: string): void;
+  onEditLabel?(index: number): void;
+  onDelete?(index: number): void;
+  onAdd?(): void;
+}) {
+  return <div className="question-preview-images">
+    {items.map((item, position) => {
+      const { image, index, inline } = item;
+      const asset = typeof image === "string" && image.startsWith("asset:") ? image : null;
+      return <div className="question-preview-image" key={`${String(image)}-${position}`}>
+        <PreviewValue manifestPath={manifestPath} value={image} alt={`${altPrefix} ${position + 1}`}
+          onImageClick={onImageClick} imageActionLabel={imageActionLabel} />
+        {typeof image === "string" && imageAssetLabel(image) && <span className="question-preview-image-label">{imageAssetLabel(image)}</span>}
+        {editor && <ActionMenu
+          iconOnly
+          variant="icon"
+          color="neutral"
+          label={editor.labels.imageActions.replace("{number}", String(position + 1))}
+          triggerTabIndex={-1}
+          buttonClassName="question-preview-image-menu"
+          items={[
+            ...(!inline && onChoose ? [{ id: "choose-image", label: editor.labels.chooseImage, icon: Images, onSelect: () => onChoose(index) }] : []),
+            ...(onProperties && editor.labels.imageProperties && asset
+              ? [{ id: "image-properties", label: editor.labels.imageProperties, icon: SlidersHorizontal, onSelect: () => onProperties({ ...item, image: asset }) }]
+              : []),
+            ...(!inline && onInsertInline && editor.labels.insertInlineImage && asset
+              ? [{ id: "insert-inline-image", label: editor.labels.insertInlineImage, icon: ImagePlus, disabled: !canInsertInline, onSelect: () => onInsertInline(asset) }]
+              : []),
+            ...(!inline && onEditLabel && asset ? [{ id: "edit-label", label: editor.labels.editImageLabel, icon: Tag, onSelect: () => onEditLabel(index) }] : []),
+            ...(!inline && onDelete ? [{ id: "delete-image", label: editor.labels.deleteImage, icon: Trash2, color: "danger", onSelect: () => onDelete(index) } as const] : []),
+          ]}
+        />}
+      </div>;
+    })}
+    {editor && onAdd && <Button
+      variant="icon"
+      color="primary"
+      aria-label={editor.labels.addImage}
+      title={editor.labels.addImage}
+      icon={<ImagePlus />}
+      className="question-preview-add-image"
+      onClick={onAdd}
+    />}
+  </div>;
+}
+
 function CorrectAnswerPreview({ value, unit, answerType, manifestPath, label }: {
   value: unknown;
   unit?: unknown;
@@ -464,8 +526,15 @@ function QuestionPreviewContent({
     questionCaret.current = caret;
     setHasQuestionCaret(true);
   };
-  const insertInlineImage = (reference: string) => {
-    const caret = questionCaret.current;
+  const explanationCaret = useRef<QuestionTextCaret | null>(null);
+  const [hasExplanationCaret, setHasExplanationCaret] = useState(false);
+  const rememberExplanationCaret = (caret: QuestionTextCaret) => {
+    explanationCaret.current = caret;
+    setHasExplanationCaret(true);
+  };
+  const insertInlineImage = (reference: string, field: "question" | "explanation" = "question") => {
+    const caretRef = field === "explanation" ? explanationCaret : questionCaret;
+    const caret = caretRef.current;
     if (!editor || !caret?.element.isConnected || !caret.element.contains(caret.range.startContainer)) return;
     const { element, range, language } = caret;
     const label = (imageAssetLabel(reference) || (language === "vi" ? "Hình" : "Figure")).replace(/[\[\]\r\n]/g, " ");
@@ -473,12 +542,13 @@ function QuestionPreviewContent({
     range.insertNode(node);
     range.setStartAfter(node);
     range.collapse(true);
-    editor.onQuestionTextChange(language, element.innerText);
+    if (field === "explanation") editor.onExplanationChange(language, element.innerText);
+    else editor.onQuestionTextChange(language, element.innerText);
     element.focus();
     const selection = window.getSelection();
     selection?.removeAllRanges();
     selection?.addRange(range);
-    questionCaret.current = caret;
+    caretRef.current = caret;
   };
   const previewCopy = (locale === "vi" ? vi : en).quizCompare;
   const indexedPartText = (value: unknown, index: number) => {
@@ -497,9 +567,24 @@ function QuestionPreviewContent({
   const showVietnamese = supportedLanguages.includes("vi");
   const englishExplanation = questionText(question.explanation?.en);
   const vietnameseExplanation = questionText(question.explanation?.vi);
-  const explanationImages = Array.isArray(question.explanation?.images)
-    ? question.explanation.images.filter((value): value is string => typeof value === "string")
-    : [];
+  const explanationImageEntries = (Array.isArray(question.explanation?.images) ? question.explanation.images as unknown[] : [])
+    .map((image, index) => ({ image, index }))
+    .filter((entry): entry is { image: string; index: number } => typeof entry.image === "string");
+  const explanationInlineReferences = [englishExplanation, vietnameseExplanation].flatMap(inlineImageAssetReferences);
+  const explanationInlineAssets = new Set(explanationInlineReferences.map(imageAssetPath));
+  // Outside edit mode, don't show an image twice when it is already placed inline in the text.
+  const explanationImages = explanationImageEntries
+    .filter(entry => editor || !explanationInlineAssets.has(imageAssetPath(entry.image)))
+    .map(entry => entry.image);
+  const listedExplanationAssets = new Set(explanationImageEntries.map(entry => imageAssetPath(entry.image)));
+  const explanationInlineOnly = editor ? explanationInlineReferences.filter(reference => {
+    const asset = imageAssetPath(reference);
+    if (listedExplanationAssets.has(asset)) return false;
+    listedExplanationAssets.add(asset);
+    return true;
+  }) : [];
+  const explanationImageEditing = Boolean(editor?.onAddExplanationImage);
+  const explanationCaretHandler = explanationImageEditing && editor?.labels.insertInlineImage ? rememberExplanationCaret : undefined;
   const showVietnameseExplanation = showVietnamese
     && vietnameseExplanation.trim().length > 0
     && !(showEnglish && englishExplanation.trim().length > 0
@@ -527,20 +612,35 @@ function QuestionPreviewContent({
     explanationImages.length > 0;
   const explanationContent = hasExplanation ? <>
     {showEnglish && englishExplanation.trim() && (editor
-      ? <InlineEditableText className="question-preview-explanation-text" value={englishExplanation} label={editor.labels.englishExplanation} onChange={(value) => editor.onExplanationChange("en", value)} renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} />
-      : <div className="question-preview-explanation-text"><MathText value={englishExplanation} markdown /></div>
+      ? <InlineEditableText className="question-preview-explanation-text" value={englishExplanation} label={editor.labels.englishExplanation} onChange={(value) => editor.onExplanationChange("en", value)} onCaret={explanationCaretHandler ? (element, range) => explanationCaretHandler({ language: "en", element, range }) : undefined} renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} />
+      : <div className="question-preview-explanation-text"><MathText value={englishExplanation} markdown renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} /></div>
     )}
     {showVietnameseExplanation && (editor
-      ? <InlineEditableText className={showEnglish && englishExplanation.trim() ? "question-preview-explanation-text question-preview-translation" : "question-preview-explanation-text"} value={vietnameseExplanation} label={editor.labels.vietnameseExplanation} onChange={(value) => editor.onExplanationChange("vi", value)} renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} />
+      ? <InlineEditableText className={showEnglish && englishExplanation.trim() ? "question-preview-explanation-text question-preview-translation" : "question-preview-explanation-text"} value={vietnameseExplanation} label={editor.labels.vietnameseExplanation} onChange={(value) => editor.onExplanationChange("vi", value)} onCaret={explanationCaretHandler ? (element, range) => explanationCaretHandler({ language: "vi", element, range }) : undefined} renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} />
       : (
       <div className={showEnglish && englishExplanation.trim()
         ? "question-preview-explanation-text question-preview-translation"
         : "question-preview-explanation-text"}
       >
-        <MathText value={vietnameseExplanation} markdown />
+        <MathText value={vietnameseExplanation} markdown renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} />
       </div>
       ))}
-    {explanationImages.length > 0 && <div className="question-preview-explanation-images">
+    {editor && explanationImageEditing ? <EditableImageGallery
+      items={[
+        ...explanationImageEntries.map(({ image, index }) => ({ image, index, inline: false })),
+        ...explanationInlineOnly.map(image => ({ image, index: -1, inline: true })),
+      ]}
+      editor={editor}
+      manifestPath={manifestPath}
+      altPrefix="Explanation illustration"
+      canInsertInline={hasExplanationCaret}
+      onChoose={editor.onChooseExplanationImage}
+      onProperties={editor.onEditImageProperties ? (item) => editor.onEditImageProperties?.(item.inline ? { kind: "inline", reference: item.image } : { kind: "explanation", index: item.index }) : undefined}
+      onInsertInline={(reference) => insertInlineImage(reference, "explanation")}
+      onEditLabel={editor.onEditExplanationImageLabel}
+      onDelete={editor.allowImageCollectionChanges === false && editor.allowImageDeletion !== true ? undefined : editor.onDeleteExplanationImage}
+      onAdd={editor.allowImageCollectionChanges === false ? undefined : editor.onAddExplanationImage}
+    /> : explanationImages.length > 0 && <div className="question-preview-explanation-images">
       {explanationImages.map((image, index) => <PreviewValue
         key={`${image}-${index}`}
         manifestPath={manifestPath}
@@ -563,56 +663,24 @@ function QuestionPreviewContent({
           editor={editor}
           onQuestionCaret={editor?.labels.insertInlineImage ? rememberQuestionCaret : undefined}
         />
-        {(Boolean(questionImages.length) || editor) && (
-          <div className="question-preview-images">
-            {[...questionImages, ...inlineOnly].map((image, index) => {
-              const inline = index >= questionImages.length;
-              return (
-              <div
-                className="question-preview-image"
-                key={`${String(image)}-${index}`}
-              >
-                <PreviewValue
-                  manifestPath={manifestPath}
-                  value={image}
-                  alt={`Question illustration ${index + 1}`}
-                  onImageClick={onImageClick}
-                  imageActionLabel={imageActionLabel}
-                />
-                {typeof image === "string" && imageAssetLabel(image) && <span className="question-preview-image-label">{imageAssetLabel(image)}</span>}
-                {editor && <ActionMenu
-                  iconOnly
-                  variant="icon"
-                  color="neutral"
-                  label={editor.labels.imageActions.replace("{number}", String(index + 1))}
-                  triggerTabIndex={-1}
-                  buttonClassName="question-preview-image-menu"
-                  items={[
-                    ...(!inline ? [{ id: "choose-image", label: editor.labels.chooseImage, icon: Images, onSelect: () => editor.onChooseQuestionImage(index) }] : []),
-                    ...(editor.onEditImageProperties && editor.labels.imageProperties && typeof image === "string" && image.startsWith("asset:")
-                      ? [{ id: "image-properties", label: editor.labels.imageProperties, icon: SlidersHorizontal, onSelect: () => editor.onEditImageProperties?.(inline ? { kind: "inline", reference: image } : { kind: "question", index }) }]
-                      : []),
-                    ...(!inline && editor.labels.insertInlineImage && typeof image === "string" && image.startsWith("asset:")
-                      ? [{ id: "insert-inline-image", label: editor.labels.insertInlineImage, icon: ImagePlus, disabled: !hasQuestionCaret, onSelect: () => insertInlineImage(image) }]
-                      : []),
-                    ...(!inline && editor.onEditQuestionImageLabel && typeof image === "string" && image.startsWith("asset:") ? [{ id: "edit-label", label: editor.labels.editImageLabel, icon: Tag, onSelect: () => editor.onEditQuestionImageLabel?.(index) }] : []),
-                    ...(inline || (editor.allowImageCollectionChanges === false && editor.allowImageDeletion !== true) ? [] : [{ id: "delete-image", label: editor.labels.deleteImage, icon: Trash2, color: "danger", onSelect: () => editor.onDeleteQuestionImage(index) } as const]),
-                  ]}
-                />}
-              </div>
-              );
-            })}
-            {editor && editor.allowImageCollectionChanges !== false && <Button
-              variant="icon"
-              color="primary"
-              aria-label={editor.labels.addImage}
-              title={editor.labels.addImage}
-              icon={<ImagePlus />}
-              className="question-preview-add-image"
-              onClick={editor.onAddQuestionImage}
-            />}
-          </div>
-        )}
+        {(Boolean(questionImages.length) || editor) && <EditableImageGallery
+          items={[
+            ...questionImages.map((image, index) => ({ image, index, inline: false })),
+            ...inlineOnly.map(image => ({ image, index: -1, inline: true })),
+          ]}
+          editor={editor}
+          manifestPath={manifestPath}
+          altPrefix="Question illustration"
+          onImageClick={onImageClick}
+          imageActionLabel={imageActionLabel}
+          canInsertInline={hasQuestionCaret}
+          onChoose={editor?.onChooseQuestionImage}
+          onProperties={editor?.onEditImageProperties ? (item) => editor.onEditImageProperties?.(item.inline ? { kind: "inline", reference: item.image } : { kind: "question", index: item.index }) : undefined}
+          onInsertInline={(reference) => insertInlineImage(reference, "question")}
+          onEditLabel={editor?.onEditQuestionImageLabel}
+          onDelete={!editor || (editor.allowImageCollectionChanges === false && editor.allowImageDeletion !== true) ? undefined : editor.onDeleteQuestionImage}
+          onAdd={editor && editor.allowImageCollectionChanges !== false ? editor.onAddQuestionImage : undefined}
+        />}
         {inputParts.length ? (
           <div className="question-preview-multiple-inputs">
             {inputParts.map((part, index) => (

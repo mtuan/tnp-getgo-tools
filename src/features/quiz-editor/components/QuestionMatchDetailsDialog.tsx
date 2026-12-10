@@ -57,16 +57,19 @@ function displayValue(value: unknown, copy: MatchDetailsCopy): string {
   return JSON.stringify(value, null, 2);
 }
 
-function DifferenceValue({ side, parts, value, renderMarkdown = false }: {
+type RenderAssetImage = (reference: string, alt: string) => ReactNode;
+
+function DifferenceValue({ side, parts, value, renderMarkdown = false, renderAssetImage }: {
   side: "dynamic" | "static";
   parts: DiffPart[];
   value: string;
   renderMarkdown?: boolean;
+  renderAssetImage?: RenderAssetImage;
 }) {
   if (renderMarkdown) {
     const change = parts.find(part => part.kind === side)?.change;
     return <div className={`question-match-rendered-value${change ? ` is-${change}` : ""}`}>
-      <MathText value={value} markdown />
+      <MathText value={value} markdown renderAssetImage={renderAssetImage} />
     </div>;
   }
   return <pre>{parts.map((part, index) => {
@@ -79,7 +82,7 @@ function DifferenceValue({ side, parts, value, renderMarkdown = false }: {
   })}</pre>;
 }
 
-function DifferenceRow({ difference, copy, onFix, busy, pathLabel, actionIcon, newSide, staticFirst = false, showSideLabels = true, renderMarkdown = false }: {
+function DifferenceRow({ difference, copy, onFix, busy, pathLabel, actionIcon, newSide, staticFirst = false, showSideLabels = true, renderMarkdown = false, renderAssetImage }: {
   difference: QuestionContentDifference;
   copy: MatchDetailsCopy;
   onFix?: () => void;
@@ -90,6 +93,7 @@ function DifferenceRow({ difference, copy, onFix, busy, pathLabel, actionIcon, n
   staticFirst?: boolean;
   showSideLabels?: boolean;
   renderMarkdown?: boolean;
+  renderAssetImage?: RenderAssetImage;
 }) {
   const dynamicValue = displayValue(difference.dynamicValue, copy);
   const staticValue = displayValue(difference.staticValue, copy);
@@ -105,13 +109,14 @@ function DifferenceRow({ difference, copy, onFix, busy, pathLabel, actionIcon, n
       {(staticFirst ? ["static", "dynamic"] as const : ["dynamic", "static"] as const).map(side => <section key={side}>
         {showSideLabels && <h4>{side === "static" ? copy.comparisonStaticValue : copy.comparisonDynamicValue}</h4>}
         <DifferenceValue side={side} parts={parts}
-          value={side === "static" ? staticValue : dynamicValue} renderMarkdown={markdownValue} />
+          value={side === "static" ? staticValue : dynamicValue} renderMarkdown={markdownValue}
+          renderAssetImage={renderAssetImage} />
       </section>)}
     </div>
   </article>;
 }
 
-export function QuestionDifferencesList({ differences, copy, busy, onFix, actionIcon, pathLabel, newSide = "dynamic", showLegend = true, staticFirst = false, showSideLabels = true, renderMarkdown = false }: {
+export function QuestionDifferencesList({ differences, copy, busy, onFix, actionIcon, pathLabel, newSide = "dynamic", showLegend = true, staticFirst = false, showSideLabels = true, renderMarkdown = false, renderAssetImage }: {
   differences: QuestionContentDifference[];
   copy: MatchDetailsCopy;
   busy?: boolean;
@@ -123,6 +128,8 @@ export function QuestionDifferencesList({ differences, copy, busy, onFix, action
   staticFirst?: boolean;
   showSideLabels?: boolean;
   renderMarkdown?: boolean;
+  /** Resolves `asset:` markdown images; without it they render as raw, broken URLs. */
+  renderAssetImage?: RenderAssetImage;
 }) {
   return <>
     {showLegend && <QuestionDifferenceLegend copy={copy} />}
@@ -139,6 +146,7 @@ export function QuestionDifferencesList({ differences, copy, busy, onFix, action
             staticFirst={staticFirst}
             showSideLabels={showSideLabels}
             renderMarkdown={renderMarkdown}
+            renderAssetImage={renderAssetImage}
             onFix={onFix ? () => onFix(difference) : undefined}
           />)}
         </div>

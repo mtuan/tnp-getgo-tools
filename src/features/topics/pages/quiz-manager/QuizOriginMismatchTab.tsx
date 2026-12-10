@@ -248,7 +248,8 @@ export function QuizOriginMismatchTab({ locale, manifestPath, supportedLanguages
                     manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale} />
                 </div>
                 <QuestionDifferencesList differences={item.differences} copy={copy}
-                  pathLabel={pathLabel} showLegend={false} staticFirst showSideLabels={false} renderMarkdown />
+                  pathLabel={pathLabel} showLegend={false} staticFirst showSideLabels={false} renderMarkdown
+                  renderAssetImage={(reference, alt) => <ui.PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} />
               </div>
             </ui.AccordionSection>;
           })}

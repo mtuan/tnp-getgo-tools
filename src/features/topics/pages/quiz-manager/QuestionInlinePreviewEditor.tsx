@@ -44,7 +44,8 @@ export type InlineQuestionEditorCopy = {
 
 type DraftImageTarget =
   | { kind: "choice"; label: string }
-  | { kind: "question"; index: number };
+  | { kind: "question"; index: number }
+  | { kind: "explanation"; index: number };
 
 type ImagePropertiesTarget = DraftImageTarget | { kind: "inline"; reference: string };
 
@@ -69,6 +70,11 @@ function explanationOf(record: ContestQuizQuestionRecord): Record<string, unknow
   return record.explanation && typeof record.explanation === "object" && !Array.isArray(record.explanation)
     ? record.explanation as Record<string, unknown>
     : {};
+}
+
+function explanationImagesOf(record: ContestQuizQuestionRecord): unknown[] {
+  const images = explanationOf(record).images;
+  return Array.isArray(images) ? images : [];
 }
 
 function isImageChoiceValue(value: unknown): value is string {
@@ -98,7 +104,7 @@ export function QuestionInlinePreviewEditor({
 }) {
   const [extractedImageTarget, setExtractedImageTarget] = useState<DraftImageTarget | null>(null);
   const [imageProperties, setImageProperties] = useState<{ target: ImagePropertiesTarget; values: ui.FormValues } | null>(null);
-  const [imageLabelDraft, setImageLabelDraft] = useState<{ index: number; initial: string; value: string } | null>(null);
+  const [imageLabelDraft, setImageLabelDraft] = useState<{ kind: "question" | "explanation"; index: number; initial: string; value: string } | null>(null);
   const displayedPreview: GeneratedQuestion = questionService.loadStatic(
     withTrailingEmptyInlineChoice(draft),
   );
@@ -136,36 +142,58 @@ export function QuestionInlinePreviewEditor({
   const deleteQuestionImage = (index: number) => setDraft((current) => current
     ? { ...current, image_datas: Array.isArray(current.image_datas) ? current.image_datas.filter((_, imageIndex) => imageIndex !== index) : [] }
     : current);
-  const editQuestionImageLabel = (index: number) => {
-    const reference = Array.isArray(draft.image_datas) ? draft.image_datas[index] : undefined;
+  const updateExplanationImage = (index: number, value: string) => setDraft((current) => {
+    if (!current) return current;
+    const images = [...explanationImagesOf(current)];
+    images[index] = value;
+    return { ...current, explanation: { ...explanationOf(current), images } };
+  });
+  const deleteExplanationImage = (index: number) => setDraft((current) => current
+    ? { ...current, explanation: { ...explanationOf(current), images: explanationImagesOf(current).filter((_, imageIndex) => imageIndex !== index) } }
+    : current);
+  const editImageLabel = (kind: "question" | "explanation", index: number) => {
+    const reference = kind === "question"
+      ? (Array.isArray(draft.image_datas) ? draft.image_datas[index] : undefined)
+      : explanationImagesOf(draft)[index];
     if (typeof reference !== "string" || !reference.startsWith("asset:")) return;
     const label = imageAssetLabel(reference);
-    setImageLabelDraft({ index, initial: label, value: label });
+    setImageLabelDraft({ kind, index, initial: label, value: label });
   };
-  const saveQuestionImageLabel = () => {
+  const saveImageLabel = () => {
     if (!imageLabelDraft) return;
-    setDraft((current) => {
+    const { kind, index, value } = imageLabelDraft;
+    if (kind === "explanation") {
+      const reference = explanationImagesOf(draft)[index];
+      if (typeof reference === "string") updateExplanationImage(index, withImageAssetLabel(reference, value));
+    } else setDraft((current) => {
       if (!current || !Array.isArray(current.image_datas)) return current;
-      const reference = current.image_datas[imageLabelDraft.index];
+      const reference = current.image_datas[index];
       if (typeof reference !== "string") return current;
       const images = [...current.image_datas];
-      images[imageLabelDraft.index] = withImageAssetLabel(reference, imageLabelDraft.value);
+      images[index] = withImageAssetLabel(reference, value);
       return { ...current, image_datas: images };
     });
     setImageLabelDraft(null);
   };
+  const applyImageTarget = (target: DraftImageTarget, value: string) => {
+    if (target.kind === "choice") updateChoice(target.label, value);
+    else if (target.kind === "explanation") updateExplanationImage(target.index, value);
+    else updateQuestionImage(target.index, value);
+  };
   const editImageProperties = (target: ImagePropertiesTarget) => {
+    const explanation = explanationOf(draft);
     const reference = target.kind === "question"
       ? (Array.isArray(draft.image_datas) ? draft.image_datas[target.index] : undefined)
-      : target.kind === "inline" ? target.reference
-        : (answerOf(draft).choices as Record<string, unknown> | undefined)?.[target.label];
+      : target.kind === "explanation" ? explanationImagesOf(draft)[target.index]
+        : target.kind === "inline" ? target.reference
+          : (answerOf(draft).choices as Record<string, unknown> | undefined)?.[target.label];
     if (typeof reference !== "string") return;
     const parsed = parseImageAssetReference(reference);
     if (!parsed) return;
-    const inline = target.kind === "question"
-      ? [draft.text_en, draft.text_vn].filter((text): text is string => typeof text === "string")
-        .flatMap(inlineImageAssetReferences).find(asset => imageAssetPath(asset) === parsed.path)
-      : undefined;
+    const inlineTexts = target.kind === "question" ? [draft.text_en, draft.text_vn]
+      : target.kind === "explanation" ? [explanation.en, explanation.vi] : [];
+    const inline = inlineTexts.filter((text): text is string => typeof text === "string")
+      .flatMap(inlineImageAssetReferences).find(asset => imageAssetPath(asset) === parsed.path);
     const settings = inline ? parseImageAssetReference(inline) ?? parsed : parsed;
     const authoredSize = Boolean(target.kind === "inline" || inline || settings.customSize || settings.originalSize || settings.scale);
     setImageProperties({ target, values: {
@@ -193,9 +221,12 @@ export function QuestionInlinePreviewEditor({
       setDraft(current => {
         if (!current) return current;
         const images = Array.isArray(current.image_datas) ? [...current.image_datas] : [];
-        const reference = target.kind === "inline" ? target.reference : images[target.index];
+        const explanationImages = [...explanationImagesOf(current)];
+        const reference = target.kind === "inline" ? target.reference
+          : target.kind === "explanation" ? explanationImages[target.index] : images[target.index];
         if (typeof reference !== "string" || !reference.startsWith("asset:")) return current;
         if (target.kind === "question") images[target.index] = format(reference);
+        if (target.kind === "explanation") explanationImages[target.index] = format(reference);
         const changeInline = (value: unknown) => {
           if (typeof value !== "string") return value;
           let text = value;
@@ -205,7 +236,12 @@ export function QuestionInlinePreviewEditor({
           }
           return text;
         };
+        const explanation = explanationOf(current);
+        const explanationChanged = target.kind !== "question"
+          && (target.kind === "explanation" || [explanation.en, explanation.vi].some(text => typeof text === "string" && text.includes(imageAssetPath(reference))));
         return { ...current, ...(target.kind === "question" ? { image_datas: images } : {}),
+          ...(explanationChanged ? { explanation: { ...explanation, en: changeInline(explanation.en), vi: changeInline(explanation.vi),
+            ...(target.kind === "explanation" ? { images: explanationImages } : {}) } } : {}),
           text_en: changeInline(current.text_en), text_vn: changeInline(current.text_vn) };
       });
     }
@@ -251,7 +287,11 @@ export function QuestionInlinePreviewEditor({
         onChooseChoiceImage: (label) => setExtractedImageTarget({ kind: "choice", label }),
         onChooseQuestionImage: (index) => setExtractedImageTarget({ kind: "question", index }),
         onDeleteQuestionImage: deleteQuestionImage,
-        onEditQuestionImageLabel: editQuestionImageLabel,
+        onEditQuestionImageLabel: (index) => editImageLabel("question", index),
+        onChooseExplanationImage: (index) => setExtractedImageTarget({ kind: "explanation", index }),
+        onDeleteExplanationImage: deleteExplanationImage,
+        onEditExplanationImageLabel: (index) => editImageLabel("explanation", index),
+        onAddExplanationImage: () => setExtractedImageTarget({ kind: "explanation", index: explanationImagesOf(draft).length }),
         onEditImageProperties: editImageProperties,
         onAddQuestionImage: () => setExtractedImageTarget({
           kind: "question", index: Array.isArray(draft.image_datas) ? draft.image_datas.length : 0,
@@ -264,10 +304,7 @@ export function QuestionInlinePreviewEditor({
     />
     {extractedImageTarget && <PdfExtractedImagePickerDialog
       manifestPath={manifestPath}
-      selectImage={async (reference) => {
-        if (extractedImageTarget.kind === "choice") updateChoice(extractedImageTarget.label, reference);
-        else updateQuestionImage(extractedImageTarget.index, reference);
-      }}
+      selectImage={async (reference) => applyImageTarget(extractedImageTarget, reference)}
       hasSourcePdf={hasSourcePdf}
       upload={{
         title: copy.chooseImage,
@@ -276,8 +313,7 @@ export function QuestionInlinePreviewEditor({
         apply: async (file) => {
           if (!file.type.startsWith("image/")) throw new Error(copy.imageUploadFailed);
           const value = await readImage(file);
-          if (extractedImageTarget.kind === "choice") updateChoice(extractedImageTarget.label, value);
-          else updateQuestionImage(extractedImageTarget.index, value);
+          applyImageTarget(extractedImageTarget, value);
         },
       }}
       copy={copy.imagePicker}
@@ -298,7 +334,7 @@ export function QuestionInlinePreviewEditor({
     {imageLabelDraft && <ui.DialogFrame presentation="modal" title={copy.imageLabelTitle} busy={false} error={null}
       submitLabel={copy.saveImageLabel}
       submitDisabled={imageLabelDraft.value.trim() === imageLabelDraft.initial}
-      onClose={() => setImageLabelDraft(null)} onSubmit={saveQuestionImageLabel}>
+      onClose={() => setImageLabelDraft(null)} onSubmit={saveImageLabel}>
       <ui.Form fields={[{
         name: "label", type: "text", label: copy.imageLabelField,
         placeholder: copy.imageLabelPlaceholder, helper: copy.imageLabelDescription,
