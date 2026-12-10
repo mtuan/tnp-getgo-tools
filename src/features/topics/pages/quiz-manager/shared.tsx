@@ -147,6 +147,7 @@ export type QuizManagerApi = Pick<
   | "publishMarketplaceTopic"
   | "inspectContentSafety"
 > & {
+  saveQuizQuestions?(manifestPath: string, questions: QuizQuestionRecord[]): Promise<QuizQuestionRecord[]>;
   loadTopicsOverview?(): Promise<RepositoryViewData>;
   loadTopicQuizzes?(topicId: string): Promise<QuizSummary[]>;
   forceSyncContentV2Quiz?(topicId: string, quizId: string): Promise<void>;
@@ -159,7 +160,7 @@ export type ManagerPage =
   | { kind: "contest"; contest: string }
   | { kind: "quiz"; quiz: QuizSummary };
 export type QuizDetailTab =
-  "questions" | "review" | "dynamic" | "alphabets" | "dictionary" | "info" | "code";
+  "questions" | "review" | "dynamic" | "mismatches" | "alphabets" | "dictionary" | "info" | "code";
 export type ContestDetailTab =
   "info" | "quizzes" | "reviews" | "dictionaries" | "assets";
 
@@ -406,7 +407,7 @@ export function restoredPage(
   let quizTab: QuizDetailTab =
     (requestedQuizTab === "compare" || (dataset === "v3" && requestedQuizTab === "static"))
       ? "review"
-      : requestedQuizTab === "info" || requestedQuizTab === "code" || requestedQuizTab === "review" || (dataset === "v3" && requestedQuizTab === "dynamic")
+      : requestedQuizTab === "info" || requestedQuizTab === "code" || requestedQuizTab === "review" || (dataset === "v3" && (requestedQuizTab === "dynamic" || requestedQuizTab === "mismatches"))
       ? requestedQuizTab
       : "questions";
   const requestedTopicPath = parts.slice(contestIndex, dynamicQuizMarker >= 0 ? dynamicQuizMarker : parts.length).join("/");
@@ -450,11 +451,11 @@ export function restoredPage(
     };
   if (dataset === "v3" && quiz.type === "contest" && !isQuestionRoute && !url.searchParams.has("tab"))
     quizTab = rememberedQuizTab() ?? quizTab;
-  if (quizTab !== "info" && quizTab !== "code" && quizTab !== "review" && quizTab !== "dynamic")
+  if (quizTab !== "info" && quizTab !== "code" && quizTab !== "review" && quizTab !== "dynamic" && quizTab !== "mismatches")
     quizTab = quiz.type === "alphabet" ? "alphabets" : "questions";
   if (dataset === "v3" && quiz.type === "contest" && quizTab === "questions")
     quizTab = "review";
-  if ((quizTab === "review" || quizTab === "dynamic") && quiz.type !== "contest")
+  if ((quizTab === "review" || quizTab === "dynamic" || quizTab === "mismatches") && quiz.type !== "contest")
     quizTab = "questions";
   const requestedQuestionNo = isCanonicalQuestionRoute
     ? parts[canonicalQuestionIndex]

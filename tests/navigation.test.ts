@@ -570,6 +570,8 @@ test("v3 quiz review links distinguish static and dynamic tabs and keep old link
 test("v3 competition quizzes expose review tabs without questions or source bundle tabs", () => {
   const overview = readFileSync(new URL("../src/features/topics/pages/quiz-manager/QuizOverviewPage.tsx", import.meta.url), "utf8");
   assert.match(overview, /\(!isV3 && quiz\.type === "contest"\) \|\| quiz\.type === "pronunciation"/);
+  assert.match(overview, /id: "mismatches"/);
+  assert.match(overview, /<QuizOriginMismatchTab/);
   assert.doesNotMatch(overview, /id: "source"/);
   assert.doesNotMatch(overview, /QuizSourceBundleTab/);
 });

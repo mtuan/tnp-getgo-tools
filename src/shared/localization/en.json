@@ -599,6 +599,42 @@
       "addFailed": "The image could not be added to the question."
     }
   },
+  "originMismatch": {
+    "tab": "Mismatches",
+    "title": "Static and dynamic origin mismatches",
+    "summary": "{mismatches} questions differ. {errors} questions could not be generated.",
+    "loading": "Comparing original dynamic questions",
+    "refresh": "Run again",
+    "question": "Question {number}",
+    "differenceCount": "{count} differences",
+    "openQuestion": "Open question",
+    "useStatic": "Use Static",
+    "useDynamic": "Use Dynamic",
+    "applyAll": "Apply to all questions",
+    "useAllStatic": "Use Static for all",
+    "useAllDynamic": "Use Dynamic for all",
+    "confirmAllStatic": "Keep Static for {count} questions and reset their fixed Dynamic templates to match? Truly dynamic questions are skipped.",
+    "confirmAllDynamic": "Replace Static with the original-parameter Dynamic output for {count} questions? Saved Static changes remain available in history.",
+    "bulkTitle": "Bulk update finished",
+    "bulkApplied": "{applied} questions updated, {failed} failed.",
+    "processing": "Processing changes",
+    "trulyDynamic": "Truly dynamic question",
+    "confirmDynamic": "Replace Static for Question {number} with the original-parameter Dynamic output? The saved Static change remains available in history.",
+    "confirmStaticFixed": "Keep Static for Question {number} and reset its fixed Dynamic template to match?",
+    "confirmStaticDynamic": "Keep Static for Question {number} and ask AI to reconcile its genuinely dynamic code? The fix will be saved only when confidence and validation pass.",
+    "fixedTitle": "Static question updated",
+    "dynamicApplied": "Question {number} now uses the original Dynamic output as Static.",
+    "dynamicReset": "Question {number}'s fixed Dynamic template now matches Static.",
+    "dynamicFixed": "Question {number}'s Dynamic code was confidently reconciled with Static and is ready for dynamic review.",
+    "fixFailed": "Could not update static question",
+    "notConfident": "Dynamic reconciliation was not applied",
+    "empty": "No mismatches",
+    "emptyDescription": "Every original dynamic question matches its saved static version.",
+    "category": "Category",
+    "englishExplanation": "English explanation",
+    "vietnameseExplanation": "Vietnamese explanation",
+    "explanationImages": "Explanation images"
+  },
   "quizBulkAi": {
     "action": "Generate with AI",
     "topicAction": "Generate all quizzes with AI",
@@ -1928,5 +1964,24 @@
       "stalePending": "The checkout has expired but is still marked pending.",
       "duplicateCountMismatch": "The duplicate-payment count does not match the available review records."
     }
+  },
+  "dynamicBulkReview": {
+    "button": "Review all",
+    "confirm": "Review all questions?",
+    "processing": "Marking questions as reviewed",
+    "doneTitle": "Review updated",
+    "doneDescription": "{static} static and {dynamic} dynamic questions reviewed. {skipped} need manual review.",
+    "failed": "Could not update review status",
+    "differences": "Does not match Static.",
+    "skippedTitle": "Some questions need manual review",
+    "skippedDescription": "{count} dynamic questions could not be reviewed automatically.",
+    "openQuestion": "Open question",
+    "ok": "OK",
+    "trulyDynamicReason": "Needs manual review.",
+    "nothingTitle": "Nothing to review",
+    "nothingDescription": "All questions are already reviewed.",
+    "topicButton": "Review all quizzes",
+    "topicProgress": "Quiz {current}/{total}: {quiz}",
+    "topicConfirm": "Review all quizzes in this topic?"
   }
 }

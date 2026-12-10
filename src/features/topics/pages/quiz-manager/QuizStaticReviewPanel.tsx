@@ -99,11 +99,6 @@ export function QuizStaticReviewPanel({
   const toast = ui.useToast();
   const questionHeading = copy.questionLabel.replace("{number}", String(record.question_no));
   const [draft, setDraft] = useState<ContestQuizQuestionRecord | null>(null);
-  useEffect(() => {
-    const answer = normalizeOtherChoiceAnswer(record.answer);
-    if (record.aiResponse && (answer !== record.answer || record.reviewStages?.static === false))
-      setDraft({ ...structuredClone(record), answer });
-  }, [record]);
   const [saving, setSaving] = useState(false);
   const [aiOptions, setAiOptions] = useState<ui.FormValues | null>(null);
   const [answering, setAnswering] = useState(false);
@@ -154,6 +149,17 @@ export function QuizStaticReviewPanel({
     setConversationJobs([]);
     setClearedAt(readPreference(clearKey, 0));
   }, [record.question_no, clearKey]);
+  // Auto-open an AI-converted draft only once per question, so a successful save
+  // (which refreshes `record`) doesn't immediately reopen inline edit mode.
+  const autoOpenedDraftFor = useRef<string | null>(null);
+  useEffect(() => {
+    const key = `${aiRoute}#${record.question_no}`;
+    if (autoOpenedDraftFor.current === key) return;
+    autoOpenedDraftFor.current = key;
+    const answer = normalizeOtherChoiceAnswer(record.answer);
+    if (record.aiResponse && (answer !== record.answer || record.reviewStages?.static === false))
+      setDraft({ ...structuredClone(record), answer });
+  }, [record, aiRoute]);
   useEffect(() => {
     let active = true;
     const requestedJobId = new URLSearchParams(window.location.search).get("aiJob");
@@ -164,6 +170,8 @@ export function QuizStaticReviewPanel({
         : jobs.find(item => item.operation === "answer" && item.input.route === aiRoute
           && item.status === "completed" && item.draftStatus === "pending");
       if (!job || job.operation !== "answer" || job.status !== "completed" || !job.result) return;
+      if (appliedJobs.current.has(job.id)) return;
+      appliedJobs.current.add(job.id);
       setDraft(applyAiAnswer(structuredClone(record), job.result as StaticQuestionAnswerResult));
       setAnswerJobId(job.id);
     }).catch(cause => {

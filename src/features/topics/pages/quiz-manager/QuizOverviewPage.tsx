@@ -29,6 +29,8 @@ import { PdfReimportAction } from "./PdfReimportAction";
 import { QuizAiJobs } from "../../../jobs/components/QuizAiJobs";
 import { adjacentQuestionValue } from "../../../../shared/ui/question-navigation";
 import { V3TopicMoveDialog } from "../../components/V3TopicMoveDialog";
+import { OriginMismatchHeaderSlot, QuizOriginMismatchTab } from "./QuizOriginMismatchTab";
+import { DynamicBulkReviewRevision, QuizDynamicBulkReview } from "./QuizDynamicBulkReview";
 
 const DynamicQuestionEditor = lazy(() => import("../../../v2/pages/V2DynamicQuestionEditPage")
   .then(module => ({ default: module.V2DynamicQuestionEditPage })));
@@ -133,6 +135,16 @@ export function renderQuizOverview(context: QuizOverviewContext) {
         && item.quizId === quiz.id
         && item.order + 1 === Number(record.question_no),
     )?.id ?? String(record.question_no);
+  const saveQuestionRecords = async (records: ContestQuizQuestionRecord[]) => {
+    if (!managerApi.saveQuizQuestions) throw new Error("Batch question saving is unavailable.");
+    const saved = await managerApi.saveQuizQuestions(quiz.manifestPath, records);
+    const byNumber = new Map(saved.map((question: QuizOverviewContext["questionRecords"][number]) => [String(question.question_no), question]));
+    setQuestionRecords((current: QuizOverviewContext["questionRecords"]) => current.map(question =>
+      byNumber.get(String(question.question_no)) ?? question));
+    return saved as ContestQuizQuestionRecord[];
+  };
+  const notify = (title: string, description: string, error?: boolean) =>
+    toast.show({ title, description, ...(error ? { variant: "error" } : {}) });
   const compareQuestionIndex = Math.min(
     Math.max(Number(requestedCompareQuestionIndex) || 0, 0),
     Math.max(questions.length - 1, 0),
@@ -233,7 +245,19 @@ export function renderQuizOverview(context: QuizOverviewContext) {
             </>
           }
           navigation={(quizTab === "review" || quizTab === "dynamic") && questions.length > 0 ? (
-            <div className="quiz-question-navigation-actions"><QuizAiJobs locale={locale}
+            <div className="quiz-question-navigation-actions">{isV3 && quizTab === "dynamic" && quiz.type === "contest"
+              && <QuizDynamicBulkReview locale={locale}
+                questions={questionRecords as ContestQuizQuestionRecord[]}
+                sharedCode={quiz.sharedCode ?? ""}
+                disabled={dynamicReviewBusy || sourceLoading}
+                dirty={dynamicReviewDirty}
+                dirtyConfirm={compareCopy.dynamicNavigateUnsaved}
+                saveMany={saveQuestionRecords}
+                onOpenQuestion={record => {
+                  const index = questions.findIndex(question => String(question.number) === String(record.question_no));
+                  if (index >= 0) setCompareQuestionIndex(index);
+                }}
+                notify={notify} />}<QuizAiJobs locale={locale}
               stage={isV3 ? quizTab === "dynamic" ? "dynamic" : "static" : undefined}
               route={isV3 ? `${contestRoute(quiz.contest).replace(/^\/topics/, "/v2/topics/content-v3")}/quizzes/${encodeURIComponent(quiz.id)}` : `/v2/topics/content/${quiz.contest}/quizzes/${quiz.id}`} onNavigate={(route) => {
               const number = new URL(route, "http://getgo.local").searchParams.get("question");
@@ -256,7 +280,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
               disabled={quizTab === "dynamic" && dynamicReviewBusy}
               onValueChange={(value) => selectReviewQuestion(Number(value))}
             /></div>
-          ) : undefined}
+          ) : isV3 && quizTab === "mismatches" && quiz.type === "contest" ? <OriginMismatchHeaderSlot /> : undefined}
           actions={standaloneReview ? undefined : isV3 ? undefined :
             <>
               {contentQuiz && (
@@ -506,6 +530,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
               ? { id: "review" as const, label: isV3 ? compareCopy.staticPanel : compareCopy.tab }
               : null,
             isV3 && quiz.type === "contest" ? { id: "dynamic" as const, label: compareCopy.dynamicPanel } : null,
+            isV3 && quiz.type === "contest" ? { id: "mismatches" as const, label: (locale === "vi" ? vi : en).originMismatch.tab } : null,
             !isV3 ? { id: "info" as const, label: "Info" } : null,
             quiz.relativePath.startsWith("content-v2/") &&
             quiz.type === "contest"
@@ -576,8 +601,9 @@ export function renderQuizOverview(context: QuizOverviewContext) {
           />
         )}
         {isV3 && quizTab === "dynamic" && quiz.type === "contest" && questions[compareQuestionIndex] && (
-          <Suspense fallback={<PageLoading label={compareCopy.dynamicPageLoading} />}>
+          <Suspense fallback={<PageLoading label={compareCopy.dynamicPageLoading} />}><DynamicBulkReviewRevision>{reloadToken => (
             <DynamicQuestionEditor
+              reloadToken={reloadToken}
               locale={locale}
               onDirtyChange={setDynamicReviewDirty}
               route={`${contestRoute(quiz.contest).replace(/^\/topics/, "/v2/topics/content-v3")}/quizzes/${encodeURIComponent(quiz.id)}/${encodeURIComponent(questionRouteId(questions[compareQuestionIndex].record as ContestQuizQuestionRecord))}/dynamic`}
@@ -590,7 +616,37 @@ export function renderQuizOverview(context: QuizOverviewContext) {
                 questions[compareQuestionIndex].number,
               )}
             />
-          </Suspense>
+          )}</DynamicBulkReviewRevision></Suspense>
+        )}
+        {isV3 && quizTab === "mismatches" && quiz.type === "contest" && (
+          sourceLoading
+            ? <PageLoading label={(locale === "vi" ? vi : en).originMismatch.loading} />
+            : <QuizOriginMismatchTab
+                key={quiz.key}
+                locale={locale} manifestPath={quiz.manifestPath} supportedLanguages={quiz.supportedLanguages ?? ["en", "vi"]}
+                questions={questionRecords as ContestQuizQuestionRecord[]}
+                sharedCode={quiz.sharedCode ?? ""}
+                copy={compareCopy}
+                aiContext={{ topicId: quiz.contest, quizId: quiz.id, title: quiz.title,
+                  year: quiz.year, grade: quiz.grade, round: quiz.round, locale }}
+                dynamicRoute={record =>
+                  `/v2/topics/content-v3/${encodeURIComponent(quiz.contest)}`
+                  + `/quizzes/${encodeURIComponent(quiz.id)}`
+                  + `/${encodeURIComponent(questionRouteId(record))}/dynamic`}
+                onSave={async record => {
+                  const saved = await managerApi.saveQuizQuestion(quiz.manifestPath, record);
+                  setQuestionRecords((current: QuizOverviewContext["questionRecords"]) => current.map(question =>
+                    String(question.question_no) === String(saved.question_no) ? saved : question));
+                  return saved as ContestQuizQuestionRecord;
+                }}
+                onSaveMany={saveQuestionRecords}
+                onOpenQuestion={record => {
+                  const index = questions.findIndex(question => String(question.number) === String(record.question_no));
+                  if (index >= 0) setCompareQuestionIndex(index);
+                  setQuizTab("dynamic");
+                }}
+                notify={(title, description, error) => toast.show({ title, description, ...(error ? { variant: "error" } : {}) })}
+              />
         )}
         {quizTab === "review" && quiz.type === "contest" && (
           sourceLoading ? (

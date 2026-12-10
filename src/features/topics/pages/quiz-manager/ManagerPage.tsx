@@ -26,6 +26,7 @@ import { V3FolderContentsTable } from "./V3FolderContentsTable";
 import { v3FolderRows } from "../../domain/v3-folder-rows";
 import { localizedText } from "../../../../shared/domain/localized-text";
 import { ActionMenu } from "../../../../shared/ui/ActionMenu";
+import { TopicDynamicBulkReview } from "./QuizDynamicBulkReview";
 import { V3TopicMoveDialog } from "../../components/V3TopicMoveDialog";
 import { V3FolderInfoDialog } from "../../components/V3FolderInfoDialog";
 
@@ -208,6 +209,21 @@ export function renderManagerPage(context: ManagerPageContext) {
             )}
             {!isV3 && (!isContest || contestTab === "quizzes") && <ManagerHeaderControls {...context} isContest={isContest} topicMode={topicMode} headerStateControl={isContest ? topicStateControl : null} />}
             {isV3 && <>
+              {isContest && selectedContest && managerApi.loadTopicQuizzes && <TopicDynamicBulkReview
+                locale={locale}
+                quizzes={selectedContest.quizzes}
+                disabled={Boolean(buttonAction) || !managerApi.saveQuizQuestions}
+                loadQuestions={managerApi.loadQuizQuestions}
+                saveMany={async (manifestPath, records) => {
+                  if (!managerApi.saveQuizQuestions) throw new Error("Batch question saving is unavailable.");
+                  return managerApi.saveQuizQuestions(manifestPath, records);
+                }}
+                onDone={() => managerApi.loadTopicQuizzes?.(selectedContest.id)}
+                onOpenQuestion={(quiz, record) => onRouteChange(
+                  `${contestRoute(quiz.contest)}/quizzes/${encodeURIComponent(quiz.id)}?tab=dynamic&question=${encodeURIComponent(String(record.question_no))}`,
+                  { reopen: true })}
+                notify={(title, description, error) => toast.show({ title, description, ...(error ? { variant: "error" } : {}) })}
+              />}
               <Button
                 color="neutral"
                 icon={<FolderPlus />}

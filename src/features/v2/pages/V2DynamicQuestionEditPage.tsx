@@ -30,6 +30,8 @@ type Props = {
   onQuestionSaved?(record: ContestQuizQuestionRecord): void;
   onDirtyChange?(dirty: boolean): void;
   onReviewAdvance?(): void;
+  /** Changing this reloads the question in place, keeping the current view visible. */
+  reloadToken?: number;
 };
 
 const noNavigation = () => {};
@@ -44,6 +46,7 @@ export function V2DynamicQuestionEditPage({
   onQuestionSaved,
   onDirtyChange,
   onReviewAdvance,
+  reloadToken,
 }: Props) {
   const copy = (locale === "vi" ? vi : en).quizCompare;
   const contentCopy = (locale === "vi" ? vi : en).contentV2;
@@ -107,7 +110,7 @@ export function V2DynamicQuestionEditPage({
       if (active) setLoadingQuestion(false);
     });
     return () => { active = false; };
-  }, [copy.dynamicPageLoadFailed, copy.questionLabel, embedded, locale, onNavigate, route, routeInfo]);
+  }, [copy.dynamicPageLoadFailed, copy.questionLabel, embedded, locale, onNavigate, reloadToken, route, routeInfo]);
 
   const persistedRecord = loaded
     ? toManagerQuestion(loaded.stored) as ContestQuizQuestionRecord

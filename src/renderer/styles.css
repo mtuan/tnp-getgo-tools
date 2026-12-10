@@ -6192,7 +6192,15 @@ tbody tr:hover {
   justify-content: flex-end;
   background: #0f172a66;
   backdrop-filter: blur(4px);
+}
+/* Shared modal motion: dialogs and the processing lock open the same way. */
+.crud-backdrop,
+.processing-overlay {
   animation: fade-in 0.2s ease both;
+}
+.crud-dialog.presentation-modal,
+.processing-overlay-card {
+  animation: modal-in 0.28s var(--ease-out) both;
 }
 .crud-dialog {
   position: relative;
@@ -6243,7 +6251,6 @@ tbody tr:hover {
   border: 1px solid #e2e8f0;
   border-radius: 18px;
   box-shadow: 0 28px 80px #0f172a38;
-  animation: modal-in 0.28s var(--ease-out) both;
   overflow: hidden;
 }
 .crud-dialog.presentation-embedded {
@@ -9325,7 +9332,8 @@ body:has(.question-detail-page .advanced-question-layout.is-comparison-layout) {
   height: 12px;
   border-radius: 3px;
 }
-.question-match-dialog {
+.question-match-dialog,
+.origin-mismatch-tab {
   --question-diff-added: #15803d;
   --question-diff-updated: #a16207;
   --question-diff-deleted: #b91c1c;
@@ -9346,7 +9354,8 @@ body:has(.question-detail-page .advanced-question-layout.is-comparison-layout) {
   background: color-mix(in srgb, var(--question-diff-deleted) 18%, transparent);
 }
 @media (prefers-color-scheme: dark) {
-  .question-match-dialog {
+  .question-match-dialog,
+  .origin-mismatch-tab {
     --question-diff-added: #4ade80;
     --question-diff-updated: #facc15;
     --question-diff-deleted: #fb7185;
@@ -9356,6 +9365,125 @@ body:has(.question-detail-page .advanced-question-layout.is-comparison-layout) {
   flex: 1 1 100%;
   color: var(--theme-text-muted);
   font-size: calc(11px + var(--interface-font-size-increase));
+}
+.origin-mismatch-tab,
+.origin-mismatch-list,
+.origin-mismatch-errors {
+  display: grid;
+  gap: 16px;
+}
+.origin-mismatch-header,
+.origin-mismatch-question-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.origin-mismatch-header {
+  justify-content: space-between;
+}
+.ui-accordion-toggle .origin-mismatch-question-title {
+  display: inline-flex;
+  gap: 7px;
+  white-space: nowrap;
+}
+.origin-mismatch-header h2,
+.origin-mismatch-header p {
+  margin: 0;
+}
+.origin-mismatch-header p {
+  margin-top: 4px;
+  color: var(--theme-text-muted);
+}
+.origin-mismatch-question-title svg {
+  flex: 0 0 auto;
+  color: var(--warning);
+}
+.origin-mismatch-list {
+  gap: 16px;
+}
+.origin-mismatch-question .question-match-differences {
+  gap: 0;
+}
+.origin-mismatch-question-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  align-items: start;
+}
+.origin-mismatch-question-preview {
+  min-width: 0;
+  padding: 6px 12px 8px 0;
+  border-right: 1px solid var(--theme-border);
+}
+.origin-mismatch-question-body > .question-match-differences {
+  min-width: 0;
+  padding-left: 12px;
+}
+@media (max-width: 1100px) {
+  .origin-mismatch-question-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .origin-mismatch-question-preview {
+    padding: 0 0 12px;
+    border-right: 0;
+    border-bottom: 1px solid var(--theme-border);
+  }
+  .origin-mismatch-question-body > .question-match-differences {
+    padding-left: 0;
+  }
+}
+.origin-mismatch-question.ui-accordion-panel {
+  margin-bottom: 0;
+}
+.origin-mismatch-question.ui-accordion-panel .ui-accordion-header {
+  min-height: 52px;
+  padding-inline: 12px;
+}
+.origin-mismatch-question.ui-accordion-panel .ui-accordion-toggle {
+  gap: 8px;
+  padding-block: 8px;
+}
+.origin-mismatch-question.ui-accordion-panel .ui-accordion-content {
+  padding: 12px 16px 16px;
+}
+.origin-mismatch-question .question-match-difference {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.origin-mismatch-question .question-match-difference > h3 {
+  padding: 6px 0;
+  border-bottom: 0;
+}
+.origin-mismatch-question .question-match-values {
+  background: transparent;
+}
+.origin-mismatch-question .question-match-values > section {
+  padding: 6px 12px 8px 0;
+}
+.origin-mismatch-question .question-match-values > section + section {
+  padding-inline: 12px 0;
+}
+.question-match-rendered-value {
+  min-width: 0;
+  padding: 3px 5px;
+  border-radius: 4px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.question-match-rendered-value.is-added {
+  background: color-mix(in srgb, var(--question-diff-added) 18%, transparent);
+}
+.question-match-rendered-value.is-updated {
+  background: color-mix(in srgb, var(--question-diff-updated) 18%, transparent);
+}
+.question-match-rendered-value.is-deleted {
+  background: color-mix(in srgb, var(--question-diff-deleted) 18%, transparent);
+}
+.question-match-rendered-value .getgo-markdown > :first-child {
+  margin-top: 0;
+}
+.question-match-rendered-value .getgo-markdown > :last-child {
+  margin-bottom: 0;
 }
 .question-match-differences {
   display: grid;
@@ -13736,6 +13864,13 @@ body {
 .question-ai-heading-progress .mini-spinner { width: 14px; height: 14px; }
 .quiz-question-navigation-actions { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .quiz-ai-jobs-menu { padding: 4px; }
+.quiz-ai-jobs-trigger { position: relative; }
+.quiz-ai-jobs-trigger > .ui-button-content { position: absolute; top: -5px; right: -5px; pointer-events: none; }
+.quiz-ai-jobs-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #2563eb; color: #fff; font-size: calc(11px + var(--interface-font-size-increase)); font-weight: 700; line-height: 1; box-shadow: 0 0 0 2px var(--surface, #fff); }
+.quiz-bulk-review-skipped { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; max-height: min(420px, 60vh); overflow: auto; }
+.quiz-bulk-review-skipped > li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.quiz-bulk-review-skipped > li > div { display: grid; gap: 2px; min-width: 0; }
+.quiz-bulk-review-skipped > li span { color: var(--muted); font-size: calc(12px + var(--interface-font-size-increase)); overflow-wrap: anywhere; }
 .quiz-ai-jobs-list { max-height: min(360px, 60vh); overflow: auto; display: grid; gap: 2px; }
 .quiz-ai-jobs-list > .ui-button { width: 100%; min-height: 40px; height: auto; padding: 8px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text); }
 .quiz-ai-jobs-list > .ui-button:hover { background: var(--soft); }

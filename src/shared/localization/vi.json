@@ -598,6 +598,42 @@
       "addFailed": "Không thể thêm hình ảnh vào câu hỏi."
     }
   },
+  "originMismatch": {
+    "tab": "Không khớp",
+    "title": "Nội dung tĩnh và dữ liệu động gốc không khớp",
+    "summary": "{mismatches} câu hỏi có khác biệt. Không thể tạo {errors} câu hỏi.",
+    "loading": "Đang đối chiếu câu hỏi động gốc",
+    "refresh": "Chạy lại",
+    "question": "Câu hỏi {number}",
+    "differenceCount": "{count} điểm khác biệt",
+    "openQuestion": "Mở câu hỏi",
+    "useStatic": "Dùng bản Tĩnh",
+    "useDynamic": "Dùng bản Động",
+    "applyAll": "Áp dụng cho tất cả câu hỏi",
+    "useAllStatic": "Dùng bản Tĩnh cho tất cả",
+    "useAllDynamic": "Dùng bản Động cho tất cả",
+    "confirmAllStatic": "Giữ bản Tĩnh cho {count} câu hỏi và đặt lại mẫu Động cố định cho khớp? Các câu hỏi động thực sự sẽ được bỏ qua.",
+    "confirmAllDynamic": "Thay bản Tĩnh bằng kết quả Động với tham số gốc cho {count} câu hỏi? Các thay đổi Tĩnh đã lưu vẫn có trong lịch sử.",
+    "bulkTitle": "Đã cập nhật hàng loạt",
+    "bulkApplied": "Đã cập nhật {applied} câu hỏi, {failed} câu hỏi lỗi.",
+    "processing": "Đang xử lý thay đổi",
+    "trulyDynamic": "Câu hỏi động thực sự",
+    "confirmDynamic": "Thay bản Tĩnh của Câu hỏi {number} bằng kết quả Động với tham số gốc? Thay đổi Tĩnh đã lưu vẫn có trong lịch sử.",
+    "confirmStaticFixed": "Giữ bản Tĩnh của Câu hỏi {number} và đặt lại mẫu Động cố định cho khớp?",
+    "confirmStaticDynamic": "Giữ bản Tĩnh của Câu hỏi {number} và yêu cầu AI đồng bộ mã động thực sự? Chỉ lưu khi độ tin cậy và kiểm tra đều đạt.",
+    "fixedTitle": "Đã cập nhật câu hỏi tĩnh",
+    "dynamicApplied": "Câu hỏi {number} hiện dùng kết quả Động gốc làm bản Tĩnh.",
+    "dynamicReset": "Mẫu Động cố định của Câu hỏi {number} hiện khớp với bản Tĩnh.",
+    "dynamicFixed": "Mã Động của Câu hỏi {number} đã được đồng bộ chắc chắn với bản Tĩnh và sẵn sàng duyệt động.",
+    "fixFailed": "Không thể cập nhật câu hỏi tĩnh",
+    "notConfident": "Không áp dụng thay đổi động",
+    "empty": "Không có nội dung không khớp",
+    "emptyDescription": "Mọi câu hỏi động gốc đều khớp với phiên bản tĩnh đã lưu.",
+    "category": "Phân loại",
+    "englishExplanation": "Lời giải tiếng Anh",
+    "vietnameseExplanation": "Lời giải tiếng Việt",
+    "explanationImages": "Hình ảnh lời giải"
+  },
   "quizBulkAi": {
     "action": "Tạo bằng AI",
     "topicAction": "Tạo tất cả bài thi bằng AI",
@@ -1927,5 +1963,24 @@
       "stalePending": "Checkout đã hết hạn nhưng vẫn đang ở trạng thái pending.",
       "duplicateCountMismatch": "Số lượt thanh toán trùng không khớp với các bản ghi cần kiểm tra."
     }
+  },
+  "dynamicBulkReview": {
+    "button": "Duyệt tất cả",
+    "confirm": "Duyệt tất cả câu hỏi?",
+    "processing": "Đang đánh dấu đã duyệt",
+    "doneTitle": "Đã cập nhật trạng thái duyệt",
+    "doneDescription": "Đã duyệt {static} câu tĩnh và {dynamic} câu động. {skipped} câu cần duyệt thủ công.",
+    "failed": "Không thể cập nhật trạng thái duyệt",
+    "differences": "Không khớp với câu tĩnh.",
+    "skippedTitle": "Một số câu cần duyệt thủ công",
+    "skippedDescription": "{count} câu động không thể duyệt tự động.",
+    "openQuestion": "Mở câu hỏi",
+    "ok": "OK",
+    "trulyDynamicReason": "Cần duyệt thủ công.",
+    "nothingTitle": "Không có gì để duyệt",
+    "nothingDescription": "Tất cả câu hỏi đã được duyệt.",
+    "topicButton": "Duyệt tất cả bài",
+    "topicProgress": "Bài {current}/{total}: {quiz}",
+    "topicConfirm": "Duyệt tất cả bài trong chủ đề này?"
   }
 }

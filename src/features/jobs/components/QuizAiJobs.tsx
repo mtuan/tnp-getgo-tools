@@ -36,7 +36,12 @@ export function QuizAiJobs({ route, locale, stage, onNavigate }: { route: string
   }, [quiz, stage]);
   if (!quiz) return null;
   const title = locale === "vi" ? "Tác vụ AI" : "AI Jobs";
-  return <ui.Popover label={title} width={360} trigger={props => <ui.Button {...props} icon={<Sparkles size={16} />} title={title}>{title} · {jobs.filter(isActive).length}</ui.Button>}>
+  const activeCount = jobs.filter(isActive).length;
+  const triggerLabel = activeCount > 0 ? `${title} (${activeCount})` : title;
+  return <ui.Popover label={title} width={360} trigger={props => <ui.Button {...props} variant="icon" color="neutral"
+    className="quiz-ai-jobs-trigger" icon={<Sparkles size={17} />} title={triggerLabel} aria-label={triggerLabel}>
+    {activeCount > 0 ? <span className="quiz-ai-jobs-badge" aria-hidden="true">{activeCount}</span> : undefined}
+  </ui.Button>}>
     {({ close }) => <div className="quiz-ai-jobs-menu"><div className="quiz-ai-jobs-list">
       {jobs.map(job => {
         const finishedAt = job.status === "completed" && job.finishedAt && Number.isFinite(Date.parse(job.finishedAt))

@@ -1,0 +1,255 @@
+import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { Check, ExternalLink } from "lucide-react";
+import type { AppSettings, ContestQuizQuestionRecord, QuizQuestionRecord, QuizSummary } from "../../../../shared/domain/models";
+import * as ui from "../../../../shared/ui";
+import en from "../../../../shared/localization/en.json";
+import vi from "../../../../shared/localization/vi.json";
+import { formatAuthoringChoice, questionService, type RuntimeQuestion } from "../../../quiz-editor/components/question-service";
+import { originStaticDifferences } from "../../../quiz-editor/domain/static-dynamic-origin";
+import { questionReviewStageIsVerified, withQuestionStatus } from "../../../quiz-editor/domain/question-status";
+import { resetDynamicReviewDraft } from "../../../v2/pages/dynamic-review-draft";
+import { acceptDynamicOriginForAll } from "./origin-mismatch-actions";
+
+// Bumped after a bulk save so the embedded dynamic editor reloads its draft in place instead of keeping a stale one.
+let revision = 0;
+const revisionListeners = new Set<() => void>();
+const bumpRevision = () => {
+  revision += 1;
+  revisionListeners.forEach(listener => listener());
+};
+const subscribeRevision = (listener: () => void) => {
+  revisionListeners.add(listener);
+  return () => { revisionListeners.delete(listener); };
+};
+
+/** Passes a token that changes after every bulk review save. */
+export function DynamicBulkReviewRevision({ children }: { children(revision: number): ReactNode }) {
+  return <>{children(useSyncExternalStore(subscribeRevision, () => revision))}</>;
+}
+
+type Text = typeof en.dynamicBulkReview;
+type SaveMany = (records: ContestQuizQuestionRecord[]) => Promise<ContestQuizQuestionRecord[]>;
+type Skipped = { record: ContestQuizQuestionRecord; reason: string };
+type Mismatch = { record: ContestQuizQuestionRecord; origin: RuntimeQuestion; trulyDynamic: boolean };
+type Plan = {
+  /** Records saved with updated review stages only. */
+  reviewed: ContestQuizQuestionRecord[];
+  /** Mismatches resolved with the Mismatches tab's "Use Dynamic" logic. */
+  mismatches: Mismatch[];
+  skipped: Skipped[];
+  staticCount: number;
+  dynamicCount: number;
+};
+type Result = { staticCount: number; dynamicCount: number; skippedCount: number };
+type SkippedRow = { key: string; label: string; reason: string; open(): void };
+
+const errorMessage = (cause: unknown) => cause instanceof Error ? cause.message : String(cause);
+const byNumber = (a: { record: ContestQuizQuestionRecord }, b: { record: ContestQuizQuestionRecord }) =>
+  Number(a.record.question_no) - Number(b.record.question_no);
+const copyFor = (locale: AppSettings["locale"]) => locale === "vi" ? vi : en;
+
+function withReviewStages(record: ContestQuizQuestionRecord, staticReviewed: boolean, dynamicReviewed: boolean): ContestQuizQuestionRecord {
+  return withQuestionStatus({
+    ...record,
+    reviewStages: { static: staticReviewed, dynamic: dynamicReviewed },
+  }, staticReviewed && dynamicReviewed ? "verified" : "pending");
+}
+
+async function planBulkReview(questions: ContestQuizQuestionRecord[], sharedCode: string, text: Text): Promise<Plan> {
+  const plan: Plan = { reviewed: [], mismatches: [], skipped: [], staticCount: 0, dynamicCount: 0 };
+  await Promise.all(questions.map(async record => {
+    const staticReviewed = questionReviewStageIsVerified(record, "static");
+    const dynamicReviewed = questionReviewStageIsVerified(record, "dynamic");
+    const markStaticOnly = () => {
+      if (staticReviewed) return;
+      plan.reviewed.push(withReviewStages(record, true, dynamicReviewed));
+      plan.staticCount += 1;
+    };
+    // Reviewed questions without a generator have nothing to compare.
+    if (!record.advancedDynamic && dynamicReviewed) return markStaticOnly();
+    try {
+      // Questions without a generator get the same reset draft the dynamic editor would start from.
+      const candidate = record.advancedDynamic ? record : await resetDynamicReviewDraft(record);
+      const origin = (await questionService.generateDynamic(candidate, true, sharedCode)).question;
+      const differences = originStaticDifferences(origin,
+        questionService.loadStatic(candidate).question, formatAuthoringChoice);
+      if (!differences.length) {
+        if (staticReviewed && dynamicReviewed) return;
+        plan.reviewed.push(withReviewStages(candidate, true, true));
+        if (!staticReviewed) plan.staticCount += 1;
+        if (!dynamicReviewed) plan.dynamicCount += 1;
+        return;
+      }
+      if (!record.advancedDynamic) {
+        plan.skipped.push({ record, reason: text.differences.replace("{count}", String(differences.length)) });
+        return markStaticOnly();
+      }
+      // After "Use Dynamic", Static is exactly the original-params output, so Dynamic is reviewed too.
+      plan.mismatches.push({ record, origin, trulyDynamic: false });
+      if (!staticReviewed) plan.staticCount += 1;
+      if (!dynamicReviewed) plan.dynamicCount += 1;
+    } catch (cause) {
+      plan.skipped.push({ record, reason: errorMessage(cause) });
+      markStaticOnly();
+    }
+  }));
+  plan.mismatches.sort(byNumber);
+  plan.skipped.sort(byNumber);
+  return plan;
+}
+
+/**
+ * Review-all for one quiz: applies "Use Dynamic" to every origin mismatch (whatever its review state, so
+ * Static and its explanations stay synced), then marks every static question and every dynamic question that
+ * reproduces Static with its original params as reviewed.
+ */
+async function reviewAllQuestions({ questions, sharedCode, saveMany, text }: {
+  questions: ContestQuizQuestionRecord[];
+  sharedCode: string;
+  saveMany: SaveMany;
+  text: Text;
+}): Promise<{ plan: Plan; saved: boolean }> {
+  const plan = await planBulkReview(questions, sharedCode, text);
+  if (plan.reviewed.length) await saveMany(plan.reviewed);
+  if (plan.mismatches.length) await acceptDynamicOriginForAll({ items: plan.mismatches, saveMany });
+  return { plan, saved: plan.reviewed.length > 0 || plan.mismatches.length > 0 };
+}
+
+function useBulkReviewRunner(locale: AppSettings["locale"], notify: Props["notify"], scope: "quiz" | "topic") {
+  const text = copyFor(locale).dynamicBulkReview;
+  const [busy, setBusy] = useState<string | null>(null);
+  const [skipped, setSkipped] = useState<SkippedRow[]>([]);
+  const run = async (work: (progress: (label: string) => void) => Promise<Result & { skipped: SkippedRow[] }>) => {
+    if (!window.confirm(scope === "topic" ? text.topicConfirm : text.confirm)) return;
+    setBusy("");
+    try {
+      const result = await work(setBusy);
+      notify(text.doneTitle, text.doneDescription
+        .replace("{static}", String(result.staticCount))
+        .replace("{dynamic}", String(result.dynamicCount))
+        .replace("{skipped}", String(result.skippedCount)));
+      setSkipped(result.skipped);
+    } catch (cause) {
+      notify(text.failed, errorMessage(cause), true);
+    } finally {
+      setBusy(null);
+    }
+  };
+  const view = <>
+    <ui.ProcessingOverlay open={busy !== null} title={text.processing} description={busy || undefined} showElapsed />
+    {busy === null && skipped.length > 0 && <ui.DialogFrame presentation="modal" title={text.skippedTitle}
+      description={text.skippedDescription.replace("{count}", String(skipped.length))}
+      busy={false} error={null} onClose={() => setSkipped([])} onSubmit={() => setSkipped([])}
+      footer={<ui.Button variant="solid" type="submit">{text.ok}</ui.Button>}>
+      <ul className="quiz-bulk-review-skipped">
+        {skipped.map(item => <li key={item.key}>
+          <div>
+            <strong>{item.label}</strong>
+            <span>{item.reason}</span>
+          </div>
+          <ui.Button variant="icon" color="neutral" icon={<ExternalLink size={16} />}
+            title={text.openQuestion} aria-label={text.openQuestion}
+            onClick={() => { setSkipped([]); item.open(); }} />
+        </li>)}
+      </ul>
+    </ui.DialogFrame>}
+  </>;
+  return { text, busy: busy !== null, run, view };
+}
+
+type Props = {
+  locale: AppSettings["locale"];
+  questions: ContestQuizQuestionRecord[];
+  sharedCode: string;
+  disabled?: boolean;
+  dirty?: boolean;
+  dirtyConfirm: string;
+  saveMany: SaveMany;
+  onOpenQuestion(record: ContestQuizQuestionRecord): void;
+  notify(title: string, description: string, error?: boolean): void;
+};
+
+/** Header tick button on a quiz's Dynamic tab. */
+export function QuizDynamicBulkReview({ locale, questions, sharedCode, disabled, dirty, dirtyConfirm, saveMany,
+  onOpenQuestion, notify }: Props) {
+  const { text, busy, run, view } = useBulkReviewRunner(locale, notify, "quiz");
+  const questionLabel = copyFor(locale).quizCompare.questionLabel;
+  return <>
+    <ui.Button variant="icon" color="neutral" icon={<Check size={17} />} title={text.button} aria-label={text.button}
+      disabled={disabled || busy || !questions.length} onClick={() => {
+        if (dirty && !window.confirm(dirtyConfirm)) return;
+        void run(async () => {
+          let saved = false;
+          try {
+            const result = await reviewAllQuestions({ questions, sharedCode, saveMany, text });
+            saved = result.saved;
+            return {
+              staticCount: result.plan.staticCount,
+              dynamicCount: result.plan.dynamicCount,
+              skippedCount: result.plan.skipped.length,
+              skipped: result.plan.skipped.map(item => ({
+                key: String(item.record.question_no),
+                label: questionLabel.replace("{number}", String(item.record.question_no)),
+                reason: item.reason,
+                open: () => onOpenQuestion(item.record),
+              })),
+            };
+          } finally {
+            if (saved) bumpRevision();
+          }
+        });
+      }} />
+    {view}
+  </>;
+}
+
+/** Topic-page button that runs the quiz review-all on every competition quiz in the topic, one quiz at a time. */
+export function TopicDynamicBulkReview({ locale, quizzes, disabled, loadQuestions, saveMany, onDone, onOpenQuestion, notify }: {
+  locale: AppSettings["locale"];
+  quizzes: QuizSummary[];
+  disabled?: boolean;
+  loadQuestions(manifestPath: string): Promise<QuizQuestionRecord[]>;
+  saveMany(manifestPath: string, records: QuizQuestionRecord[]): Promise<QuizQuestionRecord[]>;
+  onDone(): Promise<unknown> | void;
+  onOpenQuestion(quiz: QuizSummary, record: ContestQuizQuestionRecord): void;
+  notify(title: string, description: string, error?: boolean): void;
+}) {
+  const { text, busy, run, view } = useBulkReviewRunner(locale, notify, "topic");
+  const questionLabel = copyFor(locale).quizCompare.questionLabel;
+  const targets = quizzes.filter(quiz => quiz.type === "contest");
+  return <>
+    <ui.Button variant="icon" color="neutral" icon={<Check size={17} />} title={text.topicButton}
+      aria-label={text.topicButton} disabled={disabled || busy || !targets.length}
+      onClick={() => void run(async progress => {
+        const total: Result & { skipped: SkippedRow[] } = { staticCount: 0, dynamicCount: 0, skippedCount: 0, skipped: [] };
+        try {
+          for (const [index, quiz] of targets.entries()) {
+            progress(text.topicProgress.replace("{current}", String(index + 1))
+              .replace("{total}", String(targets.length)).replace("{quiz}", quiz.title));
+            try {
+              const questions = await loadQuestions(quiz.manifestPath) as ContestQuizQuestionRecord[];
+              const { plan } = await reviewAllQuestions({ questions, sharedCode: quiz.sharedCode ?? "", text,
+                saveMany: records => saveMany(quiz.manifestPath, records) as Promise<ContestQuizQuestionRecord[]> });
+              total.staticCount += plan.staticCount;
+              total.dynamicCount += plan.dynamicCount;
+              total.skippedCount += plan.skipped.length;
+              total.skipped.push(...plan.skipped.map(item => ({
+                key: `${quiz.key}:${item.record.question_no}`,
+                label: `${quiz.title} · ${questionLabel.replace("{number}", String(item.record.question_no))}`,
+                reason: item.reason,
+                open: () => onOpenQuestion(quiz, item.record),
+              })));
+            } catch (cause) {
+              // One broken quiz should not stop the rest of the topic.
+              total.skippedCount += 1;
+              total.skipped.push({ key: quiz.key, label: quiz.title, reason: errorMessage(cause), open: () => undefined });
+            }
+          }
+        } finally {
+          await onDone();
+        }
+        return total;
+      })} />
+    {view}
+  </>;
+}

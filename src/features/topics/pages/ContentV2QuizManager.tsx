@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import type { ContentV2Question, ContentV2Quiz, ContentV2Topic } from "../../../features/topics/domain/content-v2";
 import type {
   AlphabetDictionary,
@@ -288,6 +288,13 @@ export async function saveContentV2ManagerQuestion(
   question: QuizQuestionRecord,
   dataset?: "v2" | "v3",
 ): Promise<ContentV2Question> {
+  return window.getgo.saveContentV2Question(topicId, quizId, await prepareContentV2ManagerQuestion(stored, question), dataset);
+}
+
+async function prepareContentV2ManagerQuestion(
+  stored: ContentV2Question,
+  question: QuizQuestionRecord,
+): Promise<ContentV2Question> {
   const formattedQuestion = await formatQuestionCode(question);
   const dynamic = formattedQuestion.authoringMode !== "reference"
     ? formattedQuestion.advancedDynamic
@@ -321,7 +328,7 @@ export async function saveContentV2ManagerQuestion(
         && JSON.stringify([next.text, next.answer, next.assets]) !== JSON.stringify([stored.text, stored.answer, stored.assets])))) {
     delete next.dynamicValidation;
   }
-  return window.getgo.saveContentV2Question(topicId, quizId, next, dataset);
+  return next;
 }
 
 function findQuiz(snapshot: RepositoryViewData, manifestPath: string) {
@@ -339,6 +346,10 @@ function findQuestionSummary(snapshot: RepositoryViewData, topicId: string, quiz
 
 export function ContentV2QuizManager(props: Props) {
   const dataset = props.dataset ?? "v2";
+  // Bulk saves run several requests from one API closure; reconcile each against the latest snapshot, not the
+  // one captured when the closure was built, or later saves revert earlier ones and the page flickers.
+  const latestSnapshot = useRef(props.snapshot);
+  latestSnapshot.current = props.snapshot;
   const managerSnapshot = useMemo(
     () => adaptContentV2Snapshot(props.snapshot),
     [props.snapshot],
@@ -374,22 +385,23 @@ export function ContentV2QuizManager(props: Props) {
           throw new Error(`Topic response mismatch: expected ${topicId}.`);
         const summaries = routeData.content.quizzes;
         const hydrated = {
-          ...props.snapshot,
+          ...latestSnapshot.current,
           contentV2: {
             ...routeData.content,
-            topics: props.snapshot.contentV2.topics.map((topic) =>
+            topics: latestSnapshot.current.contentV2.topics.map((topic) =>
               topic.id === topicId ? loadedTopic : topic,
             ),
             quizzes: [
-              ...props.snapshot.contentV2.quizzes.filter((quiz) => quiz.topicId !== topicId),
+              ...latestSnapshot.current.contentV2.quizzes.filter((quiz) => quiz.topicId !== topicId),
               ...summaries,
             ],
             questions: [
-              ...props.snapshot.contentV2.questions.filter((question) => question.topicId !== topicId),
+              ...latestSnapshot.current.contentV2.questions.filter((question) => question.topicId !== topicId),
               ...routeData.content.questions,
             ],
           },
         };
+        latestSnapshot.current = hydrated;
         props.onSnapshotChange(hydrated);
         return adaptContentV2Snapshot(hydrated).quizzes.filter((quiz) => quiz.contest === topicId);
       },
@@ -431,14 +443,34 @@ export function ContentV2QuizManager(props: Props) {
           question,
           dataset,
         );
-        props.onSnapshotChange(reconcileQuestionReviewSummary(
-          props.snapshot,
+        latestSnapshot.current = reconcileQuestionReviewSummary(
+          latestSnapshot.current,
           quiz.topicId,
           quiz.id,
           stored,
           next,
-        ));
+        );
+        props.onSnapshotChange(latestSnapshot.current);
         return toManagerQuestion(next);
+      },
+      saveQuizQuestions: async (manifestPath, questions) => {
+        // Prepare (format/compile) in parallel, then write serially: saves share the quiz manifest's temp file.
+        const quiz = findQuiz(props.snapshot, manifestPath);
+        const prepared = await Promise.all(questions.map(async (question) => {
+          const summary = findQuestionSummary(props.snapshot, quiz.topicId, quiz.id, question.question_no);
+          const stored = await window.getgo.loadContentV2Question(quiz.topicId, quiz.id, summary.id, dataset);
+          return { stored, next: await prepareContentV2ManagerQuestion(stored, question) };
+        }));
+        const saved: Array<{ stored: ContentV2Question; next: ContentV2Question }> = [];
+        try {
+          for (const item of prepared)
+            saved.push({ stored: item.stored, next: await window.getgo.saveContentV2Question(quiz.topicId, quiz.id, item.next, dataset) });
+        } finally {
+          latestSnapshot.current = saved.reduce((snapshot, item) =>
+            reconcileQuestionReviewSummary(snapshot, quiz.topicId, quiz.id, item.stored, item.next), latestSnapshot.current);
+          props.onSnapshotChange(latestSnapshot.current);
+        }
+        return saved.map((item) => toManagerQuestion(item.next));
       },
       markAllQuizQuestionsReviewed: async (manifestPath) => {
         const quiz = findQuiz(props.snapshot, manifestPath);
@@ -625,7 +657,7 @@ export function ContentV2QuizManager(props: Props) {
     };
     if (dataset === "v2") return managerApi;
     const allowed = new Set(["inspectContentSafety", "loadTopicsOverview", "loadTopicQuizzes", "getAiMigrationJobs",
-      "showInFolder", "showQuizQuestionInFolder", "loadQuizQuestions", "saveQuizQuestion", "resetQuizQuestion", "loadContentV2Quiz",
+      "showInFolder", "showQuizQuestionInFolder", "loadQuizQuestions", "saveQuizQuestion", "saveQuizQuestions", "resetQuizQuestion", "loadContentV2Quiz",
       "updateQuiz", "updateContest"]);
     return new Proxy(managerApi, {
       get(target, key) {
