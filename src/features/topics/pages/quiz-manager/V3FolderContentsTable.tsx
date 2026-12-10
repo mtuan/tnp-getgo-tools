@@ -28,7 +28,7 @@ export function V3FolderContentsTable({ locale, snapshot, currentPath, query, ro
     setPage(row.topic ? { kind: "contest", contest: row.topic.id } : { kind: "contests" });
   };
   const reviewCounts = (row: V3FolderRow) => {
-    const source = row.topic ?? row.contentQuiz;
+    const source = row.topic ?? row.contentQuiz ?? row.folderTotals;
     if (!source) return null;
     const total = source.questionCount ?? 0;
     return {
@@ -53,7 +53,7 @@ export function V3FolderContentsTable({ locale, snapshot, currentPath, query, ro
       { key: "type", title: copy.type, width: 120, render: row =>
         row.kind === "quiz" ? copy.quiz : row.kind === "folder" ? copy.folder : copy.topic },
       { key: "items", title: copy.items, width: 100, align: "center", render: row =>
-        row.topic?.quizCount ?? row.contentQuiz?.questionCount ?? row.quiz?.questionCount ?? "—" },
+        row.topic?.quizCount ?? row.contentQuiz?.questionCount ?? row.quiz?.questionCount ?? row.folderTotals?.quizCount ?? "—" },
       { key: "review", title: copy.review, width: 150, align: "right", render: row => {
         const counts = reviewCounts(row);
         if (!counts) return "—";

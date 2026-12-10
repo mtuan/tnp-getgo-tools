@@ -9,6 +9,15 @@ export type V3FolderRow = {
   topic?: ContentV2TopicSummary;
   quiz?: QuizSummary;
   contentQuiz?: ContentV2QuizSummary;
+  /** Totals across every topic nested under a folder row. */
+  folderTotals?: V3FolderTotals;
+};
+
+export type V3FolderTotals = {
+  quizCount: number;
+  questionCount: number;
+  staticReviewedQuestionCount: number;
+  dynamicReviewedQuestionCount: number;
 };
 
 const parentPath = (value: string) => value.split("/").slice(0, -1).join("/");
@@ -27,7 +36,15 @@ export function v3FolderRows(snapshot: RepositoryViewData, currentPath: string):
     const childPath = currentPath ? `${currentPath}/${child}` : child;
     if (!rows.has(childPath)) rows.set(childPath, {
       path: childPath, kind: "folder", title: child, description: childPath,
+      folderTotals: { quizCount: 0, questionCount: 0, staticReviewedQuestionCount: 0, dynamicReviewedQuestionCount: 0 },
     });
+    const totals = rows.get(childPath)?.folderTotals;
+    if (totals) {
+      totals.quizCount += topic.quizCount ?? 0;
+      totals.questionCount += topic.questionCount ?? 0;
+      totals.staticReviewedQuestionCount += topic.staticReviewedQuestionCount ?? 0;
+      totals.dynamicReviewedQuestionCount += topic.dynamicReviewedQuestionCount ?? 0;
+    }
   }
   const currentTopic = topics.find(item => item.path === currentPath)?.topic;
   if (currentTopic) for (const contentQuiz of snapshot.contentV2.quizzes.filter(item => item.topicId === currentTopic.id)) {

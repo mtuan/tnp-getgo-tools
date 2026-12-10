@@ -70,3 +70,22 @@ test("V3 review count colors use concrete light and dark theme values", async ()
   assert.match(styles, /\.v3-review-counts \.is-success\s*\{\s*color: #047857;/);
   assert.match(styles, /@media \(prefers-color-scheme: dark\)[\s\S]*\.v3-review-counts \.is-success\s*\{\s*color: #a7f3d0;/);
 });
+
+test("V3 folder rows total items and review counts across nested topics", () => {
+  const counted = {
+    ...snapshot,
+    contentV2: {
+      ...snapshot.contentV2,
+      topics: [
+        { ...snapshot.contentV2.topics[0], quizCount: 2, questionCount: 48, staticReviewedQuestionCount: 30, dynamicReviewedQuestionCount: 10 },
+        { ...snapshot.contentV2.topics[1], quizCount: 1, questionCount: 24, staticReviewedQuestionCount: 24, dynamicReviewedQuestionCount: 0 },
+      ],
+    },
+  } as any;
+  assert.deepEqual(v3FolderRows(counted, "")[0]?.folderTotals, {
+    quizCount: 3, questionCount: 72, staticReviewedQuestionCount: 54, dynamicReviewedQuestionCount: 10,
+  });
+  assert.deepEqual(v3FolderRows(counted, "IKMC").find(row => row.kind === "folder")?.folderTotals, {
+    quizCount: 1, questionCount: 24, staticReviewedQuestionCount: 24, dynamicReviewedQuestionCount: 0,
+  });
+});
