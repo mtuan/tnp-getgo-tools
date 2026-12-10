@@ -7,6 +7,7 @@
   "main": "dist/main/main.js",
   "scripts": {
     "design:trim-garden-landscape": "node scripts/trim-garden-landscape-images.mjs",
+    "check:v3-static-dynamic-origin": "node --import tsx scripts/check-v3-static-dynamic-origin.mts",
     "predev": "npm run refresh:logics",
     "dev": "npm run dev:run",
     "predev:run": "node scripts/stop-running-tools.mjs",
