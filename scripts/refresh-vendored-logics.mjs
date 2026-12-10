@@ -105,7 +105,10 @@ const archivePath = join(vendorRoot, basename(filename))
 
 console.log(`Installing ${basename(archivePath)} explicitly…`)
 run(npmExecutable, ["install", `./vendor/${basename(archivePath)}`, "--save"], toolsRoot)
-await verifyInstalledPackage(archivePath)
+// Fast refresh (Logics build:fast) skips the duplicate byte check and typecheck:
+// npm already installed this exact archive and Logics typechecked its source.
+const fastRefresh = process.env.GETGO_FAST_REFRESH === "1"
+if (!fastRefresh) await verifyInstalledPackage(archivePath)
 
 // The package version is intentionally stable during local development. Vite
 // therefore cannot reliably distinguish a newly packed @tnp/getgo-logics from
@@ -118,7 +121,7 @@ console.log("Cleared Vite's dependency cache for the refreshed Logics package.")
 
 console.log("Syncing editor types and checking GetGo Tools…")
 run(npmExecutable, ["run", "sync:monaco-types"], toolsRoot)
-run(npmExecutable, ["run", "typecheck"], toolsRoot)
+if (!fastRefresh) run(npmExecutable, ["run", "typecheck"], toolsRoot)
 if (process.env.GETGO_SKIP_CONSUMER_TESTS !== "1") run(npmExecutable, ["test"], toolsRoot)
 
 console.log("Vendored logics refresh completed successfully. Restart GetGo Tools if it is already running.")
