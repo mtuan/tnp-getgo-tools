@@ -13,6 +13,18 @@ export interface PdfQuizCreateInput {
 
 const idPattern = /^[a-z][a-z0-9_-]*$/;
 
+export function isPdfQuizCreateRoute(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const match = /^\/v2\/topics\/content-v3\/(.+)\/quizzes\/([a-z][a-z0-9_-]*)$/.exec(value);
+  if (!match) return false;
+  const topicPath = match[1];
+  return topicPath.split("/").every(segment => {
+    if (!segment || segment === "." || segment === "..") return false;
+    try { return Boolean(decodeURIComponent(segment)); }
+    catch { return false; }
+  });
+}
+
 function requiredText(value: unknown, label: string): string {
   if (typeof value !== "string" || !value.trim()) throw new Error(`${label} is required.`);
   return value.trim();

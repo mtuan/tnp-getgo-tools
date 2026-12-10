@@ -137,12 +137,47 @@ export type QuestionContentDifference = {
   staticValue: unknown;
 };
 
+const isScalar = (value: unknown): value is string | number | boolean =>
+  typeof value === "string" || typeof value === "number" || typeof value === "boolean";
+
+/** Deep equality that treats a number and its text form (70 and "70") as the same value. */
+export function contentValuesEqual(left: unknown, right: unknown): boolean {
+  if (left === right) return true;
+  if (isScalar(left) && isScalar(right)) return typeof left !== "boolean" && typeof right !== "boolean" && String(left) === String(right);
+  if (Array.isArray(left) || Array.isArray(right)) {
+    return Array.isArray(left) && Array.isArray(right) && left.length === right.length
+      && left.every((item, index) => contentValuesEqual(item, right[index]));
+  }
+  if (left && right && typeof left === "object" && typeof right === "object") {
+    const a = left as Record<string, unknown>, b = right as Record<string, unknown>;
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+    return [...keys].every(key => contentValuesEqual(a[key], b[key]));
+  }
+  return JSON.stringify(left) === JSON.stringify(right);
+}
+
+/**
+ * Returns `next` with unchanged values put back in their original type, so an edit that
+ * turns 70 into "70" (or the reverse) without changing it is not saved as a change.
+ */
+export function preserveUnchangedValueTypes<T>(next: T, original: unknown): T {
+  if (isScalar(next) && isScalar(original)) return (contentValuesEqual(next, original) ? original : next) as T;
+  if (Array.isArray(next) && Array.isArray(original))
+    return next.map((item, index) => preserveUnchangedValueTypes(item, original[index])) as T;
+  if (next && original && typeof next === "object" && typeof original === "object" && !Array.isArray(next) && !Array.isArray(original)) {
+    const source = original as Record<string, unknown>;
+    return Object.fromEntries(Object.entries(next as Record<string, unknown>)
+      .map(([key, value]) => [key, key in source ? preserveUnchangedValueTypes(value, source[key]) : value])) as T;
+  }
+  return next;
+}
+
 export function valueDifferences(
   path: string,
   dynamicValue: unknown,
   staticValue: unknown,
 ): QuestionContentDifference[] {
-  if (JSON.stringify(dynamicValue) === JSON.stringify(staticValue)) return [];
+  if (contentValuesEqual(dynamicValue, staticValue)) return [];
   if (
     dynamicValue && staticValue
     && typeof dynamicValue === "object" && typeof staticValue === "object"

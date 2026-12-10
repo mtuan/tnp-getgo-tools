@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { parsePdfQuizCreateInput } from "../src/features/ai/domain/pdf-quiz-create-input.js";
+import { isPdfQuizCreateRoute, parsePdfQuizCreateInput } from "../src/features/ai/domain/pdf-quiz-create-input.js";
 
 const valid = {
   sourcePdfPath: "/tmp/benjamin-2026.pdf",
@@ -37,8 +37,17 @@ test("PDF quiz creation preserves a validated bundle page selection", () => {
   assert.throws(() => parsePdfQuizCreateInput({ ...valid, sourcePages: [2, 2] }), /unique positive integers/i);
 });
 
+test("PDF quiz creation accepts existing uppercase and nested V3 topic routes", () => {
+  assert.equal(isPdfQuizCreateRoute("/v2/topics/content-v3/IKMC/quizzes/benjamin-2026"), true);
+  assert.equal(isPdfQuizCreateRoute("/v2/topics/content-v3/Competitions/IKMC/quizzes/benjamin-2026"), true);
+  assert.equal(isPdfQuizCreateRoute("/v2/topics/content-v3/Math%20Contests/IKMC/quizzes/benjamin-2026"), true);
+  assert.equal(isPdfQuizCreateRoute("/v2/topics/content-v3/../quizzes/benjamin-2026"), false);
+  assert.equal(isPdfQuizCreateRoute("/v2/topics/content-v3/IKMC/quizzes/Benjamin-2026"), false);
+});
+
 test("V3 topic creation uses the shared form and existing PDF import pipeline", () => {
   const dialog = readFileSync(new URL("../src/features/topics/components/PdfQuizCreateDialog.tsx", import.meta.url), "utf8");
+  const quizManager = readFileSync(new URL("../src/features/topics/pages/QuizManager.tsx", import.meta.url), "utf8");
   const manager = readFileSync(new URL("../src/features/topics/pages/quiz-manager/ManagerPage.tsx", import.meta.url), "utf8");
   const job = readFileSync(new URL("../src/features/ai/main/dynamic-question-ai-jobs.ts", import.meta.url), "utf8");
   const importer = readFileSync(new URL("../src/features/ai/main/pdf-quiz-reimport.ts", import.meta.url), "utf8");
@@ -46,6 +55,7 @@ test("V3 topic creation uses the shared form and existing PDF import pipeline", 
   assert.match(dialog, /type: "file"/);
   assert.match(dialog, /resolveDroppedFilePath/);
   assert.match(manager, /operation: "pdf-create"/);
+  assert.match(quizManager, /return renderManagerPage\(\{[\s\S]*?contestRoute,/);
   assert.match(job, /createV3QuizFromPdf/);
   assert.match(importer, /Apply the getgo-pdf-quiz-import skill/);
   assert.doesNotMatch(importer, /throw new Error\(`Q\$\{row\.number\}: invalid scan figure mapping/);

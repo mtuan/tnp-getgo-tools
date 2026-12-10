@@ -45,9 +45,10 @@ export type InlineQuestionEditorCopy = {
 type DraftImageTarget =
   | { kind: "choice"; label: string }
   | { kind: "question"; index: number }
-  | { kind: "explanation"; index: number };
+  | { kind: "explanation"; index: number }
+  | { kind: "inline"; apply: (reference: string) => void };
 
-type ImagePropertiesTarget = DraftImageTarget | { kind: "inline"; reference: string };
+type ImagePropertiesTarget = Exclude<DraftImageTarget, { kind: "inline" }> | { kind: "inline"; reference: string };
 
 function readImage(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -176,7 +177,8 @@ export function QuestionInlinePreviewEditor({
     setImageLabelDraft(null);
   };
   const applyImageTarget = (target: DraftImageTarget, value: string) => {
-    if (target.kind === "choice") updateChoice(target.label, value);
+    if (target.kind === "inline") target.apply(value);
+    else if (target.kind === "choice") updateChoice(target.label, value);
     else if (target.kind === "explanation") updateExplanationImage(target.index, value);
     else updateQuestionImage(target.index, value);
   };
@@ -291,6 +293,7 @@ export function QuestionInlinePreviewEditor({
         onChooseExplanationImage: (index) => setExtractedImageTarget({ kind: "explanation", index }),
         onDeleteExplanationImage: deleteExplanationImage,
         onEditExplanationImageLabel: (index) => editImageLabel("explanation", index),
+        onChooseInlineImage: preserveDynamicLogic ? undefined : (apply) => setExtractedImageTarget({ kind: "inline", apply }),
         onAddExplanationImage: () => setExtractedImageTarget({ kind: "explanation", index: explanationImagesOf(draft).length }),
         onEditImageProperties: editImageProperties,
         onAddQuestionImage: () => setExtractedImageTarget({

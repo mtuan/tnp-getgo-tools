@@ -2,6 +2,7 @@ import type {
   CompetitionStaticReviewSnapshot,
   CompetitionQuestionV2,
 } from "./content-v2.js";
+import { contentValuesEqual, preserveUnchangedValueTypes } from "../../quiz-editor/domain/question-comparison.js";
 
 export type StaticReviewHistoryEntry = NonNullable<CompetitionQuestionV2["staticReviewHistory"]>[number];
 
@@ -29,9 +30,17 @@ export function appendStaticReviewHistory(
 ): CompetitionQuestionV2 {
   if (!existing) return next;
   const before = staticReviewSnapshot(existing);
-  const after = staticReviewSnapshot(next);
   const history = existing.staticReviewHistory ?? [];
-  if (JSON.stringify(before) === JSON.stringify(after)) {
+  // Keep a value's stored type when it didn't really change (70 stays 70, not "70").
+  next = {
+    ...next,
+    text: preserveUnchangedValueTypes(next.text, existing.text),
+    assets: preserveUnchangedValueTypes(next.assets, existing.assets),
+    answer: preserveUnchangedValueTypes(next.answer, existing.answer),
+    ...(next.explanation === undefined ? {} : { explanation: preserveUnchangedValueTypes(next.explanation, existing.explanation) }),
+  };
+  const after = staticReviewSnapshot(next);
+  if (contentValuesEqual(before, after)) {
     if (!next.reviewStages?.static || !history.some(entry => !entry.reviewedAt)) return next;
     return {
       ...next,

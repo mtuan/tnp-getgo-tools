@@ -1,0 +1,160 @@
+import type { ContestQuizQuestionRecord } from "../../../shared/domain/models.js";
+import { inlineImageAssetReferences } from "../../../shared/domain/inline-image-asset.js";
+import { imageAssetPath } from "../../../shared/domain/image-asset-reference.js";
+
+// Rule-based (no AI) clean-up for a static question draft. The text rules are
+// ported from the quiz repository's tested content tools:
+//   tools/question-line-wraps.mjs, tools/v3-question-newlines.mjs and
+//   tools/normalize-punctuation-spacing.mjs.
+
+// Tables and number grids (numbers lined up with spaces) keep their layout.
+const MATH_SEGMENT = /(\$\$[\s\S]*?\$\$|\$[^$\n]*\$|\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]|`[^`\n]*`)/g;
+const isTableOrGridLine = (line: string) => /^\s*\|/.test(line)
+  || /^[\s\d.,+\-×x÷*/=?_]+$/u.test(line) && /\S {2,}\S/.test(line.trim());
+
+// ---- Line wraps: join lines that split one sentence (question-line-wraps.mjs) ----
+const structuralLine = (line: string) =>
+  /^\s*(?:[-*•·‣◦▪●∙]\s|\d+[.)]\s|[A-E][.)]\s|#{1,6}\s|\|)/.test(line)
+  || /^\s*(?:\$\$|\\\[|\\\]|```|!\[)/.test(line)
+  || /^[\p{L}][\p{L}\p{M} .’'’-]{0,60}:\s*["“”„«‘]/u.test(line)
+  || (/[=<>≤≥]/.test(line) && !/[A-Za-zÀ-ỹ]{3,}/.test(line))
+  || isTableOrGridLine(line);
+
+export function joinSoftLineWraps(value: string): string {
+  if (!/[\r\n]/.test(value)) return value;
+  const lines = value.replace(/\r\n?/g, "\n").split("\n");
+  let result = "", previous = "", paragraph = false, list = false;
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) { paragraph = true; continue; }
+    const boundary = paragraph || structuralLine(previous) || structuralLine(line) || /[.!?:;…][”’"')\]]*$/.test(previous);
+    result += result ? (paragraph && list ? "\n\n" : boundary ? "\n" : " ") : "";
+    if (paragraph) list = false;
+    list ||= /^(?:[-+*]|\d{1,9}[.)])\s/.test(line);
+    result += line; previous = line; paragraph = false;
+  }
+  return result;
+}
+
+// ---- Blank lines (v3-question-newlines.mjs) ----
+const BULLET_LINE = /^\s*(?:[-+*•·‣◦▪●∙]|\d{1,9}[.)])\s+/u;
+const STANDALONE_BULLET_LINE = /^(\s*)((?:[-+*•·‣◦▪●∙]|\d{1,9}[.)]))\s*$/u;
+
+function joinStandaloneBulletLines(lines: string[]): string[] {
+  const joined: string[] = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index]!.replace(/[ \t]+$/u, "");
+    const marker = STANDALONE_BULLET_LINE.exec(line);
+    if (!marker) { joined.push(line); continue; }
+    let contentIndex = index + 1;
+    while (contentIndex < lines.length && !lines[contentIndex]!.trim()) contentIndex += 1;
+    const content = lines[contentIndex]?.replace(/[ \t]+$/u, "");
+    if (!content || BULLET_LINE.test(content) || STANDALONE_BULLET_LINE.test(content)) { joined.push(line); continue; }
+    joined.push(`${marker[1]}${marker[2]} ${content.trimStart()}`);
+    index = contentIndex;
+  }
+  return joined;
+}
+
+export function normalizeBlankLines(value: string): string {
+  if (!/[\r\n]/.test(value)) return value;
+  const lines = joinStandaloneBulletLines(value.replace(/\r\n?/g, "\n").split("\n"));
+  const normalized: string[] = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index]!.replace(/[ \t]+$/u, "");
+    if (line.trim()) { normalized.push(line); continue; }
+    const previous = normalized.at(-1);
+    const next = lines.slice(index + 1).find(candidate => candidate.trim());
+    if (previous && next && BULLET_LINE.test(previous) && !BULLET_LINE.test(next)) normalized.push("");
+  }
+  return normalized.join("\n");
+}
+
+// ---- Punctuation spacing (normalize-punctuation-spacing.mjs) ----
+const FULL_WIDTH: Record<string, string> = { "．": ".", "？": "?", "！": "!", "，": ",", "：": ":", "；": ";", "＂": "\"" };
+const WORD_START = /[\p{L}\p{N}"“‘$!]/u;
+
+export function normalizePunctuationSpacing(value: string): string {
+  let out = value;
+  out = out.replace(/([\p{L}\p{N}]?)＂([^＂\n]+?)＂([\p{L}\p{N}]?)/gu,
+    (_m, before: string, inner: string, after: string) => `${before}${before ? " " : ""}"${inner}"${after ? " " : ""}${after}`);
+  out = out.replace(/ *([．？！，：；＂])( *)/gu, (match: string, mark: string, trailing: string, offset: number, whole: string) => {
+    const next = whole[offset + match.length];
+    const ascii = FULL_WIDTH[mark]!;
+    if (mark === "＂") return ascii + trailing;
+    if (next !== undefined && WORD_START.test(next)) return `${ascii} `;
+    return ascii + trailing;
+  });
+  out = out.replace(/([.?!,;:]) {2,}(?=[\p{L}\p{N}"“‘$])/gu, "$1 ");
+  return out;
+}
+
+// ---- Repeated spaces, leaving math, tables, number grids and blanks alone ----
+
+export function collapseRepeatedSpaces(value: string): string {
+  return value.split("\n").map(line => {
+    if (isTableOrGridLine(line)) return line.replace(/[ \t]+$/u, "");
+    const indent = /^[ \t]*/.exec(line)![0];
+    const body = line.slice(indent.length).split(MATH_SEGMENT).map((part, index) => index % 2 === 1 ? part
+      // Keep intentional answer blanks such as "(     )" or "[   ]".
+      : part.replace(/(\(\s+\)|\[\s+\])|[ \t]{2,}/g, (match, blank?: string) => blank ? match : " "))
+      .join("");
+    return (indent + body).replace(/[ \t]+$/u, "");
+  }).join("\n");
+}
+
+export function normalizeQuestionText(value: string, { lineWraps = true } = {}): string {
+  let out = value;
+  if (lineWraps) out = normalizeBlankLines(joinSoftLineWraps(out));
+  out = normalizePunctuationSpacing(out);
+  out = collapseRepeatedSpaces(out);
+  return out.trim();
+}
+
+// ---- Unused images ----
+function withoutUnusedImages(images: unknown[], texts: unknown[]): unknown[] {
+  const inline = new Set(texts.filter((text): text is string => typeof text === "string")
+    .flatMap(inlineImageAssetReferences).map(imageAssetPath));
+  const seen = new Set<string>();
+  return images.filter(image => {
+    if (typeof image !== "string") return true;
+    if (!image.trim()) return false;
+    const key = image.startsWith("asset:") ? imageAssetPath(image) : image;
+    // Already placed inline in the text, or listed twice: the list copy is never shown.
+    if (inline.has(key) || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+const isImageValue = (value: string) => value.startsWith("asset:") || value.startsWith("data:image/");
+
+export function normalizeQuestionDraft(record: ContestQuizQuestionRecord): ContestQuizQuestionRecord {
+  const next: ContestQuizQuestionRecord = structuredClone(record);
+  const text = (value: unknown, options?: { lineWraps?: boolean }) =>
+    typeof value === "string" && !isImageValue(value) ? normalizeQuestionText(value, options) : value;
+  next.text_en = text(next.text_en);
+  next.text_vn = text(next.text_vn);
+  if (Array.isArray(next.image_datas)) {
+    const images = withoutUnusedImages(next.image_datas, [next.text_en, next.text_vn]);
+    if (images.length !== next.image_datas.length) next.image_datas = images;
+  }
+  if (next.explanation && typeof next.explanation === "object" && !Array.isArray(next.explanation)) {
+    const explanation = { ...(next.explanation as Record<string, unknown>) };
+    for (const key of ["en", "vi"] as const) if (key in explanation) explanation[key] = text(explanation[key]);
+    if (Array.isArray(explanation.images)) {
+      const images = withoutUnusedImages(explanation.images, [explanation.en, explanation.vi]);
+      if (images.length !== explanation.images.length) explanation.images = images;
+    }
+    next.explanation = explanation;
+  }
+  const answer = next.answer;
+  if (answer && typeof answer === "object" && !Array.isArray(answer)) {
+    const choices = (answer as Record<string, unknown>).choices;
+    if (choices && typeof choices === "object" && !Array.isArray(choices)) {
+      (answer as Record<string, unknown>).choices = Object.fromEntries(Object.entries(choices as Record<string, unknown>)
+        .map(([label, value]) => [label, text(value, { lineWraps: false })]));
+    }
+  }
+  return next;
+}

@@ -38,7 +38,7 @@ function visibleDifference(value: string): string {
   return value.replace(/ /g, "·").replace(/\t/g, "→").replace(/\n/g, "↵\n");
 }
 
-function differenceLabel(path: string, copy: MatchDetailsCopy): string {
+export function differenceLabel(path: string, copy: MatchDetailsCopy): string {
   if (path === "text_en") return copy.comparisonEnglishText;
   if (path === "text_vn") return copy.comparisonVietnameseText;
   if (path === "images") return copy.comparisonImages;
@@ -82,8 +82,9 @@ function DifferenceValue({ side, parts, value, renderMarkdown = false, renderAss
   })}</pre>;
 }
 
-function DifferenceRow({ difference, copy, onFix, busy, pathLabel, actionIcon, newSide, staticFirst = false, showSideLabels = true, renderMarkdown = false, renderAssetImage }: {
+function DifferenceRow({ difference, copy, onFix, busy, pathLabel, actionIcon, newSide, staticFirst = false, showSideLabels = true, renderMarkdown = false, renderAssetImage, sideAction }: {
   difference: QuestionContentDifference;
+  sideAction?(side: "dynamic" | "static"): ReactNode;
   copy: MatchDetailsCopy;
   onFix?: () => void;
   busy?: boolean;
@@ -101,12 +102,17 @@ function DifferenceRow({ difference, copy, onFix, busy, pathLabel, actionIcon, n
   const markdownValue = renderMarkdown && (difference.path === "text_en" || difference.path === "text_vn"
     || difference.path === "explanation.en" || difference.path === "explanation.vi"
     || difference.path.startsWith("answer.choices."));
+  const sides = staticFirst ? ["static", "dynamic"] as const : ["dynamic", "static"] as const;
+  const label = pathLabel?.(difference.path) ?? differenceLabel(difference.path, copy);
   return <article className="question-match-difference">
-    <h3>{pathLabel?.(difference.path) ?? differenceLabel(difference.path, copy)}{onFix && <ui.Button variant="icon" color="primary"
+    {sideAction ? <h3 className="has-side-actions">
+      <span className="question-match-heading-cell"><span>{label}</span>{sideAction(sides[0])}</span>
+      <span className="question-match-heading-cell">{sideAction(sides[1])}</span>
+    </h3> : <h3>{label}{onFix && <ui.Button variant="icon" color="primary"
       title={copy.comparisonFix} aria-label={copy.comparisonFix} icon={actionIcon ?? <Wrench size={16} />}
-      disabled={busy} onClick={onFix} />}</h3>
+      disabled={busy} onClick={onFix} />}</h3>}
     <div className={`question-match-values${staticFirst ? " is-static-first" : ""}`}>
-      {(staticFirst ? ["static", "dynamic"] as const : ["dynamic", "static"] as const).map(side => <section key={side}>
+      {sides.map(side => <section key={side}>
         {showSideLabels && <h4>{side === "static" ? copy.comparisonStaticValue : copy.comparisonDynamicValue}</h4>}
         <DifferenceValue side={side} parts={parts}
           value={side === "static" ? staticValue : dynamicValue} renderMarkdown={markdownValue}
@@ -116,7 +122,7 @@ function DifferenceRow({ difference, copy, onFix, busy, pathLabel, actionIcon, n
   </article>;
 }
 
-export function QuestionDifferencesList({ differences, copy, busy, onFix, actionIcon, pathLabel, newSide = "dynamic", showLegend = true, staticFirst = false, showSideLabels = true, renderMarkdown = false, renderAssetImage }: {
+export function QuestionDifferencesList({ differences, copy, busy, onFix, actionIcon, pathLabel, newSide = "dynamic", showLegend = true, staticFirst = false, showSideLabels = true, renderMarkdown = false, renderAssetImage, sideAction }: {
   differences: QuestionContentDifference[];
   copy: MatchDetailsCopy;
   busy?: boolean;
@@ -130,6 +136,8 @@ export function QuestionDifferencesList({ differences, copy, busy, onFix, action
   renderMarkdown?: boolean;
   /** Resolves `asset:` markdown images; without it they render as raw, broken URLs. */
   renderAssetImage?: RenderAssetImage;
+  /** A control rendered beside each side's value, e.g. to keep that side for the field. */
+  sideAction?(difference: QuestionContentDifference, side: "dynamic" | "static"): ReactNode;
 }) {
   return <>
     {showLegend && <QuestionDifferenceLegend copy={copy} />}
@@ -147,6 +155,7 @@ export function QuestionDifferencesList({ differences, copy, busy, onFix, action
             showSideLabels={showSideLabels}
             renderMarkdown={renderMarkdown}
             renderAssetImage={renderAssetImage}
+            sideAction={sideAction ? side => sideAction(difference, side) : undefined}
             onFix={onFix ? () => onFix(difference) : undefined}
           />)}
         </div>

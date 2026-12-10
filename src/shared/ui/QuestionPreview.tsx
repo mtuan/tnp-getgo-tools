@@ -1,6 +1,7 @@
 import { inlineImageAssetReferences } from "../domain/inline-image-asset";
 import { Component, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
-import { Asterisk, Check, CheckCircle2, ImagePlus, Images, SlidersHorizontal, Tag, Trash2, Type } from "lucide-react";
+import { createPortal } from "react-dom";
+import { Asterisk, Check, CheckCircle2, ImageMinus, ImagePlus, Images, SlidersHorizontal, Tag, Type } from "lucide-react";
 import {
   formatAuthoringChoice,
   type RuntimeQuestion,
@@ -58,25 +59,93 @@ export type QuestionPreviewEditor = {
   onDeleteExplanationImage?(index: number): void;
   onEditExplanationImageLabel?(index: number): void;
   onAddExplanationImage?(): void;
+  /** Opens the image picker for an inline image; `apply` receives the chosen reference. */
+  onChooseInlineImage?(apply: (reference: string) => void): void;
   canEditChoice?(label: string, value: unknown): boolean;
   allowChoiceStateChanges?: boolean;
   allowImageCollectionChanges?: boolean;
   allowImageDeletion?: boolean;
 };
 
+const INLINE_IMAGE_MARKDOWN = /!\[([^\]\r\n]*)\]\(((?:asset:|data:image\/)[^\s)]+)\)/g;
+const INLINE_IMAGE_CLASS = "question-preview-inline-image";
+
+/** A non-editable chip that stands for one `![label](reference)` inside editable text. */
+export function createInlineImageNode(markdown: string): HTMLSpanElement {
+  const node = document.createElement("span");
+  node.className = INLINE_IMAGE_CLASS;
+  node.contentEditable = "false";
+  node.dataset.markdown = markdown;
+  return node;
+}
+
+// Markdown escapes such as "\+" (kept so a leading "+" isn't read as a list) show as the
+// plain character but are saved with their backslash. Math delimiters like "\(" are not escapes.
+const MARKDOWN_ESCAPE = /\\([+\-*#_`!>|~.])/g;
+
+function appendEscapedText(parent: Node, text: string) {
+  let last = 0;
+  for (const match of text.matchAll(MARKDOWN_ESCAPE)) {
+    if (match.index! > last) parent.appendChild(document.createTextNode(text.slice(last, match.index)));
+    const node = document.createElement("span");
+    node.className = "question-preview-inline-escape";
+    node.contentEditable = "false";
+    node.dataset.markdown = match[0];
+    node.textContent = match[1]!;
+    parent.appendChild(node);
+    last = match.index! + match[0].length;
+  }
+  if (last < text.length) parent.appendChild(document.createTextNode(text.slice(last)));
+}
+
+function appendInlineText(parent: Node, text: string) {
+  let last = 0;
+  for (const match of text.matchAll(INLINE_IMAGE_MARKDOWN)) {
+    if (match.index! > last) appendEscapedText(parent, text.slice(last, match.index));
+    parent.appendChild(createInlineImageNode(match[0]));
+    last = match.index! + match[0].length;
+  }
+  if (last < text.length) appendEscapedText(parent, text.slice(last));
+}
+
 function setInlineEditableValue(element: HTMLDivElement, value: string, spacedLines: boolean) {
+  element.replaceChildren();
   if (!spacedLines || !value.includes("\n")) {
-    element.innerText = value;
+    const lines = value.split("\n");
+    lines.forEach((line, index) => {
+      if (index) element.appendChild(document.createElement("br"));
+      appendInlineText(element, line);
+    });
     return;
   }
   const [firstLine, ...remainingLines] = value.split("\n");
-  element.replaceChildren(document.createTextNode(firstLine ?? ""));
+  appendInlineText(element, firstLine ?? "");
   remainingLines.forEach((line) => {
     const lineElement = document.createElement("div");
-    if (line) lineElement.textContent = line;
+    if (line) appendInlineText(lineElement, line);
     else lineElement.append(document.createElement("br"));
     element.append(lineElement);
   });
+}
+
+/** Reads editable text back to Markdown, turning image chips into `![label](reference)`. */
+export function serializeInlineEditable(element: HTMLElement): string {
+  let out = "";
+  const walk = (node: Node, root: boolean) => {
+    if (node.nodeType === Node.TEXT_NODE) { out += node.nodeValue ?? ""; return; }
+    if (!(node instanceof HTMLElement)) return;
+    if (node.dataset.markdown !== undefined) { out += node.dataset.markdown; return; }
+    if (node.tagName === "BR") {
+      // A lone <br> inside an otherwise empty line <div> is only a placeholder.
+      if (!(node.parentElement !== element && node.parentElement?.childNodes.length === 1)) out += "\n";
+      return;
+    }
+    const block = !root && /^(DIV|P)$/.test(node.tagName);
+    if (block && out && !out.endsWith("\n")) out += "\n";
+    node.childNodes.forEach(child => walk(child, false));
+  };
+  walk(element, true);
+  return out;
 }
 
 type QuestionTextCaret = {
@@ -85,7 +154,9 @@ type QuestionTextCaret = {
   range: Range;
 };
 
-function InlineEditableText({ value, label, className = "", spacedLines = false, onChange, onCaret, renderAssetImage }: {
+type InlineImageChip = { node: HTMLSpanElement; markdown: string };
+
+function InlineEditableText({ value, label, className = "", spacedLines = false, onChange, onCaret, renderAssetImage, renderInlineImage }: {
   value: string;
   label: string;
   className?: string;
@@ -93,8 +164,21 @@ function InlineEditableText({ value, label, className = "", spacedLines = false,
   onChange(value: string): void;
   onCaret?(element: HTMLDivElement, range: Range): void;
   renderAssetImage?: (reference: string, alt: string) => ReactNode;
+  /** Renders an inline image chip; `update(null)` removes it, `update(markdown)` replaces it. */
+  renderInlineImage?: (reference: string, alt: string, update: (markdown: string | null) => void) => ReactNode;
 }) {
   const element = useRef<HTMLDivElement>(null);
+  const [chips, setChips] = useState<InlineImageChip[]>([]);
+  const refreshChips = () => {
+    const nodes = element.current ? Array.from(element.current.querySelectorAll<HTMLSpanElement>(`.${INLINE_IMAGE_CLASS}`)) : [];
+    setChips(current => current.length === nodes.length && current.every((chip, index) => chip.node === nodes[index] && chip.markdown === nodes[index]!.dataset.markdown)
+      ? current : nodes.map(node => ({ node, markdown: node.dataset.markdown ?? "" })));
+  };
+  const emitChange = () => {
+    if (!element.current) return;
+    refreshChips();
+    onChange(serializeInlineEditable(element.current));
+  };
   const preserveSelectionOnMouseUp = useRef(false);
   const [editing, setEditing] = useState(false);
   const hasMath = parseMathText(value).some(segment => segment.type === "math");
@@ -107,9 +191,11 @@ function InlineEditableText({ value, label, className = "", spacedLines = false,
     onCaret(field, caret);
   };
   useLayoutEffect(() => {
-    if (!element.current || document.activeElement === element.current) return;
-    if (element.current.innerText !== value) setInlineEditableValue(element.current, value, spacedLines);
-  }, [spacedLines, value]);
+    if (!element.current) return;
+    if (document.activeElement !== element.current && serializeInlineEditable(element.current) !== value)
+      setInlineEditableValue(element.current, value, spacedLines);
+    refreshChips();
+  });
   useLayoutEffect(() => {
     if (editing && element.current && document.activeElement !== element.current) element.current.focus();
   }, [editing]);
@@ -157,13 +243,55 @@ function InlineEditableText({ value, label, className = "", spacedLines = false,
     onBlur={(event) => {
       rememberCaret(event.currentTarget);
       preserveSelectionOnMouseUp.current = false;
-      if (hasMath) setEditing(false);
+      const next = event.relatedTarget;
+      if (hasMath && !(next instanceof Node && event.currentTarget.contains(next))) setEditing(false);
     }}
     onInput={(event) => {
       rememberCaret(event.currentTarget);
-      onChange(event.currentTarget.innerText);
+      emitChange();
     }}
-  />;
+  >{chips.map((chip, index) => {
+    const match = /^!\[([^\]]*)\]\(([^)]+)\)$/.exec(chip.markdown);
+    if (!match) return null;
+    const [, alt = "", reference = ""] = match;
+    const update = (markdown: string | null) => {
+      if (markdown === null) chip.node.remove();
+      else chip.node.dataset.markdown = markdown;
+      emitChange();
+    };
+    return createPortal(renderInlineImage
+      ? renderInlineImage(reference, alt, update)
+      : renderAssetImage?.(reference, alt) ?? null, chip.node, `${index}-${chip.markdown}`);
+  })}</div>;
+}
+
+function InlineImageChipContent({ manifestPath, reference, alt, editor, update }: {
+  manifestPath: string;
+  reference: string;
+  alt: string;
+  editor: QuestionPreviewEditor;
+  update(markdown: string | null): void;
+}) {
+  const asset = reference.startsWith("asset:");
+  return <>
+    <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />
+    <ActionMenu
+      iconOnly
+      variant="icon"
+      color="neutral"
+      label={editor.labels.imageActions.replace("{number}", "").trim()}
+      triggerTabIndex={-1}
+      buttonClassName="question-preview-image-menu"
+      items={[
+        ...(editor.onChooseInlineImage ? [{ id: "choose-image", label: editor.labels.chooseImage, icon: Images,
+          onSelect: () => editor.onChooseInlineImage?.((next) => update(`![${alt}](${next})`)) }] : []),
+        ...(editor.onEditImageProperties && editor.labels.imageProperties && asset
+          ? [{ id: "image-properties", label: editor.labels.imageProperties, icon: SlidersHorizontal, onSelect: () => editor.onEditImageProperties?.({ kind: "inline", reference }) }]
+          : []),
+        { id: "delete-image", label: editor.labels.deleteImage, icon: ImageMinus, onSelect: () => update(null) } as const,
+      ]}
+    />
+  </>;
 }
 
 function LocalizedPreviewText({
@@ -182,8 +310,8 @@ function LocalizedPreviewText({
   onQuestionCaret?(caret: QuestionTextCaret): void;
 }) {
   if (editor) return <>
-    {supportedLanguages.includes("en") && <InlineEditableText spacedLines value={questionText(textEn)} label={editor.labels.englishQuestion} onChange={(value) => editor.onQuestionTextChange("en", value)} onCaret={onQuestionCaret ? (element, range) => onQuestionCaret({ language: "en", element, range }) : undefined} renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} />}
-    {supportedLanguages.includes("vi") && <InlineEditableText spacedLines className="question-preview-translation" value={questionText(textVn)} label={editor.labels.vietnameseQuestion} onChange={(value) => editor.onQuestionTextChange("vi", value)} onCaret={onQuestionCaret ? (element, range) => onQuestionCaret({ language: "vi", element, range }) : undefined} renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} />}
+    {supportedLanguages.includes("en") && <InlineEditableText spacedLines value={questionText(textEn)} label={editor.labels.englishQuestion} onChange={(value) => editor.onQuestionTextChange("en", value)} onCaret={onQuestionCaret ? (element, range) => onQuestionCaret({ language: "en", element, range }) : undefined} renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} renderInlineImage={(reference, alt, update) => <InlineImageChipContent manifestPath={manifestPath} reference={reference} alt={alt} editor={editor} update={update} />} />}
+    {supportedLanguages.includes("vi") && <InlineEditableText spacedLines className="question-preview-translation" value={questionText(textVn)} label={editor.labels.vietnameseQuestion} onChange={(value) => editor.onQuestionTextChange("vi", value)} onCaret={onQuestionCaret ? (element, range) => onQuestionCaret({ language: "vi", element, range }) : undefined} renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} renderInlineImage={(reference, alt, update) => <InlineImageChipContent manifestPath={manifestPath} reference={reference} alt={alt} editor={editor} update={update} />} />}
   </>;
   const text = localizedPreviewText(textEn, textVn, supportedLanguages);
   if (!text.primary) return null;
@@ -207,6 +335,7 @@ export function PreviewAsset({
   onClick,
   actionLabel,
   inline = false,
+  overlay,
 }: {
   manifestPath: string;
   value: string;
@@ -214,6 +343,8 @@ export function PreviewAsset({
   onClick?: () => void;
   actionLabel?: string;
   inline?: boolean;
+  /** Rendered inside the image's own box, e.g. a menu pinned to its corner. */
+  overlay?: ReactNode;
 }) {
   const [source, setSource] = useState(
     value.startsWith("data:image/") ? value : "",
@@ -314,6 +445,7 @@ export function PreviewAsset({
       }}
     />}
     {(!source || !loaded) && <span className="mini-spinner" aria-label={`Loading ${alt}`} />}
+    {overlay}
   </>;
   return onClick ? (
     <button
@@ -337,12 +469,14 @@ function PreviewValue({
   alt,
   onImageClick,
   imageActionLabel,
+  overlay,
 }: {
   manifestPath: string;
   value: unknown;
   alt: string;
   onImageClick?: (value: string) => void;
   imageActionLabel?: string;
+  overlay?: ReactNode;
 }) {
   if (Array.isArray(value))
     return (
@@ -369,6 +503,7 @@ function PreviewValue({
       alt={alt}
       onClick={onImageClick && value.startsWith("asset:") ? () => onImageClick(value) : undefined}
       actionLabel={imageActionLabel}
+      overlay={overlay}
     />;
   }
   return <MathText value={questionText(value)} markdown renderAssetImage={(reference, imageAlt) =>
@@ -399,10 +534,8 @@ function EditableImageGallery({ items, editor, manifestPath, altPrefix, onImageC
       const { image, index, inline } = item;
       const asset = typeof image === "string" && image.startsWith("asset:") ? image : null;
       return <div className="question-preview-image" key={`${String(image)}-${position}`}>
-        <PreviewValue manifestPath={manifestPath} value={image} alt={`${altPrefix} ${position + 1}`}
-          onImageClick={onImageClick} imageActionLabel={imageActionLabel} />
-        {typeof image === "string" && imageAssetLabel(image) && <span className="question-preview-image-label">{imageAssetLabel(image)}</span>}
-        {editor && <ActionMenu
+        {(() => {
+          const menu = editor ? <ActionMenu
           iconOnly
           variant="icon"
           color="neutral"
@@ -418,9 +551,18 @@ function EditableImageGallery({ items, editor, manifestPath, altPrefix, onImageC
               ? [{ id: "insert-inline-image", label: editor.labels.insertInlineImage, icon: ImagePlus, disabled: !canInsertInline, onSelect: () => onInsertInline(asset) }]
               : []),
             ...(!inline && onEditLabel && asset ? [{ id: "edit-label", label: editor.labels.editImageLabel, icon: Tag, onSelect: () => onEditLabel(index) }] : []),
-            ...(!inline && onDelete ? [{ id: "delete-image", label: editor.labels.deleteImage, icon: Trash2, color: "danger", onSelect: () => onDelete(index) } as const] : []),
+            ...(!inline && onDelete ? [{ id: "delete-image", label: editor.labels.deleteImage, icon: ImageMinus, onSelect: () => onDelete(index) } as const] : []),
           ]}
-        />}
+        /> : null;
+          // Pin the menu inside the image's own box (not the row), unless the image is itself a button.
+          const directImage = !onImageClick && typeof image === "string" && (image.startsWith("asset:") || image.startsWith("data:image/"));
+          return <>
+            <PreviewValue manifestPath={manifestPath} value={image} alt={`${altPrefix} ${position + 1}`}
+              onImageClick={onImageClick} imageActionLabel={imageActionLabel} overlay={directImage ? menu : undefined} />
+            {typeof image === "string" && imageAssetLabel(image) && <span className="question-preview-image-label">{imageAssetLabel(image)}</span>}
+            {!directImage && menu}
+          </>;
+        })()}
       </div>;
     })}
     {editor && onAdd && <Button
@@ -538,12 +680,12 @@ function QuestionPreviewContent({
     if (!editor || !caret?.element.isConnected || !caret.element.contains(caret.range.startContainer)) return;
     const { element, range, language } = caret;
     const label = (imageAssetLabel(reference) || (language === "vi" ? "Hình" : "Figure")).replace(/[\[\]\r\n]/g, " ");
-    const node = document.createTextNode(`![${label}](${reference})`);
+    const node = createInlineImageNode(`![${label}](${reference})`);
     range.insertNode(node);
     range.setStartAfter(node);
     range.collapse(true);
-    if (field === "explanation") editor.onExplanationChange(language, element.innerText);
-    else editor.onQuestionTextChange(language, element.innerText);
+    // The field's own input handler reads the Markdown back and reports the change.
+    element.dispatchEvent(new Event("input", { bubbles: true }));
     element.focus();
     const selection = window.getSelection();
     selection?.removeAllRanges();
@@ -612,11 +754,11 @@ function QuestionPreviewContent({
     explanationImages.length > 0;
   const explanationContent = hasExplanation ? <>
     {showEnglish && englishExplanation.trim() && (editor
-      ? <InlineEditableText className="question-preview-explanation-text" value={englishExplanation} label={editor.labels.englishExplanation} onChange={(value) => editor.onExplanationChange("en", value)} onCaret={explanationCaretHandler ? (element, range) => explanationCaretHandler({ language: "en", element, range }) : undefined} renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} />
+      ? <InlineEditableText className="question-preview-explanation-text" value={englishExplanation} label={editor.labels.englishExplanation} onChange={(value) => editor.onExplanationChange("en", value)} onCaret={explanationCaretHandler ? (element, range) => explanationCaretHandler({ language: "en", element, range }) : undefined} renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} renderInlineImage={(reference, alt, update) => <InlineImageChipContent manifestPath={manifestPath} reference={reference} alt={alt} editor={editor} update={update} />} />
       : <div className="question-preview-explanation-text"><MathText value={englishExplanation} markdown renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} /></div>
     )}
     {showVietnameseExplanation && (editor
-      ? <InlineEditableText className={showEnglish && englishExplanation.trim() ? "question-preview-explanation-text question-preview-translation" : "question-preview-explanation-text"} value={vietnameseExplanation} label={editor.labels.vietnameseExplanation} onChange={(value) => editor.onExplanationChange("vi", value)} onCaret={explanationCaretHandler ? (element, range) => explanationCaretHandler({ language: "vi", element, range }) : undefined} renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} />
+      ? <InlineEditableText className={showEnglish && englishExplanation.trim() ? "question-preview-explanation-text question-preview-translation" : "question-preview-explanation-text"} value={vietnameseExplanation} label={editor.labels.vietnameseExplanation} onChange={(value) => editor.onExplanationChange("vi", value)} onCaret={explanationCaretHandler ? (element, range) => explanationCaretHandler({ language: "vi", element, range }) : undefined} renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} renderInlineImage={(reference, alt, update) => <InlineImageChipContent manifestPath={manifestPath} reference={reference} alt={alt} editor={editor} update={update} />} />
       : (
       <div className={showEnglish && englishExplanation.trim()
         ? "question-preview-explanation-text question-preview-translation"
@@ -715,8 +857,8 @@ function QuestionPreviewContent({
             {choices.map(([label, value]) => {
               const otherChoice = label === question.answer.otherChoiceKey;
               const imageChoice = typeof value === "string" && (value.startsWith("asset:") || value.startsWith("data:image/"));
-              const inlineImageChoice = typeof value === "string" && inlineImageAssetReferences(value).length > 0;
-              const editableChoice = Boolean(editor && !imageChoice && !inlineImageChoice && (editor.canEditChoice?.(label, value) ?? true));
+              // Text with inline images is edited in place too: images show as chips with their own menu.
+              const editableChoice = Boolean(editor && !imageChoice && (editor.canEditChoice?.(label, value) ?? true));
               const showChoiceMenu = Boolean(editor && (imageChoice || editor.allowChoiceStateChanges !== false));
               const canPickChoiceImage = imageChoice || (!otherChoice && editor?.allowChoiceStateChanges !== false);
               const choiceValue = otherChoice ? value : formatAuthoringChoice(question.answer, value);
@@ -733,6 +875,7 @@ function QuestionPreviewContent({
                   label={editor!.labels.choiceLabel.replace("{label}", label)}
                   onChange={(next) => editor!.onChoiceChange(label, next)}
                   renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />}
+                  renderInlineImage={(reference, alt, update) => <InlineImageChipContent manifestPath={manifestPath} reference={reference} alt={alt} editor={editor!} update={update} />}
                 /> : <>
                   <PreviewValue manifestPath={manifestPath} value={displayChoice.value} alt={`Choice ${label}`} onImageClick={onImageClick} imageActionLabel={imageActionLabel} />
                   {displayChoice.trailingUnit ? ` ${displayChoice.trailingUnit}` : ""}

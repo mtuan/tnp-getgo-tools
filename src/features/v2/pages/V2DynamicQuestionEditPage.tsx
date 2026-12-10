@@ -16,7 +16,8 @@ import {
 } from "../../topics/pages/ContentV2QuizManager";
 import { v2DynamicQuestionEditRoute } from "../domain/v2-dynamic-question-route";
 import { loadV2QuestionEdit, type LoadedV2QuestionEdit } from "./load-v2-question-edit";
-import { loadDynamicReviewDraft, resetDynamicReviewDraft } from "./dynamic-review-draft";
+import { loadDynamicReviewDraft } from "./dynamic-review-draft";
+import { dynamicResetParts, resetDynamicReviewDraftParts, type DynamicResetPart } from "./dynamic-partial-reset";
 import { mergeStaticQuestionFields, resetChangedQuestionReviewStages } from "../../quiz-editor/domain/static-question-fields";
 import { QuizReviewToggle } from "../../topics/pages/quiz-manager/QuizReviewToggle";
 
@@ -57,8 +58,6 @@ export function V2DynamicQuestionEditPage({
   const [loaded, setLoaded] = useState<LoadedV2QuestionEdit | null>(null);
   const [draft, setDraft] = useState<ContestQuizQuestionRecord | null>(null);
   const [saving, setSaving] = useState(false);
-  const [confirmingReset, setConfirmingReset] = useState(false);
-  const [resetting, setResetting] = useState(false);
   const [loadingQuestion, setLoadingQuestion] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [originalPreviewRevision, setOriginalPreviewRevision] = useState(0);
@@ -85,7 +84,6 @@ export function V2DynamicQuestionEditPage({
     if (!routeInfo) return;
     let active = true;
     setLoadingQuestion(true);
-    setConfirmingReset(false);
     setError(null);
     void loadV2QuestionEdit({
       routeInfo,
@@ -246,9 +244,9 @@ export function V2DynamicQuestionEditPage({
     }
   };
   const dynamicReviewed = Boolean(draft.reviewStages?.dynamic);
-  const resetDynamicCode = async () => {
-    if (saving || loadingQuestion || resetting) return false;
-    setDraft(await resetDynamicReviewDraft(draft));
+  const resetDynamicCode = async (parts: DynamicResetPart[] = dynamicResetParts) => {
+    if (saving || loadingQuestion) return false;
+    setDraft(await resetDynamicReviewDraftParts(draft, parts));
     setOriginalPreviewRevision((current) => current + 1);
     return true;
   };
@@ -262,15 +260,14 @@ export function V2DynamicQuestionEditPage({
       + `/${encodeURIComponent(questionId)}/dynamic`,
     );
   };
-  const resetAction = <ui.Button
-    variant={embedded ? "icon" : "outline"}
-    color="danger"
-    icon={<RefreshCcw size={16} />}
+  const resetAction = <DynamicResetAction
+    key={loaded.stored.id}
+    embedded={embedded}
+    copy={copy}
     disabled={saving || loadingQuestion}
-    title={copy.resetDynamicCodeDescription}
-    aria-label={copy.resetCodeAction}
-    onClick={() => setConfirmingReset(true)}
-  >{embedded ? undefined : copy.resetCodeAction}</ui.Button>;
+    onReset={resetDynamicCode}
+    onError={setError}
+  />;
   const verifyAction = <ui.Button
     variant={embedded ? "icon" : "outline"}
     color={dynamicReviewed ? "success" : "neutral"}
@@ -312,7 +309,7 @@ export function V2DynamicQuestionEditPage({
       aiConversationDefaultOpen={embedded}
       aiConversationExclusive={embedded}
       aiReviewActions={{
-        reset: resetDynamicCode,
+        reset: () => resetDynamicCode(),
         verify: async () => Boolean(await persist(true, false)),
       }}
       aiLeadingActions={embedded ? undefined : resetAction}
@@ -408,29 +405,74 @@ export function V2DynamicQuestionEditPage({
         void saveStatic(draft, !draft.reviewStages?.static);
       }}
     />
-    {confirmingReset && <ui.DialogFrame
+  </section>;
+}
+
+const allResetParts = (): Record<DynamicResetPart, boolean> => ({ question: true, answer: true, explanation: true });
+
+/**
+ * Reset button and its parts dialog. It owns the dialog state so opening it re-renders only this button and
+ * the dialog, not the whole dynamic editor (AI conversation and previews) behind it.
+ */
+function DynamicResetAction({ embedded, copy, disabled, onReset, onError }: {
+  embedded: boolean;
+  copy: typeof en.quizCompare;
+  disabled: boolean;
+  onReset(parts: DynamicResetPart[]): Promise<boolean>;
+  onError(message: string): void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [parts, setParts] = useState(allResetParts);
+  const labels: Record<DynamicResetPart, string> = {
+    question: copy.resetPartQuestion, answer: copy.resetPartAnswer, explanation: copy.resetPartExplanation,
+  };
+  return <>
+    <ui.Button
+      variant={embedded ? "icon" : "outline"}
+      color="danger"
+      icon={<RefreshCcw size={16} />}
+      disabled={disabled}
+      title={copy.resetDynamicCodeDescription}
+      aria-label={copy.resetCodeAction}
+      onClick={() => {
+        setParts(allResetParts());
+        setOpen(true);
+      }}
+    >{embedded ? undefined : copy.resetCodeAction}</ui.Button>
+    {open && <ui.DialogFrame
       presentation="modal"
+      className="dynamic-reset-dialog"
       title={copy.resetCodeAction}
       busy={resetting}
       error={null}
       cancelLabel={copy.cancelEdit}
       submitLabel={copy.resetCodeAction}
       submitColor="danger"
-      onClose={() => setConfirmingReset(false)}
+      submitDisabled={!dynamicResetParts.some(part => parts[part])}
+      onClose={() => setOpen(false)}
       onSubmit={async event => {
         event.preventDefault();
         if (resetting) return;
-        const reset = resetDynamicCode();
         setResetting(true);
         try {
-          if (await reset) setConfirmingReset(false);
+          if (await onReset(dynamicResetParts.filter(part => parts[part]))) setOpen(false);
         } catch (cause) {
-          setConfirmingReset(false);
-          setError(cause instanceof Error ? cause.message : String(cause));
+          setOpen(false);
+          onError(cause instanceof Error ? cause.message : String(cause));
         } finally {
           setResetting(false);
         }
       }}
-    ><p>{copy.resetDynamicCodeConfirmation}</p></ui.DialogFrame>}
-  </section>;
+    >
+      <p>{copy.resetDynamicCodePartsDescription}</p>
+      <div className="dynamic-reset-parts">
+        {dynamicResetParts.map(part => <div key={part} className="dynamic-reset-part">
+          <span>{labels[part]}</span>
+          <ui.Toggle ariaLabel={labels[part]} checked={parts[part]} disabled={resetting}
+            onCheckedChange={checked => setParts(current => ({ ...current, [part]: checked }))} />
+        </div>)}
+      </div>
+    </ui.DialogFrame>}
+  </>;
 }

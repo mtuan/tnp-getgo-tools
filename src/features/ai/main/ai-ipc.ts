@@ -5,6 +5,7 @@ import type { DynamicQuestionAiJobManager } from "./dynamic-question-ai-jobs.js"
 import type { LocalAiService } from "./local-ai.js";
 import { registerAiProviderSignInIpc } from "./ai-provider-sign-in.js";
 import { assertRepositoryContentSafe } from "../../content-safety/repository/content-safety-repository.js";
+import { isPdfQuizCreateRoute } from "../domain/pdf-quiz-create-input.js";
 
 async function run<T>(operation: "generate" | "fix", action: () => Promise<T>): Promise<T> {
   try { return await action(); }
@@ -75,7 +76,7 @@ export function registerAiIpc(ipcMain: IpcMain, localAi: LocalAiService, jobs: A
       || (value.operation === "content-v3-migration"
         ? value.route !== "/v2/topics/content?scope=filtered" && !/^\/v2\/topics\/content(?:\/[a-z][a-z0-9_-]*)?$/.test(value.route)
         : value.operation === "pdf-create"
-        ? !/^\/v2\/topics\/content-v3\/[a-z][a-z0-9_-]*\/quizzes\/[a-z][a-z0-9_-]*$/.test(value.route)
+        ? !isPdfQuizCreateRoute(value.route)
         : value.operation === "pdf-reimport"
         ? !/^\/v2\/topics\/content\/[a-z0-9_-]+\/quizzes\/[a-z0-9_-]+$/.test(value.route)
         : value.operation === "revise-static"

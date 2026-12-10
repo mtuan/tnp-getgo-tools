@@ -429,7 +429,7 @@ test("v2 topics owns its landing route and detailed workspace", () => {
   assert.match(styles, /\.advanced-question-layout\.is-comparison-layout\s*\{[^}]*grid-template-columns:\s*minmax\(0, 2fr\) repeat\(2, minmax\(0, 1fr\)\)/s);
   assert.match(styles, /\.ai-generator-form textarea\s*\{[^}]*margin:\s*0/s);
   assert.match(styles, /--routebar-height:\s*48px/);
-  assert.match(styles, /\.crud-backdrop\s*\{[^}]*inset:\s*var\(--routebar-height\) 0 0/s);
+  assert.match(styles, /\.crud-layer\s*\{[^}]*inset:\s*var\(--routebar-height\) 0 0/s);
   assert.match(styles, /\.processing-overlay\s*\{[^}]*inset:\s*var\(--routebar-height\) 0 0/s);
   assert.match(styles, /\.contest-detail-tabs\.is-compare\s*\{[^}]*margin-bottom:\s*12px/s);
   assert.match(styles, /\.editor-page:has\(\.quiz-review-workspace\)\s*\{[^}]*height:\s*100%[^}]*flex-direction:\s*column/s);

@@ -82,7 +82,11 @@ export function PdfQuizCreateDialog({ locale, existingIds, onClose, onCreated }:
     setBusy(true);
     setError(null);
     try { await onCreated(parsePdfQuizCreateInput(input)); }
-    catch { setError(copy.failed); setBusy(false); }
+    catch (cause) {
+      const detail = cause instanceof Error ? cause.message : String(cause);
+      setError(`${copy.failed} ${detail}`.trim());
+      setBusy(false);
+    }
   };
   return <ui.DialogFrame presentation="modal" title={copy.title} submitLabel={copy.create} cancelLabel={copy.cancel}
     processingLabel={copy.queueing} busy={busy} error={error} onClose={onClose} onSubmit={submit}>

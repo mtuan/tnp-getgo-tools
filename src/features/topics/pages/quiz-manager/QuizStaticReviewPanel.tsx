@@ -2,7 +2,9 @@ import { QuestionAiConversation } from "../../../ai/components/QuestionAiConvers
 import { normalizeOtherChoiceAnswer } from "../../../quiz-editor/domain/question-other-choice";
 import { InlineSymbolHeaderAction } from "../../../../shared/ui/InlineSymbolHeaderAction";
 import { useEffect, useRef, useState } from "react";
-import { History, Pencil, Save, SlidersHorizontal, Sparkles, X } from "lucide-react";
+import { BrushCleaning, History, Pencil, Save, SlidersHorizontal, Sparkles, X } from "lucide-react";
+import { normalizeQuestionDraft } from "../../../quiz-editor/domain/normalize-question";
+import { contentValuesEqual } from "../../../quiz-editor/domain/question-comparison";
 import type { ContestQuizQuestionRecord, DynamicQuestionAiJob, StaticQuestionAnswerResult } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
 import type { GeneratedQuestion } from "../../../quiz-editor/components/question-service";
@@ -25,6 +27,8 @@ type StaticReviewCopy = InlineQuestionEditorCopy & {
   markStaticPending: string;
   discardInlineEdit: string;
   saveInlineEdit: string;
+  normalizeQuestion: string;
+  normalizeQuestionNoChanges: string;
   advancedEdit: string;
   reflectDynamicQuestion: string;
   aiAnswer: string;
@@ -180,7 +184,7 @@ export function QuizStaticReviewPanel({
     });
     return () => { active = false; };
   }, [aiRoute, loadAnswerJobs, record]);
-  const dirty = Boolean(draft && JSON.stringify(draft) !== JSON.stringify(record));
+  const dirty = Boolean(draft && !contentValuesEqual(draft, record));
   const save = async (next: ContestQuizQuestionRecord) => {
     setSaving(true);
     setError(null);
@@ -276,14 +280,20 @@ export function QuizStaticReviewPanel({
           {draft ? (
             <>
               <InlineSymbolHeaderAction />
+              {onAdvancedEdit && <ui.Button variant="icon" title={copy.advancedEdit} aria-label={copy.advancedEdit} icon={<SlidersHorizontal size={16} />} disabled={saving} onClick={() => onAdvancedEdit(draft)} />}
+              <ui.Button variant="icon" color="primary" title={copy.aiAnswer} aria-label={copy.aiAnswer} icon={<Sparkles size={16} />} disabled={saving} onClick={() => setAiOptions({ comment: "" })} />
+              <ui.Button variant="icon" title={copy.normalizeQuestion} aria-label={copy.normalizeQuestion} icon={<BrushCleaning size={16} />} disabled={saving} onClick={() => {
+                const normalized = normalizeQuestionDraft(draft);
+                if (JSON.stringify(normalized) === JSON.stringify(draft)) toast.show({ title: copy.normalizeQuestionNoChanges });
+                else setDraft(normalized);
+              }} />
+              <span className="question-preview-actions-separator" role="separator" aria-orientation="vertical" />
               <ui.Button variant="icon" title={copy.discardInlineEdit} aria-label={copy.discardInlineEdit} icon={<X size={16} />} disabled={saving} onClick={() => {
                 const jobToResolve = answerJobId ?? conversationJobs.at(-1)?.id;
                 if (jobToResolve) void window.getgo.resolveDynamicQuestionAiJobDraft(jobToResolve, "discarded");
                 setConversationJobs([]);
                 setDraft(null); setAnswerJobId(null); setError(null);
               }} />
-              {onAdvancedEdit && <ui.Button variant="icon" title={copy.advancedEdit} aria-label={copy.advancedEdit} icon={<SlidersHorizontal size={16} />} disabled={saving} onClick={() => onAdvancedEdit(draft)} />}
-              <ui.Button variant="icon" color="primary" title={copy.aiAnswer} aria-label={copy.aiAnswer} icon={<Sparkles size={16} />} disabled={saving} onClick={() => setAiOptions({ comment: "" })} />
               <ui.Button variant="icon" color="primary" title={copy.saveInlineEdit} aria-label={copy.saveInlineEdit} icon={<Save size={16} />} loading={saving} disabled={!dirty} onClick={() => void save(draft)} />
             </>
           ) : (

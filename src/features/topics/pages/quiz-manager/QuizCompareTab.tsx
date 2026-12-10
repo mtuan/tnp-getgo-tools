@@ -85,6 +85,8 @@ export type CompareCopy = {
   notReviewedState: string;
   discardInlineEdit: string;
   saveInlineEdit: string;
+  normalizeQuestion: string;
+  normalizeQuestionNoChanges: string;
   quickEdit: string;
   aiRegenerate: string;
   resetCodeAction: string;

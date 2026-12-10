@@ -17,8 +17,24 @@ export interface RegisteredSourceAsset {
 const writes = new Map<string, Promise<unknown>>();
 
 export async function readSourceAssetRegistry(directory: string): Promise<RegisteredSourceAsset[]> {
-  try { return JSON.parse(await fs.readFile(path.join(directory, "derived-assets.json"), "utf8")); }
+  try { return normalizeSourceAssetRegistry(JSON.parse(await fs.readFile(path.join(directory, "derived-assets.json"), "utf8"))); }
   catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return []; throw error; }
+}
+
+/**
+ * The registry is an array, but an AI agent registering an asset by hand may wrap it as { assets: [...] } or use
+ * sourceElementId. Reads either shape and keeps only entries that name an asset, so one bad edit cannot fail a job.
+ */
+export function normalizeSourceAssetRegistry(value: unknown): RegisteredSourceAsset[] {
+  const entries = Array.isArray(value) ? value
+    : value && typeof value === "object" && Array.isArray((value as { assets?: unknown }).assets) ? (value as { assets: unknown[] }).assets : [];
+  return entries.filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof (entry as { asset?: unknown }).asset === "string")
+    .map(entry => ({
+      ...entry,
+      id: typeof entry.id === "string" ? entry.id : path.basename(String(entry.asset), ".png"),
+      sourceElementIds: Array.isArray(entry.sourceElementIds) ? entry.sourceElementIds as string[]
+        : typeof entry.sourceElementId === "string" ? [entry.sourceElementId] : [],
+    }) as RegisteredSourceAsset);
 }
 
 export async function registerSourceAsset(directory: string, bytes: Buffer, metadata: Omit<RegisteredSourceAsset, "id" | "asset" | "sha256">, target: string) {

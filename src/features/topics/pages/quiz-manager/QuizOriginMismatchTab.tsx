@@ -6,12 +6,12 @@ import * as ui from "../../../../shared/ui";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
 import { formatAuthoringChoice, questionService, type RuntimeQuestion } from "../../../quiz-editor/components/question-service";
-import { QuestionDifferenceLegend, QuestionDifferencesList } from "../../../quiz-editor/components/QuestionMatchDetailsDialog";
+import { differenceLabel, QuestionDifferenceLegend, QuestionDifferencesList } from "../../../quiz-editor/components/QuestionMatchDetailsDialog";
 import type { QuestionContentDifference } from "../../../quiz-editor/domain/question-comparison";
 import { questionHasDynamicParams } from "../../../quiz-editor/domain/question-dynamics";
 import { originStaticDifferences } from "../../../quiz-editor/domain/static-dynamic-origin";
-import { acceptDynamicOrigin, acceptDynamicOriginForAll, acceptStaticForDynamicQuestion, acceptStaticForFixedTemplate,
-  acceptStaticForFixedTemplates } from "./origin-mismatch-actions";
+import { acceptDynamicField, acceptDynamicOrigin, acceptDynamicOriginForAll, acceptStaticField,
+  acceptStaticForDynamicQuestion, acceptStaticForFixedTemplate, acceptStaticForFixedTemplates } from "./origin-mismatch-actions";
 
 let headerTarget: HTMLElement | null = null;
 const headerListeners = new Set<() => void>();
@@ -34,6 +34,7 @@ type AuditItem = {
   record: ContestQuizQuestionRecord;
   origin: RuntimeQuestion;
   staticQuestion: RuntimeQuestion;
+  staticParams?: Record<string, unknown>;
   differences: QuestionContentDifference[];
   trulyDynamic: boolean;
 };
@@ -76,11 +77,12 @@ export function QuizOriginMismatchTab({ locale, manifestPath, supportedLanguages
       if (!record.advancedDynamic) return { record };
       try {
         const generated = await questionService.generateDynamic(record, true, sharedCode);
-        const staticQuestion = questionService.loadStatic(record).question;
+        const { question: staticQuestion, params: staticParams } = questionService.loadStatic(record);
         return {
           record,
           origin: generated.question,
           staticQuestion,
+          staticParams,
           trulyDynamic: questionHasDynamicParams(record.advancedDynamic),
           differences: originStaticDifferences(generated.question, staticQuestion, formatAuthoringChoice),
         };
@@ -92,7 +94,7 @@ export function QuizOriginMismatchTab({ locale, manifestPath, supportedLanguages
       setItems(results.flatMap(result => {
         const differences = "differences" in result ? result.differences : undefined;
         return differences?.length ? [{ record: result.record, origin: result.origin!,
-          staticQuestion: result.staticQuestion!, differences, trulyDynamic: result.trulyDynamic! }] : [];
+          staticQuestion: result.staticQuestion!, staticParams: result.staticParams, differences, trulyDynamic: result.trulyDynamic! }] : [];
       }));
       setErrors(results.flatMap(result => "error" in result
         ? [{ number: String(result.record.question_no), message: result.error as string }] : []));
@@ -169,10 +171,8 @@ export function QuizOriginMismatchTab({ locale, manifestPath, supportedLanguages
     setSelected(value);
     list.current?.querySelector(`.origin-mismatch-question-${value}`)?.scrollIntoView({ block: "start" });
   };
-  const [busyTarget, busySide] = busy?.split(":") ?? [];
-  const busyDescription = !busy ? undefined : busyTarget === "all"
-    ? busySide === "static" ? text.useAllStatic : text.useAllDynamic
-    : `${text.question.replace("{number}", busyTarget)} · ${busySide === "static" ? text.useStatic : text.useDynamic}`;
+  // Only bulk actions lock the page; single-question and single-field edits show inline button spinners.
+  const bulkSide = busy?.startsWith("all:") ? busy.slice(4) : undefined;
   const headerControls = <>
     <ui.ActionMenu compact label={text.applyAll} triggerIcon={<Check size={17} />}
       disabled={Boolean(busy) || items.length === 0} items={[
@@ -199,9 +199,25 @@ export function QuizOriginMismatchTab({ locale, manifestPath, supportedLanguages
     if (path === "explanation.images") return text.explanationImages;
     return undefined;
   };
+  const chooseField = async (item: AuditItem, path: string, side: "static" | "dynamic") => {
+    const number = String(item.record.question_no);
+    setBusy(`${number}:${side}:${path}`);
+    try {
+      await (side === "static"
+        ? acceptStaticField({ record: item.record, origin: item.origin, path, sharedCode, save: onSave })
+        : acceptDynamicField({ record: item.record, origin: item.origin, path, trulyDynamic: item.trulyDynamic, save: onSave }));
+      notify(text.fixedTitle, text.fieldApplied.replace("{number}", number)
+        .replace("{field}", pathLabel(path) ?? differenceLabel(path, copy)));
+    } catch (cause) {
+      notify(text.fixFailed, cause instanceof Error ? cause.message : String(cause), true);
+    } finally {
+      setBusy(null);
+    }
+  };
   const overlays = <>
     {headerSlot && createPortal(headerControls, headerSlot)}
-    <ui.ProcessingOverlay open={Boolean(busy)} title={text.processing} description={busyDescription} showElapsed />
+    <ui.ProcessingOverlay open={Boolean(bulkSide)} title={text.processing}
+      description={bulkSide === "static" ? text.useAllStatic : text.useAllDynamic} showElapsed />
   </>;
   if (!items.length && !errors.length) return <>
     {overlays}
@@ -235,21 +251,27 @@ export function QuizOriginMismatchTab({ locale, manifestPath, supportedLanguages
                   title={text.openQuestion} aria-label={text.openQuestion}
                   disabled={Boolean(busy)} onClick={() => onOpenQuestion(item.record)} />
                 <ui.Button title={text.useStatic} aria-label={text.useStatic}
-                  disabled={Boolean(busy) || item.trulyDynamic}
+                  loading={busy === `${number}:static`} disabled={Boolean(busy) || item.trulyDynamic}
                   onClick={() => void chooseStatic(item)}>{copy.comparisonStaticValue}</ui.Button>
                 <ui.Button title={text.useDynamic} aria-label={text.useDynamic}
-                  disabled={Boolean(busy)}
+                  loading={busy === `${number}:dynamic`} disabled={Boolean(busy)}
                   onClick={() => void chooseDynamic(item)}>{copy.comparisonDynamicValue}</ui.Button>
               </>}
             >
               <div className="origin-mismatch-question-body">
                 <div className="origin-mismatch-question-preview">
-                  <ui.QuestionReviewPreview question={{ ...item.staticQuestion, explanation: undefined }}
+                  <ui.QuestionReviewPreview question={{ ...item.staticQuestion, explanation: undefined }} params={item.staticParams}
                     manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale} />
                 </div>
                 <QuestionDifferencesList differences={item.differences} copy={copy}
                   pathLabel={pathLabel} showLegend={false} staticFirst showSideLabels={false} renderMarkdown
-                  renderAssetImage={(reference, alt) => <ui.PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} />
+                  renderAssetImage={(reference, alt) => <ui.PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />}
+                  sideAction={(difference, side) => <ui.Button variant="icon" color="neutral" icon={<Check size={16} />}
+                    title={side === "static" ? text.useStatic : text.useDynamic}
+                    aria-label={side === "static" ? text.useStatic : text.useDynamic}
+                    loading={busy === `${number}:${side}:${difference.path}`}
+                    disabled={Boolean(busy) || (side === "static" && item.trulyDynamic)}
+                    onClick={() => void chooseField(item, difference.path, side)} />} />
               </div>
             </ui.AccordionSection>;
           })}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { originStaticDifferences, replaceManagerStaticFromOrigin } from '../src/features/quiz-editor/domain/static-dynamic-origin.js';
+import { copyOriginField, originFieldLocation, originStaticDifferences, replaceManagerStaticFromOrigin } from '../src/features/quiz-editor/domain/static-dynamic-origin.js';
 import { replaceStaticFromOrigin } from '../scripts/check-v3-static-dynamic-origin.mts';
 import { acceptDynamicOrigin, acceptDynamicOriginForAll } from '../src/features/topics/pages/quiz-manager/origin-mismatch-actions.js';
 
@@ -124,4 +124,22 @@ test('accepting dynamic for all questions saves checkpoints and reviewed results
     { static: false, dynamic: false }, { static: false, dynamic: false }]);
   assert.deepEqual(saved.map(record => record.reviewStages), [
     { static: true, dynamic: true }, { static: true, dynamic: false }]);
+});
+
+test('maps difference paths to the persisted field they belong to', () => {
+  assert.deepEqual(originFieldLocation('images'), ['image_datas']);
+  assert.deepEqual(originFieldLocation('answer.choices.B.value'), ['answer', 'choices', 'B']);
+  assert.deepEqual(originFieldLocation('answer.type'), ['answer']);
+  assert.deepEqual(originFieldLocation('answer.correct'), ['answer', 'correct']);
+  assert.deepEqual(originFieldLocation('explanation.vi'), ['explanation', 'vi']);
+});
+
+test('copies exactly one field from Dynamic and leaves the others on Static', () => {
+  const next = copyOriginField(staticRecord, dynamic, 'answer.correct');
+  assert.equal(next.answer.correct, 'B');
+  assert.equal(next.answer.type, staticRecord.answer.type);
+  assert.equal(next.text_en, staticRecord.text_en);
+  assert.deepEqual(copyOriginField(staticRecord, dynamic, 'images').image_datas, dynamic.image_datas);
+  assert.equal(copyOriginField({ ...staticRecord, explanation: 'plain' }, dynamic, 'explanation.en').explanation.en,
+    'Detailed explanation');
 });

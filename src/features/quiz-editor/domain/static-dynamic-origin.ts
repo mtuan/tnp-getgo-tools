@@ -69,6 +69,43 @@ export function originStaticDifferences(
   ];
 }
 
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
+const valueAt = (value: unknown, location: string[]) =>
+  location.reduce<unknown>((current, key) => isPlainObject(current) ? current[key] : undefined, value);
+
+/** Maps a difference path to the persisted question field that owns it. */
+export function originFieldLocation(path: string): string[] {
+  const [head, first, second] = path.split(".");
+  if (head === "images") return ["image_datas"];
+  if (head === "answer") {
+    if (first === "choices" && second) return ["answer", "choices", second];
+    return first && first !== "type" ? ["answer", first] : ["answer"];
+  }
+  if (head === "explanation") return first ? ["explanation", first] : ["explanation"];
+  return [head];
+}
+
+/** Copies the field owning one difference path from `source` into a clone of `target`. */
+export function copyOriginField<T extends object>(target: T, source: object, path: string): T {
+  const next = structuredClone(target) as Record<string, unknown>;
+  let location = originFieldLocation(path);
+  for (let depth = 1; depth < location.length; depth += 1) {
+    const parentPath = location.slice(0, depth);
+    if (!isPlainObject(valueAt(next, parentPath)) || !isPlainObject(valueAt(source, parentPath))) {
+      location = parentPath;
+      break;
+    }
+  }
+  const parent = (location.length > 1 ? valueAt(next, location.slice(0, -1)) : next) as Record<string, unknown>;
+  const key = location[location.length - 1];
+  const value = valueAt(source, location);
+  if (value === undefined) delete parent[key];
+  else parent[key] = structuredClone(value);
+  return next as T;
+}
+
 /** Replaces only persisted static/rendered fields; dynamic generators remain unchanged. */
 export function replaceManagerStaticFromOrigin(
   record: ContestQuizQuestionRecord,

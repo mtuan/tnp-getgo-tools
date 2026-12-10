@@ -37,7 +37,7 @@ import { readSourceAssetRegistry } from "../../topics/main/source-asset-registry
 async function readSourceDisplayDimensions(manifestPath: string) {
   const directory = path.join(path.dirname(manifestPath), "source-extract");
   const document = await fs.readFile(path.join(directory, "document.json"), "utf8").then(JSON.parse).catch(() => null);
-  const registry = await fs.readFile(path.join(directory, "derived-assets.json"), "utf8").then(JSON.parse).catch(() => []);
+  const registry = await readSourceAssetRegistry(directory).catch(() => []);
   const dimensions = new Map<string, number[]>();
   for (const page of document?.pages ?? []) for (const element of page.elements ?? []) {
     if (element.type === "image" && element.asset && element.bbox) dimensions.set(path.basename(element.asset),

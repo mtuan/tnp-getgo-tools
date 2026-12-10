@@ -7,7 +7,7 @@ import type {
 import { matchStaticQuestionCommand } from "../../../ai/domain/conversation-commands";
 import { formatAuthoringChoice, questionService, type RuntimeQuestion } from "../../../quiz-editor/components/question-service";
 import { formatQuestionCode } from "../../../quiz-editor/domain/question-dynamics";
-import { originStaticDifferences, replaceManagerStaticFromOrigin } from "../../../quiz-editor/domain/static-dynamic-origin";
+import { copyOriginField, originStaticDifferences, replaceManagerStaticFromOrigin } from "../../../quiz-editor/domain/static-dynamic-origin";
 import { withQuestionStatus } from "../../../quiz-editor/domain/question-status";
 import { resetDynamicReviewDraft } from "../../../v2/pages/dynamic-review-draft";
 
@@ -42,6 +42,48 @@ export async function acceptDynamicOriginForAll({ items, saveMany }: {
   return saveMany(checkpoints.map((saved, index) => reviewed(saved, true, items[index].trulyDynamic
     ? Boolean(items[index].record.reviewStages?.dynamic)
     : true)));
+}
+
+const remainingDifferences = (origin: RuntimeQuestion, record: ContestQuizQuestionRecord) =>
+  originStaticDifferences(origin, questionService.loadStatic(record).question, formatAuthoringChoice);
+
+/** Keeps Dynamic for one field: copies it into Static, and marks the question reviewed once nothing differs. */
+export async function acceptDynamicField({ record, origin, path, trulyDynamic, save }: {
+  record: ContestQuizQuestionRecord;
+  origin: RuntimeQuestion;
+  path: string;
+  trulyDynamic: boolean;
+  save: SaveQuestion;
+}) {
+  const changed = copyOriginField(withQuestionStatus({
+    ...record,
+    reviewStages: { static: false, dynamic: Boolean(record.reviewStages?.dynamic) },
+  }, "pending"), origin, path);
+  if (remainingDifferences(origin, changed).length) return save(changed);
+  return acceptDynamicOrigin({ record, origin, trulyDynamic, save });
+}
+
+/** Keeps Static for one field of a fixed template: regenerates the template from Dynamic output with that field taken from Static. */
+export async function acceptStaticField({ record, origin, path, sharedCode, save }: {
+  record: ContestQuizQuestionRecord;
+  origin: RuntimeQuestion;
+  path: string;
+  sharedCode: string;
+  save: SaveQuestion;
+}) {
+  const target = copyOriginField(replaceManagerStaticFromOrigin(record, origin), record, path);
+  const reset = await resetDynamicReviewDraft(target) as ContestQuizQuestionRecord;
+  const { dynamicValidation: _dynamicValidation, ...rest } = record;
+  const candidate = withQuestionStatus({
+    ...rest,
+    advancedDynamic: reset.advancedDynamic,
+    reviewStages: { static: Boolean(record.reviewStages?.static), dynamic: false },
+  }, "pending") as ContestQuizQuestionRecord;
+  const generated = await questionService.generateDynamic(candidate, true, sharedCode);
+  const remaining = remainingDifferences(generated.question, candidate);
+  if (remaining.some(difference => difference.path === path))
+    throw new Error("Regenerated dynamic template did not reproduce the Static field.");
+  return save(remaining.length ? candidate : reviewed(candidate, true, true));
 }
 
 async function fixedTemplateRecord(record: ContestQuizQuestionRecord, sharedCode: string) {

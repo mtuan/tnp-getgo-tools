@@ -84,6 +84,8 @@ function printable(value: unknown): string | undefined {
 
 const APPLIED_CHANGE_CLAIM = /\b(?:applied|changed|corrected|fixed|replaced|removed|rewrote|set|updated)\b|(?:đã\s+)?(?:áp dụng|cập nhật|chỉnh sửa|sửa|thay đổi|thay thế|xóa)/iu;
 
+const NO_CHANGE_STATEMENT = /\b(?:no|not|nothing|none|never|without)\b|n't\b|không|chưa/iu;
+
 function assertConversationResultMatchesReply(result: {
   reply: string;
   changes: unknown[];
@@ -91,6 +93,8 @@ function assertConversationResultMatchesReply(result: {
 }): void {
   if (result.changes.length || result.staticQuestionChanges.length) return;
   if (!APPLIED_CHANGE_CLAIM.test(result.reply)) return;
+  // The prompt requires "no changes were applied" when nothing changed, so a negated claim is honest.
+  if (NO_CHANGE_STATEMENT.test(result.reply)) return;
   throw new Error("AI claimed that changes were applied but returned no structured edits. Nothing was changed.");
 }
 

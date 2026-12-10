@@ -4,11 +4,10 @@ import type { AppSettings, ContestQuizQuestionRecord, QuizQuestionRecord, QuizSu
 import * as ui from "../../../../shared/ui";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
-import { formatAuthoringChoice, questionService, type RuntimeQuestion } from "../../../quiz-editor/components/question-service";
-import { originStaticDifferences } from "../../../quiz-editor/domain/static-dynamic-origin";
+import { formatAuthoringChoice, questionService } from "../../../quiz-editor/components/question-service";
+import { originStaticDifferences, replaceManagerStaticFromOrigin } from "../../../quiz-editor/domain/static-dynamic-origin";
 import { questionReviewStageIsVerified, withQuestionStatus } from "../../../quiz-editor/domain/question-status";
 import { resetDynamicReviewDraft } from "../../../v2/pages/dynamic-review-draft";
-import { acceptDynamicOriginForAll } from "./origin-mismatch-actions";
 
 // Bumped after a bulk save so the embedded dynamic editor reloads its draft in place instead of keeping a stale one.
 let revision = 0;
@@ -30,12 +29,9 @@ export function DynamicBulkReviewRevision({ children }: { children(revision: num
 type Text = typeof en.dynamicBulkReview;
 type SaveMany = (records: ContestQuizQuestionRecord[]) => Promise<ContestQuizQuestionRecord[]>;
 type Skipped = { record: ContestQuizQuestionRecord; reason: string };
-type Mismatch = { record: ContestQuizQuestionRecord; origin: RuntimeQuestion; trulyDynamic: boolean };
 type Plan = {
-  /** Records saved with updated review stages only. */
+  /** Every record to save, written in one batch so no question is left half-updated. */
   reviewed: ContestQuizQuestionRecord[];
-  /** Mismatches resolved with the Mismatches tab's "Use Dynamic" logic. */
-  mismatches: Mismatch[];
   skipped: Skipped[];
   staticCount: number;
   dynamicCount: number;
@@ -56,7 +52,7 @@ function withReviewStages(record: ContestQuizQuestionRecord, staticReviewed: boo
 }
 
 async function planBulkReview(questions: ContestQuizQuestionRecord[], sharedCode: string, text: Text): Promise<Plan> {
-  const plan: Plan = { reviewed: [], mismatches: [], skipped: [], staticCount: 0, dynamicCount: 0 };
+  const plan: Plan = { reviewed: [], skipped: [], staticCount: 0, dynamicCount: 0 };
   await Promise.all(questions.map(async record => {
     const staticReviewed = questionReviewStageIsVerified(record, "static");
     const dynamicReviewed = questionReviewStageIsVerified(record, "dynamic");
@@ -84,8 +80,10 @@ async function planBulkReview(questions: ContestQuizQuestionRecord[], sharedCode
         plan.skipped.push({ record, reason: text.differences.replace("{count}", String(differences.length)) });
         return markStaticOnly();
       }
-      // After "Use Dynamic", Static is exactly the original-params output, so Dynamic is reviewed too.
-      plan.mismatches.push({ record, origin, trulyDynamic: false });
+      // "Use Dynamic" and the review flags go into one save. Saving the Static replacement first (which marks
+      // Static unreviewed) and the review flags afterwards left questions unreviewed when the second save stopped.
+      // After the replacement, Static is exactly the original-params output, so Dynamic is reviewed too.
+      plan.reviewed.push(withReviewStages(replaceManagerStaticFromOrigin(record, origin), true, true));
       if (!staticReviewed) plan.staticCount += 1;
       if (!dynamicReviewed) plan.dynamicCount += 1;
     } catch (cause) {
@@ -93,7 +91,7 @@ async function planBulkReview(questions: ContestQuizQuestionRecord[], sharedCode
       markStaticOnly();
     }
   }));
-  plan.mismatches.sort(byNumber);
+  plan.reviewed.sort((a, b) => Number(a.question_no) - Number(b.question_no));
   plan.skipped.sort(byNumber);
   return plan;
 }
@@ -111,8 +109,7 @@ async function reviewAllQuestions({ questions, sharedCode, saveMany, text }: {
 }): Promise<{ plan: Plan; saved: boolean }> {
   const plan = await planBulkReview(questions, sharedCode, text);
   if (plan.reviewed.length) await saveMany(plan.reviewed);
-  if (plan.mismatches.length) await acceptDynamicOriginForAll({ items: plan.mismatches, saveMany });
-  return { plan, saved: plan.reviewed.length > 0 || plan.mismatches.length > 0 };
+  return { plan, saved: plan.reviewed.length > 0 };
 }
 
 function useBulkReviewRunner(locale: AppSettings["locale"], notify: Props["notify"], scope: "quiz" | "topic") {
@@ -179,10 +176,8 @@ export function QuizDynamicBulkReview({ locale, questions, sharedCode, disabled,
       disabled={disabled || busy || !questions.length} onClick={() => {
         if (dirty && !window.confirm(dirtyConfirm)) return;
         void run(async () => {
-          let saved = false;
           try {
             const result = await reviewAllQuestions({ questions, sharedCode, saveMany, text });
-            saved = result.saved;
             return {
               staticCount: result.plan.staticCount,
               dynamicCount: result.plan.dynamicCount,
@@ -195,7 +190,8 @@ export function QuizDynamicBulkReview({ locale, questions, sharedCode, disabled,
               })),
             };
           } finally {
-            if (saved) bumpRevision();
+            // Reload the editor even after a partial failure, since some questions may already be saved.
+            bumpRevision();
           }
         });
       }} />

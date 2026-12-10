@@ -5273,6 +5273,24 @@ tbody tr:hover {
   font-size: calc(12px + var(--interface-font-size-increase));
   font-weight: 600;
 }
+.pdf-extracted-image-option > .pdf-extracted-image-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: calc(13px + var(--interface-font-size-increase));
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.pdf-extracted-image-option > .pdf-extracted-image-size {
+  margin-top: -6px;
+  color: var(--muted);
+  font-size: calc(11px + var(--interface-font-size-increase));
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .pdf-extracted-image-empty {
   margin: 0;
   color: var(--muted);
@@ -6189,12 +6207,21 @@ tbody tr:hover {
   }
 }
 
-.crud-backdrop {
+.crud-layer {
   position: fixed;
   z-index: 60;
   inset: var(--routebar-height) 0 0;
+  pointer-events: none;
+}
+.crud-backdrop {
+  position: absolute;
+  inset: 0;
+}
+.crud-backdrop {
+  z-index: 1;
   display: flex;
   justify-content: flex-end;
+  pointer-events: auto;
   background: #0f172a66;
   backdrop-filter: blur(4px);
 }
@@ -6255,7 +6282,9 @@ tbody tr:hover {
   max-height: calc(100dvh - var(--routebar-height) - 64px);
   border: 1px solid #e2e8f0;
   border-radius: 18px;
-  box-shadow: 0 28px 80px #0f172a38;
+  /* Kept small on purpose: the first-open stall (~170 ms, idle main thread) is suspected to be the GPU drawing a
+     wide 80px blur around a rounded box; the drawer's plain-edge shadow never stalls. */
+  box-shadow: 0 2px 6px #0f172a14, 0 18px 36px -8px #0f172a38;
   overflow: hidden;
 }
 .crud-dialog.presentation-embedded {
@@ -9459,6 +9488,27 @@ body:has(.question-detail-page .advanced-question-layout.is-comparison-layout) {
   padding: 6px 0;
   border-bottom: 0;
 }
+.question-match-difference > h3.has-side-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.question-match-heading-cell {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.question-match-heading-cell + .question-match-heading-cell {
+  justify-content: flex-end;
+}
+.origin-mismatch-question .question-match-heading-cell {
+  padding-right: 12px;
+}
+.origin-mismatch-question .question-match-heading-cell + .question-match-heading-cell {
+  padding-right: 0;
+  padding-left: 12px;
+}
 .origin-mismatch-question .question-match-values {
   background: transparent;
 }
@@ -11334,19 +11384,76 @@ body:has(.question-detail-page .advanced-question-layout.is-comparison-layout) {
   line-height: 1.35;
   text-align: center;
 }
-.question-preview.is-editing .question-preview-image > .ui-action-menu-trigger {
+.question-preview.is-editing .question-preview-image .question-preview-asset > .ui-action-menu-trigger {
   position: absolute;
-  top: 8px;
-  right: 8px;
+  top: 4px;
+  right: 4px;
   z-index: 1;
 }
+.question-preview.is-editing .question-preview-image > .ui-action-menu-trigger {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  z-index: 1;
+}
+.question-preview-inline-escape {
+  user-select: text;
+}
+.question-preview-inline-image {
+  position: relative;
+  display: inline-flex;
+  vertical-align: middle;
+  line-height: 0;
+  user-select: none;
+}
+/* Same sizing as inline images in the normal preview (.getgo-markdown), so lines keep their height. */
+.question-preview-inline-image > .question-preview-asset.is-inline {
+  display: inline-flex;
+  width: auto;
+  min-width: 0;
+  min-height: 0;
+  vertical-align: middle;
+}
+.question-preview-inline-image > .question-preview-asset.is-inline > img {
+  position: static;
+  display: inline-block;
+  width: auto;
+  height: auto;
+  max-height: 2.5em;
+  margin: 0;
+}
+/* The menu button is an overlay pinned to the image's top-right corner and takes no space. */
+.question-preview-inline-image > .ui-action-menu-trigger {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  z-index: 1;
+  width: 14px;
+  height: 14px;
+  line-height: normal;
+}
+.question-preview.is-editing .question-preview-inline-image .question-preview-image-menu.ui-table-action-button {
+  width: 14px;
+  min-width: 14px;
+  height: 14px;
+  min-height: 14px;
+  flex-basis: 14px;
+  padding: 0;
+  border-radius: 7px;
+  box-shadow: 0 0 0 1px var(--theme-border);
+}
+.question-preview.is-editing .question-preview-inline-image .question-preview-image-menu svg {
+  width: 10px;
+  height: 10px;
+}
 .question-preview.is-editing .question-preview-image-menu.ui-table-action-button {
-  width: 24px;
-  min-width: 24px;
-  height: 24px;
-  min-height: 24px;
-  flex-basis: 24px;
-  border-radius: 6px;
+  width: 20px;
+  min-width: 20px;
+  height: 20px;
+  min-height: 20px;
+  flex-basis: 20px;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px var(--theme-border);
   background: color-mix(in srgb, var(--theme-surface) 88%, transparent);
 }
 .question-preview.is-editing .question-preview-add-image.ui-button {
@@ -11486,7 +11593,8 @@ body:has(.question-detail-page .advanced-question-layout.is-comparison-layout) {
 .question-preview-choice-unit {
   flex: 0 0 auto;
 }
-.question-preview.is-editing .question-preview-choices .ui-action-menu-trigger {
+/* Only the option's own menu; inline image menus keep their top-right corner. */
+.question-preview.is-editing .question-preview-choices > div > .ui-action-menu-trigger {
   position: absolute;
   top: 50%;
   right: 8px;
@@ -13851,10 +13959,14 @@ body {
 .question-ai-composer > .ui-action-menu-trigger { grid-column: 2; grid-row: 1; }
 .question-ai-composer:has(.question-ai-attachments) > .ui-action-menu-trigger { grid-row: 2; }
 .question-ai-provider-menu { width: 260px; }
+/* Two-line items carry larger icons, so the sparkle and both logos read clearly and match. */
+.question-ai-provider-menu > button > :first-child:is(svg, .ai-provider-logo) { width: 22px; height: 22px; flex: 0 0 22px; }
 .ai-provider-logo { display: inline-block; flex-shrink: 0; width: 16px; height: 16px; }
 .ai-provider-logo-codex { background-position: center; background-size: contain; background-repeat: no-repeat; }
 .ai-provider-logo-claude-code { background-color: #d97757; -webkit-mask-position: center; mask-position: center; -webkit-mask-size: contain; mask-size: contain; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
-.question-ai-provider-picker.ui-button { height: 32px; padding: 0 10px; gap: 6px; border-radius: 999px; font-weight: 500; color: var(--muted); }
+.question-ai-provider-picker.ui-button { border-radius: 50%; }
+.question-ai-provider-picker .ui-button-icon > .ai-provider-logo { width: 100%; height: 100%; }
+.ai-provider-auto-mark { width: 100%; height: 100%; display: grid; place-items: center; font-size: 0.85em; font-weight: 700; line-height: 1; }
 .question-ai-composer > .ui-button, .question-ai-reply-actions > .ui-button { border-radius: 50%; }
 .question-ai-composer > .ui-button { grid-column: 3; grid-row: 1; justify-self: end; }
 .question-ai-composer textarea { min-height: 38px; max-height: 120px; }
@@ -13880,8 +13992,14 @@ body {
 .quiz-question-navigation-actions { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .quiz-ai-jobs-menu { padding: 4px; }
 .quiz-ai-jobs-trigger { position: relative; }
-.quiz-ai-jobs-trigger > .ui-button-content { position: absolute; top: -5px; right: -5px; pointer-events: none; }
-.quiz-ai-jobs-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #2563eb; color: #fff; font-size: calc(11px + var(--interface-font-size-increase)); font-weight: 700; line-height: 1; box-shadow: 0 0 0 2px var(--surface, #fff); }
+/* .ui-button-content is display: contents, so the badge itself is the absolutely positioned box. */
+.quiz-ai-jobs-badge { position: absolute; top: -5px; right: -5px; pointer-events: none; display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #2563eb; color: #fff; font-size: calc(11px + var(--interface-font-size-increase)); font-weight: 700; line-height: 1; box-shadow: 0 0 0 2px var(--surface, #fff); }
+.crud-dialog.dynamic-reset-dialog .crud-body { padding: 16px 24px 18px; }
+.crud-dialog.dynamic-reset-dialog .crud-body > p { margin: 0 0 12px; color: #475569; line-height: 1.45; }
+.dynamic-reset-parts { display: grid; border: 1px solid var(--line); border-radius: 10px; }
+.dynamic-reset-part { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; color: #334155; font-weight: 600; }
+.dynamic-reset-part + .dynamic-reset-part { border-top: 1px solid var(--line); }
+.crud-body .dynamic-reset-part .getgo-toggle { margin: 0; }
 .quiz-bulk-review-skipped { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; max-height: min(420px, 60vh); overflow: auto; }
 .quiz-bulk-review-skipped > li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
 .quiz-bulk-review-skipped > li > div { display: grid; gap: 2px; min-width: 0; }
@@ -13939,3 +14057,15 @@ body {
 .content-v3-folder-migration-summary p, .content-v3-folder-migration-note { margin: 0; color: var(--color-text-secondary); }
 .content-v3-folder-migration-actions { max-height: 220px; overflow: auto; margin: 12px 0; padding-left: 24px; color: var(--color-text-secondary); }
 .content-v3-folder-migration-buttons { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+
+.quiz-review-panel > header .question-preview-actions {
+  gap: 2px;
+}
+.question-preview-actions-separator {
+  align-self: center;
+  flex: none;
+  width: 1px;
+  height: 18px;
+  margin: 0 3px;
+  background: var(--theme-border);
+}

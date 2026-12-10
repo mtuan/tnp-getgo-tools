@@ -34,9 +34,11 @@ function ExtractedImageThumbnail({
 }) {
   const [source, setSource] = useState("");
   const [failed, setFailed] = useState(false);
+  const [dimensions, setDimensions] = useState<{ width: number; height: number } | null>(null);
   useEffect(() => {
     let active = true;
     setSource("");
+    setDimensions(null);
     setFailed(false);
     void (image.asset.startsWith("asset:") ? window.getgo.readQuizAsset(manifestPath, image.asset) : window.getgo.readQuizSourceExtractImage(manifestPath, image.asset))
       .then((value) => { if (active) setSource(value); })
@@ -56,15 +58,25 @@ function ExtractedImageThumbnail({
       onClick={onSelect}
     >
       <span className="pdf-extracted-image-preview">
-        {source ? <img src={source} alt="" /> : <span className="mini-spinner" aria-hidden="true" />}
+        {source ? <img src={source} alt="" onLoad={(event) => setDimensions({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })} /> : <span className="mini-spinner" aria-hidden="true" />}
         {selectedOrder !== undefined && (
           <span className="pdf-extracted-image-order" aria-hidden="true">{selectedOrder}</span>
         )}
       </span>
       {image.page > 0 && <span>{copy.page.replace("{page}", String(image.page))}</span>}
-      <span>{image.id}</span>
+      <span className="pdf-extracted-image-name" title={image.id}>{image.id}</span>
+      <span className="pdf-extracted-image-size">{dimensions ? `${dimensions.width} × ${dimensions.height}` : "\u00a0"}{dataUrlSize(source)}</span>
     </button>
   );
+}
+
+/** File size of a base64 data URL, without decoding it. */
+function dataUrlSize(source: string): string {
+  const comma = source.indexOf(",");
+  if (!source.startsWith("data:") || comma < 0 || !source.slice(0, comma).includes(";base64")) return "";
+  const base64 = source.length - comma - 1;
+  const bytes = Math.max(0, Math.floor(base64 * 3 / 4) - (source.endsWith("==") ? 2 : source.endsWith("=") ? 1 : 0));
+  return ` · ${bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`}`;
 }
 
 export function PdfExtractedImagePickerDialog({

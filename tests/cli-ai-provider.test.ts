@@ -180,3 +180,12 @@ test("a full Codex limit window is found in its session logs", async () => {
   await fs.writeFile(path.join(dir, "rollout-a.jsonl"), `${line(100)}\n${line(40)}\n`);
   assert.equal(await codexUsageLimitResetMs(now, home), undefined);
 });
+
+test("the source asset registry tolerates an agent's wrapped format", async () => {
+  const { normalizeSourceAssetRegistry } = await import("../src/features/topics/main/source-asset-registry.js");
+  const entries = normalizeSourceAssetRegistry({ assets: [{ asset: "assets/page-004-figure-a.png", sourceElementId: "p4-a", page: 4 }, { note: "no asset" }] });
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].id, "page-004-figure-a");
+  assert.deepEqual(entries[0].sourceElementIds, ["p4-a"]);
+  assert.deepEqual(normalizeSourceAssetRegistry("broken"), []);
+});

@@ -94,7 +94,8 @@ export function AiProviderPicker({ locale, disabled = false }: { locale: Locale;
       onSelect: () => void signIn(provider),
     })),
   ];
-  return <ui.ActionMenu label={label(preference)} items={items} disabled={disabled} variant="text"
+  // An icon button like the send button beside it: "A" for Auto, otherwise the chosen provider's logo.
+  return <ui.ActionMenu label={`${copy.pickerLabel}: ${label(preference)}`} items={items} disabled={disabled} iconButton
     buttonClassName="question-ai-provider-picker" menuClassName="question-ai-provider-menu" onOpen={refresh}
-    triggerIcon={preference === "auto" ? <Sparkles size={15} /> : <AiProviderLogo provider={preference} />} />;
+    triggerIcon={preference === "auto" ? <span className="ai-provider-auto-mark" aria-hidden="true">A</span> : <AiProviderLogo provider={preference} />} />;
 }

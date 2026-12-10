@@ -861,6 +861,7 @@ export function QuizManager({
     allLegacyQuizCount,
     buttonAction,
     contestDialog,
+    contestRoute,
     contestTab,
     contests,
     legacyQuizCount,

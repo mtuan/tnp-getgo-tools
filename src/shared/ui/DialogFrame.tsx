@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -13,6 +14,7 @@ import { ErrorFrame } from "./ErrorFrame";
 import { ConfirmPopover } from "./ConfirmPopover";
 import { useSaveShortcut } from "./useSaveShortcut";
 import { FormValidationContext, type FormValidator } from "./form-validation-context";
+import { perfDialogCommitted } from "./perf-log";
 
 let documentScrollLocks = 0;
 let previousBodyOverflow = "";
@@ -117,6 +119,11 @@ export function DialogFrame({
     () => (presentation === "embedded" ? undefined : lockDocumentScroll()),
     [presentation],
   );
+  useLayoutEffect(() => {
+    if (presentation !== "embedded") perfDialogCommitted(title);
+    // Only the first commit matters for the open timing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => {
     if (presentation === "embedded") return;
     const dialogId = Symbol("dialog");
@@ -261,18 +268,20 @@ export function DialogFrame({
   </FormValidationContext.Provider>;
   if (presentation === "embedded") return dialog;
   return createPortal(
-    <div
-      className={`crud-backdrop presentation-${presentation}`}
-      // Dialogs can be opened from clickable rows. React events from portals
-      // still bubble through their component owner, so stop them here to avoid
-      // accidentally opening or navigating the row behind the dialog.
-      onClick={(event) => event.stopPropagation()}
-      onMouseDown={(event) => {
-        event.stopPropagation();
-        if (event.target === event.currentTarget && !busy) onClose();
-      }}
-    >
-      {dialog}
+    <div className="crud-layer">
+      <div
+        className={`crud-backdrop presentation-${presentation}`}
+        // Dialogs can be opened from clickable rows. React events from portals
+        // still bubble through their component owner, so stop them here to avoid
+        // accidentally opening or navigating the row behind the dialog.
+        onClick={(event) => event.stopPropagation()}
+        onMouseDown={(event) => {
+          event.stopPropagation();
+          if (event.target === event.currentTarget && !busy) onClose();
+        }}
+      >
+        {dialog}
+      </div>
     </div>,
     document.body,
   );

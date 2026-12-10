@@ -1,7 +1,8 @@
 import { defineConfig } from "vite"
 import react from "@vitejs/plugin-react"
 import { createHash } from "node:crypto"
-import { readFileSync } from "node:fs"
+import { appendFileSync, mkdirSync, readFileSync } from "node:fs"
+import type { Plugin } from "vite"
 
 // Vendored logics can change without its version/file name changing on merge.
 // Include its content in Vite's dependency hash (and browser import URLs).
@@ -18,8 +19,27 @@ const browserEnvironmentDefines = {
   "process.env.__MINIMATCH_TESTING_PLATFORM__": "undefined",
 }
 
+// Temporary: lets the renderer's first-dialog lag diagnostics (src/shared/ui/perf-log.ts) land in tmp/ui-perf.log.
+const uiPerfLog: Plugin = {
+  name: "ui-perf-log",
+  apply: "serve",
+  configureServer(server) {
+    const file = new URL("./tmp/ui-perf.log", import.meta.url)
+    mkdirSync(new URL("./tmp/", import.meta.url), { recursive: true })
+    server.middlewares.use("/__ui-perf-log", (request, response) => {
+      let body = ""
+      request.on("data", chunk => { body += chunk })
+      request.on("end", () => {
+        appendFileSync(file, `${new Date().toISOString()} ${body}\n`)
+        response.statusCode = 204
+        response.end()
+      })
+    })
+  },
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), uiPerfLog],
   root: "src/renderer",
   base: "./",
   // The shared authoring package is browser-safe, but Babel/Prettier retain
