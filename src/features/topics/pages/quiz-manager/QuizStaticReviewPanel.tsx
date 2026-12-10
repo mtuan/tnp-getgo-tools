@@ -157,7 +157,8 @@ export function QuizStaticReviewPanel({
     if (autoOpenedDraftFor.current === key) return;
     autoOpenedDraftFor.current = key;
     const answer = normalizeOtherChoiceAnswer(record.answer);
-    if (record.aiResponse && (answer !== record.answer || record.reviewStages?.static === false))
+    // Only open edit mode when there is an actual pending change to save.
+    if (record.aiResponse && answer !== record.answer)
       setDraft({ ...structuredClone(record), answer });
   }, [record, aiRoute]);
   useEffect(() => {
