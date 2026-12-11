@@ -17,7 +17,7 @@ const outputSchema = {
       type: "object",
       additionalProperties: false,
       required: ["en", "vi"],
-      description: "Only for verdict fixed: complete English and Vietnamese explanations. Empty strings for other verdicts.",
+      description: "For verdicts correct and fixed: complete English and Vietnamese explanations in the required style. Empty strings for needs_review.",
       properties: { en: { type: "string" }, vi: { type: "string" } },
     },
   },
@@ -34,8 +34,9 @@ function storedCorrect(question: QuizQuestionRecord) {
 }
 
 /**
- * Checks a static question's stored answer and explanations and returns a verdict. Only a "fixed" verdict carries
- * new content; "correct" and "needs_review" return the stored answer unchanged (answerOnly), so nothing is rewritten.
+ * Checks a static question's stored answer and explanations and returns a verdict. "fixed" carries a corrected
+ * answer and explanations; "correct" keeps the stored answer and carries explanations rewritten in the house style;
+ * "needs_review" returns the stored answer unchanged (answerOnly), so nothing is rewritten.
  */
 export async function verifyStaticAnswer(provider: CliAiProvider, input: VerificationInput): Promise<StaticQuestionAnswerResult> {
   const response = await provider.generate({
@@ -59,17 +60,20 @@ export async function verifyStaticAnswer(provider: CliAiProvider, input: Verific
   if (verdict !== "correct" && verdict !== "fixed" && verdict !== "needs_review")
     throw new Error("AI returned no verification verdict.")
   const reason = typeof value.reason === "string" ? value.reason.trim() : ""
-  if (verdict !== "fixed") return {
-    verdict, aiResponse: reason || (verdict === "correct" ? "Verified: correct." : "Needs review."),
+  if (verdict === "needs_review") return {
+    verdict, aiResponse: reason || "Needs review.",
     answerOnly: true, ...storedCorrect(input.question), explanation: { en: "", vi: "" }, model: response.model,
   }
   const explanation = value.explanation
-  if (typeof value.correctChoice !== "string" || typeof value.correctValue !== "string"
-    || typeof explanation?.en !== "string" || typeof explanation.vi !== "string" || !explanation.en.trim() || !explanation.vi.trim())
+  if (typeof explanation?.en !== "string" || typeof explanation.vi !== "string" || !explanation.en.trim() || !explanation.vi.trim())
+    throw new Error(verdict === "fixed" ? "AI returned an incomplete answer fix." : "AI returned no restyled explanations.")
+  // A correct answer is never changed: only the explanations are rewritten in the house style.
+  const answer = verdict === "correct" ? storedCorrect(input.question) : value
+  if (typeof answer.correctChoice !== "string" || typeof answer.correctValue !== "string")
     throw new Error("AI returned an incomplete answer fix.")
   return {
     verdict, aiResponse: reason,
-    correctChoice: value.correctChoice.trim(), correctValue: value.correctValue.trim(),
+    correctChoice: answer.correctChoice.trim(), correctValue: answer.correctValue.trim(),
     explanation: { en: explanation.en.trim(), vi: explanation.vi.trim() }, model: response.model,
   }
 }

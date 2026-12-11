@@ -49,7 +49,7 @@ test("the verify-answer command returns a verdict and fixes only real errors", (
   assert.equal(command?.imageAction, undefined);
   assert.match(command?.instruction ?? "", /solve the question yourself/);
   assert.match(command?.instruction ?? "", /verdict "needs_review"/);
-  assert.match(command?.instruction ?? "", /Do not rewrite an explanation that is correct/);
+  assert.match(command?.instruction ?? "", /even when the stored explanations are correct/);
   assert.equal(dynamicConversationCommands.find(item => item.name === "/verify-answer"), command);
   assert.match(staticRevisionInstruction("/verify-answer check units"), /check units$/);
 });

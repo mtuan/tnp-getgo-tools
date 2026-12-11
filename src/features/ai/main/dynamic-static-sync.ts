@@ -33,6 +33,11 @@ function staticRecord(question: CompetitionQuestionV2): ContestQuizQuestionRecor
  * version reproduces the new Static question with its original parameters. The result is saved only when the
  * original parameters reproduce Static (content, answer and both explanations) and random samples still generate.
  */
+/** Explanation generator for a fixed (non-parameterized) dynamic question: returns the static explanation as is. */
+export function staticExplanationGenerator(explanation: { en?: string; vi?: string }) {
+  return `({}) => ({\n  en: ${JSON.stringify(explanation.en ?? "")},\n  vi: ${JSON.stringify(explanation.vi ?? "")},\n})`
+}
+
 export async function syncDynamicWithStatic(input: {
   root: string
   topicId: string
@@ -42,51 +47,77 @@ export async function syncDynamicWithStatic(input: {
   service: LocalAiService
   validatePreview: DynamicPreviewValidator
   imagePaths: string[]
+  /** True when the answer changed, not only the explanation. */
+  answerChanged?: boolean
 }): Promise<DynamicSyncOutcome> {
   const { root, topicId, quizId, questionId } = input
   const [question, quiz] = await withGroupedContentV3(root, () => Promise.all([
     loadContentV2Question(root, topicId, quizId, questionId), loadContentV2Quiz(root, topicId, quizId),
   ]))
-  if (question.type !== "competition-question" || !question.dynamic || !questionHasDynamicParams(question.dynamic))
-    return { status: "not-dynamic" }
+  if (question.type !== "competition-question" || !question.dynamic) return { status: "not-dynamic" }
   const dynamic = question.dynamic
   const record = { ...staticRecord(question), authoringMode: "advanced-dynamic", advancedDynamic: dynamic } as ContestQuizQuestionRecord
-  const fix = await input.service.fixDynamicQuestion({
-    originalQuestion: record,
-    currentCode: dynamic,
-    currentSummary: { parameterizedValues: [], explanation: "Existing generated question code.", assumptions: [], warnings: [], confidence: 1 },
-    context: {
-      contestId: topicId, quizId, title: input.quizTitle, questionId,
-      ...(quiz.type === "competition-paper" ? { supportedLanguages: quiz.supportedLanguages } : {}),
-      quizSharedCode: quiz.sharedCode ?? "",
-      dynamicCodeConversation: true,
-      dynamicConversationInstruction: matchStaticQuestionCommand.instruction,
-      imagePaths: input.imagePaths,
-    },
-    instructions: matchStaticQuestionCommand.name,
-    provider: "cli",
-  })
-  if (fix.changes.some(change => !editableFields.has(change.field)))
-    return { status: "failed", message: "The AI tried to change the dynamic parameters, so the dynamic version was not updated." }
-  const candidate = { ...dynamic, ...Object.fromEntries(fix.changes.map(change => [change.field, change.source])) }
-  const previewRecord = { ...record, answer: normalizeOtherChoiceAnswer(record.answer), advancedDynamic: candidate } as ContestQuizQuestionRecord
+  // A fixed template without parameters only needs the static explanation copied in; no AI call is needed.
+  const fixedTemplate = !questionHasDynamicParams(dynamic) && !input.answerChanged && !question.explanation?.images?.length
   const sharedCode = quiz.sharedCode ?? ""
-  // The first check runs original parameters against Static content and answer plus random samples; the second
-  // compares the generated explanation with the static explanation.
-  const content = await input.validatePreview({ record: previewRecord, quizSharedCode: sharedCode })
-  const explanation = content.status === "passed"
-    ? await input.validatePreview({ record: previewRecord, quizSharedCode: sharedCode, matchStaticExplanation: true })
-    : content
-  if (content.status === "error" || explanation.status === "error") {
-    const diagnostics = (content.status === "error" ? content.diagnostics : explanation.status === "error" ? explanation.diagnostics : [])
-    return { status: "failed", message: `${fix.changes.length ? "The AI update" : "The dynamic version"} does not reproduce Static: ${diagnostics.join(" ").slice(0, 300)}` }
+  const check = async (candidate: typeof dynamic) => {
+    const previewRecord = { ...record, answer: normalizeOtherChoiceAnswer(record.answer), advancedDynamic: candidate } as ContestQuizQuestionRecord
+    // Original parameters must reproduce Static content and answer, random samples must generate, and the generated
+    // explanation must equal the static one.
+    const content = await input.validatePreview({ record: previewRecord, quizSharedCode: sharedCode })
+    if (content.status === "error") return content.diagnostics
+    const explanation = await input.validatePreview({ record: previewRecord, quizSharedCode: sharedCode, matchStaticExplanation: true })
+    return explanation.status === "error" ? explanation.diagnostics : []
   }
-  if (!fix.changes.length) return { status: "already-matches" }
+  if (fixedTemplate) {
+    const candidate = { ...dynamic, explanationGeneratorTs: staticExplanationGenerator(question.explanation ?? {}) }
+    const diagnostics = await check(candidate)
+    if (diagnostics.length) return { status: "failed", message: `The copied explanation does not reproduce Static: ${diagnostics.join(" ").slice(0, 600)}` }
+    return save(candidate, "Copied the static explanation into the fixed dynamic version.")
+  }
+  // The AI writes code without running it, so exact text often misses by a character, a line break or indentation.
+  // Each failed attempt goes back to the AI with the exact expected and generated text, up to three attempts.
+  let current = dynamic
+  let diagnostics: string[] = []
+  let changed = false
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const fix = await input.service.fixDynamicQuestion({
+      originalQuestion: record,
+      currentCode: current,
+      currentSummary: { parameterizedValues: [], explanation: "Existing generated question code.", assumptions: [], warnings: [], confidence: 1 },
+      context: {
+        contestId: topicId, quizId, title: input.quizTitle, questionId,
+        ...(quiz.type === "competition-paper" ? { supportedLanguages: quiz.supportedLanguages } : {}),
+        quizSharedCode: sharedCode,
+        dynamicCodeConversation: true,
+        dynamicConversationInstruction: matchStaticQuestionCommand.instruction,
+        imagePaths: input.imagePaths,
+        ...(diagnostics.length ? { previousAttemptValidationFailures: diagnostics } : {}),
+      },
+      instructions: diagnostics.length
+        ? `${matchStaticQuestionCommand.name}\nThe current code was run with the original parameters and did not reproduce Static. Fix every difference listed in context.previousAttemptValidationFailures so the output equals Static character for character, including line breaks, blank lines, list markers, spaces and symbols.`
+        : matchStaticQuestionCommand.name,
+      provider: "cli",
+    })
+    if (fix.changes.some(change => !editableFields.has(change.field)))
+      return { status: "failed", message: "The AI tried to change the dynamic parameters, so the dynamic version was not updated." }
+    if (fix.changes.length) changed = true
+    current = { ...current, ...Object.fromEntries(fix.changes.map(change => [change.field, change.source])) }
+    diagnostics = await check(current)
+    if (!diagnostics.length) break
+    if (!fix.changes.length && attempt > 0) break
+  }
+  if (diagnostics.length)
+    return { status: "failed", message: `After 3 AI attempts the dynamic version still does not reproduce Static: ${diagnostics.join(" ").slice(0, 600)}` }
+  if (!changed) return { status: "already-matches" }
+  return save(current, "Dynamic code updated by /match-static.")
+
+  async function save(candidate: typeof dynamic, message: string): Promise<DynamicSyncOutcome> {
   const compiledJs = await compileDynamicQuestion({ ...record, advancedDynamic: candidate })
   return withGroupedContentV3(root, async () => {
     const latest = await loadContentV2Question(root, topicId, quizId, questionId)
     if (latest.type !== "competition-question" || !contentValuesEqual(latest.dynamic, dynamic)
-      || !contentValuesEqual(latest.answer, question.answer) || !contentValuesEqual(latest.explanation, question.explanation))
+      || !contentValuesEqual(latest.answer, (question as CompetitionQuestionV2).answer) || !contentValuesEqual(latest.explanation, (question as CompetitionQuestionV2).explanation))
       return { status: "failed" as const, message: "The question was edited while its dynamic version was being updated, so the update was not saved." }
     const topic = await loadContentV2Topic(root, topicId)
     await saveContentV2Question(root, topic, quiz, {
@@ -95,6 +126,7 @@ export async function syncDynamicWithStatic(input: {
       dynamicValidation: { status: "passed" },
       reviewStages: { static: false, dynamic: false },
     })
-    return { status: "updated" as const, message: fix.explanation.replace(/\s+/g, " ").slice(0, 300) }
+    return { status: "updated" as const, message }
   })
+  }
 }

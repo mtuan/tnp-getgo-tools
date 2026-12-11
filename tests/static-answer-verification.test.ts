@@ -14,13 +14,16 @@ function provider(output: unknown, seen: { payload?: Record<string, unknown> } =
   return { generate: async (request: { payload: Record<string, unknown> }) => { seen.payload = request.payload; return { output, model: "test" }; } } as unknown as CliAiProvider;
 }
 
-test("verification sends the stored explanations and leaves a correct question unchanged", async () => {
+test("verification sends the stored explanations and restyles a correct question without changing its answer", async () => {
   const seen: { payload?: Record<string, unknown> } = {};
-  const result = await verifyStaticAnswer(provider({ verdict: "correct", reason: "4", correctChoice: "", correctValue: "", explanation: { en: "", vi: "" } }, seen), { question });
+  const result = await verifyStaticAnswer(provider({ verdict: "correct", reason: "4", correctChoice: "B", correctValue: "5",
+    explanation: { en: "- 2 + 2 = 4\n\nThe answer is A.", vi: "- 2 + 2 = 4\n\nĐáp án là A." } }, seen), { question });
   assert.deepEqual((seen.payload?.question as { explanation: unknown }).explanation, question.explanation);
   assert.equal(result.verdict, "correct");
-  assert.equal(result.answerOnly, true);
+  assert.equal(result.answerOnly, undefined);
   assert.equal(result.correctChoice, "A");
+  assert.match(result.explanation.vi, /Đáp án là A/);
+  await assert.rejects(verifyStaticAnswer(provider({ verdict: "correct", reason: "4", correctChoice: "", correctValue: "", explanation: { en: "", vi: "" } }), { question }));
 });
 
 test("needs review keeps the stored answer and a fix needs complete explanations", async () => {
