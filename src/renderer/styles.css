@@ -1,3 +1,10 @@
+/* Bundled symbol fonts (subsets, see src/renderer/fonts/symbols/README.md). Every symbol the editor
+   offers comes from these, so quiz text draws the same on every platform. */
+@font-face { font-family: "Noto Sans Symbols"; src: url("./fonts/symbols/NotoSansSymbols-Regular.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Noto Sans Symbols 2"; src: url("./fonts/symbols/NotoSansSymbols2-Regular.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Noto Sans Math"; src: url("./fonts/symbols/NotoSansMath-Regular.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "GetGo Noto Sans Symbols"; src: url("./fonts/symbols/NotoSans-Regular.woff2") format("woff2"); font-display: swap; }
+
 :root {
   --line: #e2e8f0;
   --muted: #64748b;
@@ -16,6 +23,10 @@
     -apple-system,
     BlinkMacSystemFont,
     "Segoe UI",
+    "Noto Sans Symbols",
+    "Noto Sans Symbols 2",
+    "Noto Sans Math",
+    "GetGo Noto Sans Symbols",
     sans-serif;
   color: #18251f;
   background: #f3f5f1;

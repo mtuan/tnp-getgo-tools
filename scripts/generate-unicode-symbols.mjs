@@ -1,5 +1,14 @@
 import { execFileSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
+
+// Only offer symbols that the bundled fonts draw (see scripts/build-symbol-fonts.py), so quiz text
+// looks the same on every platform that bundles src/renderer/fonts/symbols.
+const coverage = JSON.parse(readFileSync(new URL('../src/renderer/fonts/symbols/coverage.json', import.meta.url), 'utf8'));
+const covered = coverage.fonts.flatMap(font => font.ranges);
+const isCovered = symbol => {
+  const codepoint = symbol.codePointAt(0);
+  return codepoint < 0x80 || covered.some(([start, end]) => codepoint >= start && codepoint <= end);
+};
 
 // Use the platform Unicode database, including official searchable names.
 const data = execFileSync('python3', ['-c', `
@@ -12,5 +21,8 @@ for cp in range(0x110000):
  result.append([c,name.lower(),category])
 print(json.dumps({'unicodeVersion':u.unidata_version,'symbols':result},ensure_ascii=False,separators=(',',':')))
 `], { encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 });
-writeFileSync(new URL('../src/shared/ui/unicode-symbols.generated.json', import.meta.url), data);
-console.log(`Generated ${JSON.parse(data).symbols.length} named Unicode symbols`);
+const catalog = JSON.parse(data);
+catalog.symbols = catalog.symbols.filter(([symbol]) => isCovered(symbol));
+const output = JSON.stringify(catalog);
+writeFileSync(new URL('../src/shared/ui/unicode-symbols.generated.json', import.meta.url), output);
+console.log(`Generated ${catalog.symbols.length} named Unicode symbols covered by the bundled fonts`);
