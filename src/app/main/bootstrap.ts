@@ -406,7 +406,8 @@ app.whenReady().then(async () => {
     cliProvider: async () => (await settings.read()).aiCliProvider,
   });
   const localAi = new LocalAiService(aiConfiguration());
-  const aiMigrationJobs = new AiMigrationJobManager(app.getPath("userData"), aiConfiguration(), repositoryRoot);
+  const aiMigrationJobs = new AiMigrationJobManager(app.getPath("userData"), aiConfiguration(), repositoryRoot,
+    createDynamicPreviewValidator(ipcMain, () => mainWindow?.webContents));
   const dynamicQuestionAiJobs = new DynamicQuestionAiJobManager(app.getPath("userData"), aiConfiguration(),
     repositoryRoot, createDynamicPreviewValidator(ipcMain, () => mainWindow?.webContents));
   const publishJobs = new PublishJobManager(app.getPath("userData"));

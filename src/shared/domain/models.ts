@@ -307,7 +307,7 @@ export interface QuestionRecordBase extends Record<string, unknown> {
 }
 
 export type DynamicValidationResult = { status: "passed" } | { status: "error"; diagnostics: string[] };
-export type DynamicValidationInput = { record: ContestQuizQuestionRecord; quizSharedCode: string };
+export type DynamicValidationInput = { record: ContestQuizQuestionRecord; quizSharedCode: string; matchStaticExplanation?: boolean };
 export interface ContestQuizQuestionRecord extends QuestionRecordBase {
   dynamicValidation?: DynamicValidationResult;
   type?: "question";
@@ -688,6 +688,8 @@ export interface AiMigrationJobsSnapshot {
 
 export type DynamicQuestionAiJobOperation = "generate" | "regenerate" | "fix" | "answer" | "revise-static" | "pdf-create" | "pdf-reimport" | "content-v3-migration";
 export interface StaticQuestionAnswerResult {
+  /** Answer verification only: correct and needs_review results leave the stored answer and explanations unchanged. */
+  verdict?: "correct" | "fixed" | "needs_review";
   answerOnly?: true;
   aiResponse?: string;
   availableImages?: string[];

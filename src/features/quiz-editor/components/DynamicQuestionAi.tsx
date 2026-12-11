@@ -417,7 +417,7 @@ export function DynamicQuestionAi({
   ) {
     const result = job.result as DynamicQuestionFixResult;
     const commandName = findDynamicConversationCommand(job.input.instructions)?.name;
-    const explanationOnly = commandName === "/fix-solution";
+    const explanationOnly = commandName === "/update-explanation";
     const questionPresentationOnly = commandName === "/fix-mismatch";
     const answerVerificationOnly = commandName === "/verify-answer";
     const history = Array.isArray(previous.aiFixHistory) ? previous.aiFixHistory : [];
@@ -433,7 +433,7 @@ export function DynamicQuestionAi({
         await formatSource(change.field, change.source),
       ])));
       if (version !== requestVersion.current) return;
-      if (explanationOnly && result.changes.some(({ field }) => field !== "explanationGeneratorTs"))
+      if (explanationOnly && (result.staticQuestionChanges?.length || result.changes.some(({ field }) => field !== "explanationGeneratorTs")))
         throw new Error(editorCopy.aiDynamicExplanationContentChanged);
       if (questionPresentationOnly && (result.changes.some(({ field }) => field !== "questionGeneratorTs")
         || result.staticQuestionChanges?.length))
@@ -457,7 +457,7 @@ export function DynamicQuestionAi({
           processingTimeMs: Date.now() - startedAt,
         }],
       }, "pending");
-      draft = await formatQuestionCode(candidate) as ContestQuizQuestionRecord;
+      draft = explanationOnly ? candidate : await formatQuestionCode(candidate) as ContestQuizQuestionRecord;
     } catch (cause) {
       if (explanationOnly && version === requestVersion.current) {
         await window.getgo.resolveDynamicQuestionAiJobDraft(job.id, "discarded");

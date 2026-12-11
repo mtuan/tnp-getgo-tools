@@ -5,10 +5,10 @@ import { dynamicConversationCommands, findDynamicConversationCommand } from "../
 
 test("dynamic AI exposes the supported commands", () => {
   assert.deepEqual(dynamicConversationCommands.map(command => command.name), [
-    "/fix-static", "/verify-answer", "/fix-mismatch", "/match-static", "/fix-solution", "/generate", "/latex", "/refer",
+    "/fix-static", "/verify-answer", "/fix-mismatch", "/match-static", "/update-explanation", "/generate", "/latex", "/refer",
   ]);
   for (const removed of [
-    "/update-explanation", "/regenerate-from-static", "/use-reviewed-reference",
+    "/regenerate-from-static", "/use-reviewed-reference",
     "/match-static-content", "/dynamic-options", "/reset", "/verify", "/ok",
   ]) assert.equal(findDynamicConversationCommand(removed), undefined);
   assert.equal(findDynamicConversationCommand("/generate")?.regenerate, true);
@@ -105,11 +105,11 @@ test("reviewed reference command reuses calculations while preserving static out
 
 test("update explanation command changes only the explanation generator", () => {
   const command = findDynamicConversationCommand("/fix-solution show the calculation more clearly");
-  assert.equal(command?.name, "/fix-solution");
+  assert.equal(command?.name, "/update-explanation");
   assert.match(command?.instruction ?? "", /Edit only explanationGeneratorTs/);
   assert.match(command?.instruction ?? "", /questionGeneratorTs[\s\S]*already correct and immutable/);
   assert.match(command?.instruction ?? "", /Do not return changes for any other code field/);
-  assert.match(command?.instruction ?? "", /every possible variant/);
+  assert.match(command?.instruction ?? "", /Original parameters must reproduce its exact wording/);
 });
 
 test("latex command converts only reproducible dynamic notation", () => {

@@ -4,7 +4,7 @@ import { reviewedQuestionReferences } from "./reviewed-question-references.js";
 import { completeAiImageDimensions, completeAiSiblingChoiceDimensions, questionImageFilenames } from "../domain/ai-image-dimensions.js";
 import { setStaticAnswer } from "../domain/set-static-answer.js";
 import { validateDynamicProposalSource } from "../domain/dynamic-proposal-source-validation.js";
-import { findConversationCommand, staticRevisionInstruction } from "../domain/conversation-commands.js";
+import { findConversationCommand, findDynamicConversationCommand, staticRevisionInstruction } from "../domain/conversation-commands.js";
 import { createHash, randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
@@ -405,7 +405,7 @@ export class DynamicQuestionAiJobManager {
               sourcePdf: await resolveQuizSourcePdfPath(await this.repositoryRoot!(), input.manifestPath).catch(() => undefined),
               assetWorkflow: "Follow the latest request as a conversation. Answer questions directly in aiResponse; only propose changes when requested. You may inspect the PDF and extraction manifest and create needed image assets in this quiz's assets/ and source-extract/ directories. Render actual PDF artwork using the extraction scripts; do not invent images or placeholders. Register derived assets in source-extract/derived-assets.json with source IDs, page, pixel dimensions, PDF display dimensions at 96/72 scale, and SHA-256. Return real Markdown ![label](asset:filename.png) in mixed text choices. Preserve question JSON files; return changes through the result schema. Do not ask the user to extract assets for you. Preserve existing fields when answering a conversational question.",
             } : {}) },
-            imagePaths: await this.resolveQuestionImages(answerInput, Boolean(command?.imageAction)),
+            imagePaths: await this.resolveQuestionImages(answerInput, Boolean(command?.imageAction), Boolean(command?.questionDataOnly)),
             comment: input.operation === "answer" ? input.instructions : undefined,
             revisionInstruction: input.operation === "revise-static"
               ? input.regenerateStatic
@@ -455,6 +455,12 @@ export class DynamicQuestionAiJobManager {
             throw new Error(`Generated dynamic question failed source validation after one repair attempt: ${retryDiagnostics.join(" ")}`);
           }
         }
+      }
+      const explanationOnly = input.operation === "fix" && findDynamicConversationCommand(input.instructions)?.name === "/update-explanation";
+      if (explanationOnly && job.result) {
+        const result = job.result as DynamicQuestionFixResult;
+        if (result.staticQuestionChanges?.length || result.changes.some(({ field }) => field !== "explanationGeneratorTs"))
+          throw new Error("/update-explanation may only change explanationGeneratorTs.");
       }
       const candidateDynamic = job.result
         ? validationDynamicSource(input, job.result as DynamicQuestionFixResult | DynamicQuestionProposalResult)
@@ -518,6 +524,7 @@ export class DynamicQuestionAiJobManager {
             authoringMode: "advanced-dynamic",
             advancedDynamic: candidateDynamic,
           } as ContestQuizQuestionRecord,
+          matchStaticExplanation: explanationOnly,
           quizSharedCode: typeof input.context.quizSharedCode === "string"
             ? input.context.quizSharedCode
             : "",
@@ -562,7 +569,8 @@ export class DynamicQuestionAiJobManager {
     }
   }
 
-  private async resolveQuestionImages(input: DynamicQuestionAiJobInput, repairingArtwork = false): Promise<string[]> {
+  /** includeInline attaches images placed inside the wording and mixed text choices too, as answer verification needs every image. */
+  private async resolveQuestionImages(input: DynamicQuestionAiJobInput, repairingArtwork = false, includeInline = repairingArtwork): Promise<string[]> {
     if (!input.manifestPath) return [];
     const references = Array.isArray(input.question.image_datas)
       ? input.question.image_datas.filter((value): value is string => typeof value === "string" && value.startsWith("asset:"))
@@ -571,10 +579,10 @@ export class DynamicQuestionAiJobManager {
       const answer = input.question.answer as { choices?: Record<string, unknown> } | undefined;
       for (const value of Object.values(answer?.choices ?? {})) {
         if (typeof value === "string" && value.startsWith("asset:")) references.push(value);
-        else if (repairingArtwork && typeof value === "string") references.push(...inlineImageAssetReferences(value));
+        else if (includeInline && typeof value === "string") references.push(...inlineImageAssetReferences(value));
       }
     }
-    if (repairingArtwork) for (const wording of [input.question.text_en, input.question.text_vn]) {
+    if (includeInline) for (const wording of [input.question.text_en, input.question.text_vn]) {
       if (typeof wording === "string") references.push(...inlineImageAssetReferences(wording));
     }
     let quizDirectory = path.dirname(input.manifestPath);

@@ -84,7 +84,7 @@ export function registerBackgroundJobsIpc(
       return {
         id: job.id, kind: "ai-migrate" as const,
         name: `Verify answers · ${job.quizTitle}`,
-        description: `${job.processed}/${job.total} quizzes · ${counts.checked} checked · ${counts.verified} correct · ${counts.fixed} fixed · ${counts.failed} failed`
+        description: `${job.processed}/${job.total} quizzes · ${counts.checked} checked · ${counts.verified} correct · ${counts.fixed} fixed · ${counts.needsReview} need review · ${counts.dynamicUpdated} dynamic updated · ${counts.failed} failed`
           + (settings.scope === "images" ? " · image questions only" : ""),
         status: job.status, completed: job.processed, total: job.total,
         progressLabel: job.currentQuestion ?? `${job.processed}/${job.total}`,

@@ -661,7 +661,7 @@ test("dynamic question AI inputs do not take focus automatically", () => {
 
 test("explanation-only AI changes reject edits to other generator fields", () => {
   const source = readFileSync(new URL("../src/features/quiz-editor/components/DynamicQuestionAi.tsx", import.meta.url), "utf8");
-  assert.match(source, /commandName === "\/fix-solution"/);
+  assert.match(source, /commandName === "\/update-explanation"/);
   assert.match(source, /field !== "explanationGeneratorTs"/);
   assert.match(source, /aiDynamicExplanationContentChanged/);
 });

@@ -18,6 +18,8 @@ import { createJobTask, finishJobTask, startJobTask } from "../../jobs/main/job-
 import { storedAiQuestionTasks } from "./ai-question-job-report.js"
 import type { AiMigrationRuntime } from "./ai-migration-runner.js"
 import { isAiServiceUnavailableError } from "./ai-service-availability.js"
+import type { DynamicPreviewValidator } from "./dynamic-preview-validation.js"
+import { syncDynamicWithStatic } from "./dynamic-static-sync.js"
 
 /** Which questions a folder answer check covers. */
 export type AnswerVerificationScope = "all" | "images"
@@ -34,7 +36,7 @@ export interface AnswerVerificationRequest {
   quizzes: AnswerVerificationTarget[]
 }
 
-export interface AnswerVerificationCounts { checked: number; verified: number; fixed: number; failed: number; skipped: number }
+export interface AnswerVerificationCounts { checked: number; verified: number; fixed: number; needsReview: number; dynamicUpdated: number; failed: number; skipped: number }
 
 const idPattern = /^[a-z][a-z0-9_-]*$/
 
@@ -58,11 +60,23 @@ export function answerVerificationTaskId(target: Pick<AnswerVerificationTarget, 
   return `verify-${target.topicId}-${target.quizId}`
 }
 
+/**
+ * Opens the quiz's questions from a finished task on the job page. V3 routes name the topic by its folder path
+ * under content-v3 (such as IKMC/ikmc-main-benjamin), not by its ID.
+ */
+export async function answerVerificationQuizRoute(root: string, target: Pick<AnswerVerificationTarget, "topicId" | "quizId">) {
+  const relative = await withGroupedContentV3(root, async () =>
+    path.relative(path.join(root, "content-v3"), contentTopicDirectory(root, target.topicId)))
+  const segments = relative.split(path.sep).filter(Boolean)
+  if (segments[0] === "topics") segments.shift()
+  return `/v2/topics/content-v3/${segments.map(encodeURIComponent).join("/")}/quizzes/${encodeURIComponent(target.quizId)}?tab=questions`
+}
+
 export function answerVerificationContext(request: AnswerVerificationRequest): Record<string, unknown> {
   return {
     verifyAnswers: { title: request.title, route: request.route, provider: request.provider, scope: request.scope },
     verifyTargets: request.quizzes,
-    verifyCounts: { checked: 0, verified: 0, fixed: 0, failed: 0, skipped: 0 } satisfies AnswerVerificationCounts,
+    verifyCounts: { checked: 0, verified: 0, fixed: 0, needsReview: 0, dynamicUpdated: 0, failed: 0, skipped: 0 } satisfies AnswerVerificationCounts,
     verifyDone: [],
     jobTasks: request.quizzes.map(quiz => createJobTask(answerVerificationTaskId(quiz), quiz.title)),
   }
@@ -75,7 +89,7 @@ export function storedAnswerVerificationRequest(job: AiMigrationJob): AnswerVeri
 
 export function answerVerificationCounts(job: AiMigrationJob): AnswerVerificationCounts {
   const stored = (job.context.verifyCounts ?? {}) as Partial<AnswerVerificationCounts>
-  const counts = { checked: 0, verified: 0, fixed: 0, failed: 0, skipped: 0 }
+  const counts = { checked: 0, verified: 0, fixed: 0, needsReview: 0, dynamicUpdated: 0, failed: 0, skipped: 0 }
   for (const key of Object.keys(counts) as Array<keyof AnswerVerificationCounts>)
     counts[key] = Number(stored[key]) || 0
   job.context.verifyCounts = counts
@@ -105,6 +119,7 @@ function questionRecord(question: CompetitionQuestionV2): QuizQuestionRecord {
     image_datas: question.assets,
     answer: question.answer,
     explanation: question.explanation,
+    ...(question.solutions === undefined ? {} : { solutions: question.solutions }),
     ...(question.aiInstruction ? { aiInstruction: question.aiInstruction } : {}),
   } as QuizQuestionRecord
 }
@@ -150,13 +165,14 @@ async function questionImagePaths(root: string, target: AnswerVerificationTarget
   return [...new Set(resolved)]
 }
 
-type QuestionOutcome = { status: "verified" | "fixed" | "skipped" | "failed" | "cancelled"; message?: string }
+type QuestionOutcome = { status: "verified" | "fixed" | "needs_review" | "skipped" | "failed" | "cancelled"; message?: string; dynamic?: string }
 
 async function verifyQuestion(
   root: string,
   target: AnswerVerificationTarget,
   questionId: string,
   runtime: AiMigrationRuntime,
+  validatePreview?: DynamicPreviewValidator,
 ): Promise<QuestionOutcome> {
   const before = await withGroupedContentV3(root, () => loadContentV2Question(root, target.topicId, target.quizId, questionId))
   if (!isCheckable(before)) return { status: "skipped" }
@@ -177,6 +193,16 @@ async function verifyQuestion(
       },
     })
     if (runtime.cancelled) return { status: "cancelled" }
+    const note = result.aiResponse?.replace(/\s+/g, " ").slice(0, 400)
+    if (result.verdict === "correct") return { status: "verified" }
+    if (result.verdict === "needs_review") return await withGroupedContentV3(root, async () => {
+      const latest = await loadContentV2Question(root, target.topicId, target.quizId, questionId)
+      if (!isCheckable(latest)) return { status: "skipped" as const, message: "The question changed while it was being checked." }
+      const [topic, quiz] = await Promise.all([loadContentV2Topic(root, target.topicId), loadContentV2Quiz(root, target.topicId, target.quizId)])
+      // Content stays as it is; both reviews are reopened so a person goes through the question again.
+      await saveContentV2Question(root, topic, quiz, { ...latest, reviewStages: { static: false, dynamic: false } })
+      return { status: "needs_review" as const, message: note }
+    })
     const checked = applyAiAnswer(record as ContestQuizQuestionRecord, result)
     const proposed: CompetitionQuestionV2 = {
       ...before,
@@ -184,19 +210,45 @@ async function verifyQuestion(
       explanation: checked.explanation as CompetitionQuestionV2["explanation"],
     }
     if (contentValuesEqual(staticReviewSnapshot(before), staticReviewSnapshot(proposed))) return { status: "verified" }
-    return await withGroupedContentV3(root, async () => {
+    const saved = await withGroupedContentV3(root, async () => {
       const latest = await loadContentV2Question(root, target.topicId, target.quizId, questionId)
       if (!isCheckable(latest) || !contentValuesEqual(staticReviewSnapshot(before), staticReviewSnapshot(latest)))
         return { status: "skipped" as const, message: "The question was edited while it was being checked, so the fix was not saved." }
       const [topic, quiz] = await Promise.all([loadContentV2Topic(root, target.topicId), loadContentV2Quiz(root, target.topicId, target.quizId)])
-      // Saving records a static review history entry and marks the static review as pending.
-      await saveContentV2Question(root, topic, quiz, { ...latest, answer: proposed.answer, explanation: proposed.explanation })
-      return { status: "fixed" as const, message: result.aiResponse?.replace(/\s+/g, " ").slice(0, 400) }
+      // Saving records a static review history entry. A changed static question needs both reviews again,
+      // because the dynamic version is checked against it.
+      await saveContentV2Question(root, topic, quiz, {
+        ...latest, answer: proposed.answer, explanation: proposed.explanation,
+        reviewStages: { static: false, dynamic: false },
+      })
+      return { status: "fixed" as const, message: note }
     })
+    if (saved.status !== "fixed" || runtime.cancelled) return saved
+    // A truly dynamic version must follow the fixed static answer and explanation.
+    const sync = validatePreview
+      ? await syncDynamicWithStatic({ root, topicId: target.topicId, quizId: target.quizId, quizTitle: target.title,
+          questionId, service: runtime.service, validatePreview, imagePaths })
+          .catch(cause => runtime.cancelled ? { status: "not-dynamic" as const } : isAiServiceUnavailableError(cause) ? Promise.reject(cause)
+            : { status: "failed" as const, message: cause instanceof Error ? cause.message : String(cause) })
+      : { status: "failed" as const, message: "Dynamic preview validation is unavailable." }
+    const dynamicNote = sync.status === "updated" ? " Dynamic version updated to match."
+      : sync.status === "already-matches" ? " Dynamic version already matches."
+      : sync.status === "failed" ? ` Dynamic version not updated (left unreviewed): ${sync.message}` : ""
+    return { ...saved, message: `${saved.message ?? ""}${dynamicNote}`.trim(), dynamic: sync.status }
   } catch (cause) {
     if (runtime.cancelled) return { status: "cancelled" }
     if (isAiServiceUnavailableError(cause)) throw cause
     return { status: "failed", message: cause instanceof Error ? cause.message : String(cause) }
+  }
+}
+
+/** Points every finished quiz task's Open button at the quiz, also for jobs that finished before routes existed. */
+export async function refreshAnswerVerificationRoutes(job: AiMigrationJob, root: string) {
+  const tasks = storedAiQuestionTasks(job)
+  for (const target of storedAnswerVerificationRequest(job).quizzes) {
+    const task = tasks.find(item => item.id === answerVerificationTaskId(target))
+    if (task && ["completed", "failed"].includes(task.status))
+      task.resultRoute = await answerVerificationQuizRoute(root, target).catch(() => task.resultRoute)
   }
 }
 
@@ -211,11 +263,13 @@ export async function runAnswerVerification(
   runtime: AiMigrationRuntime,
   root: string,
   persist: () => Promise<void>,
+  validatePreview?: DynamicPreviewValidator,
 ) {
   const request = storedAnswerVerificationRequest(job)
   const counts = answerVerificationCounts(job)
   const done = new Set(Array.isArray(job.context.verifyDone) ? job.context.verifyDone.map(String) : [])
   const tasks = storedAiQuestionTasks(job)
+  await refreshAnswerVerificationRoutes(job, root)
   for (const target of request.quizzes) {
     await waitWhilePaused(runtime)
     if (runtime.cancelled) return
@@ -238,8 +292,8 @@ export async function runAnswerVerification(
       && (request.scope === "all" || questionHasImages(questionRecord(question))))
     task.total = selected.length
     task.completed = selected.filter(question => done.has(`${target.topicId}/${target.quizId}/${question.id}`)).length
-    const details = task.details.filter(detail => !/^\d+ verified · \d+ fixed/.test(detail))
-    const tally = { verified: 0, fixed: 0, failed: 0 }
+    const details = task.details.filter(detail => !/^\d+ (?:verified|correct) · \d+ fixed/.test(detail))
+    const tally = { verified: 0, fixed: 0, needsReview: 0, failed: 0 }
     for (const question of selected) {
       const key = `${target.topicId}/${target.quizId}/${question.id}`
       if (done.has(key)) continue
@@ -247,11 +301,13 @@ export async function runAnswerVerification(
       if (runtime.cancelled) return
       job.currentQuestion = `${target.title} · ${question.id}`
       await persist()
-      const outcome = await verifyQuestion(root, target, question.id, runtime)
+      const outcome = await verifyQuestion(root, target, question.id, runtime, validatePreview)
       if (outcome.status === "cancelled") return
       counts.checked += 1
       if (outcome.status === "verified") { counts.verified += 1; tally.verified += 1 }
+      if (outcome.dynamic === "updated") counts.dynamicUpdated += 1
       if (outcome.status === "fixed") { counts.fixed += 1; tally.fixed += 1; details.push(`${question.id} fixed${outcome.message ? `: ${outcome.message}` : "."}`) }
+      if (outcome.status === "needs_review") { counts.needsReview += 1; tally.needsReview += 1; details.push(`${question.id} needs review${outcome.message ? `: ${outcome.message}` : "."}`) }
       if (outcome.status === "skipped") { counts.skipped += 1; if (outcome.message) details.push(`${question.id} skipped: ${outcome.message}`) }
       if (outcome.status === "failed") {
         counts.failed += 1; tally.failed += 1
@@ -265,8 +321,9 @@ export async function runAnswerVerification(
       await persist()
     }
     const failed = details.some(detail => / failed: /.test(detail))
+    task.resultRoute = await answerVerificationQuizRoute(root, target).catch(() => undefined)
     finishJobTask(task, failed ? "failed" : "completed", [
-      selected.length ? `${tally.verified} verified · ${tally.fixed} fixed · ${tally.failed} failed` : "No questions to check.",
+      selected.length ? `${tally.verified} correct · ${tally.fixed} fixed · ${tally.needsReview} need review · ${tally.failed} failed` : "No questions to check.",
       ...details,
     ])
     await persist()

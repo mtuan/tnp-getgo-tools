@@ -39,8 +39,8 @@ function sanitizeValue(value: unknown, imageContext = false): unknown {
  * Asset references are preserved, but image bytes and embedded payloads are
  * always replaced before the request crosses the provider boundary.
  */
-export function sanitizeQuestionForAi(question: Record<string, unknown>): Record<string, unknown> {
-  const allowedFields = ["question_no", "category", "text_en", "text_vn", "image_datas", "answer"]
+export function sanitizeQuestionForAi(question: Record<string, unknown>, includeExplanation = false): Record<string, unknown> {
+  const allowedFields = ["question_no", "category", "text_en", "text_vn", "image_datas", "answer", ...(includeExplanation ? ["explanation"] : [])]
   return Object.fromEntries(allowedFields
     .filter(key => question[key] !== undefined)
     .map(key => [key, sanitizeValue(question[key], key === "image_datas")]))

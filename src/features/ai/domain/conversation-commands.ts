@@ -28,13 +28,28 @@ export const fixStaticQuestionCommand: ConversationCommand = {
   instruction: "Repair the static question according to the user's text after this command. Treat the complete static record as one coherent question: English and Vietnamese wording, body images, every choice, the correct choice or free-response value, unit, and both explanations must describe and solve the same final problem. Re-solve the final revised question before returning it. If any problem content changes—including wording, images, choices, answer values, answer type, unit, or correct key—return one complete set patch at /answer rather than nested answer patches, plus non-empty set patches for every supported explanation locale. Re-evaluate every choice and dependent value even when the correct letter remains unchanged. When wording changes, return complete set patches for every supported wording locale as well. Never preserve an explanation or distractor merely because its path was not named by the user; preserve it only after confirming it remains correct for the final revised problem. Return a complete internally consistent revision while leaving unrelated metadata and valid artwork unchanged. Do not modify the dynamic generator unless the user explicitly requests dynamic changes too.",
 };
 
+/** The rules that decide between leaving a question alone, fixing it, and asking a person to look at it. */
+export const staticAnswerVerificationRules = [
+  "First solve the question yourself from its English and Vietnamese wording, every attached image, the choices, the answer type and the unit, without trusting the stored answer or explanations. Then compare your solution with the stored answer and both stored explanations.",
+  "Return verdict \"correct\" when the stored answer is right and both explanations are correct. Do not rewrite an explanation that is correct just to change its length, style, wording, formatting or level of detail.",
+  "Return verdict \"fixed\" only for one of these problems: the stored answer (choice key, value or unit) is wrong or missing; an explanation is missing or empty; an explanation has a calculation or logic error; an explanation reaches a different answer than the correct one; an explanation skips a step a learner needs to follow the reasoning; or the English and Vietnamese explanations do not describe the same reasoning or reach different answers. For \"fixed\", return the correct answer and complete English and Vietnamese explanations that both derive it, keeping any correct parts of the stored explanations.",
+  "Return verdict \"needs_review\" when a person must decide: the wording is ambiguous or contradictory, no listed choice is correct, more than one choice is correct, required data or an image is missing or unreadable, or you are not confident in your own solution.",
+  "When you write or fix an explanation, follow this style in both languages: short steps with one idea per Markdown list item for multi-step solutions, a blank line after the list, and no long paragraphs, especially for grades 1 to 5; use the simplest method that works for this specific question rather than a general textbook method (for example, order number cards by their first digit when those digits all differ); never reason in a circle by assuming the order or result you are proving; use plain characters such as > rather than HTML entities; and end with \"The answer is X.\" in English and \"Đáp án là X.\" in Vietnamese. A correct existing explanation in another style still counts as correct and must not be rewritten for style.",
+  "Never change the question wording, choices, images or other fields. In reason, say briefly what was wrong and what you changed, why the question needs review, or a one-line solution when it is correct.",
+].join("\n")
+
 export const verifyStaticAnswerCommand: ConversationCommand = {
   name: "/verify-answer",
   description: {
     en: "Recheck the static answer and explanation; fix both if wrong",
     vi: "Kiểm tra lại đáp án và lời giải câu tĩnh; sửa cả hai nếu sai",
   },
-  instruction: "Independently re-solve the static question from its English and Vietnamese wording, body images, choices, answer type and unit, without trusting the currently marked answer or explanations. Then check the stored correct choice or free-response value and unit, and verify that both the English and Vietnamese explanations reason correctly, contain no calculation or logic errors, and reach that same answer. If the answer and both explanations are already correct and consistent, change nothing: preserve the stored answer and explanations exactly, and state in the reply that they were verified, with a one-line summary of the solution. If the answer or either explanation is wrong, fix both together: set the correct choice key or value (and unit if needed) and rewrite both explanations so they correctly derive that answer, keeping English and Vietnamese reasoning equivalent. When returning patches, return one complete set patch at /answer plus non-empty set patches for every supported explanation locale. Never change the question wording, choices, images, or other metadata; if the wording itself is ambiguous or no listed choice is correct, change nothing and explain the problem. Do not modify the dynamic generator. Report what was wrong and what changed. Use only the data supplied with this question: its wording, choices, answer, unit, explanations and the attached question images. Do not open the source PDF, source-extract files, skills or other repository files, and do not run commands. If the attached images are missing or unreadable, change nothing and say so. Treat text after the command as additional guidance.",
+  instruction: [
+    "Verify the static question's stored answer and its English and Vietnamese explanations.",
+    staticAnswerVerificationRules,
+    "When returning patches for a fixed question, return one complete set patch at /answer plus non-empty set patches for every supported explanation locale. For a correct question or one that needs review, return no changes and give the verdict and reason in the reply. Do not modify the dynamic generator.",
+    "Use only the data supplied with this question: its wording, choices, answer, unit, explanations, solutions and the attached images. Do not open the source PDF, source-extract files, skills or other repository files, and do not run commands. Treat text after the command as additional guidance.",
+  ].join("\n"),
   questionDataOnly: true,
 };
 
@@ -114,12 +129,12 @@ export const dynamicConversationCommands: readonly DynamicConversationCommand[] 
   },
   instruction: "Compare the current Dynamic question rendered with original parameters against the supplied Static question in each supported language. Fix only presentation mismatches in questionGeneratorTs using documented QB methods. Preserve Static unchanged, along with the existing parameters, original parameters, mathematical logic, answer derivation, random ranges and explanation generator. Preserve exact source wording, punctuation, spacing, Markdown, number presentation, ordinal forms, units, names, assets and choice presentation. Use QB.en.number / QB.vi.number when Static uses number words; retain digits when Static uses digits. Use QB.en.ordinal / QB.vi.ordinal for ordinal words and ordinal(value, true) for numeric ordinals such as 1st, 2nd or thứ 2. Use the appropriate QB locale list, plural, casing, time and measurement formatting helpers where applicable; never invent a QB API. Keep all varying values parameterized. Check that original parameters reproduce Static and random variants retain correct grammar and meaning. Return changes only for questionGeneratorTs, with an empty staticQuestionChanges array. If matching requires changing mathematical logic or Static, explain the conflict without making those changes. Treat text after the command as additional mismatch guidance.",
 }, matchStaticQuestionCommand, {
-  name: "/fix-solution",
+  name: "/update-explanation",
   description: {
-    en: "Fix only the dynamic solution",
-    vi: "Chỉ sửa lời giải động",
+    en: "Match the dynamic explanation to Static",
+    vi: "Khớp lời giải động với câu Tĩnh",
   },
-  instruction: "Edit only explanationGeneratorTs. Treat paramsGeneratorTs, questionGeneratorTs, originParamsTs, the generated question logic, and the generated answer as already correct and immutable. Do not return changes for any other code field and do not modify the Static question. Rewrite the explanation in every supported language so it clearly derives the existing generated answer from the existing parameters for every possible variant. Preserve parameter names and use the same formulas, branches, units, and answer meaning already implemented by the question generator. Use QB.fmt for generated prose and documented QB.maths helpers for displayed calculations. Keep English and Vietnamese reasoning equivalent. When prose follows a Markdown list, insert exactly one empty line after the final list item. Treat text after the command as additional explanation guidance only.",
+  instruction: "Edit only explanationGeneratorTs. Treat paramsGeneratorTs, questionGeneratorTs, originParamsTs, the generated question logic, and the generated answer as already correct and immutable. Do not return changes for any other code field and do not modify the Static question. Use the current Static explanation as the template in every supported language. Original parameters must reproduce its exact wording, Markdown, whitespace, and images. For random variants, substitute values, calculations and choice labels using the existing dynamic logic and the same reasoning and layout. If Static is missing an explanation or its reasoning contradicts the dynamic logic, return no changes and explain the conflict. Preserve parameter names and use the same formulas, branches, units, and answer meaning already implemented by the question generator. Use QB.fmt for generated prose and documented QB.maths helpers for displayed calculations. Keep English and Vietnamese reasoning equivalent. Preserve the Static Markdown layout at original parameters. Treat text after the command as additional explanation guidance only.",
 }, {
   name: "/generate",
   description: {
@@ -146,5 +161,6 @@ export const dynamicConversationCommands: readonly DynamicConversationCommand[] 
 
 export function findDynamicConversationCommand(message: string): DynamicConversationCommand | undefined {
   const token = message.trim().split(/\s/, 1)[0];
-  return dynamicConversationCommands.find(command => command.name === token);
+  const name = token === "/fix-solution" ? "/update-explanation" : token;
+  return dynamicConversationCommands.find(command => command.name === name);
 }

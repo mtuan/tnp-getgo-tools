@@ -16,7 +16,8 @@ import { ensureAiQuestionTasks, storedAiQuestionTasks } from "./ai-question-job-
 import { discoverTopicAiTargets, eligibleTopicAiTargets, quizAiTarget, runQuizAiMigration, runTopicAiMigration, storedTopicAiTargets, topicQuizTaskId, type AiMigrationRuntime, type AiQuizTarget, type AiQuestionProcessResult } from "./ai-migration-runner.js"
 import { isAiServiceUnavailableError } from "./ai-service-availability.js"
 import { createJobAiRuntime } from "./ai-job-cli-providers.js"
-import { answerVerificationContext, runAnswerVerification, storedAnswerVerificationRequest, type AnswerVerificationRequest } from "./answer-verification-jobs.js"
+import type { DynamicPreviewValidator } from "./dynamic-preview-validation.js"
+import { answerVerificationContext, refreshAnswerVerificationRoutes, runAnswerVerification, storedAnswerVerificationRequest, type AnswerVerificationRequest } from "./answer-verification-jobs.js"
 
 interface StoredState { concurrency: number; jobs: AiMigrationJob[] }
 
@@ -30,6 +31,8 @@ export class AiMigrationJobManager {
     private readonly userDataPath: string,
     private readonly aiConfiguration: LocalAiConfiguration,
     private readonly repositoryRoot?: () => Promise<string>,
+    /** Checks dynamic code in the renderer; the answer verification job uses it to keep dynamic questions in sync. */
+    private readonly validatePreview?: DynamicPreviewValidator,
   ) {}
   setProfile(profile: "thorough" | "fast") { this.aiConfiguration.profile = profile }
   private get filePath() { return path.join(this.userDataPath, "ai-migration-jobs.json") }
@@ -50,6 +53,11 @@ export class AiMigrationJobManager {
         return { ...job, status: "queued" as const, currentQuestion: undefined, finishedAt: undefined }
       }) : []
     } catch { this.jobs = [] }
+    if (this.repositoryRoot) {
+      const root = await this.repositoryRoot().catch(() => undefined)
+      if (root) for (const job of this.jobs.filter(item => item.scope === "verify-answers"))
+        await refreshAnswerVerificationRoutes(job, root).catch(() => undefined)
+    }
     await this.persist()
     // Backfill old global history into each quiz so migration state travels with
     // the repository even when it is opened on another machine.
@@ -434,7 +442,7 @@ export class AiMigrationJobManager {
         persist: () => this.persistJob(job),
       }
       if (job.scope === "verify-answers")
-        await runAnswerVerification(job, runtime, await this.repositoryRoot!(), dependencies.persist)
+        await runAnswerVerification(job, runtime, await this.repositoryRoot!(), dependencies.persist, this.validatePreview)
       else if (job.scope === "topic" || job.scope === "all-topics")
         await runTopicAiMigration(job, storedTopicAiTargets(job), runtime, dependencies)
       else
