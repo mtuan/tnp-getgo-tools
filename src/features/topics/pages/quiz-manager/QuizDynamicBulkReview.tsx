@@ -5,7 +5,7 @@ import * as ui from "../../../../shared/ui";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
 import { formatAuthoringChoice, questionService } from "../../../quiz-editor/components/question-service";
-import { originStaticDifferences, replaceManagerStaticFromOrigin } from "../../../quiz-editor/domain/static-dynamic-origin";
+import { originStaticDifferences } from "../../../quiz-editor/domain/static-dynamic-origin";
 import { questionReviewStageIsVerified, withQuestionStatus } from "../../../quiz-editor/domain/question-status";
 import { resetDynamicReviewDraft } from "../../../v2/pages/dynamic-review-draft";
 
@@ -56,10 +56,12 @@ async function planBulkReview(questions: ContestQuizQuestionRecord[], sharedCode
   await Promise.all(questions.map(async record => {
     const staticReviewed = questionReviewStageIsVerified(record, "static");
     const dynamicReviewed = questionReviewStageIsVerified(record, "dynamic");
-    const markStaticOnly = () => {
-      if (staticReviewed) return;
-      plan.reviewed.push(withReviewStages(record, true, dynamicReviewed));
-      plan.staticCount += 1;
+    // Static is always reviewed. Dynamic keeps its flag only where nothing was compared; a dynamic version that
+    // differs from Static is (re)marked unreviewed.
+    const markStaticOnly = (dynamic = dynamicReviewed) => {
+      if (staticReviewed && dynamic === dynamicReviewed) return;
+      plan.reviewed.push(withReviewStages(record, true, dynamic));
+      if (!staticReviewed) plan.staticCount += 1;
     };
     // Reviewed questions without a generator have nothing to compare.
     if (!record.advancedDynamic && dynamicReviewed) return markStaticOnly();
@@ -76,19 +78,12 @@ async function planBulkReview(questions: ContestQuizQuestionRecord[], sharedCode
         if (!dynamicReviewed) plan.dynamicCount += 1;
         return;
       }
-      if (!record.advancedDynamic) {
-        plan.skipped.push({ record, reason: text.differences.replace("{count}", String(differences.length)) });
-        return markStaticOnly();
-      }
-      // "Use Dynamic" and the review flags go into one save. Saving the Static replacement first (which marks
-      // Static unreviewed) and the review flags afterwards left questions unreviewed when the second save stopped.
-      // After the replacement, Static is exactly the original-params output, so Dynamic is reviewed too.
-      plan.reviewed.push(withReviewStages(replaceManagerStaticFromOrigin(record, origin), true, true));
-      if (!staticReviewed) plan.staticCount += 1;
-      if (!dynamicReviewed) plan.dynamicCount += 1;
+      // Static is never overwritten from Dynamic: a mismatching dynamic version stays unreviewed for a person.
+      plan.skipped.push({ record, reason: `${text.differences} ${differences.slice(0, 3).map(({ path }) => path).join(", ")}` });
+      return markStaticOnly(record.advancedDynamic ? false : dynamicReviewed);
     } catch (cause) {
       plan.skipped.push({ record, reason: errorMessage(cause) });
-      markStaticOnly();
+      markStaticOnly(record.advancedDynamic ? false : dynamicReviewed);
     }
   }));
   plan.reviewed.sort((a, b) => Number(a.question_no) - Number(b.question_no));
@@ -97,9 +92,9 @@ async function planBulkReview(questions: ContestQuizQuestionRecord[], sharedCode
 }
 
 /**
- * Review-all for one quiz: applies "Use Dynamic" to every origin mismatch (whatever its review state, so
- * Static and its explanations stay synced), then marks every static question and every dynamic question that
- * reproduces Static with its original params as reviewed.
+ * Review-all for one quiz: marks every static question as reviewed, and marks a dynamic question as reviewed only
+ * when its original params reproduce Static exactly (content, answer, choices and explanations). Every other
+ * dynamic question is left unreviewed; Static is never changed.
  */
 async function reviewAllQuestions({ questions, sharedCode, saveMany, text }: {
   questions: ContestQuizQuestionRecord[];
