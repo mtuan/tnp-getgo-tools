@@ -397,7 +397,10 @@ export class DynamicQuestionAiJobManager {
         ? await service.answerStaticQuestion({
             question: answerInput.question,
             imageAction: command?.imageAction,
-            context: { ...input.context, commandInstruction: command?.instruction, ...(input.context.conversationMode && input.manifestPath ? {
+            context: { ...input.context, commandInstruction: command?.instruction, ...(command?.questionDataOnly ? {
+              // Question-only commands run read-only, with no PDF or asset workflow to explore.
+              conversationMode: false, questionDataOnly: true,
+            } : input.context.conversationMode && input.manifestPath ? {
               quizDirectory: path.dirname(input.manifestPath),
               sourcePdf: await resolveQuizSourcePdfPath(await this.repositoryRoot!(), input.manifestPath).catch(() => undefined),
               assetWorkflow: "Follow the latest request as a conversation. Answer questions directly in aiResponse; only propose changes when requested. You may inspect the PDF and extraction manifest and create needed image assets in this quiz's assets/ and source-extract/ directories. Render actual PDF artwork using the extraction scripts; do not invent images or placeholders. Register derived assets in source-extract/derived-assets.json with source IDs, page, pixel dimensions, PDF display dimensions at 96/72 scale, and SHA-256. Return real Markdown ![label](asset:filename.png) in mixed text choices. Preserve question JSON files; return changes through the result schema. Do not ask the user to extract assets for you. Preserve existing fields when answering a conversational question.",

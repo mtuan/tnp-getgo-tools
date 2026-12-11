@@ -43,6 +43,17 @@ test("the static repair command requires one consistent question-wide revision",
   assert.equal(dynamicConversationCommands.find(item => item.name === "/fix-static"), command);
 });
 
+test("the verify-answer command rechecks answer and explanation and fixes both together", () => {
+  const command = findConversationCommand("/verify-answer");
+  assert.equal(command?.name, "/verify-answer");
+  assert.equal(command?.imageAction, undefined);
+  assert.match(command?.instruction ?? "", /Independently re-solve/);
+  assert.match(command?.instruction ?? "", /fix both together/);
+  assert.match(command?.instruction ?? "", /change nothing/);
+  assert.equal(dynamicConversationCommands.find(item => item.name === "/verify-answer"), command);
+  assert.match(staticRevisionInstruction("/verify-answer check units"), /check units$/);
+});
+
 test("a static revision carries guidance and images and produces an editable draft", async () => {
   const question = {
     question_no: 6,

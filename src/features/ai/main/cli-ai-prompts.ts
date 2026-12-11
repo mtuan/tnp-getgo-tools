@@ -53,8 +53,11 @@ export async function prepareCliAiPrompts(request: GetGoStructuredAiRequest, tem
       imagePaths.push(filename);
     }
   }
+  const questionDataOnly = (payloadContext as Record<string, unknown> | undefined)?.questionDataOnly === true;
   const initialPrompt = [
-    ...(isStaticAnswer ? ["$getgo-pdf-quiz-import",
+    ...(isStaticAnswer && questionDataOnly ? [
+      "Use only the question data in this prompt and the attached image files. Do not read skills, the source PDF, extraction files or other repository files, and do not run commands.",
+    ] : isStaticAnswer ? ["$getgo-pdf-quiz-import",
       "Read and follow the current PDF-import skill for this request. Its image completeness, sibling consistency, display geometry, provenance and Markdown requirements are mandatory acceptance criteria. A requested fix must be implemented in the returned proposal, not deferred in aiResponse. Inspect every sibling image choice, including unchanged choices; return all required dimensioned references. Preserve explicit user sizing. Keep author-facing responses concise and describe the actual proposal, not a hypothetical future correction."] : ["$getgo-convert-static-quiz"]),
     ...(isStaticAnswer ? [
       isStaticRevision

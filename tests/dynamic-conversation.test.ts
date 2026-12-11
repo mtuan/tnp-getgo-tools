@@ -5,7 +5,7 @@ import { dynamicConversationCommands, findDynamicConversationCommand } from "../
 
 test("dynamic AI exposes the supported commands", () => {
   assert.deepEqual(dynamicConversationCommands.map(command => command.name), [
-    "/fix-static", "/fix-mismatch", "/fix-solution", "/generate", "/latex", "/refer",
+    "/fix-static", "/verify-answer", "/fix-mismatch", "/match-static", "/fix-solution", "/generate", "/latex", "/refer",
   ]);
   for (const removed of [
     "/update-explanation", "/regenerate-from-static", "/use-reviewed-reference",

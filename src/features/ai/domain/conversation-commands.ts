@@ -5,6 +5,8 @@ export type ConversationCommand = {
   description: { en: string; vi: string };
   instruction: string;
   imageAction?: ConversationImageAction;
+  /** The AI may use only the question record and its attached images: no skills, source PDF, repository files or commands. */
+  questionDataOnly?: boolean;
 };
 
 export const clearConversationCommand: ConversationCommand = {
@@ -26,6 +28,16 @@ export const fixStaticQuestionCommand: ConversationCommand = {
   instruction: "Repair the static question according to the user's text after this command. Treat the complete static record as one coherent question: English and Vietnamese wording, body images, every choice, the correct choice or free-response value, unit, and both explanations must describe and solve the same final problem. Re-solve the final revised question before returning it. If any problem content changes—including wording, images, choices, answer values, answer type, unit, or correct key—return one complete set patch at /answer rather than nested answer patches, plus non-empty set patches for every supported explanation locale. Re-evaluate every choice and dependent value even when the correct letter remains unchanged. When wording changes, return complete set patches for every supported wording locale as well. Never preserve an explanation or distractor merely because its path was not named by the user; preserve it only after confirming it remains correct for the final revised problem. Return a complete internally consistent revision while leaving unrelated metadata and valid artwork unchanged. Do not modify the dynamic generator unless the user explicitly requests dynamic changes too.",
 };
 
+export const verifyStaticAnswerCommand: ConversationCommand = {
+  name: "/verify-answer",
+  description: {
+    en: "Recheck the static answer and explanation; fix both if wrong",
+    vi: "Kiểm tra lại đáp án và lời giải câu tĩnh; sửa cả hai nếu sai",
+  },
+  instruction: "Independently re-solve the static question from its English and Vietnamese wording, body images, choices, answer type and unit, without trusting the currently marked answer or explanations. Then check the stored correct choice or free-response value and unit, and verify that both the English and Vietnamese explanations reason correctly, contain no calculation or logic errors, and reach that same answer. If the answer and both explanations are already correct and consistent, change nothing: preserve the stored answer and explanations exactly, and state in the reply that they were verified, with a one-line summary of the solution. If the answer or either explanation is wrong, fix both together: set the correct choice key or value (and unit if needed) and rewrite both explanations so they correctly derive that answer, keeping English and Vietnamese reasoning equivalent. When returning patches, return one complete set patch at /answer plus non-empty set patches for every supported explanation locale. Never change the question wording, choices, images, or other metadata; if the wording itself is ambiguous or no listed choice is correct, change nothing and explain the problem. Do not modify the dynamic generator. Report what was wrong and what changed. Use only the data supplied with this question: its wording, choices, answer, unit, explanations and the attached question images. Do not open the source PDF, source-extract files, skills or other repository files, and do not run commands. If the attached images are missing or unreadable, change nothing and say so. Treat text after the command as additional guidance.",
+  questionDataOnly: true,
+};
+
 export const conversationCommands: readonly ConversationCommand[] = [{
   name: "/set-answer",
   description: {
@@ -33,7 +45,7 @@ export const conversationCommands: readonly ConversationCommand[] = [{
     vi: "Đặt phương án đúng theo chữ cái, ví dụ /set-answer C",
   },
   instruction: "",
-}, fixStaticQuestionCommand, {
+}, fixStaticQuestionCommand, verifyStaticAnswerCommand, {
   name: "/missing-image",
   description: {
     en: "Find and extract missing artwork from the source PDF",
@@ -94,7 +106,7 @@ export const matchStaticQuestionCommand: DynamicConversationCommand = {
   instruction: "Treat the supplied Static question as the immutable presentation template. Repair the genuinely parameterized Dynamic question so its original parameters reproduce the complete Static question exactly: category, English and Vietnamese wording, images, answer type and values, choice order and labels, correct answer, units, other-choice behavior, and English and Vietnamese explanations. Preserve paramsGeneratorTs and all random bounds, constraints, mathematical logic, answer derivation, and parameter meanings. You may change only questionGeneratorTs, explanationGeneratorTs, and originParamsTs. Generated variants must remain solvable and must preserve the same presentation structure with parameterized values. Return no staticQuestionChanges. Return changes only when the mapping is unambiguous and confidence is at least 0.9 with no warnings; otherwise return no changes and explain the uncertainty.",
 };
 
-export const dynamicConversationCommands: readonly DynamicConversationCommand[] = [fixStaticQuestionCommand, {
+export const dynamicConversationCommands: readonly DynamicConversationCommand[] = [fixStaticQuestionCommand, verifyStaticAnswerCommand, {
   name: "/fix-mismatch",
   description: {
     en: "Match dynamic question presentation to Static using QB helpers",

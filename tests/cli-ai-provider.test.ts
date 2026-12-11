@@ -6,6 +6,8 @@ import path from "node:path";
 import { CliAiProviderRouter, resetCliProviderAvailability, type CliAiProvider, type CliAiProviderEvent } from "../src/features/ai/main/cli-ai-provider.js";
 import { ClaudeCodeCliAiProvider } from "../src/features/ai/main/claude-code-cli-ai.js";
 import { ClaudeEventCollector, parseClaudeJsonOutput } from "../src/features/ai/main/claude-code-events.js";
+import { prepareCliAiPrompts } from "../src/features/ai/main/cli-ai-prompts.js";
+import { verifyStaticAnswerCommand } from "../src/features/ai/domain/conversation-commands.js";
 import { aiCliProvidersLabel, isAiCliModel } from "../src/shared/domain/ai-cli-provider.js";
 
 const request = { promptCacheKey: "getgo-test", systemPrompt: "Test.", payload: {}, outputSchema: { type: "object" } };
@@ -188,4 +190,26 @@ test("the source asset registry tolerates an agent's wrapped format", async () =
   assert.equal(entries[0].id, "page-004-figure-a");
   assert.deepEqual(entries[0].sourceElementIds, ["p4-a"]);
   assert.deepEqual(normalizeSourceAssetRegistry("broken"), []);
+});
+
+test("question-only static answers skip the PDF-import skill and stay read-only", async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "getgo-question-only-"));
+  try {
+    const { taskPrompt } = await prepareCliAiPrompts({
+      promptCacheKey: "getgo-static-answer-v1",
+      systemPrompt: "Solve.",
+      payload: { context: { conversationMode: false, questionDataOnly: true } },
+      outputSchema: {},
+    } as never, directory);
+    assert.doesNotMatch(taskPrompt, /getgo-pdf-quiz-import/);
+    assert.match(taskPrompt, /Use only the question data/);
+    assert.doesNotMatch(taskPrompt, /"conversationMode":true/);
+  } finally {
+    await fs.rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("/verify-answer uses only the question data", () => {
+  assert.equal(verifyStaticAnswerCommand.questionDataOnly, true);
+  assert.match(verifyStaticAnswerCommand.instruction, /Do not open the source PDF/);
 });

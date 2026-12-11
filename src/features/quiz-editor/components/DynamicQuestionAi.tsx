@@ -419,6 +419,7 @@ export function DynamicQuestionAi({
     const commandName = findDynamicConversationCommand(job.input.instructions)?.name;
     const explanationOnly = commandName === "/fix-solution";
     const questionPresentationOnly = commandName === "/fix-mismatch";
+    const answerVerificationOnly = commandName === "/verify-answer";
     const history = Array.isArray(previous.aiFixHistory) ? previous.aiFixHistory : [];
     const currentProposal = history.at(-1)?.proposal ?? previous.aiResponse?.proposal ?? {
       ...previous.advancedDynamic!,
@@ -439,6 +440,11 @@ export function DynamicQuestionAi({
         throw new Error(locale === "vi"
           ? "/fix-mismatch chỉ được sửa cách trình bày câu hỏi động."
           : "/fix-mismatch may only change dynamic question presentation.");
+      if (answerVerificationOnly && (result.changes.length
+        || result.staticQuestionChanges?.some(({ path }) => !/^\/(?:answer|explanation)(?:\/|$)/.test(path))))
+        throw new Error(locale === "vi"
+          ? "/verify-answer chỉ được sửa đáp án và lời giải của câu tĩnh."
+          : "/verify-answer may only change the static answer and explanation.");
       const staticDraft = applyStaticQuestionChanges(previous,
         requestsStaticQuestionEdit(job.input.instructions) ? result.staticQuestionChanges : []);
       const advancedDynamic = { ...staticDraft.advancedDynamic!, ...changed };
