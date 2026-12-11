@@ -6,6 +6,7 @@ import type { LocalAiService } from "./local-ai.js";
 import { registerAiProviderSignInIpc } from "./ai-provider-sign-in.js";
 import { assertRepositoryContentSafe } from "../../content-safety/repository/content-safety-repository.js";
 import { isPdfQuizCreateRoute } from "../domain/pdf-quiz-create-input.js";
+import { parseAnswerVerificationRequest } from "./answer-verification-jobs.js";
 
 async function run<T>(operation: "generate" | "fix", action: () => Promise<T>): Promise<T> {
   try { return await action(); }
@@ -128,6 +129,8 @@ export function registerAiIpc(ipcMain: IpcMain, localAi: LocalAiService, jobs: A
       throw new Error("Topic IDs and titles are required.");
     return jobs.startAllTopics({ topics: topics as Array<{ topicId: string; title: string }> });
   });
+  ipcMain.handle("ai-migration:verify-answers:start", (_event, input: unknown) =>
+    jobs.startAnswerVerification(parseAnswerVerificationRequest(input)));
   ipcMain.handle("ai-migration:list", () => jobs.list());
   ipcMain.handle("ai-migration:concurrency", (_event, concurrency: unknown) => {
     if (typeof concurrency !== "number" || !Number.isInteger(concurrency)) throw new Error("Invalid job concurrency.");

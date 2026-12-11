@@ -16,6 +16,7 @@ import { ensureAiQuestionTasks, storedAiQuestionTasks } from "./ai-question-job-
 import { discoverTopicAiTargets, eligibleTopicAiTargets, quizAiTarget, runQuizAiMigration, runTopicAiMigration, storedTopicAiTargets, topicQuizTaskId, type AiMigrationRuntime, type AiQuizTarget, type AiQuestionProcessResult } from "./ai-migration-runner.js"
 import { isAiServiceUnavailableError } from "./ai-service-availability.js"
 import { createJobAiRuntime } from "./ai-job-cli-providers.js"
+import { answerVerificationContext, runAnswerVerification, storedAnswerVerificationRequest, type AnswerVerificationRequest } from "./answer-verification-jobs.js"
 
 interface StoredState { concurrency: number; jobs: AiMigrationJob[] }
 
@@ -66,6 +67,7 @@ export class AiMigrationJobManager {
   }
 
   private jobArtifactPath(job: AiMigrationJob) {
+    if (job.scope === "verify-answers") return null
     if (job.scope === "all-topics") return path.join(job.manifestPath, "ai-migration-all-topics-job.json")
     return path.join(
       path.dirname(job.manifestPath),
@@ -76,6 +78,7 @@ export class AiMigrationJobManager {
   private async persistQuizJob(job: AiMigrationJob) {
     const { manifestPath, context: _context, ...stored } = job
     const filePath = this.jobArtifactPath(job)
+    if (!filePath) return
     await fs.writeFile(filePath, JSON.stringify(stored satisfies QuizAiMigrationJob, null, 2), "utf8")
   }
 
@@ -278,6 +281,24 @@ export class AiMigrationJobManager {
     return structuredClone(job)
   }
 
+  /** Queues one job that runs /verify-answer on every static question in the chosen V3 quizzes. */
+  async startAnswerVerification(request: AnswerVerificationRequest) {
+    await this.ensureLoaded()
+    if (!this.repositoryRoot) throw new Error("The content repository is not available.")
+    const root = await this.repositoryRoot()
+    const job: AiMigrationJob = {
+      id: randomUUID(), scope: "verify-answers", contestId: request.quizzes[0].topicId, quizId: "", quizTitle: request.title,
+      manifestPath: path.join(root, "content-v3"),
+      context: answerVerificationContext(request),
+      status: "queued", total: request.quizzes.length, processed: 0, succeeded: 0, failed: 0,
+      skippedImages: 0, skippedVerified: 0, errors: [], createdAt: new Date().toISOString(),
+    }
+    this.jobs.unshift(job)
+    await this.persistJob(job)
+    this.schedule()
+    return structuredClone(job)
+  }
+
   async cancel(id: string) {
     await this.ensureLoaded()
     const job = this.jobs.find(item => item.id === id)
@@ -316,7 +337,8 @@ export class AiMigrationJobManager {
     await this.ensureLoaded()
     const job = this.jobs.find(item => item.id === id)
     if (!job || !["failed", "cancelled"].includes(job.status)) return this.snapshot()
-    if (job.scope === "all-topics") {
+    if (job.scope === "verify-answers") await this.startAnswerVerification(storedAnswerVerificationRequest(job))
+    else if (job.scope === "all-topics") {
       const topics = Array.isArray(job.context.topics) ? job.context.topics : []
       await this.startAllTopics({ topics: topics as Array<{ topicId: string; title: string }> })
     }
@@ -330,7 +352,8 @@ export class AiMigrationJobManager {
     const job = this.jobs.find(item => item.id === id)
     if (!job || ["queued", "running", "paused"].includes(job.status)) return this.snapshot()
     this.jobs = this.jobs.filter(item => item.id !== id)
-    await fs.unlink(this.jobArtifactPath(job)).catch(() => undefined)
+    const artifact = this.jobArtifactPath(job)
+    if (artifact) await fs.unlink(artifact).catch(() => undefined)
     await this.persist()
     return this.snapshot()
   }
@@ -339,7 +362,10 @@ export class AiMigrationJobManager {
     await this.ensureLoaded()
     const finished = this.jobs.filter(job => !["queued", "running", "paused"].includes(job.status))
     this.jobs = this.jobs.filter(job => ["queued", "running", "paused"].includes(job.status))
-    await Promise.all(finished.map(job => fs.unlink(this.jobArtifactPath(job)).catch(() => undefined)))
+    await Promise.all(finished.map(job => {
+      const artifact = this.jobArtifactPath(job)
+      return artifact ? fs.unlink(artifact).catch(() => undefined) : undefined
+    }))
     await this.persist()
     return this.snapshot()
   }
@@ -394,7 +420,10 @@ export class AiMigrationJobManager {
   }
 
   private async run(job: AiMigrationJob, _context: Record<string, unknown>) {
-    const { service } = createJobAiRuntime(job, this.aiConfiguration, () => this.persistJob(job))
+    const provider = job.scope === "verify-answers" ? storedAnswerVerificationRequest(job).provider : undefined
+    const { service } = createJobAiRuntime(job,
+      provider ? { ...this.aiConfiguration, cliProvider: () => provider } : this.aiConfiguration,
+      () => this.persistJob(job))
     const runtime: AiMigrationRuntime = { service, cancelled: false, paused: false }
     this.runtimes.set(job.id, runtime); job.status = "running"; job.startedAt = new Date().toISOString(); await this.persistJob(job)
     try {
@@ -404,7 +433,9 @@ export class AiMigrationJobManager {
           this.processQuestion(job, target, runtime, questionNo),
         persist: () => this.persistJob(job),
       }
-      if (job.scope === "topic" || job.scope === "all-topics")
+      if (job.scope === "verify-answers")
+        await runAnswerVerification(job, runtime, await this.repositoryRoot!(), dependencies.persist)
+      else if (job.scope === "topic" || job.scope === "all-topics")
         await runTopicAiMigration(job, storedTopicAiTargets(job), runtime, dependencies)
       else
         await runQuizAiMigration(job, quizAiTarget(job), runtime, dependencies)

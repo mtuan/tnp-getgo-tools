@@ -347,6 +347,8 @@ const api: DesktopApi = {
     ipcRenderer.invoke("ai-migration:topic:start", input),
   startAllTopicsAiMigrationJob: (input) =>
     ipcRenderer.invoke("ai-migration:topics:start", input),
+  startAnswerVerificationJob: (input) =>
+    ipcRenderer.invoke("ai-migration:verify-answers:start", input),
   getAiMigrationJobs: () => ipcRenderer.invoke("ai-migration:list"),
   startDynamicQuestionAiJob: (input) => ipcRenderer.invoke("ai:question-job:start", input),
   chooseQuizSourcePdf: (locale) => ipcRenderer.invoke("ai:pdf-quiz:choose-source", locale),

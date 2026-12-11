@@ -14069,3 +14069,14 @@ body {
   margin: 0 3px;
   background: var(--theme-border);
 }
+
+/* V3 folder: verify answers dialog */
+.v3-verify-answers { display: grid; gap: 18px; }
+.v3-verify-answers > section { display: grid; gap: 8px; }
+.v3-verify-answers-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.v3-verify-answers-all { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: calc(12px + var(--interface-font-size-increase)); }
+.v3-verify-answers-items { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; max-height: min(360px, 45vh); overflow: auto; }
+.v3-verify-answers-items > li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.v3-verify-answers-items > li.is-empty { opacity: 0.55; }
+.v3-verify-answers-items > li > div { display: grid; gap: 2px; min-width: 0; }
+.v3-verify-answers-items > li span, .v3-verify-answers-hint { color: var(--muted); font-size: calc(12px + var(--interface-font-size-increase)); overflow-wrap: anywhere; }

@@ -656,7 +656,7 @@ export type AiMigrationJobStatus =
   "queued" | "running" | "paused" | "completed" | "cancelled" | "failed";
 export interface AiMigrationJob {
   id: string;
-  scope?: "quiz" | "topic" | "all-topics";
+  scope?: "quiz" | "topic" | "all-topics" | "verify-answers";
   contestId: string;
   quizId: string;
   quizTitle: string;
@@ -1310,6 +1310,14 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   }): Promise<AiMigrationJob>;
   startAllTopicsAiMigrationJob(input: {
     topics: Array<{ topicId: string; title: string }>;
+  }): Promise<AiMigrationJob>;
+  /** Queues /verify-answer for every static question in the chosen V3 quizzes. */
+  startAnswerVerificationJob(input: {
+    title: string;
+    route: string;
+    provider: "auto" | "codex" | "claude-code";
+    scope: "all" | "images";
+    quizzes: Array<{ topicId: string; quizId: string; title: string }>;
   }): Promise<AiMigrationJob>;
   getAiMigrationJobs(): Promise<AiMigrationJobsSnapshot>;
   startDynamicQuestionAiJob(input: DynamicQuestionAiJobInput): Promise<DynamicQuestionAiJob>;

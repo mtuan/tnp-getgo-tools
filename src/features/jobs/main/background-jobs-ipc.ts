@@ -11,6 +11,7 @@ import type { AmcImportJobManager } from "../../amc-import/main/amc-import-jobs.
 import type { SettingsStore } from "../../settings/main/settings.js";
 import { normalizeBackgroundJobReport } from "./background-job-report.js";
 import { createAiQuestionJobReport } from "../../ai/main/ai-question-job-report.js";
+import { answerVerificationCounts } from "../../ai/main/answer-verification-jobs.js";
 
 export function registerBackgroundJobsIpc(
   ipcMain: IpcMain,
@@ -76,7 +77,30 @@ export function registerBackgroundJobsIpc(
       error: job.error,
       aiProviders: job.aiProviders,
     }));
-    const migrated = migration.jobs.map((job) => ({
+    const verifyLabel = (job: { scope?: string }) => job.scope === "verify-answers" ? "Answer verification" : undefined;
+    const migrated = migration.jobs.map((job) => job.scope === "verify-answers" ? (() => {
+      const counts = answerVerificationCounts(job);
+      const settings = (job.context.verifyAnswers ?? {}) as { route?: string; scope?: string };
+      return {
+        id: job.id, kind: "ai-migrate" as const,
+        name: `Verify answers · ${job.quizTitle}`,
+        description: `${job.processed}/${job.total} quizzes · ${counts.checked} checked · ${counts.verified} correct · ${counts.fixed} fixed · ${counts.failed} failed`
+          + (settings.scope === "images" ? " · image questions only" : ""),
+        status: job.status, completed: job.processed, total: job.total,
+        progressLabel: job.currentQuestion ?? `${job.processed}/${job.total}`,
+        createdAt: job.createdAt, startedAt: job.startedAt, finishedAt: job.finishedAt,
+        route: typeof settings.route === "string" && settings.route ? settings.route : undefined,
+        cancellable: ["queued", "running", "paused"].includes(job.status),
+        retryable: ["failed", "cancelled"].includes(job.status), error: job.errors.at(-1)?.message, aiProviders: job.aiProviders,
+        report: createAiQuestionJobReport(job),
+        logs: [
+          { timestamp: job.createdAt, stream: "system" as const, message: `${verifyLabel(job)} queued.` },
+          ...(job.startedAt ? [{ timestamp: job.startedAt, stream: "system" as const, message: `${verifyLabel(job)} started.` }] : []),
+          ...job.errors.map(error => ({ timestamp: job.finishedAt ?? job.startedAt ?? job.createdAt, stream: "stderr" as const, message: `${error.questionNo}: ${error.message}` })),
+          ...(job.finishedAt ? [{ timestamp: job.finishedAt, stream: "system" as const, message: `${verifyLabel(job)} ${job.status}.` }] : []),
+        ],
+      };
+    })() : ({
       id: job.id, kind: "ai-migrate" as const,
       name: job.scope === "all-topics"
         ? "Generate AI · All topics"
