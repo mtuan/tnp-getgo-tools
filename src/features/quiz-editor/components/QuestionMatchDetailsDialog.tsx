@@ -16,6 +16,9 @@ export type MatchDetailsCopy = MatchCopy & {
   comparisonDynamicValue: string;
   comparisonStaticValue: string;
   comparisonNoDifferences: string;
+  comparisonExplanationEnglish: string;
+  comparisonExplanationVietnamese: string;
+  comparisonExplanationImages: string;
   comparisonEnglishText: string;
   comparisonVietnameseText: string;
   comparisonImages: string;
@@ -39,6 +42,9 @@ function visibleDifference(value: string): string {
 }
 
 export function differenceLabel(path: string, copy: MatchDetailsCopy): string {
+  if (path === "explanation.en") return copy.comparisonExplanationEnglish;
+  if (path === "explanation.vi") return copy.comparisonExplanationVietnamese;
+  if (path === "explanation.images") return copy.comparisonExplanationImages;
   if (path === "text_en") return copy.comparisonEnglishText;
   if (path === "text_vn") return copy.comparisonVietnameseText;
   if (path === "images") return copy.comparisonImages;

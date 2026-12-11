@@ -52,6 +52,9 @@ export type CompareCopy = {
   comparisonDynamicValue: string;
   comparisonStaticValue: string;
   comparisonNoDifferences: string;
+  comparisonExplanationEnglish: string;
+  comparisonExplanationVietnamese: string;
+  comparisonExplanationImages: string;
   comparisonEnglishText: string;
   comparisonVietnameseText: string;
   comparisonImages: string;

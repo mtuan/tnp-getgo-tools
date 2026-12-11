@@ -59,11 +59,9 @@ test("question text diff supports before-to-after history direction", () => {
   );
 });
 
-test("question comparison matches equivalent rendered content", () => {
+test("question comparison detects a different explanation even when everything else matches", () => {
   const staticQuestion: ComparableQuestion = {
     ...baseQuestion,
-    text_en: "Find the answer.",
-    image_datas: ["asset:question-17.png?width=200&height=160"],
     explanation: { en: "A static explanation." },
     answer: { ...baseQuestion.answer, type: "choice" },
   };
@@ -72,10 +70,11 @@ test("question comparison matches equivalent rendered content", () => {
     explanation: { en: "A different generated explanation." },
     answer: { ...baseQuestion.answer, fixed: true },
   };
-  assert.equal(questionContentMatches(dynamicQuestion, staticQuestion, identity), true);
+  assert.equal(questionContentMatches(dynamicQuestion, staticQuestion, identity), false);
+  assert.deepEqual(questionContentDifferences(dynamicQuestion, staticQuestion, identity).map(({ path }) => path), ["explanation.en"]);
 });
 
-test("question comparison treats image labels as asset metadata, not asset identity", () => {
+test("question comparison detects image label changes", () => {
   const labelled = {
     ...baseQuestion,
     image_datas: ["asset:question-17.png?label=Figure+1"],
@@ -84,10 +83,10 @@ test("question comparison treats image labels as asset metadata, not asset ident
     ...baseQuestion,
     image_datas: ["asset:question-17.png"],
   };
-  assert.equal(questionContentMatches(labelled, unlabelled, identity), true);
+  assert.equal(questionContentMatches(labelled, unlabelled, identity), false);
 });
 
-test("question comparison ignores trailing spaces before line breaks", () => {
+test("question comparison detects trailing spaces before line breaks", () => {
   const dynamicQuestion: ComparableQuestion = {
     ...baseQuestion,
     text_en: "First line.\nSecond line.",
@@ -96,10 +95,10 @@ test("question comparison ignores trailing spaces before line breaks", () => {
     ...baseQuestion,
     text_en: "First line.  \nSecond line. \t\n",
   };
-  assert.equal(questionContentMatches(dynamicQuestion, staticQuestion, identity), true);
+  assert.equal(questionContentMatches(dynamicQuestion, staticQuestion, identity), false);
   assert.deepEqual(
     questionContentDifferences(dynamicQuestion, staticQuestion, identity),
-    [],
+    [{ path: "text_en", dynamicValue: dynamicQuestion.text_en, staticValue: staticQuestion.text_en }],
   );
 });
 
@@ -148,13 +147,13 @@ test("question comparison reports exact rendered field differences", () => {
       { path: "answer.correct", dynamicValue: "A", staticValue: "B" },
       {
         path: "images",
-        dynamicValue: ["asset:replacement.png"],
-        staticValue: ["asset:question-17.png"],
+        dynamicValue: ["asset:replacement.png?width=200"],
+        staticValue: ["asset:question-17.png?width=100&height=80"],
       },
       {
         path: "text_en",
         dynamicValue: "A different question.",
-        staticValue: "Find the answer.",
+        staticValue: "Find the answer.\n",
       },
     ],
   );
@@ -172,18 +171,18 @@ test("question comparison reports a partial localized match", () => {
   assert.equal(questionContentMatches(englishOnly, baseQuestion, identity), false);
 });
 
-test("question comparison ignores a dynamic translation unavailable in static content", () => {
+test("question comparison detects a dynamic translation unavailable in static content", () => {
   const staticEnglishOnly: ComparableQuestion = {
     ...baseQuestion,
     text_vn: undefined,
   };
   assert.deepEqual(
     questionContentMatchResult(baseQuestion, staticEnglishOnly, identity),
-    { english: true, vietnamese: true },
+    { english: true, vietnamese: false, presentationOnly: true },
   );
   assert.deepEqual(
     questionContentDifferences(baseQuestion, staticEnglishOnly, identity),
-    [],
+    [{ path: "text_vn", dynamicValue: baseQuestion.text_vn, staticValue: "" }],
   );
 });
 

@@ -111,7 +111,7 @@ function comparableAnswer(
   };
 }
 
-/** Compares only content rendered as the question, excluding generated explanations. */
+/** Compares rendered question content, answers, and explanations. */
 export function questionContentMatches(
   dynamicQuestion: ComparableQuestion,
   staticQuestion: ComparableQuestion,
@@ -197,21 +197,33 @@ export function valueDifferences(
   return [{ path, dynamicValue, staticValue }];
 }
 
+export function explanationDifferences(dynamic: unknown, original: unknown): QuestionContentDifference[] {
+  const shape = (value: unknown) => {
+    const data = typeof value === "string" ? { en: value } : (value ?? {}) as Record<string, unknown>;
+    return { en: displayQuestionValue(data.en), vi: displayQuestionValue(data.vi), images: data.images ?? [] };
+  };
+  return valueDifferences("explanation", shape(dynamic), shape(original));
+}
+
 /** Returns the exact rendered fields that make the dynamic and static questions differ. */
 export function questionContentDifferences(
   dynamicQuestion: ComparableQuestion,
   staticQuestion: ComparableQuestion,
   formatChoice: ChoiceFormatter,
 ): QuestionContentDifference[] {
-  const staticEnglishAvailable = normalizedRenderedText(staticQuestion.text_en).length > 0;
-  const staticVietnameseAvailable = normalizedRenderedText(staticQuestion.text_vn).length > 0;
   const comparable = (question: ComparableQuestion) => ({
-    ...(staticEnglishAvailable ? { text_en: normalizedRenderedText(question.text_en) } : {}),
-    ...(staticVietnameseAvailable ? { text_vn: normalizedRenderedText(question.text_vn) } : {}),
-    images: (question.image_datas ?? []).map(normalizedAsset),
-    answer: comparableAnswer(question, formatChoice),
+    text_en: displayQuestionValue(question.text_en),
+    text_vn: displayQuestionValue(question.text_vn),
+    images: question.image_datas ?? [],
+    answer: comparableAnswer(question, formatChoice, displayQuestionValue),
   });
-  return valueDifferences("", comparable(dynamicQuestion), comparable(staticQuestion));
+  const dynamicOrder = Object.keys(dynamicQuestion.answer.choices ?? {});
+  const staticOrder = Object.keys(staticQuestion.answer.choices ?? {});
+  return [
+    ...valueDifferences("", comparable(dynamicQuestion), comparable(staticQuestion)),
+    ...valueDifferences("answer.choices", dynamicOrder, staticOrder),
+    ...explanationDifferences(dynamicQuestion.explanation, staticQuestion.explanation),
+  ];
 }
 
 /** Compares each localized question while requiring the shared media and answer to match. */
@@ -220,30 +232,14 @@ export function questionContentMatchResult(
   staticQuestion: ComparableQuestion,
   formatChoice: ChoiceFormatter,
 ): QuestionContentMatchResult {
-  const common = (question: ComparableQuestion) => ({
-    images: (question.image_datas ?? []).map(normalizedAsset),
-    answer: comparableAnswer(question, formatChoice),
-  });
-  const commonMatches = JSON.stringify(common(dynamicQuestion))
-    === JSON.stringify(common(staticQuestion));
+  const differences = questionContentDifferences(dynamicQuestion, staticQuestion, formatChoice);
+  const exact = {
+    english: !differences.some(({ path }) => path !== "text_vn" && path !== "explanation.vi"),
+    vietnamese: !differences.some(({ path }) => path !== "text_en" && path !== "explanation.en"),
+  };
+  if (!differences.length || differences.some(({ path }) => path.startsWith("explanation"))) return exact;
   const staticEnglish = normalizedRenderedText(staticQuestion.text_en);
   const staticVietnamese = normalizedRenderedText(staticQuestion.text_vn);
-  const englishMatches = commonMatches
-    && normalizedRenderedText(dynamicQuestion.text_en) === staticEnglish;
-  const vietnameseMatches = commonMatches
-    && normalizedRenderedText(dynamicQuestion.text_vn) === staticVietnamese;
-  let exact: QuestionContentMatchResult;
-  if (staticEnglish && !staticVietnamese)
-    exact = { english: englishMatches, vietnamese: englishMatches };
-  else if (!staticEnglish && staticVietnamese)
-    exact = { english: vietnameseMatches, vietnamese: vietnameseMatches };
-  else if (!staticEnglish && !staticVietnamese)
-    exact = { english: commonMatches, vietnamese: commonMatches };
-  else exact = {
-    english: englishMatches,
-    vietnamese: vietnameseMatches,
-  };
-  if (exact.english && exact.vietnamese) return exact;
 
   const rawCommon = (question: ComparableQuestion) => ({
     images: (question.image_datas ?? []).map(normalizedAsset),

@@ -24,47 +24,18 @@ type OriginQuestion = {
   };
 };
 
-function normalizedAsset(value: unknown): string {
-  return normalizedRenderedText(value).split(/[?#]/u, 1)[0] ?? "";
-}
-
-function comparableExplanation(value: unknown) {
-  if (typeof value === "string")
-    return { en: normalizedRenderedText(value), images: [] };
-  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
-  const record = value as Record<string, unknown>;
-  return {
-    ...(record.en === undefined ? {} : { en: normalizedRenderedText(record.en) }),
-    ...(record.vi === undefined ? {} : { vi: normalizedRenderedText(record.vi) }),
-    images: Array.isArray(record.images) ? record.images.map(normalizedAsset) : [],
-  };
-}
-
 export function originStaticDifferences(
   dynamic: OriginQuestion,
   staticRecord: OriginQuestion,
   formatChoice: ChoiceFormatter,
 ): QuestionContentDifference[] {
   const content = questionContentDifferences(dynamic, staticRecord, formatChoice);
-  const vietnamesePresence = (dynamic.text_vn === undefined) === (staticRecord.text_vn === undefined)
-    ? []
-    : valueDifferences(
-        "text_vn",
-        normalizedRenderedText(dynamic.text_vn),
-        normalizedRenderedText(staticRecord.text_vn),
-      );
   return [
     ...content,
-    ...vietnamesePresence,
     ...valueDifferences(
       "category",
       normalizedRenderedText(dynamic.category),
       normalizedRenderedText(staticRecord.category),
-    ),
-    ...valueDifferences(
-      "explanation",
-      comparableExplanation(dynamic.explanation),
-      comparableExplanation(staticRecord.explanation),
     ),
   ];
 }
