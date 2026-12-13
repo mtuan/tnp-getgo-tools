@@ -8,6 +8,7 @@ import type { NativeDeploymentJobManager } from "../../deployment/main/native-de
 import type { FullReleaseJobManager } from "../../deployment/main/full-release-jobs.js";
 import type { BackgroundJob } from "../../../shared/domain/models.js";
 import type { AmcImportJobManager } from "../../amc-import/main/amc-import-jobs.js";
+import type { SourcePdfSyncJobManager } from "../../source-pdf-sync/main/source-pdf-sync-jobs.js";
 import type { SettingsStore } from "../../settings/main/settings.js";
 import { normalizeBackgroundJobReport } from "./background-job-report.js";
 import { createAiQuestionJobReport } from "../../ai/main/ai-question-job-report.js";
@@ -27,6 +28,7 @@ export function registerBackgroundJobsIpc(
   localDesignRuntime: LocalWebRuntimeManager,
   amcImportJobs: AmcImportJobManager,
   settings: SettingsStore,
+  sourcePdfSyncJobs: SourcePdfSyncJobManager,
 ) {
   const deploymentProduct = (value: unknown) => {
     if (value === undefined || value === "web") return "web" as const;
@@ -34,8 +36,8 @@ export function registerBackgroundJobsIpc(
     throw new Error("Invalid deployment product.");
   };
   const snapshot = async () => {
-    const [migration, questionAi, published, deployments, nativeDeployments, releases, appNativeJobs, amcImports] = await Promise.all([
-      aiMigrationJobs.list(), dynamicQuestionAiJobs.list(), publishJobs.list(), webDeploymentJobs.list(), nativeDeploymentJobs.list(), fullReleaseJobs.list(), appNativeRuntimeJobs.list(), amcImportJobs.list(),
+    const [migration, questionAi, published, deployments, nativeDeployments, releases, appNativeJobs, amcImports, sourcePdfSyncs] = await Promise.all([
+      aiMigrationJobs.list(), dynamicQuestionAiJobs.list(), publishJobs.list(), webDeploymentJobs.list(), nativeDeploymentJobs.list(), fullReleaseJobs.list(), appNativeRuntimeJobs.list(), amcImportJobs.list(), sourcePdfSyncJobs.list(),
     ]);
     const questionJobs = questionAi.jobs.map((job) => ({
       id: job.id,
@@ -144,13 +146,17 @@ export function registerBackgroundJobsIpc(
         ],
       };
     };
-    const jobs = [...questionJobs, ...migrated, ...published, ...deployments, ...nativeDeployments, ...releases, ...appNativeJobs, ...amcImports]
+    const jobs = [...questionJobs, ...migrated, ...published, ...deployments, ...nativeDeployments, ...releases, ...appNativeJobs, ...amcImports, ...sourcePdfSyncs]
       .map(normalizeBackgroundJobReport)
       .map(withFallbackLogs)
       .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
     return { aiConcurrency: migration.concurrency, jobs };
   };
   ipcMain.handle("jobs:list", snapshot);
+  ipcMain.handle("jobs:source-pdf-sync:start", async () => {
+    await sourcePdfSyncJobs.start();
+    return snapshot();
+  });
   ipcMain.handle("jobs:retry-task", async (_event, jobId: unknown, taskId: unknown) => {
     if (typeof jobId !== "string" || typeof taskId !== "string") throw new Error("Invalid job or task ID.");
     await dynamicQuestionAiJobs.retryMigrationTask(jobId, taskId);
@@ -166,6 +172,7 @@ export function registerBackgroundJobsIpc(
       fullReleaseJobs.clearFinished(),
       appNativeRuntimeJobs.clearFinished(),
       amcImportJobs.clearFinished(),
+      sourcePdfSyncJobs.clearFinished(),
     ]);
     return snapshot();
   });
@@ -289,7 +296,7 @@ export function registerBackgroundJobsIpc(
   for (const action of ["cancel", "pause", "resume", "retry", "delete"] as const)
     ipcMain.handle(`jobs:${action}`, async (_event, jobId: unknown) => {
       if (typeof jobId !== "string") throw new Error("Invalid job ID.");
-      await Promise.all([aiMigrationJobs[action](jobId), dynamicQuestionAiJobs[action](jobId), publishJobs[action](jobId), webDeploymentJobs[action](jobId), nativeDeploymentJobs[action](jobId), fullReleaseJobs[action](jobId), appNativeRuntimeJobs[action](jobId), amcImportJobs[action](jobId)]);
+      await Promise.all([aiMigrationJobs[action](jobId), dynamicQuestionAiJobs[action](jobId), publishJobs[action](jobId), webDeploymentJobs[action](jobId), nativeDeploymentJobs[action](jobId), fullReleaseJobs[action](jobId), appNativeRuntimeJobs[action](jobId), amcImportJobs[action](jobId), sourcePdfSyncJobs[action](jobId)]);
       return snapshot();
     });
   return snapshot;

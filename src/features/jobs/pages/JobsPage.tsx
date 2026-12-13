@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Trash2 } from "lucide-react";
+import { FileDown, Trash2 } from "lucide-react";
 import type { AppSettings, BackgroundJob, BackgroundJobsSnapshot } from "../../../shared/domain/models";
 import { Button, ErrorFrame, PageHeader, PageLoading, Pagination, ProcessingOverlay, usePagination } from "../../../shared/ui";
 import { BackgroundJobsTable, type BackgroundJobAction, type BusyBackgroundJobAction } from "../components/BackgroundJobsTable";
@@ -93,11 +93,25 @@ export function JobsPage({
     }
   };
 
+  const [startingSync, setStartingSync] = useState(false);
+  const startSourcePdfSync = async () => {
+    setStartingSync(true);
+    try {
+      setSnapshot(await window.getgo.startSourcePdfSync());
+      setError(null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setStartingSync(false);
+    }
+  };
+  const syncRunning = jobs.some((job) => job.kind === "source-pdf-sync" && activeStatuses.has(job.status));
+
   const finishedCount = jobs.filter((job) => !activeStatuses.has(job.status)).length;
 
   if (!error && snapshot === null) return <PageLoading label={locale === "vi" ? "Đang tải trang" : "Loading page"} />;
   return <section className="jobs-page">
-    <PageHeader eyebrow={copy.eyebrow} title={copy.title} description={copy.pageDescription} actions={<Button variant="solid" color="danger" icon={<Trash2 />} disabled={!finishedCount || clearingFinished} onClick={() => void clearFinished()}>{copy.clearFinished}</Button>} />
+    <PageHeader eyebrow={copy.eyebrow} title={copy.title} description={copy.pageDescription} actions={<><Button icon={<FileDown />} disabled={startingSync || syncRunning} title={copy.syncSourcePdfsDescription} onClick={() => void startSourcePdfSync()}>{copy.syncSourcePdfs}</Button><Button variant="solid" color="danger" icon={<Trash2 />} disabled={!finishedCount || clearingFinished} onClick={() => void clearFinished()}>{copy.clearFinished}</Button></>} />
     {error && <div className="jobs-load-error"><ErrorFrame message={error} /><Button onClick={() => void load()}>{copy.retry}</Button></div>}
     {!error && snapshot && <>
       <BackgroundJobsTable locale={locale} ariaLabel={copy.recentJobs} rows={pagination.pageItems} busyAction={busyAction} emptyText={copy.empty} onAction={jobAction} onOpenRoute={onNavigate} onOpenJob={(job) => onNavigate(`${routeBase}/${encodeURIComponent(job.id)}`)} />

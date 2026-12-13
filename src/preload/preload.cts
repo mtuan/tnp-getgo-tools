@@ -395,6 +395,7 @@ const api: DesktopApi = {
   retryBackgroundJob: (jobId) => ipcRenderer.invoke("jobs:retry", jobId),
   deleteBackgroundJob: (jobId) => ipcRenderer.invoke("jobs:delete", jobId),
   clearFinishedBackgroundJobs: () => ipcRenderer.invoke("jobs:clear-finished"),
+  startSourcePdfSync: () => ipcRenderer.invoke("jobs:source-pdf-sync:start"),
   setAiMigrationConcurrency: (concurrency) =>
     ipcRenderer.invoke("ai-migration:concurrency", concurrency),
   cancelAiMigrationJob: (jobId) =>

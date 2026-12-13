@@ -736,7 +736,7 @@ export interface DynamicQuestionAiJob {
 }
 export interface DynamicQuestionAiJobsSnapshot { jobs: DynamicQuestionAiJob[]; }
 
-export type BackgroundJobKind = "ai-question" | "ai-migrate" | "publish" | "deploy" | "amc-import"; export type DeploymentProduct = "web" | "app"; export type LocalRuntimeId = DeploymentProduct | "design"; export type WebDeploymentTarget = "development" | "staging" | "production"; export type DeploymentComponent = "firebase" | "web" | "mobile-ios" | "mobile-android" | "release"; export type DeploymentOperation = "run" | "run-device" | "build" | "deploy"; export type ReleaseScope = "all" | "web" | "ios" | "android";
+export type BackgroundJobKind = "ai-question" | "ai-migrate" | "publish" | "deploy" | "amc-import" | "source-pdf-sync"; export type DeploymentProduct = "web" | "app"; export type LocalRuntimeId = DeploymentProduct | "design"; export type WebDeploymentTarget = "development" | "staging" | "production"; export type DeploymentComponent = "firebase" | "web" | "mobile-ios" | "mobile-android" | "release"; export type DeploymentOperation = "run" | "run-device" | "build" | "deploy"; export type ReleaseScope = "all" | "web" | "ios" | "android";
 export type ReleaseStageOutcome = "deployed" | "up-to-date" | "warning";
 export type ReleaseDoctorCheckStatus = "checking" | "ready" | "warning" | "action-required"; export interface ReleaseDoctorCheck { id: "web" | "ios" | "android"; status: ReleaseDoctorCheckStatus; title: string; summary: string; details: string[]; }
 export interface ReleaseDoctorSnapshot { target: Exclude<WebDeploymentTarget, "development">; checkedAt: string; ready: boolean; checks: ReleaseDoctorCheck[]; webUrl?: string; lastDeployedAt?: Partial<Record<"web" | "ios" | "android", string>>; } export interface WebReleaseSummary { releaseId: string; createdAt: string; gitCommit: string; note?: string; stagingStatus: string; productionStatus: string; artifactBytes: number; stagingUrl: string; productionUrl: string; stagingDeployedAt?: string; productionDeployedAt?: string; activeStaging: boolean; activeProduction: boolean; }
@@ -1344,6 +1344,7 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   retryBackgroundJob(jobId: string): Promise<BackgroundJobsSnapshot>;
   deleteBackgroundJob(jobId: string): Promise<BackgroundJobsSnapshot>;
   clearFinishedBackgroundJobs(): Promise<BackgroundJobsSnapshot>;
+  startSourcePdfSync(): Promise<BackgroundJobsSnapshot>;
   setAiMigrationConcurrency(
     concurrency: number,
   ): Promise<AiMigrationJobsSnapshot>;
