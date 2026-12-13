@@ -122,5 +122,5 @@ export function choosePaper(target: QuizSourceTarget, papers: SourcePaper[]): Pa
 }
 
 export function isPdfBytes(data: Uint8Array): boolean {
-  return data.byteLength > 10_000 && Buffer.from(data.subarray(0, 5)).toString("latin1") === "%PDF-";
+  return data.byteLength > 1_000 && Buffer.from(data.subarray(0, 5)).toString("latin1") === "%PDF-";
 }
