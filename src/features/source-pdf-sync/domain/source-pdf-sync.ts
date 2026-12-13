@@ -124,3 +124,43 @@ export function choosePaper(target: QuizSourceTarget, papers: SourcePaper[]): Pa
 export function isPdfBytes(data: Uint8Array): boolean {
   return data.byteLength > 1_000 && Buffer.from(data.subarray(0, 5)).toString("latin1") === "%PDF-";
 }
+
+/* ---------- Archive → V3 import planning ---------- */
+
+export const kangarooLevelTitles: Record<KangarooLevel, string> = {
+  "pre-ecolier": "PreEcolier", ecolier: "Ecolier", benjamin: "Benjamin", cadet: "Cadet", junior: "Junior", student: "Student",
+};
+
+/** The edition words a quiz title carries after its year, e.g. "Cadet 2020 Euro" → "euro"; "Cadet 2020" → "". */
+export function quizEdition(title: string): string {
+  const after = /(?<!\d)(?:19|20)\d\d(?!\d)(.*)$/.exec(title)?.[1] ?? "";
+  return after.replace(/\(\d+\)/g, " ").replace(/[^A-Za-z ]+/g, " ").trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+/** Editions that are clearly a different paper from Kangaroo Pakistan's international paper. */
+const otherEditions = new Set(["euro", "usa", "mock"]);
+
+export interface ExistingV3Quiz { topicId: string; quizId: string; title: string; year: number; sourceSha256?: string }
+export interface ArchivePaper { year: number; level: KangarooLevel; site: SourcePdfSite; file: string; sha256: string }
+export type ArchiveImportPlan = { import: { topicId: string; quizId: string; title: string } } | { skip: string };
+
+/**
+ * Decides whether an archive paper becomes a new V3 quiz. Skips it when a V3 quiz already holds the same PDF,
+ * or when a V3 quiz of the same level and year could be the same paper (any edition for a Euro paper named
+ * "Euro"; for a Kangaroo Pakistan paper, any edition except Euro, USA or Mock).
+ */
+export function planArchiveImport(paper: ArchivePaper, existing: ExistingV3Quiz[], takenIds: Set<string>): ArchiveImportPlan {
+  const topicId = `ikmc-main-${paper.level}`;
+  const sameFile = existing.find((quiz) => quiz.sourceSha256 === paper.sha256);
+  if (sameFile) return { skip: `already in V3 as ${sameFile.topicId}/${sameFile.quizId} (same PDF)` };
+  const euro = paper.site === "matematica-pt";
+  const sameSlot = existing.filter((quiz) => quiz.topicId === topicId && quiz.year === paper.year)
+    .filter((quiz) => euro ? quizEdition(quiz.title) === "euro" : !otherEditions.has(quizEdition(quiz.title).split(" ")[0] ?? ""));
+  if (sameSlot.length) return { skip: `V3 already has ${sameSlot.map((quiz) => `"${quiz.title}"`).join(", ")} for this level and year` };
+  const title = `${kangarooLevelTitles[paper.level]} ${paper.year}${euro ? " Euro" : ""}`;
+  const base = `ikmc-${paper.level}-${paper.year}${euro ? "-euro" : ""}`;
+  let quizId = base;
+  for (let suffix = 2; takenIds.has(`${topicId}/${quizId}`); suffix += 1) quizId = `${base}-${suffix}`;
+  takenIds.add(`${topicId}/${quizId}`);
+  return { import: { topicId, quizId, title } };
+}

@@ -42,3 +42,23 @@ test("archives papers and answer keys by year, level and site", () => {
   assert.ok("paper" in fallback && fallback.paper.site === "matematica-pt");
   assert.ok("skip" in choosePaper({ topicId: "ikmc-main-junior", quizId: "d", title: "Junior 2025 Euro", year: 2025, level: "junior", euro: true }, papers));
 });
+
+test("plans archive papers into V3 without duplicating existing quizzes", async () => {
+  const { planArchiveImport, quizEdition } = await import("../src/features/source-pdf-sync/domain/source-pdf-sync.js");
+  assert.equal(quizEdition("Cadet 2020 Euro"), "euro");
+  assert.equal(quizEdition("PreEcolier 2012 (1)"), "");
+  assert.equal(quizEdition("Ecolier 2006 USA"), "usa");
+  const existing = [
+    { topicId: "ikmc-main-benjamin", quizId: "b05", title: "Benjamin 2005 Inter", year: 2005, sourceSha256: "x" },
+    { topicId: "ikmc-main-ecolier", quizId: "e06", title: "Ecolier 2006 USA", year: 2006 },
+    { topicId: "ikmc-main-benjamin", quizId: "b03", title: "Benjamin 2003 Euro", year: 2003 },
+  ];
+  const taken = new Set(existing.map((quiz) => `${quiz.topicId}/${quiz.quizId}`));
+  const plan = (level: string, year: number, site: "kangaroo-pakistan" | "matematica-pt", sha256 = `${level}${year}${site}`) =>
+    planArchiveImport({ level: level as never, year, site, file: "f.pdf", sha256 }, existing, taken);
+  assert.ok("skip" in plan("cadet", 2010, "kangaroo-pakistan", "x"), "same PDF");
+  assert.ok("skip" in plan("benjamin", 2005, "kangaroo-pakistan"), "plain slot already taken by Inter");
+  assert.deepEqual(plan("ecolier", 2006, "kangaroo-pakistan"), { import: { topicId: "ikmc-main-ecolier", quizId: "ikmc-ecolier-2006", title: "Ecolier 2006" } });
+  assert.ok("skip" in plan("benjamin", 2003, "matematica-pt"), "Euro slot taken");
+  assert.deepEqual(plan("benjamin", 2005, "matematica-pt"), { import: { topicId: "ikmc-main-benjamin", quizId: "ikmc-benjamin-2005-euro", title: "Benjamin 2005 Euro" } });
+});

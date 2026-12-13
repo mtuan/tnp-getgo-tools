@@ -42,16 +42,16 @@ export function registerBackgroundJobsIpc(
     const questionJobs = questionAi.jobs.map((job) => ({
       id: job.id,
       kind: "ai-question" as const,
-      name: (job.input.context.conversationMode ? "AI conversation" : job.operation === "content-v3-migration" ? "Migrate content to v3" : job.operation === "pdf-create" ? "Create quiz from PDF" : job.operation === "pdf-reimport" ? "Reimport source PDF" : job.operation === "revise-static" ? "Revise static question" : job.operation === "answer"
+      name: (job.input.context.conversationMode ? "AI conversation" : job.operation === "content-v3-migration" ? "Migrate content to v3" : job.operation === "archive-v3-import" ? "Import archive PDFs to V3" : job.operation === "pdf-create" ? "Create quiz from PDF" : job.operation === "pdf-reimport" ? "Reimport source PDF" : job.operation === "revise-static" ? "Revise static question" : job.operation === "answer"
         ? job.input.fixImages ? (job.input.solveQuestion === false ? "Fix question images" : "Fix images and solve question") : "Answer static question"
         : `${job.operation === "fix" ? "Fix" : job.operation === "regenerate" ? "Regenerate" : "Generate"} dynamic question`)
-        + (!["content-v3-migration", "pdf-create", "pdf-reimport"].includes(job.operation)
+        + (!["content-v3-migration", "archive-v3-import", "pdf-create", "pdf-reimport"].includes(job.operation)
           ? ` · ${String(job.input.context.title ?? job.input.context.quizId ?? "Quiz")} · Q${job.input.question.question_no}` : ""),
-      description: job.operation === "content-v3-migration" ? String(job.input.context.title ?? "All topics") : ["pdf-create", "pdf-reimport"].includes(job.operation)
+      description: job.operation === "content-v3-migration" ? String(job.input.context.title ?? "All topics") : job.operation === "archive-v3-import" ? "Kangaroo papers in sources/ikmc that are not in V3 yet" : ["pdf-create", "pdf-reimport"].includes(job.operation)
         ? String(job.input.context.title ?? "Quiz")
         : `Question ${String(job.input.question.question_no)} · ${String(job.input.context.title ?? job.input.context.quizId ?? "Quiz")}`,
       status: job.status,
-      completed: job.steps?.filter(step => step.status === "completed" || (job.operation === "content-v3-migration" && step.status === "skipped")).length ?? (job.status === "completed" ? 1 : 0),
+      completed: job.steps?.filter(step => step.status === "completed" || (["content-v3-migration", "archive-v3-import"].includes(job.operation) && step.status === "skipped")).length ?? (job.status === "completed" ? 1 : 0),
       total: job.steps?.length ?? 1,
       logs: job.logs,
       report: job.steps ? {
@@ -65,11 +65,11 @@ export function registerBackgroundJobsIpc(
       createdAt: job.createdAt,
       startedAt: job.startedAt,
       finishedAt: job.finishedAt,
-      route: job.resultRoute ?? (job.status === "completed" && job.operation !== "content-v3-migration"
+      route: job.resultRoute ?? (job.status === "completed" && !["content-v3-migration", "archive-v3-import"].includes(job.operation)
         ? `${job.input.route}${job.input.route.includes("?") ? "&" : "?"}aiJob=${encodeURIComponent(job.id)}`
         : undefined),
-      cancellable: ["queued", "running"].includes(job.status),
-      pausable: false,
+      cancellable: ["queued", "running", ...(job.operation === "archive-v3-import" ? ["paused"] : [])].includes(job.status),
+      pausable: job.operation === "archive-v3-import" && ["queued", "running"].includes(job.status),
       aiOperation: job.operation,
       aiImageFix: job.operation === "answer" && job.input.fixImages
         ? (job.input.solveQuestion === false ? "only" as const : "and-solve" as const) : undefined,
@@ -153,6 +153,10 @@ export function registerBackgroundJobsIpc(
     return { aiConcurrency: migration.concurrency, jobs };
   };
   ipcMain.handle("jobs:list", snapshot);
+  ipcMain.handle("jobs:archive-v3-import:start", async () => {
+    await dynamicQuestionAiJobs.start({ operation: "archive-v3-import", question: {} as never, context: { title: "sources/ikmc" }, instructions: "", route: "/v2/topics/content-v3" });
+    return snapshot();
+  });
   ipcMain.handle("jobs:source-pdf-sync:start", async () => {
     await sourcePdfSyncJobs.start();
     return snapshot();

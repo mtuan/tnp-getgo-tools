@@ -33,6 +33,7 @@ import { contentTopicDirectory, markContentV2QuizDeprecated } from "../../topics
 import { resolveQuizSourcePdfPath } from "../../topics/main/pdf-source-extraction.js";
 import { parsePdfQuizCreateInput } from "../domain/pdf-quiz-create-input.js";
 import { createV3QuizFromPdf } from "./pdf-quiz-create.js";
+import { importArchiveToV3 } from "../../source-pdf-sync/main/archive-v3-import.js";
 import { readSourceAssetRegistry } from "../../topics/main/source-asset-registry.js";
 async function readSourceDisplayDimensions(manifestPath: string) {
   const directory = path.join(path.dirname(manifestPath), "source-extract");
@@ -249,8 +250,30 @@ export class DynamicQuestionAiJobManager {
     return this.snapshot();
   }
 
-  async pause(_id: string) { return this.list(); }
-  async resume(_id: string) { return this.list(); }
+  /** Only the archive V3 import pauses: it stops the current paper and keeps finished ones for resume. */
+  async pause(id: string) {
+    await this.ensureLoaded();
+    const job = this.jobs.find((item) => item.id === id);
+    if (job?.operation === "archive-v3-import" && ["queued", "running"].includes(job.status)) {
+      job.status = "paused";
+      (job.logs ??= []).push({ timestamp: new Date().toISOString(), stream: "system", message: "Paused. Finished papers are kept." });
+      this.runtimes.get(id)?.();
+      await this.persist();
+    }
+    return this.list();
+  }
+  async resume(id: string) {
+    await this.ensureLoaded();
+    const job = this.jobs.find((item) => item.id === id);
+    if (job?.operation === "archive-v3-import" && job.status === "paused") {
+      job.status = "queued";
+      job.finishedAt = undefined;
+      (job.logs ??= []).push({ timestamp: new Date().toISOString(), stream: "system", message: "Resumed." });
+      await this.persist();
+      this.schedule();
+    }
+    return this.list();
+  }
 
   async retry(id: string) {
     await this.ensureLoaded();
@@ -315,6 +338,8 @@ export class DynamicQuestionAiJobManager {
       if (this.runtimes.size >= 2) return;
       if (job.operation === "content-v3-migration" && this.jobs.some(item =>
         item.operation === "content-v3-migration" && this.runtimes.has(item.id))) continue;
+      if (job.operation === "archive-v3-import" && this.jobs.some(item =>
+        item.operation === "archive-v3-import" && this.runtimes.has(item.id))) continue;
       void this.run(job);
     }
   }
@@ -351,6 +376,12 @@ export class DynamicQuestionAiJobManager {
         const selected = input.context.topicIds as string[] | undefined;
         if (!this.validatePreview) throw new Error("Dynamic question preview validation is unavailable.");
         await migrateContentV3(await this.repositoryRoot(), match[1] ? [match[1]] : selected, job, createCodex, this.validatePreview, () => this.persist());
+        if (job.status === "running") job.status = "completed";
+        return;
+      }
+      if (input.operation === "archive-v3-import") {
+        if (!this.repositoryRoot || !this.validatePreview) throw new Error("Quiz repository or dynamic validation is unavailable.");
+        await importArchiveToV3(await this.repositoryRoot(), job, createCodex, this.validatePreview, () => this.persist());
         if (job.status === "running") job.status = "completed";
         return;
       }
@@ -555,7 +586,7 @@ export class DynamicQuestionAiJobManager {
         job.draftStatus = "pending";
       }
     } catch (cause) {
-      if ((job.status as string) !== "cancelled") {
+      if (!["cancelled", "paused"].includes(job.status as string)) {
         job.status = "failed";
         job.error = cause instanceof Error ? cause.message : String(cause);
       }

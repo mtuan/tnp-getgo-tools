@@ -1150,6 +1150,8 @@
     "sourcePdfSync": "PDF nguồn",
     "syncSourcePdfs": "Đồng bộ PDF nguồn còn thiếu",
     "syncSourcePdfsDescription": "Tải mọi đề Kangaroo từ Kangaroo Pakistan và matematica.pt vào sources/ikmc (bỏ qua tệp đã có), rồi lưu source.pdf cho các đề IKMC chưa có.",
+    "importArchiveV3": "Nhập PDF lưu trữ vào V3",
+    "importArchiveV3Description": "Tạo đề V3 từ mỗi đề Kangaroo trong sources/ikmc, bỏ qua đề đã có trong V3. Có thể tạm dừng hoặc huỷ bất cứ lúc nào; các đề đã xong được giữ lại.",
     "cancel": "Hủy",
     "pause": "Tạm dừng",
     "resume": "Tiếp tục",

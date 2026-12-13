@@ -1151,6 +1151,8 @@
     "sourcePdfSync": "Source PDFs",
     "syncSourcePdfs": "Sync missing source PDFs",
     "syncSourcePdfsDescription": "Download every Kangaroo paper from Kangaroo Pakistan and matematica.pt into sources/ikmc, skipping files already there, then save source.pdf for IKMC quizzes that have none.",
+    "importArchiveV3": "Import archive PDFs to V3",
+    "importArchiveV3Description": "Turn each Kangaroo paper in sources/ikmc into a V3 quiz, skipping papers already in V3. Pause or cancel any time; finished papers are kept.",
     "cancel": "Cancel",
     "pause": "Pause",
     "resume": "Resume",

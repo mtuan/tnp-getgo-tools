@@ -686,7 +686,7 @@ export interface AiMigrationJobsSnapshot {
   jobs: AiMigrationJob[];
 }
 
-export type DynamicQuestionAiJobOperation = "generate" | "regenerate" | "fix" | "answer" | "revise-static" | "pdf-create" | "pdf-reimport" | "content-v3-migration";
+export type DynamicQuestionAiJobOperation = "generate" | "regenerate" | "fix" | "answer" | "revise-static" | "pdf-create" | "pdf-reimport" | "content-v3-migration" | "archive-v3-import";
 export interface StaticQuestionAnswerResult {
   /** Answer verification only: correct and needs_review results leave the stored answer and explanations unchanged. */
   verdict?: "correct" | "fixed" | "needs_review";
@@ -1345,6 +1345,7 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   deleteBackgroundJob(jobId: string): Promise<BackgroundJobsSnapshot>;
   clearFinishedBackgroundJobs(): Promise<BackgroundJobsSnapshot>;
   startSourcePdfSync(): Promise<BackgroundJobsSnapshot>;
+  startArchiveV3Import(): Promise<BackgroundJobsSnapshot>;
   setAiMigrationConcurrency(
     concurrency: number,
   ): Promise<AiMigrationJobsSnapshot>;
