@@ -18,7 +18,8 @@ self.onmessage = async (event: MessageEvent<DynamicGenerationWorkerRequest>) => 
     if (event.data.validate && event.data.original) {
       const original = questionService.loadStatic(event.data.record).question;
       const match = questionContentMatchResult(generated.question, original, formatAuthoringChoice);
-      if (!match.english && !match.vietnamese && !match.presentationOnly) {
+      if (event.data.requireExactOrigin ? !match.english || !match.vietnamese
+        : !match.english && !match.vietnamese && !match.presentationOnly) {
         const differences = questionContentDifferences(generated.question, original, formatAuthoringChoice)
           .slice(0, 8).map(({ path, dynamicValue, staticValue }) =>
             `${path}: expected ${String(JSON.stringify(staticValue)).slice(0, 400)}, got ${String(JSON.stringify(dynamicValue)).slice(0, 400)}`);

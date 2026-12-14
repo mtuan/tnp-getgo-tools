@@ -381,7 +381,7 @@ export function renderManagerPage(context: ManagerPageContext) {
         )}
       {isV3
         ? <V3FolderContentsTable locale={locale} snapshot={snapshot} currentPath={currentV3Path}
-            query={isContest ? context.quizSearchQuery : context.topicSearchQuery} rootRoute={rootRoute}
+            query={isContest ? context.quizSearchQuery : context.topicSearchQuery} recentActivity={context.recentActivity} rootRoute={rootRoute}
             onRouteChange={onRouteChange} openQuiz={openQuiz} setPage={setPage} />
         : renderManagerList({ ...context, isContest, topicMode } as any)}
       {isV3 && moveTopicDialogOpen && currentV3Path && <V3TopicMoveDialog

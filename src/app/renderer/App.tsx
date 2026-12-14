@@ -67,6 +67,7 @@ const rendererStartupLog = (
     details,
   );
 
+const SourcePdfsPage = lazy(() => import("../../features/source-pdf-sync/pages/SourcePdfsPage").then((module) => ({ default: module.SourcePdfsPage })));
 const JobsPage = lazy(() => import("../../features/jobs/pages/JobsPage").then((module) => ({ default: module.JobsPage })));
 const JobDetailPage = lazy(() => import("../../features/jobs/pages/JobDetailPage").then((module) => ({ default: module.JobDetailPage })));
 const QuestionFeedbackPage = lazy(() => import("../../features/feedback/pages/QuestionFeedbackPage").then((module) => ({ default: module.QuestionFeedbackPage })));
@@ -127,6 +128,7 @@ function viewFromRoute(route: string): View {
   if (pathname === "/v2/local") return "v2-local";
   if (pathname === "/v2/web/deployment") return "v2-web-deployment";
   if (pathname === "/v2/configs") return "v2-configurations";
+  if (pathname === "/v2/topics/source-pdfs" || pathname.startsWith("/v2/topics/source-pdfs/")) return "v2-source-pdfs";
   if (pathname === "/v2/topics" || pathname.startsWith("/v2/topics/")) return "v2-topics";
   if (/^\/v2\/environments\/(development|production)\/?$/.test(pathname)) return "v2-environment";
   if (pathname === "/v2/ios") return "v2-ios";
@@ -201,6 +203,8 @@ const normalizedRoute = (route: string) => {
   try {
     const url = new URL(normalized, "app://getgo");
     if (url.pathname === "/v2/topics" || url.pathname === "/v2/topics/") return `/v2/topics/content${url.search}`;
+    if (url.pathname === "/v2/topics/source-pdfs" || url.pathname.startsWith("/v2/topics/source-pdfs/"))
+      return normalized;
     if (url.pathname.startsWith("/v2/topics/") && !url.pathname.startsWith("/v2/topics/content") && !url.pathname.startsWith("/v2/topics/access"))
       return `/v2/topics/content${url.pathname.slice("/v2/topics".length)}${url.search}`;
     if (url.pathname === "/v2/development") return `/v2/local${url.search}`;
@@ -618,6 +622,7 @@ export function App() {
     new URL(currentRoute, "app://getgo").pathname,
   );
   const v2NavigationCopy = settings.locale === "vi" ? vi.v2Dashboard : en.v2Dashboard;
+  const sourcePdfsCopy = settings.locale === "vi" ? vi.sourcePdfs : en.sourcePdfs;
   const v2RouteTitle = view === "v2-local" ? `${v2NavigationCopy.web} / ${v2NavigationCopy.localWeb}`
     : view === "v2-web-deployment" ? `${v2NavigationCopy.web} / ${v2NavigationCopy.deployment}`
       : view === "v2-ios" ? v2NavigationCopy.ios
@@ -625,9 +630,10 @@ export function App() {
           : view === "v2-environment" ? `${v2NavigationCopy.firebase} / ${deploymentTarget === "production" ? v2NavigationCopy.production : v2NavigationCopy.development}`
             : view === "v2-configurations" ? v2NavigationCopy.configurations
               : view === "v2-topics" ? v2NavigationCopy.topics
+              : view === "v2-source-pdfs" ? sourcePdfsCopy.title
             : view === "jobs" ? v2NavigationCopy.jobs
               : v2NavigationCopy.dashboard;
-  const v2HeaderItems = v2RouteBreadcrumbs(currentRoute, v2RouteTitle, v2NavigationCopy.topics);
+  const v2HeaderItems = v2RouteBreadcrumbs(currentRoute, v2RouteTitle, v2NavigationCopy.topics, sourcePdfsCopy.title);
 
   useEffect(() => {
     const target = deploymentTargetFromRoute(currentRoute);
@@ -929,6 +935,11 @@ export function App() {
             {view === "v2-configurations" && (
               <Suspense fallback={<PageLoading label={settings.locale === "vi" ? "Đang tải trang" : "Loading page"} />}>
                 <V2ConfigurationsPage locale={settings.locale} settings={settings} readiness={environmentReadiness} user={auth.state.user} checkingEnvironment={checkingEnvironment} choosingRepository={choosingRepository} authLoading={auth.loading} onChooseRepository={() => void choose()} onSignIn={auth.requestLogin} onSignOut={auth.signOut} />
+              </Suspense>
+            )}
+            {settings.repositoryPath && view === "v2-source-pdfs" && (
+              <Suspense fallback={<PageLoading label={sourcePdfsCopy.loading} />}>
+                <SourcePdfsPage locale={settings.locale} route={currentRoute} onNavigate={goToRoute} />
               </Suspense>
             )}
             {view === "v2-topics" && !v2TopicsWorkspace && (

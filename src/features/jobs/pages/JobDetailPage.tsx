@@ -56,6 +56,10 @@ export function JobDetailPage({ id, locale, onNavigate, routeBase = "/jobs" }: {
   const overall = migration && migrationTasks.length
     ? migrationTasks.reduce((sum, task) => sum + (taskProgress(task) ?? 0), 0) / migrationTasks.length
     : undefined;
+  // Question counts summed over the quiz tasks, shown next to the percentage.
+  const questionTotal = migration ? migrationTasks.reduce((sum, task) => sum + (task.total ?? 0), 0) : 0;
+  const questionsDone = migrationTasks.reduce((sum, task) =>
+    sum + (task.status === "completed" ? task.total ?? task.completed ?? 0 : task.completed ?? 0), 0);
   const logs = job.logs ?? [];
   const detailTask = tasks.find(task => task.id === detailTaskId);
   const taskLogs = detailTask ? logs.filter(entry => entry.message.startsWith(`${detailTask.id}: `)) : [];
@@ -65,7 +69,7 @@ export function JobDetailPage({ id, locale, onNavigate, routeBase = "/jobs" }: {
   const logText = logs.map(entry => `[${entry.timestamp}] ${entry.message}`).join("\n");
   return <section className="job-detail-page">
     <ui.PageHeader eyebrow={copy.eyebrow} title={job.name} breadcrumbs={[{ label: copy.title, onClick: () => onNavigate(routeBase) }]} description={`${job.kind} · ${job.id}`} actions={<ui.ControlGroup>{activeJob(job) && <ui.Button color="danger" icon={<Square />} loading={busy} onClick={() => void act("cancel")}>{copy.cancel}</ui.Button>}{job.retryable && <ui.Button color="primary" icon={<RotateCcw />} loading={busy} onClick={() => void act("retry")}>{copy.retry}</ui.Button>}{job.route && <ui.Button variant="solid" color="primary" icon={<ArrowUpRight />} onClick={() => onNavigate(job.route!)}>{copy.viewResult}</ui.Button>}</ui.ControlGroup>} />
-    <ui.AccordionSection preferenceKey="job-detail:overview" title={copy.overview} expanded><dl className="job-detail-summary"><div><dt>{copy.status}</dt><dd><JobStatusBadge locale={locale} status={job.status} /></dd></div><div><dt>{copy.started}</dt><dd>{relativeJobTime(job.startedAt ?? job.createdAt, locale)}</dd></div><div><dt>{copy.time}</dt><dd>{jobDuration(job)}</dd></div><div><dt>{copy.description}</dt><dd>{job.description}</dd></div>{job.aiProviders?.length ? <div><dt>{copy.aiProvider}</dt><dd>{aiCliProvidersLabel(job.aiProviders)}</dd></div> : null}{overall !== undefined && <div><dt>{copy.progress}</dt><dd>{percent(overall)}</dd></div>}</dl></ui.AccordionSection>
+    <ui.AccordionSection preferenceKey="job-detail:overview" title={copy.overview} expanded><dl className="job-detail-summary"><div><dt>{copy.status}</dt><dd><JobStatusBadge locale={locale} status={job.status} /></dd></div><div><dt>{copy.started}</dt><dd>{relativeJobTime(job.startedAt ?? job.createdAt, locale)}</dd></div><div><dt>{copy.time}</dt><dd>{jobDuration(job)}</dd></div><div><dt>{copy.description}</dt><dd>{job.description}</dd></div>{job.aiProviders?.length ? <div><dt>{copy.aiProvider}</dt><dd>{aiCliProvidersLabel(job.aiProviders)}</dd></div> : null}{overall !== undefined && <div><dt>{copy.progress}</dt><dd>{percent(overall)}{questionTotal > 0 && <> · {copy.questionProgress.replace("{done}", String(questionsDone)).replace("{total}", String(questionTotal))}</>}</dd></div>}</dl></ui.AccordionSection>
     {tasks.length > 0 && <ui.AccordionSection preferenceKey="job-detail:tasks" title={copy.tasks} expanded>
       <ul className="job-detail-tasks">{tasks.map(task => {
         const label = task.topicTitle

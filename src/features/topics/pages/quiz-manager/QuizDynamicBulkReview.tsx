@@ -8,6 +8,7 @@ import { formatAuthoringChoice, questionService } from "../../../quiz-editor/com
 import { originStaticDifferences } from "../../../quiz-editor/domain/static-dynamic-origin";
 import { questionReviewStageIsVerified, withQuestionStatus } from "../../../quiz-editor/domain/question-status";
 import { resetDynamicReviewDraft } from "../../../v2/pages/dynamic-review-draft";
+import { questionHasDynamicParams } from "../../../quiz-editor/domain/question-dynamics";
 
 // Bumped after a bulk save so the embedded dynamic editor reloads its draft in place instead of keeping a stale one.
 let revision = 0;
@@ -20,6 +21,9 @@ const subscribeRevision = (listener: () => void) => {
   revisionListeners.add(listener);
   return () => { revisionListeners.delete(listener); };
 };
+
+/** Reloads the embedded dynamic editor after another bulk edit (such as search and replace) saved questions. */
+export const reloadDynamicReviewEditors = () => bumpRevision();
 
 /** Passes a token that changes after every bulk review save. */
 export function DynamicBulkReviewRevision({ children }: { children(revision: number): ReactNode }) {
@@ -66,8 +70,10 @@ async function planBulkReview(questions: ContestQuizQuestionRecord[], sharedCode
     // Reviewed questions without a generator have nothing to compare.
     if (!record.advancedDynamic && dynamicReviewed) return markStaticOnly();
     try {
-      // Questions without a generator get the same reset draft the dynamic editor would start from.
-      const candidate = record.advancedDynamic ? record : await resetDynamicReviewDraft(record);
+      // Questions without a generator, or with a fixed one that has no parameters (it only copies Static), get the same
+      // reset draft the dynamic editor would start from, so a stale fixed copy follows the current Static.
+      const fixedCopy = record.advancedDynamic && !questionHasDynamicParams(record.advancedDynamic);
+      const candidate = record.advancedDynamic && !fixedCopy ? record : await resetDynamicReviewDraft(record);
       const origin = (await questionService.generateDynamic(candidate, true, sharedCode)).question;
       const differences = originStaticDifferences(origin,
         questionService.loadStatic(candidate).question, formatAuthoringChoice);
@@ -93,8 +99,9 @@ async function planBulkReview(questions: ContestQuizQuestionRecord[], sharedCode
 
 /**
  * Review-all for one quiz: marks every static question as reviewed, and marks a dynamic question as reviewed only
- * when its original params reproduce Static exactly (content, answer, choices and explanations). Every other
- * dynamic question is left unreviewed; Static is never changed.
+ * when its original params reproduce Static exactly (content, answer, choices and explanations). A fixed dynamic
+ * version without parameters is rebuilt from Static first. Every other dynamic question is left unreviewed; Static is
+ * never changed.
  */
 async function reviewAllQuestions({ questions, sharedCode, saveMany, text }: {
   questions: ContestQuizQuestionRecord[];

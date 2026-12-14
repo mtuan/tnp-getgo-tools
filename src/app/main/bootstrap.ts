@@ -40,6 +40,8 @@ import { registerAvatarSetIpc } from "../../features/avatar-sets/main/avatar-set
 import { registerScreenshotProjectIpc } from "../../features/screenshot-manager/main/screenshot-project-ipc.js";
 import { registerDesignProjectIpc } from "../../features/design-projects/main/design-project-ipc.js";
 import { registerAmcImportIpc } from "../../features/amc-import/main/amc-import-ipc.js";
+import { SourcePdfSyncJobManager } from "../../features/source-pdf-sync/main/source-pdf-sync-jobs.js";
+import { registerSourcePdfsIpc } from "../../features/source-pdf-sync/main/source-pdfs-ipc.js";
 import { assertRepositoryContentSafe, setContentSafetyWarningHandler } from "../../features/content-safety/repository/content-safety-repository.js";
 import {
   GETGO_TOOLS_PROTOCOL,
@@ -455,11 +457,12 @@ app.whenReady().then(async () => {
   });
   registerImagePdfIpc(ipcMain);
   registerAuthIpc(ipcMain, firebaseAuth);
+  registerSourcePdfsIpc(ipcMain, repositoryRoot);
   registerAiIpc(ipcMain, localAi, aiMigrationJobs, dynamicQuestionAiJobs, repositoryRoot);
   const backgroundJobsSnapshot = registerBackgroundJobsIpc(
     ipcMain, aiMigrationJobs, dynamicQuestionAiJobs, publishJobs, webDeploymentJobs, nativeDeploymentJobs, fullReleaseJobs, localWebRuntime,
     appNativeRuntimeJobs, localAppRuntime, localDesignRuntime,
-    amcImportJobs, settings,
+    amcImportJobs, settings, new SourcePdfSyncJobManager(app.getPath("userData"), repositoryRoot),
   );
   ipcMain.handle(
     "publishing:quiz",

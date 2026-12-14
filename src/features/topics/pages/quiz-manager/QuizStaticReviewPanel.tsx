@@ -7,7 +7,8 @@ import { normalizeQuestionDraft } from "../../../quiz-editor/domain/normalize-qu
 import { contentValuesEqual } from "../../../quiz-editor/domain/question-comparison";
 import type { ContestQuizQuestionRecord, DynamicQuestionAiJob, StaticQuestionAnswerResult } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
-import type { GeneratedQuestion } from "../../../quiz-editor/components/question-service";
+import { questionService, type GeneratedQuestion } from "../../../quiz-editor/components/question-service";
+import { useSearchHighlights, type QuestionSearchPreview } from "./QuizSearchReplace";
 import { applyAiAnswer } from "../../../quiz-editor/domain/apply-ai-answer";
 import { QuizReviewToggle } from "./QuizReviewToggle";
 import { QuestionInlinePreviewEditor, type InlineQuestionEditorCopy } from "./QuestionInlinePreviewEditor";
@@ -79,6 +80,7 @@ export function QuizStaticReviewPanel({
   onAdvancedEdit,
   onLocateQuestion,
   noteAction,
+  searchAction,
 }: {
   locale: "en" | "vi";
   record: ContestQuizQuestionRecord;
@@ -99,10 +101,14 @@ export function QuizStaticReviewPanel({
   onAdvancedEdit?(record: ContestQuizQuestionRecord): void;
   onLocateQuestion(): void;
   noteAction?: import("react").ReactNode;
+  /** Search-and-replace header action (shown while not editing inline); its preview replaces the panel's question. */
+  searchAction?(onPreview: (preview: QuestionSearchPreview | null) => void): import("react").ReactNode;
 }) {
   const toast = ui.useToast();
   const questionHeading = copy.questionLabel.replace("{number}", String(record.question_no));
   const [draft, setDraft] = useState<ContestQuizQuestionRecord | null>(null);
+  const [searchPreview, setSearchPreview] = useState<QuestionSearchPreview | null>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const [saving, setSaving] = useState(false);
   const [aiOptions, setAiOptions] = useState<ui.FormValues | null>(null);
   const [answering, setAnswering] = useState(false);
@@ -146,6 +152,7 @@ export function QuizStaticReviewPanel({
   }, [aiRoute, loadAnswerJobs]);
   useEffect(() => {
     setDraft(null);
+    setSearchPreview(null);
     setAiOptions(null);
     setError(null);
     setAnswerJobId(null);
@@ -185,6 +192,8 @@ export function QuizStaticReviewPanel({
     return () => { active = false; };
   }, [aiRoute, loadAnswerJobs, record]);
   const dirty = Boolean(draft && !contentValuesEqual(draft, record));
+  const shownPreview = searchPreview && !draft ? questionService.loadStatic(searchPreview.record) : preview;
+  useSearchHighlights(contentRef, searchPreview && !draft ? searchPreview.highlights : undefined);
   const save = async (next: ContestQuizQuestionRecord) => {
     setSaving(true);
     setError(null);
@@ -298,6 +307,7 @@ export function QuizStaticReviewPanel({
             </>
           ) : (
             <>
+              {searchAction?.(setSearchPreview)}
               {!record.reviewStages?.static && pendingStaticReviewHistory.length > 0 && <ui.Button
                 variant="icon"
                 color="warning"
@@ -312,11 +322,11 @@ export function QuizStaticReviewPanel({
           )}
         </span>
       </header>
-      <div className="quiz-review-panel-content">
+      <div ref={contentRef} className={`quiz-review-panel-content${searchPreview && !draft ? " is-search-preview" : ""}`}>
         {error && <ui.ErrorFrame message={error} />}
         {draft
           ? <QuestionInlinePreviewEditor showHeading={!listMode} draft={draft} setDraft={setDraft} manifestPath={manifestPath} hasSourcePdf={hasSourcePdf} supportedLanguages={supportedLanguages} locale={locale} copy={copy} />
-          : <ui.QuestionReviewPreview heading={listMode ? undefined : questionHeading} explanationPreferenceKey={listMode ? `static-review-explanation:${aiRoute}` : undefined} question={preview.question} params={preview.params} manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale} />}
+          : <ui.QuestionReviewPreview heading={listMode ? undefined : questionHeading} explanationPreferenceKey={listMode ? `static-review-explanation:${aiRoute}` : undefined} question={shownPreview.question} params={shownPreview.params} manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale} />}
       </div>
       {aiOptions && <ui.DialogFrame className="question-ai-chat" presentation="drawer" title={`${questionHeading} · ${(locale === "vi" ? vi : en).quizCompare.aiConversationTitle}`} busy={false} error={error}
         hideFooter submitDisabled onClose={() => setAiOptions(null)} onSubmit={() => undefined}>

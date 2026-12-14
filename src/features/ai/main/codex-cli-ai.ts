@@ -107,7 +107,12 @@ async function inSharedSession<T>(
   }
 }
 
+/** Turns a caller-keyed session (context.sessionKey) is resumed for before a fresh one starts, so old questions don't pile up. */
+const maxKeyedSessionTurns = 6;
+
 function quizContextKey(request: GetGoStructuredAiRequest): string | null {
+  const keyed = callerSessionKey(request);
+  if (keyed) return keyed;
   if (/^getgo-(static-(answer|revision)|pdf-reimport|qb-v3-batch)/.test(request.promptCacheKey)) return null;
   const payload = request.payload as Record<string, unknown>;
   const context = payload.context;
@@ -119,6 +124,17 @@ function quizContextKey(request: GetGoStructuredAiRequest): string | null {
     : null;
 }
 
+/**
+ * A caller that runs many unattended Dynamic conversation turns for one quiz (the answer check's dynamic sync) names a
+ * session in context.sessionKey, so Codex reads the conversion skill and helper code once and resumes for later questions.
+ */
+function callerSessionKey(request: GetGoStructuredAiRequest): string | null {
+  const context = (request.payload as Record<string, unknown>).context;
+  if (!context || typeof context !== "object" || Array.isArray(context)) return null;
+  const key = (context as Record<string, unknown>).sessionKey;
+  return typeof key === "string" && key ? `keyed:${key}` : null;
+}
+
 function sessionUnavailable(cause: unknown): boolean {
   const message = cause instanceof Error ? cause.message.toLowerCase() : "";
   return message.includes("session") && (
@@ -128,13 +144,20 @@ function sessionUnavailable(cause: unknown): boolean {
   );
 }
 
+const defaultTimeoutMs = 10 * 60_000;
+/** Answer checks (/verify-answer and random-variant solving) see only question data and finish in seconds. */
+const quickCheckTimeoutMs = 3 * 60_000;
+
+class CodexTimeoutError extends Error {}
+
 export class CodexCliAiProvider {
-  private activeProcess: ChildProcessWithoutNullStreams | null = null;
+  /** Every running CLI process; parallel jobs can run several at once. */
+  private readonly activeProcesses = new Set<ChildProcessWithoutNullStreams>();
 
   constructor(private readonly workspacePath: string) {}
 
   cancel() {
-    this.activeProcess?.kill("SIGTERM");
+    for (const child of this.activeProcesses) child.kill("SIGTERM");
   }
 
   async generate(request: GetGoStructuredAiRequest, onActivity?: (message: string) => void): Promise<GetGoStructuredAiResponse> {
@@ -152,19 +175,26 @@ export class CodexCliAiProvider {
     const outputPath = path.join(temporaryDirectory, "proposal.json");
     await fs.writeFile(schemaPath, JSON.stringify(request.outputSchema));
     const sharedSession = contextKey ? sharedSessions.get(contextKey) : undefined;
-    const sessionId = sharedSession && sharedSession.turns < maxSharedSessionTurns
+    const turnLimit = contextKey?.startsWith("keyed:") ? maxKeyedSessionTurns : maxSharedSessionTurns;
+    const sessionId = sharedSession && sharedSession.turns < turnLimit
       ? sharedSession.id
       : undefined;
     if (contextKey && sharedSession && !sessionId) sharedSessions.delete(contextKey);
-    const { focusedFix, imagePaths, initialPrompt, taskPrompt, continuationPrompt } = await prepareCliAiPrompts(request, temporaryDirectory);
+    const { focusedFix, imagePaths, taskPrompt, continuationPrompt } = await prepareCliAiPrompts(request, temporaryDirectory, this.workspacePath);
+    const quickCheck = request.promptCacheKey.startsWith("getgo-static-answer-verify");
+    const timeoutMs = quickCheck ? quickCheckTimeoutMs : defaultTimeoutMs;
     try {
       let result: CodexRunResult;
       try {
-        result = await this.runCodex(schemaPath, outputPath, sessionId ? continuationPrompt : taskPrompt, sessionId, imagePaths, onActivity, focusedFix);
+        result = await this.runCodex(schemaPath, outputPath, sessionId ? continuationPrompt : taskPrompt, sessionId, imagePaths, onActivity, focusedFix, timeoutMs)
+          // A question-only check normally answers in seconds; a run that hangs is retried once instead of waiting.
+          .catch(cause => quickCheck && cause instanceof CodexTimeoutError
+            ? this.runCodex(schemaPath, outputPath, taskPrompt, undefined, imagePaths, onActivity, focusedFix, timeoutMs)
+            : Promise.reject(cause));
       } catch (cause) {
         if (!sessionId || !sessionUnavailable(cause)) throw cause;
         sharedSessions.delete(contextKey!);
-        result = await this.runCodex(schemaPath, outputPath, initialPrompt, undefined, imagePaths, onActivity, focusedFix);
+        result = await this.runCodex(schemaPath, outputPath, taskPrompt, undefined, imagePaths, onActivity, focusedFix, timeoutMs);
       }
       if (contextKey && result.sessionId) sharedSessions.set(contextKey, {
         id: result.sessionId,
@@ -176,7 +206,7 @@ export class CodexCliAiProvider {
         onActivity?.("Repairing invalid AI image references before accepting the result.");
         result = await this.runCodex(schemaPath, outputPath,
           `${taskPrompt}\n\nThe previous output failed validation: ${String(cause)}\nReturn corrected complete JSON. Only use existing asset files. Never substitute descriptive placeholders for images.`,
-          focusedFix ? undefined : result.sessionId, imagePaths, onActivity, focusedFix);
+          focusedFix ? undefined : result.sessionId, imagePaths, onActivity, focusedFix, timeoutMs);
         output = JSON.parse(result.output);
         validateAiAssetFormat(output);
       }
@@ -196,10 +226,12 @@ export class CodexCliAiProvider {
     }
   }
 
-  private async runCodex(schemaPath: string, outputPath: string, prompt: string, sessionId?: string, imagePaths: string[] = [], onActivity?: (message: string) => void, focusedFix = false): Promise<CodexRunResult> {
+  private async runCodex(schemaPath: string, outputPath: string, prompt: string, sessionId?: string, imagePaths: string[] = [], onActivity?: (message: string) => void, focusedFix = false, timeoutMs = defaultTimeoutMs): Promise<CodexRunResult> {
     const command = await cliCommand("codex");
     return new Promise((resolve, reject) => {
       const quizRepository = path.resolve(this.workspacePath, "../tnp-getgo-quizzes");
+      const sourceOnly = prompt.includes('"sourceOnly":true');
+      const cwd = sourceOnly ? path.dirname(schemaPath) : this.workspacePath;
       const sharedArguments = [
         "--json",
         ...imagePaths.flatMap(imagePath => ["--image", imagePath]),
@@ -208,24 +240,25 @@ export class CodexCliAiProvider {
         "-",
       ];
       const argumentsForRun = sessionId
-        ? ["exec", "resume", sessionId, ...sharedArguments]
+        // A resumed thread keeps its saved approval policy, which `codex exec` would reject unattended.
+        ? ["exec", "resume", sessionId, "-c", 'approval_policy="never"', ...(focusedFix ? ["-c", 'model_reasoning_effort="low"'] : []), ...sharedArguments]
         : [
             "exec",
             ...(focusedFix ? ["-c", 'model_reasoning_effort="low"'] : []),
             "--sandbox", prompt.includes('"conversationMode":true') ? "workspace-write" : "read-only",
-            "--cd", this.workspacePath,
-            "--add-dir", quizRepository,
+            "--cd", cwd,
+            ...(sourceOnly ? ["--skip-git-repo-check", "--disable", "shell_tool", "--disable", "unified_exec"] : ["--add-dir", quizRepository]),
             ...sharedArguments,
           ];
-      const child = spawn(command, argumentsForRun, { stdio: ["pipe", "pipe", "pipe"], env: cliEnvironment() });
-      this.activeProcess = child;
+      const child = spawn(command, argumentsForRun, { cwd, stdio: ["pipe", "pipe", "pipe"], env: cliEnvironment() });
+      this.activeProcesses.add(child);
       let stderr = "";
       let stdout = "";
       let settled = false;
       let checkingOutput = false;
       const events = new CodexEventCollector(onActivity);
       let timedOut = false;
-      const timer = setTimeout(() => { timedOut = true; child.kill("SIGTERM"); }, 10 * 60_000);
+      const timer = setTimeout(() => { timedOut = true; child.kill("SIGTERM"); }, timeoutMs);
       const finish = (output: string) => {
         if (settled) return;
         settled = true;
@@ -262,9 +295,9 @@ export class CodexCliAiProvider {
       child.on("close", async (code, signal) => {
         clearTimeout(timer);
         clearInterval(outputPoll);
-        if (this.activeProcess === child) this.activeProcess = null;
+        this.activeProcesses.delete(child);
         if (settled) return;
-        if (timedOut) return reject(new Error("Codex CLI timed out after 10 minutes."));
+        if (timedOut) return reject(new CodexTimeoutError(`Codex CLI timed out after ${Math.round(timeoutMs / 60_000)} minutes.`));
         if (signal === "SIGTERM") return reject(new Error("AI request cancelled."));
         try {
           const output = await readCompletedOutput(outputPath);

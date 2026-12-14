@@ -3,15 +3,17 @@ import type { AppSettings, QuizSummary, RepositoryViewData } from "../../../../s
 import * as ui from "../../../../shared/ui";
 import { TopicQuizIcon } from "../../components/TopicQuizTreeIdentity";
 import { v3ContentRoute } from "../../domain/content-v3-folders";
-import { v3FolderRows, type V3FolderRow } from "../../domain/v3-folder-rows";
+import { orderV3FolderRowsByRecent, v3FolderRows, type V3FolderRow } from "../../domain/v3-folder-rows";
+import type { TopicRecentActivity } from "../../domain/recent-activity";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
 
-export function V3FolderContentsTable({ locale, snapshot, currentPath, query, rootRoute, onRouteChange, openQuiz, setPage }: {
+export function V3FolderContentsTable({ locale, snapshot, currentPath, query, recentActivity, rootRoute, onRouteChange, openQuiz, setPage }: {
   locale: AppSettings["locale"];
   snapshot: RepositoryViewData;
   currentPath: string;
   query?: string;
+  recentActivity?: TopicRecentActivity;
   rootRoute: string;
   onRouteChange(route: string): void;
   openQuiz(quiz: QuizSummary): void;
@@ -19,7 +21,8 @@ export function V3FolderContentsTable({ locale, snapshot, currentPath, query, ro
 }) {
   const copy = (locale === "vi" ? vi : en).contentV3Folders;
   const normalizedQuery = query?.trim().toLocaleLowerCase() ?? "";
-  const allRows = v3FolderRows(snapshot, currentPath);
+  const folderRows = v3FolderRows(snapshot, currentPath);
+  const allRows = recentActivity ? orderV3FolderRowsByRecent(folderRows, snapshot, recentActivity) : folderRows;
   const rows = allRows.filter(row =>
     !normalizedQuery || `${row.title} ${row.description} ${row.kind}`.toLocaleLowerCase().includes(normalizedQuery));
   const open = (row: V3FolderRow) => {

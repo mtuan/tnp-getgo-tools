@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ContestQuizQuestionRecord } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
 import { formatAuthoringChoice, questionService, type GeneratedQuestion } from "../../../quiz-editor/components/question-service";
 import { questionContentMatchResult } from "../../../quiz-editor/domain/question-comparison";
 import { QuizStaticReviewPanel } from "./QuizStaticReviewPanel";
+import type { QuestionSearchPreview } from "./QuizSearchReplace";
 import { QuizDynamicReviewPanel } from "./QuizDynamicReviewPanel";
 
 type CompareMode = "original" | "dynamic";
@@ -196,6 +197,7 @@ export function QuizCompareTab({
   aiContext,
   dynamicEditRoute,
   onLocateStaticQuestion,
+  staticSearchAction,
   onAdvanceToNextUnreviewed,
 }: {
   staticReview: boolean;
@@ -216,6 +218,8 @@ export function QuizCompareTab({
   supportedLanguages: Array<"en" | "vi">;
   aiContext: Record<string, unknown>;
   onLocateStaticQuestion(record: ContestQuizQuestionRecord, card?: HTMLElement): void;
+  /** Search-and-replace action in each static question panel's header, scoped to that question. */
+  staticSearchAction?(record: ContestQuizQuestionRecord, onPreview: (preview: QuestionSearchPreview | null) => void): ReactNode;
   onAdvanceToNextUnreviewed(stage: "static" | "dynamic", questionNumber: string): void;
   dynamicEditRoute(record: ContestQuizQuestionRecord): string;
 }) {
@@ -413,6 +417,7 @@ export function QuizCompareTab({
                   onToggleReviewed={(advance) => void toggleReviewed(item.record, "static", advance)}
                   onSave={onSaveStaticQuestion}
                   onAdvancedEdit={onEditStaticQuestion}
+                  searchAction={staticSearchAction && (onPreview => staticSearchAction(item.record, onPreview))}
                   onLocateQuestion={() => {
                     const card = Array.from(staticList.current?.children ?? []).find(
                       (element): element is HTMLElement => element instanceof HTMLElement

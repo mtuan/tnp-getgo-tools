@@ -1,5 +1,6 @@
 import type { ContentV2QuizSummary, ContentV2TopicSummary, QuizSummary, RepositoryViewData } from "../../../shared/domain/models.js";
 import { v3TopicRelativePath } from "./content-v3-folders.js";
+import { orderByRecent, quizActivityKey, type TopicRecentActivity } from "./recent-activity.js";
 
 export type V3FolderRow = {
   path: string;
@@ -55,4 +56,26 @@ export function v3FolderRows(snapshot: RepositoryViewData, currentPath: string):
     });
   }
   return [...rows.values()].sort((left, right) => left.title.localeCompare(right.title));
+}
+
+/** Last time a row was opened or edited: topics and quizzes by their own entry, folders by their most recent nested topic. */
+export function v3FolderRowActivity(row: V3FolderRow, snapshot: RepositoryViewData, activity: TopicRecentActivity): number {
+  if (row.kind === "topic") return row.topic ? activity.topics[row.topic.id] ?? 0 : 0;
+  if (row.kind === "quiz") {
+    const topicId = row.contentQuiz?.topicId ?? row.quiz?.contest;
+    const quizId = row.contentQuiz?.id ?? row.quiz?.id;
+    return topicId && quizId ? activity.quizzes[quizActivityKey(topicId, quizId)] ?? 0 : 0;
+  }
+  const prefix = `${row.path}/`;
+  let latest = 0;
+  for (const topic of snapshot.contentV2.topics)
+    if (v3TopicRelativePath(topic.filePath).startsWith(prefix))
+      latest = Math.max(latest, activity.topics[topic.id] ?? 0);
+  return latest;
+}
+
+/** Most recently opened or edited rows first; rows never touched keep their alphabetical order. */
+export function orderV3FolderRowsByRecent(rows: readonly V3FolderRow[], snapshot: RepositoryViewData, activity: TopicRecentActivity): V3FolderRow[] {
+  const timestamps = Object.fromEntries(rows.map(row => [`${row.kind}:${row.path}`, v3FolderRowActivity(row, snapshot, activity)]));
+  return orderByRecent(rows, timestamps, row => `${row.kind}:${row.path}`);
 }

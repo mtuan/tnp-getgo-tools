@@ -1,7 +1,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import type { DeploymentJobReportStep, DynamicQuestionAiJob } from "../../../shared/domain/models.js";
-import { contentTopicsRoot, getGoContentSource, groupedContentTopics, withGroupedContentV3 } from "../../topics/repository/content-source.js";
+import { archivedQuizRouteParts, contentTopicsRoot, getGoContentSource, groupedContentTopics, groupedQuizQuestionsRoute, withGroupedContentV3 } from "../../topics/repository/content-source.js";
 import { resolveContentV2QuizSourcePdf } from "../../topics/repository/content-v2-repository.js";
 import { createJobTask, finishJobTask, startJobTask } from "../../jobs/main/job-task-tracker.js";
 import type { DynamicPreviewValidator } from "./dynamic-preview-validation.js";
@@ -65,6 +65,16 @@ export async function hydrateV3QuizJobRoutes(root: string, jobs: DynamicQuestion
       return destination && destination !== quiz ? { directory, destination } : undefined;
     };
     await Promise.all(jobs.map(async job => {
+      if (job.operation === "archive-v3-import") {
+        const topics = groupedContentTopics();
+        for (const task of job.steps ?? []) {
+          const target = archivedQuizRouteParts(task.resultRoute);
+          const directory = target && topics?.get(target.topicId);
+          if (target && directory)
+            task.resultRoute = groupedQuizQuestionsRoute(root, directory, target.quizId);
+        }
+        return;
+      }
       if (job.operation === "content-v3-migration") {
         await Promise.all((job.steps ?? []).map(async task => {
           const [topic, quiz] = task.id.split("/");

@@ -5,6 +5,17 @@ import { discoverContentV3Folders, type ContentV3FolderIndex } from "./content-v
 
 const groupedFolders = new AsyncLocalStorage<ContentV3FolderIndex>();
 
+export function groupedQuizQuestionsRoute(repository: string, topicDirectory: string, quizId: string) {
+  const segments = path.relative(path.join(repository, "content-v3"), topicDirectory).split(path.sep).filter(Boolean);
+  if (segments[0] === "topics") segments.shift();
+  return `/v2/topics/content-v3/${segments.map(encodeURIComponent).join("/")}/quizzes/${encodeURIComponent(quizId)}?tab=questions`;
+}
+
+export function archivedQuizRouteParts(route: string | undefined) {
+  const match = route?.match(/^\/v2\/topics\/content-v3\/(?:[^/?]+\/)*([a-z0-9_-]+)\/quizzes\/([a-z0-9_-]+)(?=\?|$)/);
+  return match ? { topicId: match[1], quizId: match[2] } : undefined;
+}
+
 export function groupedContentTopics() {
   const index = groupedFolders.getStore();
   return index ? new Map([...index.topics].map(([id, node]) => [id, node.directory])) : undefined;

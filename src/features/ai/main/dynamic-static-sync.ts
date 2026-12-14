@@ -10,6 +10,8 @@ import { loadContentV2Question, loadContentV2Quiz, loadContentV2Topic, saveConte
 import { compileDynamicQuestion } from "./dynamic-question-compiler.js"
 import type { DynamicPreviewValidator } from "./dynamic-preview-validation.js"
 import type { LocalAiService } from "./local-ai.js"
+import { withQuizWriteLock } from "./quiz-write-lock.js"
+import { spotCheckDynamicVariants } from "./dynamic-variant-spot-check.js"
 
 export type DynamicSyncOutcome =
   | { status: "not-dynamic" }
@@ -49,6 +51,8 @@ export async function syncDynamicWithStatic(input: {
   imagePaths: string[]
   /** True when the answer changed, not only the explanation. */
   answerChanged?: boolean
+  /** Resumes one Codex session under this key across questions, so the skill and helper code are read once. */
+  sessionKey?: string
 }): Promise<DynamicSyncOutcome> {
   const { root, topicId, quizId, questionId } = input
   const [question, quiz] = await withGroupedContentV3(root, () => Promise.all([
@@ -64,9 +68,11 @@ export async function syncDynamicWithStatic(input: {
     const previewRecord = { ...record, answer: normalizeOtherChoiceAnswer(record.answer), advancedDynamic: candidate } as ContestQuizQuestionRecord
     // Original parameters must reproduce Static content and answer, random samples must generate, and the generated
     // explanation must equal the static one.
-    const content = await input.validatePreview({ record: previewRecord, quizSharedCode: sharedCode })
+    const [content, explanation] = await Promise.all([
+      input.validatePreview({ record: previewRecord, quizSharedCode: sharedCode }),
+      input.validatePreview({ record: previewRecord, quizSharedCode: sharedCode, matchStaticExplanation: true }),
+    ])
     if (content.status === "error") return content.diagnostics
-    const explanation = await input.validatePreview({ record: previewRecord, quizSharedCode: sharedCode, matchStaticExplanation: true })
     return explanation.status === "error" ? explanation.diagnostics : []
   }
   if (fixedTemplate) {
@@ -92,6 +98,8 @@ export async function syncDynamicWithStatic(input: {
         dynamicCodeConversation: true,
         dynamicConversationInstruction: matchStaticQuestionCommand.instruction,
         imagePaths: input.imagePaths,
+        inlineConversionSkill: true,
+        ...(input.sessionKey ? { sessionKey: input.sessionKey } : {}),
         ...(diagnostics.length ? { previousAttemptValidationFailures: diagnostics } : {}),
       },
       instructions: diagnostics.length
@@ -109,12 +117,23 @@ export async function syncDynamicWithStatic(input: {
   }
   if (diagnostics.length)
     return { status: "failed", message: `After 3 AI attempts the dynamic version still does not reproduce Static: ${diagnostics.join(" ").slice(0, 600)}` }
+  // Matching Static only proves the original numbers. The AI also solves a few random draws, so a generator that can
+  // make impossible or two-answer puzzles is not marked as updated.
+  if (changed && questionHasDynamicParams(current)) {
+    const defects = await spotCheckDynamicVariants({
+      service: input.service, validatePreview: input.validatePreview, imagePaths: input.imagePaths, quizSharedCode: sharedCode,
+      record: { ...record, answer: normalizeOtherChoiceAnswer(record.answer), advancedDynamic: current } as ContestQuizQuestionRecord,
+      context: { contestId: topicId, quizId, title: input.quizTitle },
+    })
+    if (defects.length)
+      return { status: "failed", message: `The generator makes invalid random variants, so its parameters need fixing: ${defects.join(" ").slice(0, 600)}` }
+  }
   if (!changed) return { status: "already-matches" }
   return save(current, "Dynamic code updated by /match-static.")
 
   async function save(candidate: typeof dynamic, message: string): Promise<DynamicSyncOutcome> {
   const compiledJs = await compileDynamicQuestion({ ...record, advancedDynamic: candidate })
-  return withGroupedContentV3(root, async () => {
+  return withQuizWriteLock(topicId, quizId, () => withGroupedContentV3(root, async () => {
     const latest = await loadContentV2Question(root, topicId, quizId, questionId)
     if (latest.type !== "competition-question" || !contentValuesEqual(latest.dynamic, dynamic)
       || !contentValuesEqual(latest.answer, (question as CompetitionQuestionV2).answer) || !contentValuesEqual(latest.explanation, (question as CompetitionQuestionV2).explanation))
@@ -127,6 +146,6 @@ export async function syncDynamicWithStatic(input: {
       reviewStages: { static: false, dynamic: false },
     })
     return { status: "updated" as const, message }
-  })
+  }))
   }
 }

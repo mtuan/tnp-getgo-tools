@@ -63,12 +63,13 @@ function claudePrompt(prompt: string, schema: unknown, imagePaths: string[]): st
 }
 
 export class ClaudeCodeCliAiProvider {
-  private activeProcess: ChildProcessWithoutNullStreams | null = null;
+  /** Every running CLI process; parallel jobs can run several at once. */
+  private readonly activeProcesses = new Set<ChildProcessWithoutNullStreams>();
 
   constructor(private readonly workspacePath: string) {}
 
   cancel() {
-    this.activeProcess?.kill("SIGTERM");
+    for (const child of this.activeProcesses) child.kill("SIGTERM");
   }
 
   async generate(request: GetGoStructuredAiRequest, onActivity?: (message: string) => void): Promise<GetGoStructuredAiResponse> {
@@ -78,13 +79,18 @@ export class ClaudeCodeCliAiProvider {
       const skills = await withClaudeSkillReferences(taskPrompt, this.workspacePath);
       const directories = [...skills.directories, temporaryDirectory];
       const writable = taskPrompt.includes('"conversationMode":true');
-      const prompt = claudePrompt(skills.prompt, request.outputSchema, imagePaths);
+      const scopedImages = taskPrompt.includes('"sourceOnly":true') ? await Promise.all(imagePaths.map(async (file, index) => {
+        const destination = path.join(temporaryDirectory, `${index}-${path.basename(file)}`);
+        await fs.copyFile(file, destination);
+        return destination;
+      })) : imagePaths;
+      const prompt = claudePrompt(skills.prompt, request.outputSchema, scopedImages);
       let result = await this.runClaude(prompt, request.outputSchema, directories, writable, onActivity);
       try { validateAiAssetFormat(result.output); }
       catch (cause) {
         onActivity?.("Repairing invalid AI image references before accepting the result.");
         result = await this.runClaude(
-          claudePrompt(`${skills.prompt}\n\nThe previous output failed validation: ${String(cause)}\nReturn corrected complete JSON. Only use existing asset files. Never substitute descriptive placeholders for images.`, request.outputSchema, imagePaths),
+          claudePrompt(`${skills.prompt}\n\nThe previous output failed validation: ${String(cause)}\nReturn corrected complete JSON. Only use existing asset files. Never substitute descriptive placeholders for images.`, request.outputSchema, scopedImages),
           request.outputSchema, directories, writable, onActivity, focusedFix ? undefined : result.sessionId,
         );
         validateAiAssetFormat(result.output);
@@ -101,18 +107,24 @@ export class ClaudeCodeCliAiProvider {
 
   private async runClaude(prompt: string, schema: unknown, directories: string[], writable: boolean, onActivity?: (message: string) => void, sessionId?: string): Promise<ClaudeRunResult> {
     const quizRepository = path.resolve(this.workspacePath, "../tnp-getgo-quizzes");
+    const sourceOnly = prompt.includes('"sourceOnly":true');
+    const sourceImages = sourceOnly && prompt.includes("Attached source images.");
+    const cwd = sourceOnly ? directories.at(-1)! : this.workspacePath;
     const args = [
       "-p", "--output-format", "stream-json", "--verbose", "--strict-mcp-config",
       ...(await supportsJsonSchema() ? ["--json-schema", JSON.stringify(schema)] : []),
       ...(sessionId ? ["--resume", sessionId] : []),
-      "--add-dir", quizRepository, ...directories,
-      "--allowedTools", ...(writable ? [...readOnlyTools, ...writeTools] : readOnlyTools),
-      ...(writable ? ["--permission-mode", "acceptEdits"] : ["--disallowedTools", ...blockedReadOnlyTools]),
+      ...(sourceOnly ? ["--permission-mode", "dontAsk", "--tools", sourceImages ? "Read" : "",
+        ...(sourceImages ? ["--allowedTools", `Read(/${cwd}/**)`] : [])] : [
+        "--add-dir", quizRepository, ...directories,
+        "--allowedTools", ...(writable ? [...readOnlyTools, ...writeTools] : readOnlyTools),
+        ...(writable ? ["--permission-mode", "acceptEdits"] : ["--disallowedTools", ...blockedReadOnlyTools]),
+      ]),
     ];
     const command = await cliCommand("claude-code");
     return new Promise((resolve, reject) => {
-      const child = spawn(command, args, { cwd: this.workspacePath, stdio: ["pipe", "pipe", "pipe"], env: cliEnvironment() });
-      this.activeProcess = child;
+      const child = spawn(command, args, { cwd, stdio: ["pipe", "pipe", "pipe"], env: cliEnvironment() });
+      this.activeProcesses.add(child);
       const events = new ClaudeEventCollector(onActivity);
       let stderr = "";
       let timedOut = false;
@@ -122,7 +134,7 @@ export class ClaudeCodeCliAiProvider {
       child.on("error", cause => reject(new Error(`Claude Code CLI could not start: ${cause.message}`, { cause })));
       child.on("close", (code, signal) => {
         clearTimeout(timer);
-        if (this.activeProcess === child) this.activeProcess = null;
+        this.activeProcesses.delete(child);
         events.flush();
         if (timedOut) return reject(new Error("Claude Code CLI timed out after 10 minutes."));
         if (signal === "SIGTERM") return reject(new Error("AI request cancelled."));

@@ -16,9 +16,16 @@ interface PopoverProps {
   children: ReactNode | ((controls: { close(restoreFocus?: boolean): void }) => ReactNode);
   className?: string;
   width?: number;
+  /**
+   * Keeps the popover off an element instead of dropping it below the trigger: it sits above that element when there is
+   * room, otherwise beside it (left first), top-aligned with it. Used to keep the content being previewed visible.
+   */
+  avoid?(trigger: HTMLElement): Element | null;
+  /** Stays open on clicks outside; only the trigger, Escape or the content's own close() close it. */
+  persistent?: boolean;
 }
 
-export function Popover({ label, trigger, children, className = "", width = 300 }: PopoverProps) {
+export function Popover({ label, trigger, children, className = "", width = 300, avoid, persistent = false }: PopoverProps) {
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState({ left: 8, top: 8, bottom: 8, openUp: false });
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -35,6 +42,20 @@ export function Popover({ label, trigger, children, className = "", width = 300 
     const place = () => {
       const rect = triggerRef.current?.getBoundingClientRect();
       if (!rect) return;
+      const avoided = triggerRef.current && avoid?.(triggerRef.current)?.getBoundingClientRect();
+      if (avoided) {
+        const height = contentRef.current?.offsetHeight ?? 360;
+        const alignedLeft = Math.max(8, Math.min(avoided.right - width, window.innerWidth - width - 8));
+        if (avoided.top - 8 - height >= 8) {
+          setPosition({ left: alignedLeft, top: 8, bottom: window.innerHeight - avoided.top + 8, openUp: true });
+          return;
+        }
+        const top = Math.max(8, Math.min(avoided.top, window.innerHeight - height - 8));
+        const left = avoided.left - width - 8 >= 8 ? avoided.left - width - 8
+          : avoided.right + width + 8 <= window.innerWidth - 8 ? avoided.right + 8 : alignedLeft;
+        setPosition({ left, top, bottom: 8, openUp: false });
+        return;
+      }
       const openUp = window.innerHeight - rect.bottom < 360 && rect.top > 360;
       setPosition({
         left: Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8)),
@@ -44,7 +65,12 @@ export function Popover({ label, trigger, children, className = "", width = 300 
       });
     };
     const closeOutside = (event: MouseEvent) => {
-      if (!triggerRef.current?.contains(event.target as Node) && !contentRef.current?.contains(event.target as Node)) close();
+      const target = event.target as Node;
+      // A popover opened from inside this one (e.g. the symbol picker) is portaled elsewhere; clicks there keep this open.
+      const other = target instanceof Element ? target.closest(".ui-popover") : null;
+      const nested = Boolean(other && contentRef.current && other !== contentRef.current
+        && contentRef.current.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING);
+      if (!persistent && !nested && !triggerRef.current?.contains(target) && !contentRef.current?.contains(target)) close();
     };
     place();
     const focusFrame = window.requestAnimationFrame(() => {
@@ -64,7 +90,7 @@ export function Popover({ label, trigger, children, className = "", width = 300 
       window.removeEventListener("resize", place);
       document.removeEventListener("scroll", place, true);
     };
-  }, [open, width]);
+  }, [open, width, avoid, persistent]);
 
   const triggerProps: PopoverTriggerProps = {
     ref: triggerRef,
@@ -92,6 +118,8 @@ export function Popover({ label, trigger, children, className = "", width = 300 
       onKeyDown={event => {
         if (event.key === "Escape") {
           event.preventDefault();
+          // Close only the innermost popover; React bubbles portal events to the popover that rendered it.
+          event.stopPropagation();
           close(true);
         }
       }}

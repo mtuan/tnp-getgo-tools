@@ -71,6 +71,7 @@ test("the preview worker accepts a partial original match and catches invalid ra
   await import("../src/features/quiz-editor/components/dynamic-generation.worker.js");
   const record = {
     question_no: 1, text_en: "Find 46 metres", text_vn: "Đề gốc",
+    explanation: { en: "Solution" },
     answer: { type: "input", correct: 46 },
     advancedDynamic: {
       paramsGeneratorTs: "() => ({ value: QB.rnd.int(1, NaN) })",
@@ -85,4 +86,8 @@ test("the preview worker accepts a partial original match and catches invalid ra
   assert.equal(replies[0]?.ok, true, replies[0]?.error?.message);
   assert.match(replies[1]?.error?.message ?? "", /Random integer bounds must be finite numbers/);
   assert.match(replies[2]?.error?.message ?? "", /did not reproduce the static question/);
+  await worker.onmessage({ data: { id: 4, record, quizSharedCode: "", validate: true, original: true, requireExactOrigin: true } });
+  assert.match(replies[3]?.error?.message ?? "", /text_vn/);
+  await worker.onmessage({ data: { id: 5, record: { ...record, text_vn: "Bản dịch mới", explanation: { en: "Solution " } }, quizSharedCode: "", validate: true, original: true, requireExactOrigin: true } });
+  assert.match(replies[4]?.error?.message ?? "", /explanation\.en/);
 });

@@ -31,6 +31,7 @@ import { adjacentQuestionValue } from "../../../../shared/ui/question-navigation
 import { V3TopicMoveDialog } from "../../components/V3TopicMoveDialog";
 import { OriginMismatchHeaderSlot, QuizOriginMismatchTab } from "./QuizOriginMismatchTab";
 import { DynamicBulkReviewRevision, QuizDynamicBulkReview } from "./QuizDynamicBulkReview";
+import { QuestionSearchReplace, QuizSearchReplace } from "./QuizSearchReplace";
 
 const DynamicQuestionEditor = lazy(() => import("../../../v2/pages/V2DynamicQuestionEditPage")
   .then(module => ({ default: module.V2DynamicQuestionEditPage })));
@@ -245,17 +246,27 @@ export function renderQuizOverview(context: QuizOverviewContext) {
             </>
           }
           navigation={(quizTab === "review" || quizTab === "dynamic") && questions.length > 0 ? (
-            <div className="quiz-question-navigation-actions">{isV3 && quizTab === "dynamic" && quiz.type === "contest"
+            <div className="quiz-question-navigation-actions">{isV3 && quiz.type === "contest"
               && <QuizDynamicBulkReview locale={locale}
                 questions={questionRecords as ContestQuizQuestionRecord[]}
                 sharedCode={quiz.sharedCode ?? ""}
+                disabled={(quizTab === "dynamic" && dynamicReviewBusy) || sourceLoading}
+                dirty={quizTab === "dynamic" && dynamicReviewDirty}
+                dirtyConfirm={compareCopy.dynamicNavigateUnsaved}
+                saveMany={saveQuestionRecords}
+                onOpenQuestion={record => {
+                  const index = questions.findIndex(question => String(question.number) === String(record.question_no));
+                  if (index >= 0) setCompareQuestionIndex(index);
+                }}
+                notify={notify} />}{quizTab === "dynamic" && <QuizSearchReplace locale={locale}
+                questions={questionRecords as ContestQuizQuestionRecord[]}
                 disabled={dynamicReviewBusy || sourceLoading}
                 dirty={dynamicReviewDirty}
                 dirtyConfirm={compareCopy.dynamicNavigateUnsaved}
                 saveMany={saveQuestionRecords}
                 onOpenQuestion={record => {
                   const index = questions.findIndex(question => String(question.number) === String(record.question_no));
-                  if (index >= 0) setCompareQuestionIndex(index);
+                  if (index >= 0) selectReviewQuestion(index);
                 }}
                 notify={notify} />}<QuizAiJobs locale={locale}
               stage={isV3 ? quizTab === "dynamic" ? "dynamic" : "static" : undefined}
@@ -670,6 +681,8 @@ export function renderQuizOverview(context: QuizOverviewContext) {
               onRouteChange(`${contestRoute(quiz.contest)}/quizzes/${encodeURIComponent(quiz.id)}?tab=${isV3 ? "static" : "review"}&question=${encodeURIComponent(number)}`, { reopen: true });
             }}
             onAdvanceToNextUnreviewed={advanceToNextUnreviewed}
+            staticSearchAction={(record, onPreview) => <QuestionSearchReplace locale={locale} record={record}
+              disabled={sourceLoading} saveMany={saveQuestionRecords} notify={notify} onPreview={onPreview} />}
             sharedCode={quiz.sharedCode}
             supportedLanguages={quiz.supportedLanguages ?? ["en", "vi"]}
             copy={compareCopy}

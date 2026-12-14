@@ -5,6 +5,7 @@ export type DynamicGenerationInput = {
   record: ContestQuizQuestionRecord;
   original: boolean;
   validate?: boolean;
+  requireExactOrigin?: boolean;
   quizSharedCode: string;
 };
 

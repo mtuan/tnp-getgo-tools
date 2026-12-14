@@ -1,0 +1,79 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  archiveRelativePath, choosePaper, classifyPdfLinks, kangarooPakistanYearPages, levelFromLabel,
+} from "../src/features/source-pdf-sync/domain/source-pdf-sync.js";
+
+const pakistan2005 = `<a href="https://ikmc.kangaroo.org.pk/uploads/ikmc/documents/6b8dbb3d4f197be43bd9342c96c893e0.pdf">Class 7-8_IKMC 2005</a>
+<a href="/uploads/ikmc/documents/a36c.pdf">Answer Key_IKMC 2005</a>`;
+const pakistan2022 = `<a href="/uploads/ikmc/documents/1-PreEcolier.pdf">CLASS 1-2</a><a href="/uploads/ikmc/documents/e-Student.pdf">CLASS 11, 12 &amp; 13</a>`;
+const matematica = `<a href="/en/docs/kangaroo/enunciados/2025/2025_Kadett.pdf">Test</a><a href="/en/docs/kangaroo/enunciados/2009/2009_Answers.pdf">Answers</a>`;
+
+test("reads Kangaroo Pakistan year pages", () => {
+  const pages = kangarooPakistanYearPages(`<a href="/docs/3322">IKMC 2022</a><a href="/poster/3159">POSTER</a><a href="/docs/3198">IKMC 2005</a>`, "https://ikmc.kangaroo.org.pk/past_papers/3162");
+  assert.deepEqual(pages, [{ year: 2005, url: "https://ikmc.kangaroo.org.pk/docs/3198" }, { year: 2022, url: "https://ikmc.kangaroo.org.pk/docs/3322" }]);
+});
+
+test("classifies levels from class ranges and level names", () => {
+  assert.equal(levelFromLabel("Class 7-8_IKMC 2005"), "cadet");
+  assert.equal(levelFromLabel("CLASS 11, 12 & 13"), "student");
+  assert.equal(levelFromLabel("2014_Felix.pdf"), "pre-ecolier");
+  assert.equal(levelFromLabel("2025_Kadett.pdf"), "cadet");
+  assert.equal(levelFromLabel("1-Ecolier.pdf"), "ecolier");
+  assert.equal(levelFromLabel("Answer Key_IKMC 2005"), null);
+});
+
+test("archives papers and answer keys by year, level and site", () => {
+  const papers = [
+    ...classifyPdfLinks(pakistan2005, "https://ikmc.kangaroo.org.pk/docs/3198", "kangaroo-pakistan", 2005),
+    ...classifyPdfLinks(pakistan2022, "https://ikmc.kangaroo.org.pk/docs/3322", "kangaroo-pakistan", 2022),
+    ...classifyPdfLinks(matematica, "https://www.matematica.pt/en/useful/kangaroo-questions.php", "matematica-pt"),
+  ];
+  assert.deepEqual(papers.map(archiveRelativePath), [
+    "sources/ikmc/2005/cadet-pakistan.pdf", "sources/ikmc/2005/answers-pakistan.pdf",
+    "sources/ikmc/2022/pre-ecolier-pakistan.pdf", "sources/ikmc/2022/student-pakistan.pdf",
+    "sources/ikmc/2025/cadet-matematica.pdf", "sources/ikmc/2009/answers-matematica.pdf",
+  ]);
+  const euro = choosePaper({ topicId: "ikmc-main-cadet", quizId: "a", title: "Cadet 2025 Euro", year: 2025, level: "cadet", euro: true }, papers);
+  assert.ok("paper" in euro && euro.paper.site === "matematica-pt");
+  const plain = choosePaper({ topicId: "ikmc-main-cadet", quizId: "b", title: "Cadet 2005", year: 2005, level: "cadet", euro: false }, papers);
+  assert.ok("paper" in plain && plain.paper.site === "kangaroo-pakistan");
+  const fallback = choosePaper({ topicId: "ikmc-main-cadet", quizId: "c", title: "Cadet 2025", year: 2025, level: "cadet", euro: false }, papers);
+  assert.ok("paper" in fallback && fallback.paper.site === "matematica-pt");
+  assert.ok("skip" in choosePaper({ topicId: "ikmc-main-junior", quizId: "d", title: "Junior 2025 Euro", year: 2025, level: "junior", euro: true }, papers));
+});
+
+test("plans archive papers into V3 without duplicating existing quizzes", async () => {
+  const { planArchiveImport, quizEdition } = await import("../src/features/source-pdf-sync/domain/source-pdf-sync.js");
+  assert.equal(quizEdition("Cadet 2020 Euro"), "euro");
+  assert.equal(quizEdition("PreEcolier 2012 (1)"), "");
+  assert.equal(quizEdition("Ecolier 2006 USA"), "usa");
+  const existing = [
+    { topicId: "ikmc-main-benjamin", quizId: "b05", title: "Benjamin 2005 Inter", year: 2005, sourceSha256: "x" },
+    { topicId: "ikmc-main-ecolier", quizId: "e06", title: "Ecolier 2006 USA", year: 2006 },
+    { topicId: "ikmc-main-benjamin", quizId: "b03", title: "Benjamin 2003 Euro", year: 2003 },
+  ];
+  const taken = new Set(existing.map((quiz) => `${quiz.topicId}/${quiz.quizId}`));
+  const plan = (level: string, year: number, site: "kangaroo-pakistan" | "matematica-pt", sha256 = `${level}${year}${site}`) =>
+    planArchiveImport({ level: level as never, year, site, file: "f.pdf", sha256 }, existing, taken);
+  assert.ok("skip" in plan("cadet", 2010, "kangaroo-pakistan", "x"), "same PDF");
+  assert.ok("skip" in plan("benjamin", 2005, "kangaroo-pakistan"), "plain slot already taken by Inter");
+  assert.deepEqual(plan("ecolier", 2006, "kangaroo-pakistan"), { import: { topicId: "ikmc-main-ecolier", quizId: "ikmc-ecolier-2006", title: "Ecolier 2006" } });
+  assert.ok("skip" in plan("benjamin", 2003, "matematica-pt"), "Euro slot taken");
+  assert.deepEqual(plan("benjamin", 2005, "matematica-pt"), { import: { topicId: "ikmc-main-benjamin", quizId: "ikmc-benjamin-2005-euro", title: "Benjamin 2005 Euro" } });
+});
+
+test("filters archive papers by the folders chosen for an import", async () => {
+  const { paperInFolders, parseArchiveImportRequest, collapseFolderSelection, normalizeSourceRelativePath } = await import("../src/features/source-pdf-sync/domain/source-pdf-browser.js");
+  assert.equal(paperInFolders("sources/ikmc/2009/benjamin-matematica.pdf", ["ikmc/2009"]), true);
+  assert.equal(paperInFolders("sources/ikmc/2019/benjamin-matematica.pdf", ["ikmc/2009"]), false, "a folder name is not a prefix match");
+  assert.equal(paperInFolders("sources/ikmc/2010/cadet-pakistan.pdf", ["ikmc"]), true);
+  assert.equal(paperInFolders("sources/ikmc/2010/cadet-pakistan.pdf", undefined), true, "older jobs import everything");
+  assert.deepEqual(collapseFolderSelection(["ikmc/2009", "ikmc", "ikmc/2010", "other/2001"]), ["ikmc", "other/2001"]);
+  assert.deepEqual(parseArchiveImportRequest({ includeFolders: ["ikmc/2010", "ikmc\\2009", "ikmc/2010"], aiProvider: "codex" }),
+    { includeFolders: ["ikmc/2009", "ikmc/2010"], aiProvider: "codex" });
+  assert.throws(() => parseArchiveImportRequest({ includeFolders: [], aiProvider: "auto" }));
+  assert.throws(() => parseArchiveImportRequest({ includeFolders: ["ikmc"], aiProvider: "gpt" }));
+  assert.throws(() => normalizeSourceRelativePath("ikmc/../../secrets"));
+  assert.throws(() => normalizeSourceRelativePath("/etc"));
+});

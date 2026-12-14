@@ -1,4 +1,6 @@
 import { fixStaticQuestionImages } from "./fix-static-question-images.js";
+import { questionHasDynamicParams } from "../../quiz-editor/domain/question-dynamics.js";
+import { spotCheckDynamicVariants } from "./dynamic-variant-spot-check.js";
 import { normalizeOtherChoiceAnswer } from "../../quiz-editor/domain/question-other-choice.js";
 import { reviewedQuestionReferences } from "./reviewed-question-references.js";
 import { completeAiImageDimensions, completeAiSiblingChoiceDimensions, questionImageFilenames } from "../domain/ai-image-dimensions.js";
@@ -21,6 +23,7 @@ import { applyAiAnswer } from "../../quiz-editor/domain/apply-ai-answer.js";
 import { applyStaticQuestionChanges, validateStaticQuestionChanges } from "../../quiz-editor/domain/apply-static-question-changes.js";
 import type { LocalAiConfiguration } from "./local-ai.js";
 import { createJobAiRuntime } from "./ai-job-cli-providers.js";
+import { isAiCliProviderPreference } from "../../../shared/domain/ai-cli-provider.js";
 import { reimportPdfQuiz } from "./pdf-quiz-reimport.js";
 import type { DynamicPreviewValidator } from "./dynamic-preview-validation.js";
 import { hydrateV3MigrationTopicTitles, hydrateV3QuizJobRoutes, migrateContentV3 } from "./content-v3-migration.js";
@@ -33,6 +36,7 @@ import { contentTopicDirectory, markContentV2QuizDeprecated } from "../../topics
 import { resolveQuizSourcePdfPath } from "../../topics/main/pdf-source-extraction.js";
 import { parsePdfQuizCreateInput } from "../domain/pdf-quiz-create-input.js";
 import { createV3QuizFromPdf } from "./pdf-quiz-create.js";
+import { importArchiveToV3 } from "../../source-pdf-sync/main/archive-v3-import.js";
 import { readSourceAssetRegistry } from "../../topics/main/source-asset-registry.js";
 async function readSourceDisplayDimensions(manifestPath: string) {
   const directory = path.join(path.dirname(manifestPath), "source-extract");
@@ -64,6 +68,8 @@ function validationDynamicSource(
     ...Object.fromEntries(changes.map(change => [change.field, change.source])),
   };
 }
+
+const dynamicSourceFields = ["paramsGeneratorTs", "questionGeneratorTs", "explanationGeneratorTs", "originParamsTs"] as const;
 
 export class DynamicQuestionAiJobManager {
   private jobs: DynamicQuestionAiJob[] = [];
@@ -249,8 +255,30 @@ export class DynamicQuestionAiJobManager {
     return this.snapshot();
   }
 
-  async pause(_id: string) { return this.list(); }
-  async resume(_id: string) { return this.list(); }
+  /** Only the archive V3 import pauses: it stops the current paper and keeps finished ones for resume. */
+  async pause(id: string) {
+    await this.ensureLoaded();
+    const job = this.jobs.find((item) => item.id === id);
+    if (job?.operation === "archive-v3-import" && ["queued", "running"].includes(job.status)) {
+      job.status = "paused";
+      (job.logs ??= []).push({ timestamp: new Date().toISOString(), stream: "system", message: "Paused. Finished papers are kept." });
+      this.runtimes.get(id)?.();
+      await this.persist();
+    }
+    return this.list();
+  }
+  async resume(id: string) {
+    await this.ensureLoaded();
+    const job = this.jobs.find((item) => item.id === id);
+    if (job?.operation === "archive-v3-import" && job.status === "paused") {
+      job.status = "queued";
+      job.finishedAt = undefined;
+      (job.logs ??= []).push({ timestamp: new Date().toISOString(), stream: "system", message: "Resumed." });
+      await this.persist();
+      this.schedule();
+    }
+    return this.list();
+  }
 
   async retry(id: string) {
     await this.ensureLoaded();
@@ -315,12 +343,17 @@ export class DynamicQuestionAiJobManager {
       if (this.runtimes.size >= 2) return;
       if (job.operation === "content-v3-migration" && this.jobs.some(item =>
         item.operation === "content-v3-migration" && this.runtimes.has(item.id))) continue;
+      if (job.operation === "archive-v3-import" && this.jobs.some(item =>
+        item.operation === "archive-v3-import" && this.runtimes.has(item.id))) continue;
       void this.run(job);
     }
   }
 
   private async run(job: DynamicQuestionAiJob) {
-    const { service, createCliProvider: createCodex, cancel } = createJobAiRuntime(job, this.configuration, () => this.persist());
+    // An archive import can carry its own provider; every other job follows the global preference.
+    const jobProvider = job.operation === "archive-v3-import" && isAiCliProviderPreference(job.input.context.aiProvider) ? job.input.context.aiProvider : null;
+    const { service, createCliProvider: createCodex, cancel } = createJobAiRuntime(job,
+      jobProvider ? { ...this.configuration, cliProvider: () => jobProvider } : this.configuration, () => this.persist());
     this.runtimes.set(job.id, cancel);
     job.status = "running";
     job.startedAt = new Date().toISOString();
@@ -351,6 +384,12 @@ export class DynamicQuestionAiJobManager {
         const selected = input.context.topicIds as string[] | undefined;
         if (!this.validatePreview) throw new Error("Dynamic question preview validation is unavailable.");
         await migrateContentV3(await this.repositoryRoot(), match[1] ? [match[1]] : selected, job, createCodex, this.validatePreview, () => this.persist());
+        if (job.status === "running") job.status = "completed";
+        return;
+      }
+      if (input.operation === "archive-v3-import") {
+        if (!this.repositoryRoot || !this.validatePreview) throw new Error("Quiz repository or dynamic validation is unavailable.");
+        await importArchiveToV3(await this.repositoryRoot(), job, createCodex, this.validatePreview, () => this.persist());
         if (job.status === "running") job.status = "completed";
         return;
       }
@@ -451,9 +490,9 @@ export class DynamicQuestionAiJobManager {
             provider: "cli",
           });
           const retryDiagnostics = validateDynamicProposalSource((job.result as DynamicQuestionProposalResult).proposal);
-          if (retryDiagnostics.length) {
-            throw new Error(`Generated dynamic question failed source validation after one repair attempt: ${retryDiagnostics.join(" ")}`);
-          }
+          // Still kept as a draft with the problems listed, so "Apply anyway" can take it.
+          if (retryDiagnostics.length)
+            job.previewConflicts = ["The proposal failed source validation after one repair attempt:", ...retryDiagnostics];
         }
       }
       const explanationOnly = input.operation === "fix" && findDynamicConversationCommand(input.instructions)?.name === "/update-explanation";
@@ -466,9 +505,13 @@ export class DynamicQuestionAiJobManager {
         ? validationDynamicSource(input, job.result as DynamicQuestionFixResult | DynamicQuestionProposalResult)
         : undefined;
       if (input.operation === "fix" && candidateDynamic) {
-        const diagnostics = validateDynamicProposalSource(candidateDynamic);
+        // Only the fields this fix changed are judged: a problem already in untouched code is not the fix's fault
+        // and must not block it (e.g. /update-explanation on a question whose question code has an old style issue).
+        const changedFields = new Set((job.result as DynamicQuestionFixResult).changes.map(({ field }) => field as string));
+        const diagnostics = validateDynamicProposalSource(candidateDynamic)
+          .filter(message => ![...dynamicSourceFields].some(field => message.startsWith(`${field}:`) && !changedFields.has(field)));
         if (diagnostics.length)
-          throw new Error(`Generated dynamic question failed source validation: ${diagnostics.join(" ")}`);
+          job.previewConflicts = ["The proposal failed source validation:", ...diagnostics];
       }
       if (imageResult?.imageRevision && (input.solveQuestion !== false || input.updateText === true))
         job.result = { ...job.result as StaticQuestionAnswerResult, imageRevision: { ...imageResult.imageRevision, imageOnly: false } };
@@ -529,14 +572,39 @@ export class DynamicQuestionAiJobManager {
             ? input.context.quizSharedCode
             : "",
         });
-        if (validation.status === "error") {
-          const mismatchOnly = validation.diagnostics.every(message =>
-            message.startsWith("Original parameters:") && message.includes("did not reproduce the static question"));
-          if (mismatchOnly) job.previewConflicts = validation.diagnostics;
-          else
-          throw new Error(
-            `Generated dynamic question failed validation: ${validation.diagnostics.join(" ")}`,
-          );
+        // A proposal that fails a check is still kept as a draft: the reply lists the problems and the Dynamic tab
+        // offers "Apply anyway", so a person can take it and finish it by hand.
+        if (validation.status === "error")
+          job.previewConflicts = [...(job.previewConflicts ?? []), `The proposal failed validation:`, ...validation.diagnostics];
+        // /generate and /match-static must also reproduce the Static explanations exactly at the original parameters.
+        const templateCommand = ["/generate", "/match-static"].includes(findDynamicConversationCommand(input.instructions)?.name ?? "");
+        const staticExplanation = (previewQuestion.explanation ?? {}) as { en?: unknown };
+        if (validation.status === "passed" && templateCommand && !explanationOnly
+          && typeof staticExplanation.en === "string" && staticExplanation.en.trim()) {
+          const explanationCheck = await this.validatePreview({
+            record: { ...previewQuestion, answer: normalizeOtherChoiceAnswer(previewQuestion.answer),
+              authoringMode: "advanced-dynamic", advancedDynamic: candidateDynamic } as ContestQuizQuestionRecord,
+            matchStaticExplanation: true,
+            quizSharedCode: typeof input.context.quizSharedCode === "string" ? input.context.quizSharedCode : "",
+          });
+          if (explanationCheck.status === "error")
+            job.previewConflicts = [...(job.previewConflicts ?? []), "The proposal's explanation does not match the Static explanation:", ...explanationCheck.diagnostics];
+        }
+        // A generator with parameters must also give a solvable question with one correct answer for random draws,
+        // which only solving them shows. The AI solves a few; a failure rejects the proposal with the concrete draw.
+        if (validation.status === "passed" && !job.previewConflicts?.length && questionHasDynamicParams(candidateDynamic)) {
+          (job.logs ??= []).push({ timestamp: new Date().toISOString(), stream: "system", message: "Solving random variants to check the generator." });
+          await this.persist();
+          const defects = await spotCheckDynamicVariants({
+            service, validatePreview: this.validatePreview,
+            record: { ...previewQuestion, answer: normalizeOtherChoiceAnswer(previewQuestion.answer),
+              authoringMode: "advanced-dynamic", advancedDynamic: candidateDynamic } as ContestQuizQuestionRecord,
+            quizSharedCode: typeof input.context.quizSharedCode === "string" ? input.context.quizSharedCode : "",
+            imagePaths: await this.resolveQuestionImages(input, false, true),
+            context: { contestId: String(input.context.contestId ?? ""), quizId: String(input.context.quizId ?? ""), title: String(input.context.title ?? "") },
+          });
+          if (defects.length)
+            job.previewConflicts = [...(job.previewConflicts ?? []), "The proposal makes invalid random variants, so its parameters need fixing:", ...defects];
         }
       }
       if (job.status === "running") {
@@ -555,7 +623,7 @@ export class DynamicQuestionAiJobManager {
         job.draftStatus = "pending";
       }
     } catch (cause) {
-      if ((job.status as string) !== "cancelled") {
+      if (!["cancelled", "paused"].includes(job.status as string)) {
         job.status = "failed";
         job.error = cause instanceof Error ? cause.message : String(cause);
       }

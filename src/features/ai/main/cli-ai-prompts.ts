@@ -21,7 +21,30 @@ export type CliAiPrompts = {
 };
 
 /** Builds the provider-neutral prompts and image files shared by the Codex and Claude Code CLI providers. */
-export async function prepareCliAiPrompts(request: GetGoStructuredAiRequest, temporaryDirectory: string): Promise<CliAiPrompts> {
+const conversionSkillFiles = ["SKILL.md", "references/code-map.md"]
+const inlinedSkills = new Map<string, Promise<string>>()
+
+/**
+ * The conversion skill and its code map as prompt text, read once per Tools run. An unattended caller sets
+ * context.inlineConversionSkill so the AI starts with the skill instead of spending a tool round reading it.
+ */
+function inlinedConversionSkill(workspacePath: string): Promise<string> {
+  const directory = path.join(workspacePath, ".codex/skills/getgo-convert-static-quiz")
+  let text = inlinedSkills.get(directory)
+  if (!text) {
+    text = Promise.all(conversionSkillFiles.map(async file =>
+      `<skill-file path=".codex/skills/getgo-convert-static-quiz/${file}">\n${await fs.readFile(path.join(directory, file), "utf8")}\n</skill-file>`))
+      .then(files => [
+        "The getgo-convert-static-quiz skill and its code map are included below. Do not read these files again; read only the helper code or examples a fix needs.",
+        ...files,
+      ].join("\n"))
+    text.catch(() => inlinedSkills.delete(directory))
+    inlinedSkills.set(directory, text)
+  }
+  return text
+}
+
+export async function prepareCliAiPrompts(request: GetGoStructuredAiRequest, temporaryDirectory: string, workspacePath?: string): Promise<CliAiPrompts> {
   const isFix = request.promptCacheKey.startsWith("getgo-qb-fix");
   const isStaticRevision = request.promptCacheKey.startsWith("getgo-static-revision");
   const isStaticAnswer = isStaticRevision || request.promptCacheKey.startsWith("getgo-static-answer");
@@ -54,6 +77,7 @@ export async function prepareCliAiPrompts(request: GetGoStructuredAiRequest, tem
     }
   }
   const questionDataOnly = (payloadContext as Record<string, unknown> | undefined)?.questionDataOnly === true;
+  const sourceOnly = (payloadContext as Record<string, unknown> | undefined)?.sourceOnly === true;
   const initialPrompt = [
     ...(isStaticAnswer && questionDataOnly ? [
       "Use only the question data in this prompt and the attached image files. Do not read skills, the source PDF, extraction files or other repository files, and do not run commands.",
@@ -82,16 +106,26 @@ export async function prepareCliAiPrompts(request: GetGoStructuredAiRequest, tem
     "",
     JSON.stringify(request.payload),
   ].join("\n");
+  const inlineSkill = conversationOnly && workspacePath
+    && (payloadContext as Record<string, unknown> | undefined)?.inlineConversionSkill === true
+    ? await inlinedConversionSkill(workspacePath).catch(() => "")
+    : ""
   const taskPrompt = withOnDemandValidationPolicy(conversationOnly
-    ? [request.systemPrompt, "Answer directly from the supplied code and conversation when sufficient. Repository inspection and the conversion skill apply when implementing a requested code edit. For image questions, inspect the attached evidence. Return the JSON response.", JSON.stringify(request.payload)].join("\n")
+    ? [...(inlineSkill ? [inlineSkill] : []), request.systemPrompt, "Answer directly from the supplied code and conversation when sufficient. Repository inspection and the conversion skill apply when implementing a requested code edit. For image questions, inspect the attached evidence. Return the JSON response.", JSON.stringify(request.payload)].join("\n")
     : interactiveDynamic
     ? [reviewInstructions, isFix ? "Make a focused edit to the current code." : "Regenerate from the supplied static question.", request.systemPrompt, JSON.stringify(request.payload)].join("\n")
+    : sourceOnly
+    ? [request.systemPrompt, "Use only the supplied question data, context.sourcePages when provided, and the explicitly attached images. This is the source for this exact PDF. Do not run commands, search folders, read skills, or consult other papers.", JSON.stringify(request.payload)].join("\n")
     : request.promptCacheKey.startsWith("getgo-pdf-reimport")
     ? ["$getgo-pdf-quiz-import", request.systemPrompt, JSON.stringify(request.payload)].join("\n")
     : request.promptCacheKey === "getgo-qb-v3-batch"
       ? ["$getgo-convert-static-quiz", "Generate one proposal per question in context.questions. Return only the batch JSON schema. Do not edit repository files.", request.systemPrompt, JSON.stringify(request.payload)].join("\n")
     : initialPrompt);
-  const continuationPrompt = withOnDemandValidationPolicy([
+  const continuationPrompt = withOnDemandValidationPolicy(conversationOnly ? [
+    "Continue this session with the next Dynamic conversation turn. It may be about a different question: treat it independently and use only the code and question below as its source. The conversion skill, helper code and repository findings you already read in this session still apply; do not read them again unless this turn needs something new.",
+    request.systemPrompt,
+    JSON.stringify(request.payload),
+  ].join("\n") : [
     isFix
       ? "Fix this existing dynamic-question proposal using the established skill, repository findings, and generation contract from this quiz session."
       : "Generate a proposal for the next selected question in this quiz using the established skill, repository findings, and generation contract from this session.",

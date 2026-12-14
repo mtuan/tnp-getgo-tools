@@ -141,7 +141,7 @@ export const dynamicConversationCommands: readonly DynamicConversationCommand[] 
     en: "Generate the entire dynamic question from Static",
     vi: "Tạo toàn bộ câu hỏi động từ câu Tĩnh",
   },
-  instruction: "Generate a complete new dynamic implementation using the supplied static question as the source of truth. Rebuild the parameters, question, answer choices or free-response answer, and explanations from scratch. The original parameters must reproduce the static English and Vietnamese content, artwork, option order and count, other-choice status, and correct answer. Generated variants must remain solvable and have consistent answers and explanations. Treat text after the command as additional guidance.",
+  instruction: "Generate a complete new dynamic implementation using the supplied static question as the source of truth. Rebuild the parameters, question, answer choices or free-response answer, and explanations from scratch. The original parameters must reproduce the static English and Vietnamese content, artwork, option order and count, other-choice status, and correct answer. They must also reproduce both Static explanations exactly: use the Static explanation as the template in each language and match its wording, Markdown, bullets, blank lines, calculations and final answer line character for character, substituting the parameters for every varying value. Generated variants must remain solvable, with every value valid at every step and exactly one correct choice, and have consistent answers and explanations that follow the same template. Treat text after the command as additional guidance.",
   regenerate: true,
 }, {
   name: "/latex",

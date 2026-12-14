@@ -70,3 +70,45 @@ fs.writeFileSync(args[args.indexOf("--output-last-message") + 1], JSON.stringify
     await fs.rm(directory, { recursive: true, force: true });
   }
 });
+
+test("keyed dynamic conversations resume one Codex session with the skill inlined only at the start", async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "getgo-keyed-session-"));
+  const previousPath = process.env.PATH;
+  try {
+    await fs.mkdir(path.join(directory, ".codex/skills/getgo-convert-static-quiz/references"), { recursive: true });
+    await fs.writeFile(path.join(directory, ".codex/skills/getgo-convert-static-quiz/SKILL.md"), "SKILL BODY");
+    await fs.writeFile(path.join(directory, ".codex/skills/getgo-convert-static-quiz/references/code-map.md"), "CODE MAP");
+    await fs.writeFile(path.join(directory, "codex"), `#!/usr/bin/env node
+const fs = require("node:fs");
+const args = process.argv.slice(2);
+const prompt = fs.readFileSync(0, "utf8");
+fs.writeFileSync(args[args.indexOf("--output-last-message") + 1], JSON.stringify({ args, prompt }));
+process.stdout.write(JSON.stringify({ type: "thread.started", thread_id: "thread-keyed" }) + "\\n");
+`, { mode: 0o755 });
+    process.env.PATH = directory + path.delimiter + previousPath;
+    const provider = new CodexCliAiProvider(directory);
+    const request = (questionId: string) => ({
+      promptCacheKey: "getgo-qb-chat-v1",
+      systemPrompt: "Respond naturally.",
+      payload: { task: "chat", question: { id: questionId },
+        context: { dynamicCodeConversation: true, contestId: "topic", quizId: "quiz", inlineConversionSkill: true, sessionKey: "verify:topic/quiz:0" } },
+      outputSchema: { type: "object" },
+    });
+    const first = (await provider.generate(request("q1"))).output as { args: string[]; prompt: string };
+    assert.equal(first.args[0], "exec");
+    assert.notEqual(first.args[1], "resume");
+    assert.match(first.prompt, /SKILL BODY/);
+    assert.match(first.prompt, /CODE MAP/);
+    assert.match(first.prompt, /"q1"/);
+    const second = (await provider.generate(request("q2"))).output as { args: string[]; prompt: string };
+    assert.deepEqual(second.args.slice(0, 5), ["exec", "resume", "thread-keyed", "-c", 'approval_policy="never"']);
+    assert.doesNotMatch(second.prompt, /SKILL BODY/);
+    assert.match(second.prompt, /do not read them again/);
+    assert.match(second.prompt, /Respond naturally/);
+    assert.match(second.prompt, /"q2"/);
+  } finally {
+    if (previousPath === undefined) delete process.env.PATH;
+    else process.env.PATH = previousPath;
+    await fs.rm(directory, { recursive: true, force: true });
+  }
+});

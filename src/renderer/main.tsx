@@ -5,18 +5,31 @@ import { ToastProvider } from "../shared/ui/Toast"
 import { AuthProvider } from "../features/authentication/components/AuthContext"
 
 // Use the same bounded browser worker as the interactive preview.
-window.getgo.onDynamicValidation?.(async ({ record, quizSharedCode, matchStaticExplanation }) => {
+const randomValidationSamples = 200;
+window.getgo.onDynamicValidation?.(async ({ record, quizSharedCode, matchStaticExplanation, requireExactOrigin, sampleVariants }) => {
   const { dynamicGenerationWorkerClient } = await import("../features/quiz-editor/components/dynamic-generation-worker-client");
+  const { dynamicVariantDefects } = await import("../features/quiz-editor/domain/dynamic-variant-checks");
   const diagnostics: string[] = [];
-  for (let sample = 0; sample <= 30; sample++) {
+  const variants: unknown[] = [];
+  // Both passes exercise many random draws, because a generator must give a valid question for every draw, not only
+  // for the original numbers (/update-explanation runs only the explanation pass).
+  const samples = Math.max(randomValidationSamples, sampleVariants ?? 0);
+  let origin: Parameters<typeof dynamicVariantDefects>[1] | undefined;
+  for (let sample = 0; sample <= samples; sample++) {
     try {
       const generated = await dynamicGenerationWorkerClient.generate({
-        record, quizSharedCode, original: sample === 0, validate: !matchStaticExplanation || sample > 0,
+        record, quizSharedCode, original: sample === 0, validate: !matchStaticExplanation || sample > 0, requireExactOrigin,
       });
+      if (sample === 0) origin = generated.question;
       if (matchStaticExplanation && sample === 0) {
         const { explanationDifferences } = await import('../features/quiz-editor/domain/question-comparison');
         const differences = explanationDifferences(generated.question.explanation, record.explanation);
         if (differences.length) throw new Error(`Dynamic explanation differs from Static: ${differences.map(({ path }) => path).join(', ')}`);
+      }
+      if (sample > 0 && origin) {
+        const defects = dynamicVariantDefects(generated.question, origin);
+        if (defects.length) throw new Error(`Invalid random variant: ${defects.join("; ")}. Every draw must give a valid question with exactly one correct answer; derive the parameters from the puzzle's conditions.`);
+        if (variants.length < (sampleVariants ?? 0)) variants.push(generated.question);
       }
     } catch (error) {
       const label = sample === 0 ? "Original parameters" : `Random sample ${sample}`;
@@ -24,7 +37,7 @@ window.getgo.onDynamicValidation?.(async ({ record, quizSharedCode, matchStaticE
       if (sample > 0) break;
     }
   }
-  return diagnostics.length ? { status: "error", diagnostics } : { status: "passed" };
+  return diagnostics.length ? { status: "error", diagnostics } : { status: "passed", ...(variants.length ? { variants } : {}) };
 });
 
 createRoot(document.getElementById("root")!).render(<ToastProvider><AuthProvider><App /></AuthProvider></ToastProvider>)

@@ -306,8 +306,9 @@ export interface QuestionRecordBase extends Record<string, unknown> {
   feedback?: QuestionFeedback;
 }
 
-export type DynamicValidationResult = { status: "passed" } | { status: "error"; diagnostics: string[] };
-export type DynamicValidationInput = { record: ContestQuizQuestionRecord; quizSharedCode: string; matchStaticExplanation?: boolean };
+/** variants: generated random questions handed back when the input asked for sampleVariants. */
+export type DynamicValidationResult = { status: "passed"; variants?: unknown[] } | { status: "error"; diagnostics: string[] };
+export type DynamicValidationInput = { record: ContestQuizQuestionRecord; quizSharedCode: string; matchStaticExplanation?: boolean; requireExactOrigin?: boolean; sampleVariants?: number };
 export interface ContestQuizQuestionRecord extends QuestionRecordBase {
   dynamicValidation?: DynamicValidationResult;
   type?: "question";
@@ -686,7 +687,7 @@ export interface AiMigrationJobsSnapshot {
   jobs: AiMigrationJob[];
 }
 
-export type DynamicQuestionAiJobOperation = "generate" | "regenerate" | "fix" | "answer" | "revise-static" | "pdf-create" | "pdf-reimport" | "content-v3-migration";
+export type DynamicQuestionAiJobOperation = "generate" | "regenerate" | "fix" | "answer" | "revise-static" | "pdf-create" | "pdf-reimport" | "content-v3-migration" | "archive-v3-import";
 export interface StaticQuestionAnswerResult {
   /** Answer verification only: correct and needs_review results leave the stored answer and explanations unchanged. */
   verdict?: "correct" | "fixed" | "needs_review";
@@ -736,7 +737,7 @@ export interface DynamicQuestionAiJob {
 }
 export interface DynamicQuestionAiJobsSnapshot { jobs: DynamicQuestionAiJob[]; }
 
-export type BackgroundJobKind = "ai-question" | "ai-migrate" | "publish" | "deploy" | "amc-import"; export type DeploymentProduct = "web" | "app"; export type LocalRuntimeId = DeploymentProduct | "design"; export type WebDeploymentTarget = "development" | "staging" | "production"; export type DeploymentComponent = "firebase" | "web" | "mobile-ios" | "mobile-android" | "release"; export type DeploymentOperation = "run" | "run-device" | "build" | "deploy"; export type ReleaseScope = "all" | "web" | "ios" | "android";
+export type BackgroundJobKind = "ai-question" | "ai-migrate" | "publish" | "deploy" | "amc-import" | "source-pdf-sync"; export type DeploymentProduct = "web" | "app"; export type LocalRuntimeId = DeploymentProduct | "design"; export type WebDeploymentTarget = "development" | "staging" | "production"; export type DeploymentComponent = "firebase" | "web" | "mobile-ios" | "mobile-android" | "release"; export type DeploymentOperation = "run" | "run-device" | "build" | "deploy"; export type ReleaseScope = "all" | "web" | "ios" | "android";
 export type ReleaseStageOutcome = "deployed" | "up-to-date" | "warning";
 export type ReleaseDoctorCheckStatus = "checking" | "ready" | "warning" | "action-required"; export interface ReleaseDoctorCheck { id: "web" | "ios" | "android"; status: ReleaseDoctorCheckStatus; title: string; summary: string; details: string[]; }
 export interface ReleaseDoctorSnapshot { target: Exclude<WebDeploymentTarget, "development">; checkedAt: string; ready: boolean; checks: ReleaseDoctorCheck[]; webUrl?: string; lastDeployedAt?: Partial<Record<"web" | "ios" | "android", string>>; } export interface WebReleaseSummary { releaseId: string; createdAt: string; gitCommit: string; note?: string; stagingStatus: string; productionStatus: string; artifactBytes: number; stagingUrl: string; productionUrl: string; stagingDeployedAt?: string; productionDeployedAt?: string; activeStaging: boolean; activeProduction: boolean; }
@@ -1344,6 +1345,11 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   retryBackgroundJob(jobId: string): Promise<BackgroundJobsSnapshot>;
   deleteBackgroundJob(jobId: string): Promise<BackgroundJobsSnapshot>;
   clearFinishedBackgroundJobs(): Promise<BackgroundJobsSnapshot>;
+  startSourcePdfSync(): Promise<BackgroundJobsSnapshot>;
+  startArchiveV3Import(request: import("../../features/source-pdf-sync/domain/source-pdf-browser.js").ArchiveImportRequest): Promise<BackgroundJobsSnapshot>;
+  listSourcePdfFolder(folder: string): Promise<import("../../features/source-pdf-sync/domain/source-pdf-browser.js").SourcePdfFolderListing>;
+  getSourcePdfFolderTree(): Promise<import("../../features/source-pdf-sync/domain/source-pdf-browser.js").SourcePdfFolderNode[]>;
+  openSourcePdf(file: string): Promise<void>;
   setAiMigrationConcurrency(
     concurrency: number,
   ): Promise<AiMigrationJobsSnapshot>;

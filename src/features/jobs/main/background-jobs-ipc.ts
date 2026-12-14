@@ -8,10 +8,12 @@ import type { NativeDeploymentJobManager } from "../../deployment/main/native-de
 import type { FullReleaseJobManager } from "../../deployment/main/full-release-jobs.js";
 import type { BackgroundJob } from "../../../shared/domain/models.js";
 import type { AmcImportJobManager } from "../../amc-import/main/amc-import-jobs.js";
+import type { SourcePdfSyncJobManager } from "../../source-pdf-sync/main/source-pdf-sync-jobs.js";
 import type { SettingsStore } from "../../settings/main/settings.js";
 import { normalizeBackgroundJobReport } from "./background-job-report.js";
 import { createAiQuestionJobReport } from "../../ai/main/ai-question-job-report.js";
 import { answerVerificationCounts } from "../../ai/main/answer-verification-jobs.js";
+import { archiveImportJobDescription, folderSelectionKey, parseArchiveImportRequest } from "../../source-pdf-sync/domain/source-pdf-browser.js";
 
 export function registerBackgroundJobsIpc(
   ipcMain: IpcMain,
@@ -27,6 +29,7 @@ export function registerBackgroundJobsIpc(
   localDesignRuntime: LocalWebRuntimeManager,
   amcImportJobs: AmcImportJobManager,
   settings: SettingsStore,
+  sourcePdfSyncJobs: SourcePdfSyncJobManager,
 ) {
   const deploymentProduct = (value: unknown) => {
     if (value === undefined || value === "web") return "web" as const;
@@ -34,22 +37,22 @@ export function registerBackgroundJobsIpc(
     throw new Error("Invalid deployment product.");
   };
   const snapshot = async () => {
-    const [migration, questionAi, published, deployments, nativeDeployments, releases, appNativeJobs, amcImports] = await Promise.all([
-      aiMigrationJobs.list(), dynamicQuestionAiJobs.list(), publishJobs.list(), webDeploymentJobs.list(), nativeDeploymentJobs.list(), fullReleaseJobs.list(), appNativeRuntimeJobs.list(), amcImportJobs.list(),
+    const [migration, questionAi, published, deployments, nativeDeployments, releases, appNativeJobs, amcImports, sourcePdfSyncs] = await Promise.all([
+      aiMigrationJobs.list(), dynamicQuestionAiJobs.list(), publishJobs.list(), webDeploymentJobs.list(), nativeDeploymentJobs.list(), fullReleaseJobs.list(), appNativeRuntimeJobs.list(), amcImportJobs.list(), sourcePdfSyncJobs.list(),
     ]);
     const questionJobs = questionAi.jobs.map((job) => ({
       id: job.id,
       kind: "ai-question" as const,
-      name: (job.input.context.conversationMode ? "AI conversation" : job.operation === "content-v3-migration" ? "Migrate content to v3" : job.operation === "pdf-create" ? "Create quiz from PDF" : job.operation === "pdf-reimport" ? "Reimport source PDF" : job.operation === "revise-static" ? "Revise static question" : job.operation === "answer"
+      name: (job.input.context.conversationMode ? "AI conversation" : job.operation === "content-v3-migration" ? "Migrate content to v3" : job.operation === "archive-v3-import" ? "Import archive PDFs to V3" : job.operation === "pdf-create" ? "Create quiz from PDF" : job.operation === "pdf-reimport" ? "Reimport source PDF" : job.operation === "revise-static" ? "Revise static question" : job.operation === "answer"
         ? job.input.fixImages ? (job.input.solveQuestion === false ? "Fix question images" : "Fix images and solve question") : "Answer static question"
         : `${job.operation === "fix" ? "Fix" : job.operation === "regenerate" ? "Regenerate" : "Generate"} dynamic question`)
-        + (!["content-v3-migration", "pdf-create", "pdf-reimport"].includes(job.operation)
+        + (!["content-v3-migration", "archive-v3-import", "pdf-create", "pdf-reimport"].includes(job.operation)
           ? ` · ${String(job.input.context.title ?? job.input.context.quizId ?? "Quiz")} · Q${job.input.question.question_no}` : ""),
-      description: job.operation === "content-v3-migration" ? String(job.input.context.title ?? "All topics") : ["pdf-create", "pdf-reimport"].includes(job.operation)
+      description: job.operation === "content-v3-migration" ? String(job.input.context.title ?? "All topics") : job.operation === "archive-v3-import" ? archiveImportJobDescription(job.input.context) : ["pdf-create", "pdf-reimport"].includes(job.operation)
         ? String(job.input.context.title ?? "Quiz")
         : `Question ${String(job.input.question.question_no)} · ${String(job.input.context.title ?? job.input.context.quizId ?? "Quiz")}`,
       status: job.status,
-      completed: job.steps?.filter(step => step.status === "completed" || (job.operation === "content-v3-migration" && step.status === "skipped")).length ?? (job.status === "completed" ? 1 : 0),
+      completed: job.steps?.filter(step => step.status === "completed" || (["content-v3-migration", "archive-v3-import"].includes(job.operation) && step.status === "skipped")).length ?? (job.status === "completed" ? 1 : 0),
       total: job.steps?.length ?? 1,
       logs: job.logs,
       report: job.steps ? {
@@ -63,11 +66,11 @@ export function registerBackgroundJobsIpc(
       createdAt: job.createdAt,
       startedAt: job.startedAt,
       finishedAt: job.finishedAt,
-      route: job.resultRoute ?? (job.status === "completed" && job.operation !== "content-v3-migration"
+      route: job.resultRoute ?? (job.status === "completed" && !["content-v3-migration", "archive-v3-import"].includes(job.operation)
         ? `${job.input.route}${job.input.route.includes("?") ? "&" : "?"}aiJob=${encodeURIComponent(job.id)}`
         : undefined),
-      cancellable: ["queued", "running"].includes(job.status),
-      pausable: false,
+      cancellable: ["queued", "running", ...(job.operation === "archive-v3-import" ? ["paused"] : [])].includes(job.status),
+      pausable: job.operation === "archive-v3-import" && ["queued", "running"].includes(job.status),
       aiOperation: job.operation,
       aiImageFix: job.operation === "answer" && job.input.fixImages
         ? (job.input.solveQuestion === false ? "only" as const : "and-solve" as const) : undefined,
@@ -144,13 +147,28 @@ export function registerBackgroundJobsIpc(
         ],
       };
     };
-    const jobs = [...questionJobs, ...migrated, ...published, ...deployments, ...nativeDeployments, ...releases, ...appNativeJobs, ...amcImports]
+    const jobs = [...questionJobs, ...migrated, ...published, ...deployments, ...nativeDeployments, ...releases, ...appNativeJobs, ...amcImports, ...sourcePdfSyncs]
       .map(normalizeBackgroundJobReport)
       .map(withFallbackLogs)
       .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
     return { aiConcurrency: migration.concurrency, jobs };
   };
   ipcMain.handle("jobs:list", snapshot);
+  ipcMain.handle("jobs:archive-v3-import:start", async (_event, value: unknown) => {
+    const request = parseArchiveImportRequest(value);
+    // The route carries the selection, so an import of other folders or with another provider queues instead of
+    // returning the running one.
+    await dynamicQuestionAiJobs.start({
+      operation: "archive-v3-import", question: {} as never, instructions: "",
+      context: { title: request.includeFolders.map((folder) => `sources/${folder}`).join(", "), includeFolders: request.includeFolders, aiProvider: request.aiProvider },
+      route: `/v2/topics/source-pdfs?import=${folderSelectionKey(request)}`,
+    });
+    return snapshot();
+  });
+  ipcMain.handle("jobs:source-pdf-sync:start", async () => {
+    await sourcePdfSyncJobs.start();
+    return snapshot();
+  });
   ipcMain.handle("jobs:retry-task", async (_event, jobId: unknown, taskId: unknown) => {
     if (typeof jobId !== "string" || typeof taskId !== "string") throw new Error("Invalid job or task ID.");
     await dynamicQuestionAiJobs.retryMigrationTask(jobId, taskId);
@@ -166,6 +184,7 @@ export function registerBackgroundJobsIpc(
       fullReleaseJobs.clearFinished(),
       appNativeRuntimeJobs.clearFinished(),
       amcImportJobs.clearFinished(),
+      sourcePdfSyncJobs.clearFinished(),
     ]);
     return snapshot();
   });
@@ -289,7 +308,7 @@ export function registerBackgroundJobsIpc(
   for (const action of ["cancel", "pause", "resume", "retry", "delete"] as const)
     ipcMain.handle(`jobs:${action}`, async (_event, jobId: unknown) => {
       if (typeof jobId !== "string") throw new Error("Invalid job ID.");
-      await Promise.all([aiMigrationJobs[action](jobId), dynamicQuestionAiJobs[action](jobId), publishJobs[action](jobId), webDeploymentJobs[action](jobId), nativeDeploymentJobs[action](jobId), fullReleaseJobs[action](jobId), appNativeRuntimeJobs[action](jobId), amcImportJobs[action](jobId)]);
+      await Promise.all([aiMigrationJobs[action](jobId), dynamicQuestionAiJobs[action](jobId), publishJobs[action](jobId), webDeploymentJobs[action](jobId), nativeDeploymentJobs[action](jobId), fullReleaseJobs[action](jobId), appNativeRuntimeJobs[action](jobId), amcImportJobs[action](jobId), sourcePdfSyncJobs[action](jobId)]);
       return snapshot();
     });
   return snapshot;

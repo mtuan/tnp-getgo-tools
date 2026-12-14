@@ -2,7 +2,7 @@ import { BriefcaseBusiness, Camera, Code2, CreditCard, FileDown, Images, KeyRoun
 import type { AppSettings } from "../../shared/domain/models";
 import type { SelectOption } from "../../shared/ui/Select";
 
-export type View = "v2" | "v2-local" | "v2-web-deployment" | "v2-environment" | "v2-ios" | "v2-android" | "v2-configurations" | "v2-topics" | "topics" | "quizzes" | "feedbacks" | "jobs" | "development" | "deploy"
+export type View = "v2" | "v2-local" | "v2-web-deployment" | "v2-environment" | "v2-ios" | "v2-android" | "v2-configurations" | "v2-topics" | "v2-source-pdfs" | "topics" | "quizzes" | "feedbacks" | "jobs" | "development" | "deploy"
   | "amc-import" | "image-pdf" | "screenshots" | "designs" | "avatar-sets" | "payments" | "access" | "members" | "safe-words" | "settings" | "not-found";
 export type NavigableView = Exclude<View, "not-found">;
 type NavigationItem = { id: NavigableView; label: string; icon: LucideIcon };

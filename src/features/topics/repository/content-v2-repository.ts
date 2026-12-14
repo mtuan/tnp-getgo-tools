@@ -102,9 +102,20 @@ async function readJson(filePath: string): Promise<unknown> {
   return value;
 }
 
-async function writeJson(filePath: string, value: unknown, _safetyChecked = false): Promise<void> {
+const pendingWrites = new Map<string, Promise<void>>();
+
+/** Writes of one file run one after another, each through its own temporary file, so parallel saves cannot collide. */
+function writeJson(filePath: string, value: unknown, _safetyChecked = false): Promise<void> {
+  const previous = pendingWrites.get(filePath) ?? Promise.resolve();
+  const current = previous.catch(() => undefined).then(() => writeJsonNow(filePath, value));
+  pendingWrites.set(filePath, current);
+  void current.finally(() => { if (pendingWrites.get(filePath) === current) pendingWrites.delete(filePath); }).catch(() => undefined);
+  return current;
+}
+
+async function writeJsonNow(filePath: string, value: unknown): Promise<void> {
   await fs.mkdir(path.dirname(filePath), { recursive: true });
-  const temporary = `${filePath}.tmp`;
+  const temporary = `${filePath}.${process.pid}-${Math.random().toString(36).slice(2)}.tmp`;
   const existing = await fs.readFile(filePath, "utf8").then(JSON.parse).catch(() => null);
   const output = isFolderManifest(existing) ? { ...existing, fields: value }
     : path.basename(filePath) === "manifest.json" && value && typeof value === "object"

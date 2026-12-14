@@ -89,3 +89,25 @@ test("V3 folder rows total items and review counts across nested topics", () => 
     quizCount: 1, questionCount: 24, staticReviewedQuestionCount: 24, dynamicReviewedQuestionCount: 0,
   });
 });
+
+test("V3 folder rows put the most recently opened or edited items first", async () => {
+  const { orderV3FolderRowsByRecent } = await import("../src/features/topics/domain/v3-folder-rows.js");
+  const activity = { version: 1 as const, topics: { junior: 200 }, quizzes: {}, questions: {} };
+  assert.deepEqual(
+    orderV3FolderRowsByRecent(v3FolderRows(snapshot, "IKMC"), snapshot, activity).map(row => row.path),
+    ["IKMC/advanced", "IKMC/ecolier"],
+  );
+  const ecolierFirst = { ...activity, topics: { junior: 100, ecolier: 300 } };
+  assert.deepEqual(
+    orderV3FolderRowsByRecent(v3FolderRows(snapshot, "IKMC"), snapshot, ecolierFirst).map(row => row.path),
+    ["IKMC/ecolier", "IKMC/advanced"],
+  );
+  const withQuizzes = {
+    ...snapshot,
+    contentV2: { ...snapshot.contentV2, quizzes: [...snapshot.contentV2.quizzes, { id: "2010", topicId: "ecolier", title: "2010", description: "" }] },
+  };
+  assert.deepEqual(
+    orderV3FolderRowsByRecent(v3FolderRows(withQuizzes, "IKMC/ecolier"), withQuizzes, { ...activity, quizzes: { "ecolier/2010": 50 } }).map(row => row.title),
+    ["2010", "2009"],
+  );
+});

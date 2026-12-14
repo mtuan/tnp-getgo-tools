@@ -8,11 +8,37 @@ import { buildDynamicQuestionAiRequest, GetGoDynamicQuestionAiService, validateD
 import type { DynamicPreviewValidator } from "./dynamic-preview-validation.js";
 import type { CliAiProvider } from "./cli-ai-provider.js";
 import { sanitizeQuestionForAi } from "../domain/ai-question-sanitizer.js";
+import { questionHasImages } from "./answer-verification-jobs.js";
+
+const fixedImageParams = "() => ({})";
+
+function fixedImageSource(record: ContestQuizQuestionRecord) {
+  const { explanation, aiInstruction, ...question } = record;
+  // The runtime applies the same preview normalization as Static.
+  return {
+    paramsGeneratorTs: fixedImageParams,
+    originParamsTs: "{}",
+    questionGeneratorTs: `() => (${JSON.stringify(question)})`,
+    explanationGeneratorTs: `() => (${JSON.stringify(explanation ?? {})})`,
+  };
+}
 
 async function questionFiles(directory: string) {
   return (await fs.readdir(path.join(directory, "questions")))
     .filter(name => /^q\d+\.json$/.test(name))
     .sort((left, right) => left.localeCompare(right, "en", { numeric: true }));
+}
+
+/** The quiz fields of a V3 quiz folder: legacy quiz.json, or the fields of a folder manifest.json. */
+async function readV3QuizFields(directory: string): Promise<unknown> {
+  const legacy = await fs.readFile(path.join(directory, "quiz.json"), "utf8").catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  });
+  if (legacy !== null) return JSON.parse(legacy);
+  const manifest = JSON.parse(await fs.readFile(path.join(directory, "manifest.json"), "utf8"));
+  if (manifest?.type !== "quiz") throw new Error(`${path.join(directory, "manifest.json")} is not a quiz manifest.`);
+  return manifest.fields;
 }
 
 async function topicLearnerContext(directory: string) {
@@ -46,7 +72,7 @@ export async function generateV3DynamicQuestions(
   update: (message: string, completed?: number, total?: number) => Promise<void>,
   activity?: (message: string) => void,
 ) {
-  const quiz = contentV2QuizSchema.parse(JSON.parse(await fs.readFile(path.join(directory, "quiz.json"), "utf8")));
+  const quiz = contentV2QuizSchema.parse(await readV3QuizFields(directory));
   if (quiz.type !== "competition-paper") return 0;
   const learnerContext = await topicLearnerContext(directory);
   const questions = path.join(directory, "questions");
@@ -59,14 +85,19 @@ export async function generateV3DynamicQuestions(
     ...learnerContext,
     supportedLanguages: quiz.supportedLanguages, quizDirectory: directory,
   };
-  for (let start = 0; start < files.length; start += 5) {
+  const loaded = await Promise.all(files.map(async name => {
+    const file = path.join(questions, name);
+    const raw = JSON.parse(await fs.readFile(file, "utf8"));
+    const question = competitionQuestionV2Schema.parse(raw);
+    return { file, raw, question, fixedImage: questionHasImages(toRecord(question)) };
+  }));
+  // Pack the questions that need AI together. Fixed and already-generated questions use local work only.
+  const needsAi = (entry: (typeof loaded)[number]) => !entry.fixedImage && !entry.question.dynamic;
+  const queue = [...loaded.filter(needsAi), ...loaded.filter(entry => !needsAi(entry))];
+  for (let start = 0; start < queue.length; start += 5) {
     if (cancelled()) break;
-    const batch = await Promise.all(files.slice(start, start + 5).map(async name => {
-      const file = path.join(questions, name);
-      const raw = JSON.parse(await fs.readFile(file, "utf8"));
-      return { file, raw, question: competitionQuestionV2Schema.parse(raw) };
-    }));
-    const missing = batch.filter(({ question }) => !question.dynamic);
+    const batch = queue.slice(start, start + 5);
+    const missing = batch.filter(needsAi);
     const proposals = new Map<string, unknown>();
     let batchError: unknown;
     if (missing.length) {
@@ -75,12 +106,12 @@ export async function generateV3DynamicQuestions(
       try {
         const request = buildDynamicQuestionAiRequest({
           question: {}, context,
-          instructions: "Generate each supplied static question independently. Match its original parameters and preserve essential assets. Preserve each locale's exact number presentation: use QB.en/vi.number for written cardinal numbers, QB.en/vi.ordinal for ordinal words, and QB.en/vi.ordinal(value, true) for numeric ordinals such as 1st or thứ 1; keep digits when the static locale uses digits. This is an unattended conversion with no human authorization to reinterpret artwork: for every question containing any image_datas, return a fixed template with no randomized parameters. A human reviewer may regenerate that question later with optional instructions. Keep each question sentence on one logical line. Use line breaks for lists, separate equations, or standalone notes. Inspect referenced assets in quizDirectory. Use a fixed template whenever variation is unsafe. Return each result with its matching questionId.",
+          instructions: "Generate each supplied static question independently. At original parameters, reproduce the supplied Static question text, assets, ordered choices, correct answer, units, and full bilingual explanation exactly, including punctuation, Markdown and whitespace. Use each Static explanation as the template, not as a summary to rewrite. For random variants, substitute values and labels from the generated question while preserving the reasoning. If there is no safe way to vary the question and its explanation, use a fixed template that reproduces Static. Preserve each locale's exact number presentation: use QB.en/vi.number for written cardinal numbers, QB.en/vi.ordinal for ordinal words, and QB.en/vi.ordinal(value, true) for numeric ordinals such as 1st or thứ 1; keep digits when the static locale uses digits. Use a fixed template whenever variation is unsafe. Return each result with its matching questionId.",
         });
         const response = await codex.generate({
           ...request, promptCacheKey: "getgo-qb-v3-batch",
           payload: { ...request.payload, context: { ...context, questions: missing.map(({ question }) => ({
-            questionId: question.id, ...sanitizeQuestionForAi(toRecord(question)),
+            questionId: question.id, ...sanitizeQuestionForAi(toRecord(question), true),
           })) } },
           outputSchema: {
             type: "object", additionalProperties: false, required: ["questions"],
@@ -99,7 +130,7 @@ export async function generateV3DynamicQuestions(
         batchError = error;
       }
     }
-    for (const [offset, { file, raw, question }] of batch.entries()) {
+    for (const [offset, { file, raw, question, fixedImage }] of batch.entries()) {
     if (cancelled()) break;
     const index = start + offset;
     const id = question.id;
@@ -109,13 +140,15 @@ export async function generateV3DynamicQuestions(
         await update(`Kept existing dynamic code for ${id}.`, index + 1, files.length);
         continue;
       }
-      if (!question.dynamic && batchError) throw batchError;
+      if (!fixedImage && !question.dynamic && batchError) throw batchError;
       const record = toRecord(question);
-      const proposal = question.dynamic ?? validateDynamicQuestionProposal(proposals.get(id));
+      const proposal = question.dynamic ?? (fixedImage
+        ? fixedImageSource(record)
+        : validateDynamicQuestionProposal(proposals.get(id)));
       if (cancelled()) break;
       const { paramsGeneratorTs, questionGeneratorTs, originParamsTs, explanationGeneratorTs } = proposal;
       const code = {
-        paramsGeneratorTs: paramsGeneratorTs.includes(codexQuestionGeneratorMarker) ? paramsGeneratorTs : `${codexQuestionGeneratorMarker}\n${paramsGeneratorTs}`,
+        paramsGeneratorTs: fixedImage || paramsGeneratorTs.includes(codexQuestionGeneratorMarker) ? paramsGeneratorTs : `${codexQuestionGeneratorMarker}\n${paramsGeneratorTs}`,
         questionGeneratorTs, originParamsTs, explanationGeneratorTs,
       };
       source = code;
@@ -126,7 +159,7 @@ export async function generateV3DynamicQuestions(
         dynamic: { ...code, compiledJs, quizBuilderApiVersion: currentQuizBuilderApiVersion },
       };
       await writeQuestion(file, next);
-      await update(`Saved compiled dynamic code for ${id}.`, index + 1, files.length);
+      await update(fixedImage ? `Saved fixed Static template for ${id}.` : `Saved compiled dynamic code for ${id}.`, index + 1, files.length);
     } catch (error) {
       if (cancelled()) break;
       failures++;
@@ -157,7 +190,7 @@ export async function validateV3DynamicQuestions(
   cancelled: () => boolean,
   update: (message: string, completed: number, total: number) => Promise<void>,
 ) {
-  const quiz = contentV2QuizSchema.parse(JSON.parse(await fs.readFile(path.join(directory, "quiz.json"), "utf8")));
+  const quiz = contentV2QuizSchema.parse(await readV3QuizFields(directory));
   if (quiz.type !== "competition-paper") return 0;
   const learnerContext = await topicLearnerContext(directory);
   const files = await questionFiles(directory);
@@ -182,7 +215,7 @@ export async function validateV3DynamicQuestions(
     }
     const original = toRecord(question);
     const validate = (code: NonNullable<ContestQuizQuestionRecord["advancedDynamic"]>) =>
-      validatePreview({ record: { ...original, advancedDynamic: code }, quizSharedCode: quiz.sharedCode });
+      validatePreview({ record: { ...original, advancedDynamic: code }, quizSharedCode: quiz.sharedCode, requireExactOrigin: true });
     await update(`Testing ${id} with original and random parameters.`, index, files.length);
     let result = await validate(dynamic);
     if (result.status === "passed" && !dynamic.compiledJs) {
@@ -195,17 +228,17 @@ export async function validateV3DynamicQuestions(
     }
     if (cancelled()) break;
     let candidate = dynamic;
-    if (result.status === "error") {
+    if (result.status === "error" && !questionHasImages(original)) {
       await update(`Repairing ${id} with AI: ${result.diagnostics.join(" ")}`, index, files.length);
       const initialDiagnostics = result.diagnostics;
       let repaired: typeof dynamic | undefined;
       try {
         const { paramsGeneratorTs, originParamsTs, questionGeneratorTs, explanationGeneratorTs } = dynamic;
         const fix = await service.fixProposal({
-          originalQuestion: sanitizeQuestionForAi(original),
+          originalQuestion: sanitizeQuestionForAi(original, true),
           currentCode: { paramsGeneratorTs, originParamsTs, questionGeneratorTs, explanationGeneratorTs },
           currentSummary: { parameterizedValues: [], explanation: "Generated during V3 migration.", assumptions: [], warnings: [], confidence: 0 },
-          instructions: "Repair the listed validation failures. Reproduce the original static question content and answer with original parameters. Ensure random bounds and dependent parameters are valid on every run. Preserve problem intent and assets; use a fixed template when safe variation is impossible.",
+          instructions: "Repair the listed validation failures. Reproduce the original Static question content, assets, answer, and complete bilingual explanations exactly at original parameters, including Markdown and whitespace. Use the full supplied Static explanations as the template. Parameterize only what varies, and keep the explanation consistent with generated answers. Ensure random bounds and dependent parameters are valid on every run. Preserve problem intent and assets; use a fixed template when safe variation is impossible.",
           diagnostics: initialDiagnostics,
           context: {
             contestId: quiz.topicId, quizId: quiz.id, title: quiz.title,

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Apple, BriefcaseBusiness, ChevronDown, Code2, Flame, Gauge, Globe2, Library, LockKeyhole, Rocket, Settings, Smartphone, Wrench } from "lucide-react";
+import { Apple, BriefcaseBusiness, ChevronDown, Code2, Flame, Gauge, FileText, Globe2, Library, LockKeyhole, Rocket, Settings, Smartphone, Wrench } from "lucide-react";
 import type { AppSettings } from "../../shared/domain/models";
 import en from "../../shared/localization/en.json";
 import vi from "../../shared/localization/vi.json";
@@ -133,6 +133,7 @@ export function SidebarNavigation({ locale, view, collapsed, version = "v1", cur
         {renderGroup("topics", v2Copy.topics, Library, [
           { route: "/v2/topics/content", label: "V2", icon: Library },
           { route: "/v2/topics/content-v3", label: "V3", icon: Library },
+          { route: "/v2/topics/source-pdfs", label: (locale === "vi" ? vi : en).sourcePdfs.navigation, icon: FileText },
           { route: "/v2/topics/access", label: v2Copy.manageTopicAccess, icon: LockKeyhole },
         ])}
         {renderGroup("firebase", v2Copy.firebase, Flame, [
