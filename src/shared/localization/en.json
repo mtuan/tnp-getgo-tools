@@ -2075,6 +2075,23 @@
     "topicProgress": "Quiz {current}/{total}: {quiz}",
     "topicConfirm": "Review all quizzes in this topic?"
   },
+  "quizNormalize": {
+    "confirmTitle": "Normalize all questions?",
+    "confirmDescription": "Normalize and save changes across {count} questions now? Changed questions will be marked as unreviewed.",
+    "cancel": "Cancel",
+    "confirm": "Normalize",
+    "action": "Normalize all questions",
+    "processing": "Normalizing quiz questions…",
+    "ready": "Normalized {count} questions",
+    "noChanges": "Nothing to normalize",
+    "incomplete": "Some questions need manual review",
+    "reviewQuestions": "Check questions {numbers} for changes that need manual review.",
+    "reviewReset": "Changed questions were marked as unreviewed.",
+    "openEdits": "Save or discard open edits for questions {numbers}, then run normalization again.",
+    "failed": "Could not save normalization",
+    "retry": "Check whether the quiz changed and try again.",
+    "failedQuestions": "Could not save questions {numbers}."
+  },
   "quizSearchReplace": {
     "button": "Search and replace",
     "title": "Search and replace",

@@ -14,6 +14,7 @@ import type {
   SpeechLanguageSettings,
 } from "../../../shared/domain/models";
 import { QuizManager, type QuizManagerApi } from "./QuizManager";
+import { contentValuesEqual } from "../../quiz-editor/domain/question-comparison";
 import { questionService } from "../../quiz-editor/components/question-service";
 import { formatQuestionCode, normalizeDynamicCodeUnicodeEscapes } from "../../quiz-editor/domain/question-dynamics";
 import { currentQuizBuilderApiVersion } from "../../../shared/domain/models";
@@ -472,6 +473,26 @@ export function ContentV2QuizManager(props: Props) {
         }
         return saved.map((item) => toManagerQuestion(item.next));
       },
+      saveNormalizedQuestions: async (manifestPath, changes) => {
+        const quiz = findQuiz(props.snapshot, manifestPath);
+        const prepared = await Promise.all(changes.map(async ({ before, after }) => {
+          const summary = findQuestionSummary(props.snapshot, quiz.topicId, quiz.id, before.question_no);
+          const stored = await window.getgo.loadContentV2Question(quiz.topicId, quiz.id, summary.id, "v3");
+          if (!contentValuesEqual(toManagerQuestion(stored), before))
+            throw new Error(`Question ${before.question_no} changed while normalization was running.`);
+          return { before: stored, after: await prepareContentV2ManagerQuestion(stored, after) };
+        }));
+        const result = await window.getgo.saveContentV3QuizNormalization(quiz.topicId, quiz.id, prepared);
+        const originals = new Map(prepared.map(({ before }) => [before.id, before]));
+        latestSnapshot.current = result.saved.reduce((snapshot, next) =>
+          reconcileQuestionReviewSummary(snapshot, quiz.topicId, quiz.id, originals.get(next.id)!, next), latestSnapshot.current);
+        if (result.saved.length) props.onSnapshotChange(latestSnapshot.current);
+        return {
+          ...result,
+          saved: result.saved.map(item => toManagerQuestion(item) as ContestQuizQuestionRecord),
+          failed: result.failed.map(id => String(changes[prepared.findIndex(({ before }) => before.id === id)]?.before.question_no ?? id)),
+        };
+      },
       markAllQuizQuestionsReviewed: async (manifestPath) => {
         const quiz = findQuiz(props.snapshot, manifestPath);
         await window.getgo.markAllContentV2QuizQuestionsReviewed(
@@ -657,7 +678,7 @@ export function ContentV2QuizManager(props: Props) {
     };
     if (dataset === "v2") return managerApi;
     const allowed = new Set(["inspectContentSafety", "loadTopicsOverview", "loadTopicQuizzes", "getAiMigrationJobs",
-      "showInFolder", "showQuizQuestionInFolder", "loadQuizQuestions", "saveQuizQuestion", "saveQuizQuestions", "resetQuizQuestion", "loadContentV2Quiz",
+      "showInFolder", "showQuizQuestionInFolder", "loadQuizQuestions", "saveQuizQuestion", "saveQuizQuestions", "saveNormalizedQuestions", "resetQuizQuestion", "loadContentV2Quiz",
       "updateQuiz", "updateContest"]);
     return new Proxy(managerApi, {
       get(target, key) {

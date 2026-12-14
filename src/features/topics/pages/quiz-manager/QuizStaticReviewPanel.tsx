@@ -8,6 +8,7 @@ import { contentValuesEqual } from "../../../quiz-editor/domain/question-compari
 import type { ContestQuizQuestionRecord, DynamicQuestionAiJob, StaticQuestionAnswerResult } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
 import { questionService, type GeneratedQuestion } from "../../../quiz-editor/components/question-service";
+import { useQuizNormalizationTarget, type QuizNormalizationTargets } from "./QuizNormalizeQuestions";
 import { useSearchHighlights, type QuestionSearchPreview } from "./QuizSearchReplace";
 import { applyAiAnswer } from "../../../quiz-editor/domain/apply-ai-answer";
 import { QuizReviewToggle } from "./QuizReviewToggle";
@@ -73,6 +74,7 @@ export function QuizStaticReviewPanel({
   copy,
   listMode = false,
   loadAnswerJobs = loadDefaultAnswerJobs,
+  normalizationTargets,
   reviewPending,
   reviewDisabled,
   onToggleReviewed,
@@ -94,6 +96,7 @@ export function QuizStaticReviewPanel({
   copy: StaticReviewCopy;
   listMode?: boolean;
   loadAnswerJobs?: typeof loadDefaultAnswerJobs;
+  normalizationTargets?: QuizNormalizationTargets;
   reviewPending: boolean;
   reviewDisabled: boolean;
   onToggleReviewed?(advanceToNextUnreviewed: boolean): void;
@@ -193,6 +196,7 @@ export function QuizStaticReviewPanel({
   }, [aiRoute, loadAnswerJobs, record]);
   const dirty = Boolean(draft && !contentValuesEqual(draft, record));
   const shownPreview = searchPreview && !draft ? questionService.loadStatic(searchPreview.record) : preview;
+  useQuizNormalizationTarget(normalizationTargets, String(record.question_no), () => Boolean(saving || draft));
   useSearchHighlights(contentRef, searchPreview && !draft ? searchPreview.highlights : undefined);
   const save = async (next: ContestQuizQuestionRecord) => {
     setSaving(true);

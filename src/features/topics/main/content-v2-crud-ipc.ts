@@ -12,6 +12,7 @@ import {
   saveContentV2Quiz,
   saveContentV2Topic,
 } from "../repository/content-v2-repository.js";
+import { saveQuizNormalization } from "../repository/content-v3-quiz-normalization.js";
 import { reviewAllContentV2Questions } from "../repository/content-v2-question-review.js";
 import { parseMarketplaceTopicState } from "./marketplace-sync.js";
 import { applyMarketplaceAccessManagement, setContentV2MarketplaceState } from "./content-v2-marketplace-batch.js";
@@ -356,6 +357,14 @@ export function registerContentV2CrudIpc(ipcMain: IpcMain, { repositoryRoot }: D
     if (dataset !== "v3") await reconcileContentV2GuestPreview(root, topicId);
     return saved;
     });
+  });
+
+  ipcMain.handle("content-v3:questions:save-normalization", async (_event, topicIdValue: unknown, quizIdValue: unknown, changes: unknown) => {
+    const topicId = validId(topicIdValue, "topic ID");
+    const quizId = validId(quizIdValue, "quiz ID");
+    const root = await repositoryRoot();
+    return withContentDataset(root, "v3", () =>
+      saveQuizNormalization(root, topicId, quizId, changes, path.join(app.getPath("userData"), "backups")));
   });
 
   ipcMain.handle("content-v2:questions:review-all", async (_event, topicIdValue: unknown, quizIdValue: unknown) => {

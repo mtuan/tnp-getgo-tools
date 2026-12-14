@@ -13,5 +13,6 @@
     "rootDir": "src",
     "types": ["node"]
   },
-  "include": ["src/app/main/**/*.ts", "src/main/**/*.ts", "src/features/**/main/**/*.ts", "src/features/**/repository/**/*.ts", "src/features/**/domain/**/*.ts", "src/shared/domain/**/*.ts", "src/preload/**/*.cts"]
+  "include": ["src/app/main/**/*.ts", "src/main/**/*.ts", "src/features/**/main/**/*.ts", "src/features/**/repository/**/*.ts", "src/features/**/domain/**/*.ts", "src/shared/domain/**/*.ts", "src/preload/**/*.cts"],
+  "exclude": ["src/features/quiz-editor/domain/normalize-question-with-dynamic.ts"]
 }

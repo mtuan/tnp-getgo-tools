@@ -1179,6 +1179,11 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
     question: ContentV2Question,
     dataset?: "v2" | "v3",
   ): Promise<ContentV2Question>;
+  saveContentV3QuizNormalization(
+    topicId: string,
+    quizId: string,
+    changes: import("../../features/topics/domain/content-v3-normalization.js").QuizNormalizationChange[],
+  ): Promise<import("../../features/topics/domain/content-v3-normalization.js").QuizNormalizationSaveResult>;
   deleteContentV2Topic(topicId: string): Promise<{ id: string }>;
   deleteContentV2Quiz(
     topicId: string,

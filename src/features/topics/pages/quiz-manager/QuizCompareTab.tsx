@@ -4,6 +4,7 @@ import * as ui from "../../../../shared/ui";
 import { formatAuthoringChoice, questionService, type GeneratedQuestion } from "../../../quiz-editor/components/question-service";
 import { questionContentMatchResult } from "../../../quiz-editor/domain/question-comparison";
 import { QuizStaticReviewPanel } from "./QuizStaticReviewPanel";
+import type { QuizNormalizationTargets } from "./QuizNormalizeQuestions";
 import type { QuestionSearchPreview } from "./QuizSearchReplace";
 import { QuizDynamicReviewPanel } from "./QuizDynamicReviewPanel";
 
@@ -179,6 +180,7 @@ async function generateQuestion(
 
 export function QuizCompareTab({
   staticReview,
+  normalizationTargets,
   locale,
   manifestPath,
   hasSourcePdf,
@@ -201,6 +203,7 @@ export function QuizCompareTab({
   onAdvanceToNextUnreviewed,
 }: {
   staticReview: boolean;
+  normalizationTargets?: QuizNormalizationTargets;
   locale: "en" | "vi";
   manifestPath: string;
   hasSourcePdf: boolean;
@@ -411,6 +414,7 @@ export function QuizCompareTab({
                   aiRoute={dynamicEditRoute(item.record).replace(/\/dynamic$/, "")}
                   copy={copy}
                   listMode={staticReview}
+                  normalizationTargets={normalizationTargets}
                   loadAnswerJobs={loadAnswerJobs}
                   reviewPending={pendingReview?.stage === "static" && pendingReview.question === String(item.record.question_no)}
                   reviewDisabled={pendingReview !== null}

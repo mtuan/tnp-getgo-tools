@@ -147,6 +147,8 @@ export type QuizManagerApi = Pick<
   | "publishMarketplaceTopic"
   | "inspectContentSafety"
 > & {
+  saveNormalizedQuestions?(manifestPath: string, changes: import("./QuizNormalizeQuestions").NormalizedQuestionChange[]):
+    ReturnType<import("./QuizNormalizeQuestions").SaveNormalizedQuestions>;
   saveQuizQuestions?(manifestPath: string, questions: QuizQuestionRecord[]): Promise<QuizQuestionRecord[]>;
   loadTopicsOverview?(): Promise<RepositoryViewData>;
   loadTopicQuizzes?(topicId: string): Promise<QuizSummary[]>;

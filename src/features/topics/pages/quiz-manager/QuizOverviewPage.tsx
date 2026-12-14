@@ -31,6 +31,7 @@ import { adjacentQuestionValue } from "../../../../shared/ui/question-navigation
 import { V3TopicMoveDialog } from "../../components/V3TopicMoveDialog";
 import { OriginMismatchHeaderSlot, QuizOriginMismatchTab } from "./QuizOriginMismatchTab";
 import { DynamicBulkReviewRevision, QuizDynamicBulkReview } from "./QuizDynamicBulkReview";
+import { QuizNormalizationScope, QuizNormalizeQuestions } from "./QuizNormalizeQuestions";
 import { QuestionSearchReplace, QuizSearchReplace } from "./QuizSearchReplace";
 
 const DynamicQuestionEditor = lazy(() => import("../../../v2/pages/V2DynamicQuestionEditPage")
@@ -136,12 +137,15 @@ export function renderQuizOverview(context: QuizOverviewContext) {
         && item.quizId === quiz.id
         && item.order + 1 === Number(record.question_no),
     )?.id ?? String(record.question_no);
+  const reconcileQuestionRecords = (saved: QuizOverviewContext["questionRecords"]) => {
+    const byNumber = new Map(saved.map(question => [String(question.question_no), question]));
+    setQuestionRecords((current: QuizOverviewContext["questionRecords"]) => current.map(question =>
+      byNumber.get(String(question.question_no)) ?? question));
+  };
   const saveQuestionRecords = async (records: ContestQuizQuestionRecord[]) => {
     if (!managerApi.saveQuizQuestions) throw new Error("Batch question saving is unavailable.");
     const saved = await managerApi.saveQuizQuestions(quiz.manifestPath, records);
-    const byNumber = new Map(saved.map((question: QuizOverviewContext["questionRecords"][number]) => [String(question.question_no), question]));
-    setQuestionRecords((current: QuizOverviewContext["questionRecords"]) => current.map(question =>
-      byNumber.get(String(question.question_no)) ?? question));
+    reconcileQuestionRecords(saved);
     return saved as ContestQuizQuestionRecord[];
   };
   const notify = (title: string, description: string, error?: boolean) =>
@@ -180,7 +184,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
       )),
   });
     return (
-      <section className={`manager editor-page${quizTab === "dynamic" ? " has-dynamic-review-tab" : ""}`}>
+      <QuizNormalizationScope key={quiz.key}>{normalizationTargets => <section className={`manager editor-page${quizTab === "dynamic" ? " has-dynamic-review-tab" : ""}`}>
         <PageHeader
           className={quizTab === "review" ? "quiz-compare-page-header" : ""}
           eyebrow={standaloneReview ? contentCopy.questionDetail : "Quiz detail"}
@@ -246,7 +250,15 @@ export function renderQuizOverview(context: QuizOverviewContext) {
             </>
           }
           navigation={(quizTab === "review" || quizTab === "dynamic") && questions.length > 0 ? (
-            <div className="quiz-question-navigation-actions">{isV3 && quiz.type === "contest"
+            <div className="quiz-question-navigation-actions">{isV3 && staticReview && quizTab === "review" && quiz.type === "contest"
+              && <QuizNormalizeQuestions targets={normalizationTargets} locale={locale}
+                questions={questionRecords as ContestQuizQuestionRecord[]} sharedCode={quiz.sharedCode ?? ""}
+                disabled={sourceLoading || Boolean(buttonAction) || !managerApi.saveNormalizedQuestions}
+                saveMany={async changes => {
+                  const result = await managerApi.saveNormalizedQuestions(quiz.manifestPath, changes);
+                  reconcileQuestionRecords(result.saved);
+                  return result;
+                }} />}{isV3 && quiz.type === "contest"
               && <QuizDynamicBulkReview locale={locale}
                 questions={questionRecords as ContestQuizQuestionRecord[]}
                 sharedCode={quiz.sharedCode ?? ""}
@@ -666,6 +678,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
             <QuizCompareTab
               staticReview={staticReview}
               locale={locale}
+              normalizationTargets={isV3 && staticReview ? normalizationTargets : undefined}
               manifestPath={quiz.manifestPath}
               hasSourcePdf={quiz.hasSourcePdf}
               questions={questionRecords as ContestQuizQuestionRecord[]}
@@ -859,7 +872,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
             />
           </>
         )}
-      </section>
+      </section>}</QuizNormalizationScope>
     );
 
 }

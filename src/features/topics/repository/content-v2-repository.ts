@@ -105,9 +105,13 @@ async function readJson(filePath: string): Promise<unknown> {
 const pendingWrites = new Map<string, Promise<void>>();
 
 /** Writes of one file run one after another, each through its own temporary file, so parallel saves cannot collide. */
-function writeJson(filePath: string, value: unknown, _safetyChecked = false): Promise<void> {
+function writeJson(filePath: string, value: unknown, _safetyChecked = false, expected?: Buffer): Promise<void> {
   const previous = pendingWrites.get(filePath) ?? Promise.resolve();
-  const current = previous.catch(() => undefined).then(() => writeJsonNow(filePath, value));
+  const current = previous.catch(() => undefined).then(async () => {
+    if (expected && !(await fs.readFile(filePath)).equals(expected))
+      throw new Error("The question changed after its normalization backup.");
+    await writeJsonNow(filePath, value);
+  });
   pendingWrites.set(filePath, current);
   void current.finally(() => { if (pendingWrites.get(filePath) === current) pendingWrites.delete(filePath); }).catch(() => undefined);
   return current;
@@ -1108,6 +1112,7 @@ export async function saveContentV2Question(
   topic: ContentV2Topic,
   quiz: ContentV2Quiz,
   value: unknown,
+  normalizationBackup?: Buffer,
 ): Promise<ContentV2Question> {
   if (quiz.topicId !== topic.id)
     throw new Error("Quiz does not belong to the selected topic.");
@@ -1138,8 +1143,8 @@ export async function saveContentV2Question(
   const contentChanged = !existing || hashContentV2(
     sanitizeContentV2Question(contentV2QuestionSchema.parse(existing)),
   ) !== hashContentV2(sanitizeContentV2Question(question));
-  await writeJson(filePath, question, true);
-  if (contentChanged)
+  await writeJson(filePath, question, true, normalizationBackup);
+  if (contentChanged && !normalizationBackup)
     await invalidateQuizPublished(contentQuizManifestPath(repositoryPath, topic.id, quiz.id));
   return question;
 }
@@ -1185,15 +1190,13 @@ export async function normalizeContentV2TopicQuestionAssets(
   return repaired;
 }
 
-async function invalidateQuizPublished(quizFilePath: string): Promise<void> {
+export async function invalidateQuizPublished(quizFilePath: string): Promise<void> {
   await markQuizPublishStateDirty(quizFilePath);
-  const record = await fs.readFile(quizFilePath, "utf8")
-    .then((source) => JSON.parse(source) as Record<string, unknown>)
-    .catch(() => null);
-  if (!record) return;
-  delete record.publishedHash;
-  delete record.publishedAt;
-  await writeJson(quizFilePath, record);
+  const record = await readJson(quizFilePath).catch(() => null);
+  if (!record || typeof record !== "object") return;
+  const { publishedHash, publishedAt, ...fields } = record as Record<string, unknown>;
+  if (publishedHash === undefined && publishedAt === undefined) return;
+  await writeJson(quizFilePath, fields);
 }
 
 async function markQuizPublishStateDirty(quizFilePath: string): Promise<void> {

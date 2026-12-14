@@ -1,3 +1,4 @@
+import { withoutVietnameseOptions } from "./vietnamese-prompt-options.js";
 import type { ContestQuizQuestionRecord } from "../../../shared/domain/models.js";
 import { inlineImageAssetReferences } from "../../../shared/domain/inline-image-asset.js";
 import { imageAssetPath } from "../../../shared/domain/image-asset-reference.js";
@@ -15,7 +16,7 @@ const isTableOrGridLine = (line: string) => /^\s*\|/.test(line)
 // ---- Line wraps: join lines that split one sentence (question-line-wraps.mjs) ----
 const structuralLine = (line: string) =>
   /^\s*(?:[-*•·‣◦▪●∙]\s|\d+[.)]\s|[A-E][.)]\s|#{1,6}\s|\|)/.test(line)
-  || /^\s*(?:\$\$|\\\[|\\\]|```|!\[)/.test(line)
+  || /^\s*(?:asset:\S+\s*$|\$\$|\\\[|\\\]|```|!\[)/.test(line)
   || /^[\p{L}][\p{L}\p{M} .’'’-]{0,60}:\s*["“”„«‘]/u.test(line)
   || (/[=<>≤≥]/.test(line) && !/[A-Za-zÀ-ỹ]{3,}/.test(line))
   || isTableOrGridLine(line);
@@ -113,15 +114,15 @@ export function normalizeQuestionText(value: string, { lineWraps = true } = {}):
 
 // ---- Unused images ----
 function withoutUnusedImages(images: unknown[], texts: unknown[]): unknown[] {
-  const inline = new Set(texts.filter((text): text is string => typeof text === "string")
-    .flatMap(inlineImageAssetReferences).map(imageAssetPath));
+  const localizedInline = texts.filter((text): text is string => typeof text === "string" && Boolean(text.trim()))
+    .map(text => new Set(inlineImageAssetReferences(text).map(imageAssetPath)));
   const seen = new Set<string>();
   return images.filter(image => {
     if (typeof image !== "string") return true;
     if (!image.trim()) return false;
     const key = image.startsWith("asset:") ? imageAssetPath(image) : image;
-    // Already placed inline in the text, or listed twice: the list copy is never shown.
-    if (inline.has(key) || seen.has(key)) return false;
+    // Keep the gallery copy if any localized prompt still relies on it.
+    if (seen.has(key) || (localizedInline.length > 0 && localizedInline.every(inline => inline.has(key)))) return false;
     seen.add(key);
     return true;
   });
@@ -133,6 +134,8 @@ export function normalizeQuestionDraft(record: ContestQuizQuestionRecord): Conte
   const next: ContestQuizQuestionRecord = structuredClone(record);
   const text = (value: unknown, options?: { lineWraps?: boolean }) =>
     typeof value === "string" && !isImageValue(value) ? normalizeQuestionText(value, options) : value;
+  const choices = (next.answer as { choices?: Record<string, unknown> } | undefined)?.choices;
+  next.text_vn = withoutVietnameseOptions(next.text_vn, next.text_en, choices) ?? next.text_vn;
   next.text_en = text(next.text_en);
   next.text_vn = text(next.text_vn);
   const prompts = (["text_en", "text_vn"] as const).filter(key => typeof next[key] === "string" && next[key].trim());

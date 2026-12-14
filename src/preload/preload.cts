@@ -185,6 +185,8 @@ const api: DesktopApi = {
     ipcRenderer.invoke("content-v2:quiz:save", topicId, quiz, dataset),
   saveContentV2Question: (topicId, quizId, question, dataset) =>
     ipcRenderer.invoke("content-v2:question:save", topicId, quizId, question, dataset),
+  saveContentV3QuizNormalization: (topicId, quizId, changes) =>
+    ipcRenderer.invoke("content-v3:questions:save-normalization", topicId, quizId, changes),
   previewContentV2QuizPublish: (topicId, quizId) =>
     ipcRenderer.invoke("content-v2:quiz:publish-preview", topicId, quizId),
   previewContentV2TopicPublish: (topicId) =>

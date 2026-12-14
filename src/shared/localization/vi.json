@@ -2074,6 +2074,23 @@
     "topicProgress": "Bài {current}/{total}: {quiz}",
     "topicConfirm": "Duyệt tất cả bài trong chủ đề này?"
   },
+  "quizNormalize": {
+    "confirmTitle": "Chuẩn hóa tất cả câu hỏi?",
+    "confirmDescription": "Chuẩn hóa và lưu thay đổi cho {count} câu hỏi ngay bây giờ? Các câu đã thay đổi sẽ được đánh dấu là chưa duyệt.",
+    "cancel": "Hủy",
+    "confirm": "Chuẩn hóa",
+    "action": "Chuẩn hóa tất cả câu hỏi",
+    "processing": "Đang chuẩn hóa các câu hỏi…",
+    "ready": "Đã chuẩn hóa {count} câu hỏi",
+    "noChanges": "Không có gì cần chuẩn hóa",
+    "incomplete": "Một số câu hỏi cần xem lại",
+    "reviewQuestions": "Kiểm tra các câu {numbers} để xử lý những thay đổi cần xem lại.",
+    "reviewReset": "Các câu đã thay đổi được đánh dấu là chưa duyệt.",
+    "openEdits": "Hãy lưu hoặc hủy chỉnh sửa ở các câu {numbers}, rồi chạy lại chuẩn hóa.",
+    "failed": "Không thể lưu thay đổi chuẩn hóa",
+    "retry": "Kiểm tra xem bộ câu hỏi có thay đổi không rồi thử lại.",
+    "failedQuestions": "Không thể lưu các câu {numbers}."
+  },
   "quizSearchReplace": {
     "button": "Tìm và thay thế",
     "title": "Tìm và thay thế",
