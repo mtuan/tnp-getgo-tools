@@ -38,12 +38,16 @@ export function AiProviderPicker({ locale, disabled = false }: { locale: Locale;
       setStatusFailed(true);
     });
   }, []);
-  useEffect(() => {
+  // Re-read the shared preference too, since the header gear menu and Settings can change it.
+  const syncPreference = useCallback(() => {
     void window.getgo.getSettings().then(settings => {
       if (isAiCliProviderPreference(settings.aiCliProvider)) setPreference(settings.aiCliProvider);
     }).catch(() => undefined);
+  }, []);
+  useEffect(() => {
+    syncPreference();
     refresh();
-  }, [refresh]);
+  }, [refresh, syncPreference]);
   const resetTime = (status: AiProviderStatus) => status.resetsAtMs
     ? new Date(status.resetsAtMs).toLocaleTimeString(locale === "vi" ? "vi-VN" : "en-US", { hour: "numeric", minute: "2-digit" })
     : status.resetsAt;
@@ -96,6 +100,6 @@ export function AiProviderPicker({ locale, disabled = false }: { locale: Locale;
   ];
   // An icon button like the send button beside it: "A" for Auto, otherwise the chosen provider's logo.
   return <ui.ActionMenu label={`${copy.pickerLabel}: ${label(preference)}`} items={items} disabled={disabled} iconButton
-    buttonClassName="question-ai-provider-picker" menuClassName="question-ai-provider-menu" onOpen={refresh}
+    buttonClassName="question-ai-provider-picker" menuClassName="question-ai-provider-menu" onOpen={() => { syncPreference(); refresh(); }}
     triggerIcon={preference === "auto" ? <span className="ai-provider-auto-mark" aria-hidden="true">A</span> : <AiProviderLogo provider={preference} />} />;
 }

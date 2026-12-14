@@ -1,3 +1,4 @@
+import { pdfArtworkDisplaySize, scannedPageWidths } from "../domain/pdf-display-geometry.js";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
@@ -24,7 +25,7 @@ type ExtractDocument = {
   schemaVersion: number;
   source?: { filename?: string; sha256?: string };
   summary?: { pages?: number; text?: number; image?: number; drawing?: number };
-  pages?: Array<{ elements?: Array<Record<string, unknown>> }>;
+  pages?: Array<{ number: number; width?: number; elements?: Array<Record<string, unknown>> }>;
 };
 
 const validId = (value: string, label: string) => {
@@ -83,11 +84,14 @@ async function loadExtraction(sourcePdf: string, extractDirectory: string): Prom
   if (document.schemaVersion !== 1 || !Array.isArray(document.pages))
     throw new Error("The saved PDF extraction is invalid.");
   const images: QuizSourceExtractImage[] = [];
+  const scanWidths = scannedPageWidths(document.pages);
   for (const page of document.pages) {
     for (const element of page.elements ?? []) {
       if (element.type !== "image" || element.role === "scanned-page" || element.role === "bitmap-fragment" || typeof element.id !== "string" || typeof element.asset !== "string" || typeof element.page !== "number") continue;
       const assetPath = safeChild(extractDirectory, element.asset, "extracted image path");
       await fs.access(assetPath);
+      const scanWidth = scanWidths.get(page.number);
+      const scanSize = scanWidth ? pdfArtworkDisplaySize(element.bbox, scanWidth) : undefined;
       images.push({
         id: element.id,
         page: element.page,
@@ -96,6 +100,7 @@ async function loadExtraction(sourcePdf: string, extractDirectory: string): Prom
         ...(typeof element.height === "number" ? { height: element.height } : {}),
         ...(typeof element.displayWidth === "number" ? { displayWidth: element.displayWidth } : {}),
         ...(typeof element.displayHeight === "number" ? { displayHeight: element.displayHeight } : {}),
+        ...(scanSize ? { displayWidth: scanSize.width, displayHeight: scanSize.height } : {}),
         ...(typeof element.sha256 === "string" ? { sha256: element.sha256 } : {}),
       });
     }
@@ -126,14 +131,26 @@ async function findPython(): Promise<string> {
 }
 
 export async function renderSourceFigures(root: string, pdf: string, extraction: string, groupsFile: string, scanRegions = false): Promise<
-  Array<{ anchor: string; element?: { id: string; type: "image"; asset: string; sha256: string; derivedFrom: string[]; bbox?: number[] }; error?: string }>
+  Array<{ anchor: string; element?: { id: string; type: "image"; page: number; asset: string; sha256: string; derivedFrom: string[]; bbox?: number[] }; error?: string }>
 > {
   const script = path.join(root, "tools", "pdf-source-extractor", "render_figures.py");
   const { stdout } = await execFileAsync(await findPython(), [script, pdf, extraction, groupsFile, ...(scanRegions ? ["--scan-regions"] : [])], {
     maxBuffer: 4 * 1024 * 1024,
     timeout: 60_000,
+  }).catch((error: { code?: number; stdout?: string }) => {
+    // Exit code 1 means some regions failed; their errors are in the JSON result.
+    if (error.code === 1 && error.stdout?.trim().startsWith("[")) return { stdout: error.stdout };
+    throw error;
   });
   return JSON.parse(stdout);
+}
+
+/** Renders whole PDF pages to PNG files (for the AI to locate artwork), returning page number → file. */
+export async function renderPdfPages(pdf: string, pages: number[], directory: string, dpi = 110): Promise<Map<number, string>> {
+  await fs.mkdir(directory, { recursive: true });
+  const script = "import sys, fitz\nd = fitz.open(sys.argv[1])\nfor n in sys.argv[4:]:\n    d[int(n) - 1].get_pixmap(dpi=int(sys.argv[3])).save(f'{sys.argv[2]}/page-{int(n):03d}.png')";
+  await execFileAsync(await findPython(), ["-I", "-c", script, pdf, directory, String(dpi), ...pages.map(String)], { timeout: 60_000 });
+  return new Map(pages.map(page => [page, path.join(directory, `page-${String(page).padStart(3, "0")}.png`)]));
 }
 
 export async function createExtraction(root: string, sourcePdf: string, extractDirectory: string): Promise<void> {

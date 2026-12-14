@@ -1,3 +1,4 @@
+import type { DiagnosticError } from "../../../shared/domain/diagnostic-error";
 import type { ContestQuizQuestionRecord } from "../../../shared/domain/models";
 import type { GeneratedQuestion } from "./question-service";
 
@@ -15,4 +16,4 @@ export type DynamicGenerationWorkerRequest = DynamicGenerationInput & {
 
 export type DynamicGenerationWorkerResponse =
   | { id: number; ok: true; generated: GeneratedQuestion }
-  | { id: number; ok: false; error: { name: string; message: string; stack?: string } };
+  | { id: number; ok: false; error: DiagnosticError; phase: "generation" | "validation" };

@@ -657,7 +657,7 @@ export type AiMigrationJobStatus =
   "queued" | "running" | "paused" | "completed" | "cancelled" | "failed";
 export interface AiMigrationJob {
   id: string;
-  scope?: "quiz" | "topic" | "all-topics" | "verify-answers";
+  scope?: "quiz" | "topic" | "all-topics" | "verify-answers" | "convert-dynamic";
   contestId: string;
   quizId: string;
   quizTitle: string;
@@ -687,7 +687,7 @@ export interface AiMigrationJobsSnapshot {
   jobs: AiMigrationJob[];
 }
 
-export type DynamicQuestionAiJobOperation = "generate" | "regenerate" | "fix" | "answer" | "revise-static" | "pdf-create" | "pdf-reimport" | "content-v3-migration" | "archive-v3-import";
+export type DynamicQuestionAiJobOperation = "generate" | "regenerate" | "fix" | "answer" | "revise-static" | "pdf-create" | "pdf-reimport" | "pdf-reextract-images" | "content-v3-migration" | "archive-v3-import";
 export interface StaticQuestionAnswerResult {
   /** Answer verification only: correct and needs_review results leave the stored answer and explanations unchanged. */
   verdict?: "correct" | "fixed" | "needs_review";
@@ -1327,6 +1327,13 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
     scope: "all" | "images";
     quizzes: Array<{ topicId: string; quizId: string; title: string }>;
   }): Promise<AiMigrationJob>;
+  /** Queues a job converting every reviewed static question in the chosen V3 quizzes to a truly dynamic one. */
+  startDynamicConversionJob(input: {
+    title: string;
+    route: string;
+    provider: "auto" | "codex" | "claude-code";
+    quizzes: Array<{ topicId: string; quizId: string; title: string }>;
+  }): Promise<AiMigrationJob>;
   getAiMigrationJobs(): Promise<AiMigrationJobsSnapshot>;
   startDynamicQuestionAiJob(input: DynamicQuestionAiJobInput): Promise<DynamicQuestionAiJob>;
   chooseQuizSourcePdf(locale: AppSettings["locale"]): Promise<string | null>;
@@ -1353,7 +1360,7 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   startSourcePdfSync(): Promise<BackgroundJobsSnapshot>;
   startArchiveV3Import(request: import("../../features/source-pdf-sync/domain/source-pdf-browser.js").ArchiveImportRequest): Promise<BackgroundJobsSnapshot>;
   listSourcePdfFolder(folder: string): Promise<import("../../features/source-pdf-sync/domain/source-pdf-browser.js").SourcePdfFolderListing>;
-  getSourcePdfFolderTree(): Promise<import("../../features/source-pdf-sync/domain/source-pdf-browser.js").SourcePdfFolderNode[]>;
+  listArchiveImportPapers(): Promise<import("../../features/source-pdf-sync/domain/source-pdf-browser.js").ArchiveImportPaper[]>;
   openSourcePdf(file: string): Promise<void>;
   setAiMigrationConcurrency(
     concurrency: number,

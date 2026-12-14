@@ -351,6 +351,8 @@ const api: DesktopApi = {
     ipcRenderer.invoke("ai-migration:topics:start", input),
   startAnswerVerificationJob: (input) =>
     ipcRenderer.invoke("ai-migration:verify-answers:start", input),
+  startDynamicConversionJob: (input) =>
+    ipcRenderer.invoke("ai-migration:convert-dynamic:start", input),
   getAiMigrationJobs: () => ipcRenderer.invoke("ai-migration:list"),
   startDynamicQuestionAiJob: (input) => ipcRenderer.invoke("ai:question-job:start", input),
   chooseQuizSourcePdf: (locale) => ipcRenderer.invoke("ai:pdf-quiz:choose-source", locale),
@@ -400,7 +402,7 @@ const api: DesktopApi = {
   startSourcePdfSync: () => ipcRenderer.invoke("jobs:source-pdf-sync:start"),
   startArchiveV3Import: (request: unknown) => ipcRenderer.invoke("jobs:archive-v3-import:start", request),
   listSourcePdfFolder: (folder: string) => ipcRenderer.invoke("source-pdfs:list", folder),
-  getSourcePdfFolderTree: () => ipcRenderer.invoke("source-pdfs:folders"),
+  listArchiveImportPapers: () => ipcRenderer.invoke("source-pdfs:import-papers"),
   openSourcePdf: (file: string) => ipcRenderer.invoke("source-pdfs:open", file) as Promise<void>,
   setAiMigrationConcurrency: (concurrency) =>
     ipcRenderer.invoke("ai-migration:concurrency", concurrency),

@@ -2,8 +2,9 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { shell, type IpcMain } from "electron";
 import {
-  normalizeSourceRelativePath, type SourcePdfEntry, type SourcePdfFolderListing, type SourcePdfFolderNode,
+  normalizeSourceRelativePath, type SourcePdfEntry, type SourcePdfFolderListing, type ArchiveImportPaper,
 } from "../domain/source-pdf-browser.js";
+import { readArchive } from "./archive-papers.js";
 
 interface IndexEntry { year?: unknown; level?: unknown; site?: unknown; file?: unknown }
 
@@ -64,25 +65,22 @@ export async function listSourcePdfFolder(root: string, value: unknown): Promise
   return { path: relative, entries };
 }
 
-export async function sourcePdfFolderTree(root: string): Promise<SourcePdfFolderNode[]> {
-  const sources = path.join(root, "sources");
-  const walk = async (directory: string, relative: string): Promise<SourcePdfFolderNode[]> => {
-    const nodes: SourcePdfFolderNode[] = [];
-    for (const item of await fs.readdir(directory, { withFileTypes: true })) {
-      if (!item.isDirectory() || item.name.startsWith(".")) continue;
-      const nodePath = relative ? `${relative}/${item.name}` : item.name;
-      const full = path.join(directory, item.name);
-      nodes.push({ path: nodePath, name: item.name, fileCount: await countPdfs(full), children: await walk(full, nodePath) });
-    }
-    return nodes.sort((left, right) => byName.compare(left.name, right.name));
-  };
-  return await fs.access(sources).then(() => walk(sources, ""), () => []);
+async function listArchiveImportPapers(root: string): Promise<ArchiveImportPaper[]> {
+  const papers = await readArchive(root, true);
+  const entries = new Map<string, ArchiveImportPaper>();
+  for (const paper of papers) {
+    const file = paper.file.replace(/\\/g, "/");
+    if (!file.startsWith("sources/") || !file.toLowerCase().endsWith(".pdf")) continue;
+    const relative = file.slice("sources/".length);
+    entries.set(relative, { path: relative, level: paper.level });
+  }
+  return [...entries.values()].sort((left, right) => byName.compare(left.path, right.path));
 }
 
 /** Lists folders and PDFs under the quiz repository's sources/ folder and opens a PDF in the system viewer. */
 export function registerSourcePdfsIpc(ipcMain: IpcMain, repositoryRoot: () => Promise<string>) {
   ipcMain.handle("source-pdfs:list", async (_event, folder: unknown) => listSourcePdfFolder(await repositoryRoot(), folder ?? ""));
-  ipcMain.handle("source-pdfs:folders", async () => sourcePdfFolderTree(await repositoryRoot()));
+  ipcMain.handle("source-pdfs:import-papers", async () => listArchiveImportPapers(await repositoryRoot()));
   ipcMain.handle("source-pdfs:open", async (_event, file: unknown) => {
     const { absolute } = await resolveInSources(await repositoryRoot(), file);
     if (!absolute.toLowerCase().endsWith(".pdf") || !(await fs.stat(absolute)).isFile()) throw new Error("Only PDF files in sources can be opened.");

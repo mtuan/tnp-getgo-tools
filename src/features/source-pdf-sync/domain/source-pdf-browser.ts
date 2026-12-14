@@ -1,5 +1,7 @@
 import { isAiCliProviderPreference, type AiCliProviderPreference } from "../../../shared/domain/ai-cli-provider.js";
 
+import type { KangarooLevel } from "./source-pdf-sync.js";
+
 /** One row of a folder under the quiz repository's sources/ folder. */
 export interface SourcePdfEntry {
   kind: "folder" | "file";
@@ -16,10 +18,12 @@ export interface SourcePdfEntry {
 
 export interface SourcePdfFolderListing { path: string; entries: SourcePdfEntry[] }
 
-/** A folder of sources/ with its subfolders, for choosing what to import. */
-export interface SourcePdfFolderNode { path: string; name: string; fileCount: number; children: SourcePdfFolderNode[] }
+/** An importable paper from the IKMC archive index, relative to sources/. */
+export interface ArchiveImportPaper { path: string; level: KangarooLevel }
 
-export interface ArchiveImportRequest { includeFolders: string[]; aiProvider: AiCliProviderPreference }
+export type ArchiveImportRequest = { aiProvider: AiCliProviderPreference } & (
+  { includeFiles: string[]; includeFolders?: never } | { includeFolders: string[]; includeFiles?: never }
+);
 
 /** Normalizes a path relative to sources/; "" is sources/ itself. Rejects absolute paths and "..". */
 export function normalizeSourceRelativePath(value: unknown): string {
@@ -30,13 +34,33 @@ export function normalizeSourceRelativePath(value: unknown): string {
   return parts.join("/");
 }
 
-/** Validates an import request from the renderer. Folders are de-duplicated and sorted; at least one is required. */
+/** Validates and canonicalizes an import scope received from the renderer. */
 export function parseArchiveImportRequest(value: unknown): ArchiveImportRequest {
-  const input = (value ?? {}) as { includeFolders?: unknown; aiProvider?: unknown };
+  const input = (value ?? {}) as { includeFiles?: unknown; includeFolders?: unknown; aiProvider?: unknown };
+  if (!isAiCliProviderPreference(input.aiProvider)) throw new Error("Choose Auto, Codex or Claude Code.");
+  if (input.includeFiles !== undefined) {
+    if (input.includeFolders !== undefined || !Array.isArray(input.includeFiles) || !input.includeFiles.length)
+      throw new Error("Select at least one source PDF.");
+    const includeFiles = [...new Set(input.includeFiles.map(normalizeSourceRelativePath))].sort();
+    if (includeFiles.some(file => !file.toLowerCase().endsWith(".pdf"))) throw new Error("Select only source PDFs.");
+    return { includeFiles, aiProvider: input.aiProvider };
+  }
   if (!Array.isArray(input.includeFolders) || !input.includeFolders.length) throw new Error("Select at least one sources folder.");
   const includeFolders = [...new Set(input.includeFolders.map(normalizeSourceRelativePath))].sort();
-  if (!isAiCliProviderPreference(input.aiProvider)) throw new Error("Choose Auto, Codex or Claude Code.");
   return { includeFolders, aiProvider: input.aiProvider };
+}
+
+export function archiveImportMatcher(context: Record<string, unknown>): (file: string) => boolean {
+  if (context.includeFiles !== undefined) {
+    const files = new Set(Array.isArray(context.includeFiles) ? context.includeFiles.map(normalizeSourceRelativePath) : []);
+    return file => files.has(sourceRelativeFile(file));
+  }
+  const folders = Array.isArray(context.includeFolders) ? context.includeFolders.map(normalizeSourceRelativePath) : undefined;
+  return file => paperInFolders(file, folders);
+}
+
+function sourceRelativeFile(file: string): string {
+  return file.replace(/\\/g, "/").replace(/^sources\//, "");
 }
 
 /**
@@ -45,7 +69,7 @@ export function parseArchiveImportRequest(value: unknown): ArchiveImportRequest 
  */
 export function paperInFolders(file: string, includeFolders: readonly string[] | undefined): boolean {
   if (!includeFolders?.length) return true;
-  const relative = file.replace(/\\/g, "/").replace(/^sources\//, "");
+  const relative = sourceRelativeFile(file);
   return includeFolders.some(folder => folder === "" || relative === folder || relative.startsWith(`${folder}/`));
 }
 
@@ -57,7 +81,8 @@ export function collapseFolderSelection(folders: readonly string[]): string[] {
 
 /** A short, stable key for a selection, used to tell import jobs with different selections apart. */
 export function folderSelectionKey(request: ArchiveImportRequest): string {
-  const text = `${request.aiProvider}|${request.includeFolders.join(",")}`;
+  const scope = request.includeFiles ? `files|${JSON.stringify(request.includeFiles)}` : request.includeFolders.join(",");
+  const text = `${request.aiProvider}|${scope}`;
   let hash = 2166136261;
   for (let index = 0; index < text.length; index += 1) hash = Math.imul(hash ^ text.charCodeAt(index), 16777619);
   return (hash >>> 0).toString(36);
@@ -68,7 +93,9 @@ const providerNames: Record<AiCliProviderPreference, string> = { auto: "Auto", c
 /** "sources/ikmc/2009, sources/ikmc/2010 · Claude Code", or the whole archive for imports started before folders could be chosen. */
 export function archiveImportJobDescription(context: Record<string, unknown>): string {
   const folders = Array.isArray(context.includeFolders) ? context.includeFolders.filter((item): item is string => typeof item === "string") : [];
-  const scope = folders.length ? folders.map(folder => `sources/${folder}`).join(", ") : "All papers in sources/ikmc";
+  const files = Array.isArray(context.includeFiles) ? context.includeFiles : undefined;
+  const scope = files ? `${files.length} selected source ${files.length === 1 ? "PDF" : "PDFs"}`
+    : folders.length ? folders.map(folder => `sources/${folder}`).join(", ") : "All papers in sources/ikmc";
   const provider = isAiCliProviderPreference(context.aiProvider) ? providerNames[context.aiProvider] : null;
   return `${scope} not in V3 yet${provider ? ` · ${provider}` : ""}`;
 }

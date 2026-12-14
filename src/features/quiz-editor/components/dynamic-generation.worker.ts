@@ -1,3 +1,4 @@
+import { describeDiagnosticError } from "../../../shared/domain/diagnostic-error";
 import { questionContentDifferences, questionContentMatchResult } from "../domain/question-comparison";
 import { formatAuthoringChoice, questionService } from "./question-service";
 import type {
@@ -7,12 +8,14 @@ import type {
 
 self.onmessage = async (event: MessageEvent<DynamicGenerationWorkerRequest>) => {
   let response: DynamicGenerationWorkerResponse;
+  let phase: "generation" | "validation" = "generation";
   try {
     const generated = await questionService.generateDynamicInProcess(
       event.data.record,
       event.data.original,
       event.data.quizSharedCode,
     );
+    phase = "validation";
     if (event.data.validate && !generated.question?.answer?.type)
       throw new Error("Generated question has no answer type.");
     if (event.data.validate && event.data.original) {
@@ -28,11 +31,11 @@ self.onmessage = async (event: MessageEvent<DynamicGenerationWorkerRequest>) => 
     }
     response = { id: event.data.id, ok: true, generated };
   } catch (cause) {
-    const error = cause instanceof Error ? cause : new Error(String(cause));
     response = {
       id: event.data.id,
       ok: false,
-      error: { name: error.name, message: error.message, stack: error.stack },
+      error: describeDiagnosticError(cause),
+      phase,
     };
   }
   self.postMessage(response);

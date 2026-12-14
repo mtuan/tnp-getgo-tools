@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { promises as fs, readFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import type { CliAiProvider } from "../src/features/ai/main/cli-ai-provider.js";
+import { createV3QuizFromPdf } from "../src/features/ai/main/pdf-quiz-create.js";
+import { folderManifest } from "../src/features/topics/domain/content-v3-folder-manifest.js";
 import test from "node:test";
 import { isPdfQuizCreateRoute, parsePdfQuizCreateInput } from "../src/features/ai/domain/pdf-quiz-create-input.js";
 
@@ -62,4 +67,57 @@ test("V3 topic creation uses the shared form and existing PDF import pipeline", 
   assert.doesNotMatch(importer, /throw new Error\(`\$\{questionId\}: incomplete scan question/);
   assert.match(importer, /files are being retained for manual repair/);
   assert.match(importer, /feedback: \{ issues: feedbackIssues/);
+});
+
+test("importing the same saved PDF backfills an unreviewed question and preserves reviewed content", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "getgo-pdf-backfill-test-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const topic = { schemaVersion: 2, id: "math", type: "competition", title: "Math", subject: "mathematics" };
+  const topicDir = path.join(root, "content-v3", "Contests", "math");
+  const directory = path.join(topicDir, "quizzes", valid.quizId);
+  const questions = path.join(directory, "questions");
+  await fs.mkdir(questions, { recursive: true });
+  await fs.writeFile(path.join(topicDir, "manifest.json"), JSON.stringify(folderManifest("topic", topic)));
+  await fs.writeFile(path.join(directory, "manifest.json"), JSON.stringify(folderManifest("quiz", {
+    ...valid, id: valid.quizId, schemaVersion: 2, type: "competition-paper", topicId: topic.id,
+  })));
+  const pdf = path.join(directory, "source.pdf");
+  const different = path.join(root, "different.pdf");
+  await fs.writeFile(pdf, "%PDF- same source");
+  await fs.writeFile(different, "%PDF- different source");
+  const english = "What is 2 + 3?";
+  const question = {
+    id: "q1", schemaVersion: 2, order: 0, type: "competition-question", status: "draft",
+    text: { en: english }, assets: [], answer: { type: "text_choice", choices: { A: "5", B: "6" }, correct: "" },
+  };
+  const reviewed = JSON.stringify({ ...question, id: "q2", order: 1, status: "reviewed" });
+  await fs.writeFile(path.join(questions, "q1.json"), JSON.stringify(question));
+  await fs.writeFile(path.join(questions, "q2.json"), reviewed);
+  let calls = 0;
+  const provider = {
+    cancel() {},
+    async generate(request) {
+      calls++;
+      return { output: { correct: "A", solvable: true, unresolvedReason: "", vi: "2 + 3 bằng bao nhiêu?",
+        explanationEn: "- Add to obtain 2 + 3 = 5.\n\nThe answer is A.",
+        explanationVi: "- Cộng hai số, ta được 2 + 3 = 5.\n\nĐáp án là A." } };
+    },
+  } as CliAiProvider;
+  const noop = async () => {};
+  const progress = { previouslyCompleted: () => false, activity() {}, start: noop, reuse: noop, update: noop, done: noop, stop() {} };
+  const run = (sourcePdfPath: string) => createV3QuizFromPdf(root, topic.id, { ...valid, sourcePdfPath }, "job-one", provider, () => false, progress);
+  await assert.rejects(run(different), /different or missing source PDF/);
+  assert.equal(calls, 0);
+  assert.deepEqual(await run(pdf), {
+    route: "/v2/topics/content-v3/Contests/math/quizzes/benjamin-2026?tab=static", changed: 1, unresolved: 0,
+  });
+  const updated = JSON.parse(await fs.readFile(path.join(questions, "q1.json"), "utf8"));
+  assert.equal(updated.text.vi, "2 + 3 bằng bao nhiêu?");
+  assert.equal(updated.answer.correct, "A");
+  assert.equal(updated.staticReviewHistory[0].before.answer.correct, "");
+  assert.equal(await fs.readFile(path.join(questions, "q2.json"), "utf8"), reviewed);
+  const [backup] = await fs.readdir(path.join(root, ".repair-backups"));
+  assert.equal(await fs.readFile(path.join(root, ".repair-backups", backup, "q1.json"), "utf8"), JSON.stringify(question));
+  await run(pdf);
+  assert.equal(calls, 1, "a retry does not call AI for complete or reviewed questions");
 });

@@ -18,6 +18,7 @@ import { isAiServiceUnavailableError } from "./ai-service-availability.js"
 import { createJobAiRuntime } from "./ai-job-cli-providers.js"
 import type { DynamicPreviewValidator } from "./dynamic-preview-validation.js"
 import { answerVerificationContext, refreshAnswerVerificationRoutes, runAnswerVerification, storedAnswerVerificationRequest, type AnswerVerificationRequest } from "./answer-verification-jobs.js"
+import { dynamicConversionContext, dynamicConversionRetryRequest, hasDynamicConversionRedo, refreshDynamicConversionRoutes, runDynamicConversion, storedDynamicConversionRequest, type DynamicConversionRequest } from "./dynamic-conversion-jobs.js"
 
 interface StoredState { concurrency: number; jobs: AiMigrationJob[] }
 
@@ -57,6 +58,8 @@ export class AiMigrationJobManager {
       const root = await this.repositoryRoot().catch(() => undefined)
       if (root) for (const job of this.jobs.filter(item => item.scope === "verify-answers"))
         await refreshAnswerVerificationRoutes(job, root).catch(() => undefined)
+      if (root) for (const job of this.jobs.filter(item => item.scope === "convert-dynamic"))
+        await refreshDynamicConversionRoutes(job, root).catch(() => undefined)
     }
     await this.persist()
     // Backfill old global history into each quiz so migration state travels with
@@ -75,7 +78,7 @@ export class AiMigrationJobManager {
   }
 
   private jobArtifactPath(job: AiMigrationJob) {
-    if (job.scope === "verify-answers") return null
+    if (job.scope === "verify-answers" || job.scope === "convert-dynamic") return null
     if (job.scope === "all-topics") return path.join(job.manifestPath, "ai-migration-all-topics-job.json")
     return path.join(
       path.dirname(job.manifestPath),
@@ -307,6 +310,24 @@ export class AiMigrationJobManager {
     return structuredClone(job)
   }
 
+  /** Queues one job that converts every reviewed static question in the chosen V3 quizzes to a truly dynamic one. */
+  async startDynamicConversion(request: DynamicConversionRequest) {
+    await this.ensureLoaded()
+    if (!this.repositoryRoot) throw new Error("The content repository is not available.")
+    const root = await this.repositoryRoot()
+    const job: AiMigrationJob = {
+      id: randomUUID(), scope: "convert-dynamic", contestId: request.quizzes[0].topicId, quizId: "", quizTitle: request.title,
+      manifestPath: path.join(root, "content-v3"),
+      context: dynamicConversionContext(request),
+      status: "queued", total: request.quizzes.length, processed: 0, succeeded: 0, failed: 0,
+      skippedImages: 0, skippedVerified: 0, errors: [], createdAt: new Date().toISOString(),
+    }
+    this.jobs.unshift(job)
+    await this.persistJob(job)
+    this.schedule()
+    return structuredClone(job)
+  }
+
   async cancel(id: string) {
     await this.ensureLoaded()
     const job = this.jobs.find(item => item.id === id)
@@ -344,8 +365,11 @@ export class AiMigrationJobManager {
   async retry(id: string) {
     await this.ensureLoaded()
     const job = this.jobs.find(item => item.id === id)
-    if (!job || !["failed", "cancelled"].includes(job.status)) return this.snapshot()
+    const retryable = ["failed", "cancelled"].includes(job?.status ?? "")
+      || (job?.scope === "convert-dynamic" && job.status === "completed" && hasDynamicConversionRedo(job))
+    if (!job || !retryable) return this.snapshot()
     if (job.scope === "verify-answers") await this.startAnswerVerification(storedAnswerVerificationRequest(job))
+    else if (job.scope === "convert-dynamic") await this.startDynamicConversion(dynamicConversionRetryRequest(job))
     else if (job.scope === "all-topics") {
       const topics = Array.isArray(job.context.topics) ? job.context.topics : []
       await this.startAllTopics({ topics: topics as Array<{ topicId: string; title: string }> })
@@ -428,7 +452,8 @@ export class AiMigrationJobManager {
   }
 
   private async run(job: AiMigrationJob, _context: Record<string, unknown>) {
-    const provider = job.scope === "verify-answers" ? storedAnswerVerificationRequest(job).provider : undefined
+    const provider = job.scope === "verify-answers" ? storedAnswerVerificationRequest(job).provider
+      : job.scope === "convert-dynamic" ? storedDynamicConversionRequest(job).provider : undefined
     const { service } = createJobAiRuntime(job,
       provider ? { ...this.aiConfiguration, cliProvider: () => provider } : this.aiConfiguration,
       () => this.persistJob(job))
@@ -441,7 +466,9 @@ export class AiMigrationJobManager {
           this.processQuestion(job, target, runtime, questionNo),
         persist: () => this.persistJob(job),
       }
-      if (job.scope === "verify-answers")
+      if (job.scope === "convert-dynamic")
+        await runDynamicConversion(job, runtime, await this.repositoryRoot!(), dependencies.persist, this.validatePreview)
+      else if (job.scope === "verify-answers")
         await runAnswerVerification(job, runtime, await this.repositoryRoot!(), dependencies.persist, this.validatePreview)
       else if (job.scope === "topic" || job.scope === "all-topics")
         await runTopicAiMigration(job, storedTopicAiTargets(job), runtime, dependencies)

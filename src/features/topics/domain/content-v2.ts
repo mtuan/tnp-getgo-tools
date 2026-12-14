@@ -459,7 +459,8 @@ export const competitionQuestionV2Schema = z.object({
       z.literal(true),
     ]).transform(() => "static-first" as const).optional(),
     updatedAt: z.string().datetime(),
-  }).refine((value) => Boolean(value.text || value.ignoreImage || value.fixTranslation || value.useLatex), {
+  }).refine((value) => Boolean(value.text || value.ignoreImage || value.fixTranslation || value.useLatex
+    || value.panelNotes?.static?.trim() || value.panelNotes?.dynamic?.trim()), {
     message: "An AI instruction requires text or an enabled instruction setting.",
   }).optional(),
   text: z.object({

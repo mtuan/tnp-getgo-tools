@@ -1,3 +1,4 @@
+import { pdfArtworkDisplaySize, scannedPageWidths } from "../../topics/domain/pdf-display-geometry.js";
 import { fixStaticQuestionImages } from "./fix-static-question-images.js";
 import { questionHasDynamicParams } from "../../quiz-editor/domain/question-dynamics.js";
 import { spotCheckDynamicVariants } from "./dynamic-variant-spot-check.js";
@@ -24,9 +25,13 @@ import { applyStaticQuestionChanges, validateStaticQuestionChanges } from "../..
 import type { LocalAiConfiguration } from "./local-ai.js";
 import { createJobAiRuntime } from "./ai-job-cli-providers.js";
 import { isAiCliProviderPreference } from "../../../shared/domain/ai-cli-provider.js";
+import { reextractQuizArtwork } from "./reextract-quiz-artwork.js";
+import { reimportSavedPdfQuiz } from "./pdf-quiz-full-reimport.js";
+import { generateV3DynamicQuestions, validateV3DynamicQuestions } from "./content-v3-dynamic.js";
 import { reimportPdfQuiz } from "./pdf-quiz-reimport.js";
 import type { DynamicPreviewValidator } from "./dynamic-preview-validation.js";
 import { hydrateV3MigrationTopicTitles, hydrateV3QuizJobRoutes, migrateContentV3 } from "./content-v3-migration.js";
+import { finishPendingJobTasks } from "../../jobs/main/job-task-tracker.js";
 import { pdfImportSteps, trackPdfImport } from "./pdf-import-progress.js";
 import { imageAssetPath } from "../../../shared/domain/image-asset-reference.js";
 import { inlineImageAssetReferences } from "../../../shared/domain/inline-image-asset.js";
@@ -36,16 +41,19 @@ import { contentTopicDirectory, markContentV2QuizDeprecated } from "../../topics
 import { resolveQuizSourcePdfPath } from "../../topics/main/pdf-source-extraction.js";
 import { parsePdfQuizCreateInput } from "../domain/pdf-quiz-create-input.js";
 import { createV3QuizFromPdf } from "./pdf-quiz-create.js";
-import { importArchiveToV3 } from "../../source-pdf-sync/main/archive-v3-import.js";
+import { importArchiveToV3, unresolvedArchiveStaticQuestions } from "../../source-pdf-sync/main/archive-v3-import.js";
 import { readSourceAssetRegistry } from "../../topics/main/source-asset-registry.js";
 async function readSourceDisplayDimensions(manifestPath: string) {
   const directory = path.join(path.dirname(manifestPath), "source-extract");
   const document = await fs.readFile(path.join(directory, "document.json"), "utf8").then(JSON.parse).catch(() => null);
   const registry = await readSourceAssetRegistry(directory).catch(() => []);
   const dimensions = new Map<string, number[]>();
-  for (const page of document?.pages ?? []) for (const element of page.elements ?? []) {
-    if (element.type === "image" && element.asset && element.bbox) dimensions.set(path.basename(element.asset),
-      [(element.bbox[2] - element.bbox[0]) * 4 / 3, (element.bbox[3] - element.bbox[1]) * 4 / 3]);
+  const pages = document?.pages ?? [];
+  const scanWidths = scannedPageWidths(pages);
+  for (const page of pages) for (const element of page.elements ?? []) {
+    if (element.type !== "image" || !element.asset) continue;
+    const size = pdfArtworkDisplaySize(element.bbox, scanWidths.get(page.number));
+    if (size) dimensions.set(path.basename(element.asset), [size.width, size.height]);
   }
   for (const element of registry) if (!dimensions.has(path.basename(element.asset)))
     dimensions.set(path.basename(element.asset), [element.displayWidth, element.displayHeight]);
@@ -196,7 +204,7 @@ export class DynamicQuestionAiJobManager {
       parsePdfQuizCreateInput(input.context);
       return this.enqueue(input);
     }
-    if (input.operation !== "pdf-reimport") return this.enqueue(input);
+    if (input.operation !== "pdf-reimport" || input.route.startsWith("/v2/topics/content-v3/")) return this.enqueue(input);
     const start = this.pdfStartChain.then(async () => {
       const match = /^\/v2\/topics\/content\/([a-z0-9_-]+)\/quizzes\/([a-z0-9_-]+)$/.exec(input.route);
       if (!match || !this.repositoryRoot) throw new Error("The original quiz route is required.");
@@ -225,6 +233,9 @@ export class DynamicQuestionAiJobManager {
     const active = this.jobs.find((job) =>
       ["queued", "running", "paused"].includes(job.status)
       && job.input.route === input.route
+      && (input.operation !== "pdf-reimport" || job.operation === input.operation)
+      && (input.operation !== "pdf-reextract-images" || (job.operation === input.operation
+        && (job.input.context.artworkMode === "remap") === (input.context.artworkMode === "remap")))
       && (input.operation !== "content-v3-migration" || (job.operation === input.operation
         && job.input.migrationTaskId === input.migrationTaskId
         && JSON.stringify(job.input.context.topicIds) === JSON.stringify(input.context.topicIds)))
@@ -235,7 +246,7 @@ export class DynamicQuestionAiJobManager {
       operation: input.operation,
       input: structuredClone(input),
       status: "queued",
-      ...(["pdf-create", "pdf-reimport"].includes(input.operation) ? { steps: pdfImportSteps() } : {}),
+      ...(["pdf-create", "pdf-reimport"].includes(input.operation) ? { steps: pdfImportSteps(input.operation === "pdf-reimport") } : {}),
       createdAt: new Date().toISOString(),
     };
     this.jobs.unshift(job);
@@ -345,6 +356,9 @@ export class DynamicQuestionAiJobManager {
         item.operation === "content-v3-migration" && this.runtimes.has(item.id))) continue;
       if (job.operation === "archive-v3-import" && this.jobs.some(item =>
         item.operation === "archive-v3-import" && this.runtimes.has(item.id))) continue;
+      if ((job.operation === "pdf-reextract-images" || job.operation === "pdf-reimport")
+        && this.jobs.some(item => (item.operation === "pdf-reextract-images" || item.operation === "pdf-reimport")
+          && item.input.manifestPath === job.input.manifestPath && this.runtimes.has(item.id))) continue;
       void this.run(job);
     }
   }
@@ -360,7 +374,7 @@ export class DynamicQuestionAiJobManager {
     job.finishedAt = undefined;
     job.error = undefined;
     job.result = undefined;
-    const progress = ["pdf-create", "pdf-reimport"].includes(job.operation) ? trackPdfImport(job, () => this.persist()) : undefined;
+    const progress = ["pdf-create", "pdf-reimport"].includes(job.operation) ? trackPdfImport(job, () => this.persist(), job.operation === "pdf-reimport") : undefined;
     await this.persist();
     try {
       const input = job.input;
@@ -393,6 +407,23 @@ export class DynamicQuestionAiJobManager {
         if (job.status === "running") job.status = "completed";
         return;
       }
+      if (input.operation === "pdf-reextract-images") {
+        const match = /^\/v2\/topics\/content-v3\/(.+)\/quizzes\/([a-z][a-z0-9_-]*)$/.exec(input.route);
+        if (!match || !input.manifestPath || !this.repositoryRoot) throw new Error("The quiz artwork route is invalid.");
+        const skipped = Array.isArray(input.context.skip) ? input.context.skip.filter((id): id is string => typeof id === "string") : [];
+        const log = async (message: string) => {
+          (job.logs ??= []).push({ timestamp: new Date().toISOString(), stream: "system", message });
+          await this.persist();
+        };
+        const result = await reextractQuizArtwork(await this.repositoryRoot(), match[1], match[2], input.manifestPath,
+          new Set(skipped), () => job.status !== "running", log, input.context.artworkMode === "remap" ? "remap" : "reextract");
+        await log(`Updated artwork in ${result.changed} questions. ${result.unresolved.length ? `Review: ${result.unresolved.join(", ")}.` : "All mapped images verified."}`);
+        if (job.status === "running") {
+          job.resultRoute = input.route + "?tab=static";
+          job.status = "completed";
+        }
+        return;
+      }
       if (input.operation === "pdf-create") {
         const match = /^\/v2\/topics\/content-v3\/(.+)\/quizzes\/([a-z][a-z0-9_-]*)$/.exec(input.route);
         if (!match || !this.repositoryRoot) throw new Error("The destination quiz route is invalid.");
@@ -413,6 +444,40 @@ export class DynamicQuestionAiJobManager {
       }
       if (input.operation === "pdf-reimport") {
         if (!input.manifestPath || !this.repositoryRoot) throw new Error("Quiz repository is unavailable.");
+        const inputRoute = /^\/v2\/topics\/content-v3\/(.+)\/quizzes\/([a-z][a-z0-9_-]*)$/.exec(input.route);
+        if (inputRoute) {
+          const root = await this.repositoryRoot();
+          const [, topicLocator, quizId] = inputRoute;
+          const manifest = input.manifestPath;
+          const cancelled = () => job.status !== "running";
+          const skip = new Set(Array.isArray(input.context.skip)
+            ? input.context.skip.filter((id): id is string => typeof id === "string") : []);
+          // A real reimport: extract, transcribe, solve and translate again from the quiz's own PDF.
+          void manifest;
+          const validatePreview = this.validatePreview;
+          const result = await withGroupedContentV3(root, async () => {
+            const topicId = groupedContentV3TopicId(topicLocator);
+            if (!topicId) throw new Error("The quiz topic could not be found.");
+            const saved = await reimportSavedPdfQuiz(root, topicId, quizId, job.id, createCodex(), cancelled, progress!, skip);
+            if (cancelled() || !validatePreview) finishPendingJobTasks(job.steps ?? [], "skipped");
+            if (cancelled() || !validatePreview) return saved;
+            const blocked = await unresolvedArchiveStaticQuestions(saved.directory);
+            await progress!.start("dynamic");
+            await progress!.update("Generating Dynamic versions that reproduce Static exactly.");
+            await generateV3DynamicQuestions(saved.directory, createCodex(), cancelled, message => progress!.update(message),
+              message => progress!.activity(`Dynamic generation · ${message}`), blocked);
+            if (cancelled()) return saved;
+            const failures = await validateV3DynamicQuestions(saved.directory, createCodex(), validatePreview, cancelled,
+              message => progress!.update(message), blocked);
+            await progress!.done(failures ? `${failures} questions still need review before their Dynamic versions are ready.` : "All Dynamic versions match Static.");
+            return saved;
+          });
+          if (!cancelled()) {
+            job.resultRoute = result.route;
+            job.status = "completed";
+          }
+          return;
+        }
         const result = await reimportPdfQuiz(await this.repositoryRoot(), input.manifestPath, job.id, createCodex(), () => job.status !== "running", progress!);
         job.resultRoute = result.route;
         job.status = "completed";

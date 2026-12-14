@@ -1,0 +1,100 @@
+import { promises as fs } from "node:fs";
+import path from "node:path";
+import { competitionQuestionV2Schema, type ContentV2Quiz } from "../../topics/domain/content-v2.js";
+import { groupedQuizQuestionsRoute } from "../../topics/repository/content-source.js";
+import { contentQuizDirectory, contentTopicDirectory, contentTopicManifestPath, loadContentV2Quiz } from "../../topics/repository/content-v2-repository.js";
+import type { CliAiProvider } from "./cli-ai-provider.js";
+import { pdfImportCheckpoint } from "./pdf-import-checkpoints.js";
+import type { trackPdfImport } from "./pdf-import-progress.js";
+import { reimportPdfQuiz } from "./pdf-quiz-reimport.js";
+
+const exists = (file: string) => fs.access(file).then(() => true, () => false);
+
+/**
+ * Imports a saved V3 quiz again from its own source.pdf: fresh extraction, transcription, solving and translation.
+ * Every question that is not Static-reviewed (and not in `skip`) is replaced by the new import, including its
+ * Dynamic code. Reviewed questions stay byte-for-byte. The previous questions and source extraction are kept in
+ * .repair-backups first.
+ */
+export async function reimportSavedPdfQuiz(
+  root: string, topicId: string, quizId: string, jobId: string,
+  codex: CliAiProvider, cancelled: () => boolean, progress: ReturnType<typeof trackPdfImport>, skip: ReadonlySet<string> = new Set(),
+) {
+  const directory = contentQuizDirectory(root, topicId, quizId);
+  const savedPdf = path.join(directory, "source.pdf");
+  if (!await exists(savedPdf)) throw new Error(`The quiz ${quizId} has no source.pdf to import again.`);
+  const quiz = await loadContentV2Quiz(root, topicId, quizId);
+  if (quiz.type !== "competition-paper") throw new Error("A competition paper is required.");
+  const route = groupedQuizQuestionsRoute(root, contentTopicDirectory(root, topicId), quizId).replace(/tab=questions$/, "tab=static");
+  // Nothing to replace when every saved question is reviewed or skipped: do not spend AI time on it.
+  const savedNames = (await fs.readdir(path.join(directory, "questions")).catch(() => [])).filter(name => name.endsWith(".json"));
+  const open = [];
+  for (const name of savedNames) {
+    const question = JSON.parse(await fs.readFile(path.join(directory, "questions", name), "utf8"));
+    if (!(question.reviewStages?.static ?? question.status === "reviewed") && !skip.has(question.id)) open.push(question.id);
+  }
+  if (savedNames.length && !open.length) {
+    await progress.reuse("extract", "Every question is already reviewed. Nothing was reimported.");
+    return { route, directory, replaced: [] as string[], kept: savedNames.map(name => name.slice(0, -5)) };
+  }
+  const id = `${jobId}-full`.replace(/[^a-z0-9-]/gi, "-");
+  const work = path.join(pdfImportCheckpoint(root, id).staging + "-result");
+  // A copy without a sibling source-extract forces a fresh extraction of the PDF.
+  const pdf = path.join(work, "source", "source.pdf");
+  const fresh = path.join(work, "quiz", quizId);
+  // A result prepared outside Tools (for example a tested import) is used when it came from the same PDF.
+  const prepared = path.join(path.dirname(root), ".getgo-pdf-import-checkpoints", `prepared-${quizId}`, quizId);
+  if (!await exists(fresh) && await exists(prepared)
+    && (await fs.readFile(path.join(prepared, "source.pdf"))).equals(await fs.readFile(savedPdf))) {
+    await fs.mkdir(path.dirname(fresh), { recursive: true });
+    await fs.rename(prepared, fresh);
+    await progress.reuse("extract", "Using the prepared import of this PDF.");
+  }
+  if (!await exists(fresh)) {
+    await fs.mkdir(path.dirname(pdf), { recursive: true });
+    await fs.mkdir(path.dirname(fresh), { recursive: true });
+    await fs.copyFile(savedPdf, pdf);
+    const bundle = await fs.readFile(path.join(directory, "source-bundle.json"), "utf8").then(JSON.parse).catch(() => null);
+    await reimportPdfQuiz(root, contentTopicManifestPath(root, topicId), id, codex, cancelled, progress, fresh, {
+      sourcePdfPath: pdf, topicId, resultDataset: "v3", quiz: { ...quiz, id: quizId, topicId } as ContentV2Quiz,
+      ...(bundle?.originalFileName && Array.isArray(bundle.originalPages) ? { sourceBundle: {
+        fileName: bundle.originalFileName, sha256: bundle.originalSha256, pages: bundle.originalPages, canonicalSource: bundle.canonicalSource,
+      } } : {}),
+    });
+  }
+  if (cancelled()) throw new Error("PDF import cancelled.");
+
+  const backupParent = path.join(root, ".repair-backups");
+  await fs.mkdir(backupParent, { recursive: true });
+  const backup = await fs.mkdtemp(path.join(backupParent, `pdf-reimport-${quizId}-`));
+  await fs.cp(path.join(directory, "questions"), path.join(backup, "questions"), { recursive: true });
+  await progress.update(`Saved the previous questions to ${path.relative(root, backup)}.`);
+
+  const questions = path.join(directory, "questions");
+  const read = async (file: string) => JSON.parse(await fs.readFile(file, "utf8"));
+  const newNames = (await fs.readdir(path.join(fresh, "questions"))).filter(name => name.endsWith(".json"));
+  const kept: string[] = [], replaced: string[] = [];
+  for (const name of newNames) {
+    const next = competitionQuestionV2Schema.parse(await read(path.join(fresh, "questions", name)));
+    const current = await read(path.join(questions, name)).catch(() => null);
+    const reviewed = current && (current.reviewStages?.static ?? current.status === "reviewed");
+    if (current && (reviewed || skip.has(next.id))) { kept.push(next.id); continue; }
+    await fs.writeFile(path.join(questions, name), JSON.stringify({
+      ...next, ...(current?.aiInstruction ? { aiInstruction: current.aiInstruction } : {}),
+    }, null, 2) + "\n");
+    replaced.push(next.id);
+  }
+  const leftover = (await fs.readdir(questions)).filter(name => name.endsWith(".json") && !newNames.includes(name));
+  await fs.cp(path.join(fresh, "assets"), path.join(directory, "assets"), { recursive: true, force: true });
+  // Reviewed questions may use repaired assets registered in the old extraction, so it is kept in the backup.
+  if (await exists(path.join(directory, "source-extract")))
+    await fs.rename(path.join(directory, "source-extract"), path.join(backup, "source-extract"));
+  await fs.rename(path.join(fresh, "source-extract"), path.join(directory, "source-extract"));
+  const oldRegistry = path.join(backup, "source-extract", "derived-assets.json");
+  if (kept.length && await exists(oldRegistry) && !await exists(path.join(directory, "source-extract", "derived-assets.json")))
+    await fs.copyFile(oldRegistry, path.join(directory, "source-extract", "derived-assets.json"));
+  await fs.rm(work, { recursive: true, force: true });
+  await progress.done(`Reimported ${replaced.length} questions from the PDF. Kept ${kept.length} reviewed or skipped questions unchanged.`
+    + (leftover.length ? ` Not in the new import, left as they were: ${leftover.map(name => name.slice(0, -5)).join(", ")}.` : ""));
+  return { route, directory, replaced, kept };
+}

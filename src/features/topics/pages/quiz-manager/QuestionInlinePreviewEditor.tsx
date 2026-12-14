@@ -274,7 +274,7 @@ export function QuestionInlinePreviewEditor({
   return <>
     <ui.QuestionReviewPreview
       heading={showHeading ? copy.questionLabel.replace("{number}", String(draft.question_no)) : undefined}
-      question={displayedPreview.question}
+      question={{ ...displayedPreview.question, text_en: draft.text_en, text_vn: draft.text_vn }}
       params={displayedPreview.params}
       manifestPath={manifestPath}
       supportedLanguages={supportedLanguages}

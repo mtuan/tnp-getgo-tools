@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell } from "electron";
 import { config as loadEnvironment } from "dotenv";
-import { promises as fs } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadLegacyOverviewFromFiles } from "../../features/topics/repository/quiz-repository.js";
@@ -48,6 +49,7 @@ import {
   routeFromGetGoToolsArguments,
   routeFromGetGoToolsUrl,
 } from "../../shared/domain/app-deep-link.js";
+import { describeDiagnosticError } from "../../shared/domain/diagnostic-error.js";
 import { createPersistedWindow } from "../../shared/main/persisted-window.js";
 
 const environmentRoot = app.isPackaged ? process.resourcesPath : app.getAppPath();
@@ -62,22 +64,94 @@ loadEnvironment({
 
 const productName = "GetGo Tools";
 const processStartedAt = Date.now();
-let startupLogFile: string | null = null;
-const startupLog = (stage: string, details: Record<string, unknown> = {}) =>
-  (() => {
-    const elapsedMs = Date.now() - processStartedAt;
-    console.info(`[GetGo Tools][Startup][+${elapsedMs}ms] ${stage}`, details);
-    if (startupLogFile) {
-      void fs
-        .appendFile(
-          startupLogFile,
-          `${JSON.stringify({ product: productName, stage, elapsedMs, at: new Date().toISOString(), details })}\n`,
-        )
-        .catch(() => undefined);
-    }
-  })();
+const runId = process.env.GETGO_TOOLS_RUN_ID || randomUUID();
+const sessionId = randomUUID();
 app.setName(productName);
 process.title = productName;
+
+const startupLogDirectory = path.join(app.getPath("userData"), "startup-logs");
+const startupLogFile = path.join(
+  startupLogDirectory,
+  `startup-${new Date(processStartedAt).toISOString().replace(/[:.]/g, "-")}-${process.pid}.jsonl`,
+);
+const checkpointPath = path.join(startupLogDirectory, app.isPackaged ? "last-packaged-run.json" : "last-dev-run.json");
+const checkpoint = { runId, sessionId, pid: process.pid, logFile: startupLogFile };
+type RunCheckpoint = typeof checkpoint & { exitCode?: number };
+
+function startupLog(stage: string, details: Record<string, unknown> = {}) {
+  const elapsedMs = Date.now() - processStartedAt;
+  try {
+    appendFileSync(startupLogFile, JSON.stringify({
+      product: productName, runId, sessionId, pid: process.pid,
+      stage, elapsedMs, at: new Date().toISOString(), details,
+    }) + "\n");
+  } catch (error) {
+    console.warn("[GetGo Tools] Could not write startup log", error);
+  }
+  if (stage !== "Renderer console") {
+    console.info(`[GetGo Tools][Startup][+${elapsedMs}ms] ${stage}`, details);
+  }
+}
+
+function readCheckpoint(): RunCheckpoint | undefined {
+  try {
+    return JSON.parse(readFileSync(checkpointPath, "utf8")) as RunCheckpoint;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT")
+      console.warn("[GetGo Tools] Could not read last run", error);
+  }
+}
+
+function writeCheckpoint(value: RunCheckpoint) {
+  try {
+    const temporaryPath = `${checkpointPath}.${sessionId}.tmp`;
+    writeFileSync(temporaryPath, JSON.stringify(value));
+    renameSync(temporaryPath, checkpointPath);
+  } catch (error) {
+    console.warn("[GetGo Tools] Could not record run checkpoint", error);
+  }
+}
+
+function isProcessRunning(pid: number) {
+  if (!Number.isSafeInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+try {
+  mkdirSync(startupLogDirectory, { recursive: true });
+} catch (error) {
+  console.warn("[GetGo Tools] Could not create startup log directory", error);
+}
+startupLog("Process started", {
+  platform: process.platform, packaged: app.isPackaged,
+  logFile: startupLogFile, launcherLogFile: process.env.GETGO_TOOLS_LAUNCH_LOG,
+});
+const previous = readCheckpoint();
+if (previous && previous.exitCode === undefined && !isProcessRunning(previous.pid))
+  startupLog("Previous run ended without an exit record", previous);
+writeCheckpoint(checkpoint);
+
+process.on("uncaughtExceptionMonitor", (error, origin) => {
+  startupLog("Uncaught exception", { origin, error: describeDiagnosticError(error) });
+});
+function finishRun(exitCode: number) {
+  if (readCheckpoint()?.sessionId === sessionId)
+    writeCheckpoint({ ...checkpoint, exitCode });
+}
+process.on("exit", code => {
+  startupLog("Node process exiting", { code });
+  finishRun(code);
+});
+app.on("child-process-gone", (_event, details) => startupLog("Electron child process gone", { ...details }));
+app.on("quit", (_event, exitCode) => {
+  startupLog("Electron quit", { exitCode });
+  finishRun(exitCode);
+});
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
 const appIconPath = app.isPackaged
@@ -197,6 +271,7 @@ async function createWindow(): Promise<void> {
         attempts: rendererRecoveryAttempts.length,
       });
       setTimeout(() => {
+        startupLog("Relaunch requested", { reason: "renderer recovery" });
         app.relaunch();
         app.exit(0);
       }, 500);
@@ -218,6 +293,15 @@ async function createWindow(): Promise<void> {
   };
   mainWindow.webContents.on("console-message", event => {
     const { level, message, lineNumber, sourceId } = event;
+    const diagnosticPrefix = "[GetGo Tools][Dynamic preview] ";
+    if (message.startsWith(diagnosticPrefix)) {
+      try {
+        startupLog("Dynamic preview failed", JSON.parse(message.slice(diagnosticPrefix.length)));
+        return;
+      } catch {
+        // Keep the original console message if Chromium truncated the diagnostic.
+      }
+    }
     if (level === "error" || message.startsWith("[GetGo Tools][Renderer startup]") || message.startsWith("[GetGo Tools][Question review]"))
       startupLog("Renderer console", { level, message, line: lineNumber, sourceId });
   });
@@ -289,19 +373,6 @@ app.on("web-contents-created", (_event, contents) => {
 });
 
 app.whenReady().then(async () => {
-  const startupLogDirectory = path.join(
-    app.getPath("userData"),
-    "startup-logs",
-  );
-  await fs.mkdir(startupLogDirectory, { recursive: true });
-  startupLogFile = path.join(
-    startupLogDirectory,
-    `startup-${new Date(processStartedAt).toISOString().replace(/[:.]/g, "-")}.jsonl`,
-  );
-  await fs.appendFile(
-    startupLogFile,
-    `${JSON.stringify({ product: productName, stage: "Process started", elapsedMs: 0, at: new Date(processStartedAt).toISOString(), details: { pid: process.pid, platform: process.platform, packaged: app.isPackaged, logFile: startupLogFile } })}\n`,
-  );
   startupLog("Electron ready");
   if (process.platform === "darwin") app.dock?.setIcon(appIconPath);
   const settings = new SettingsStore(app.getPath("userData"), app.getAppPath());
@@ -452,6 +523,7 @@ app.whenReady().then(async () => {
       mainWindow?.reload();
       return;
     }
+    startupLog("Relaunch requested", { reason: "restart command" });
     app.relaunch();
     app.exit(0);
   });
@@ -549,4 +621,5 @@ app.on("window-all-closed", () => {
 
 app.on("before-quit", () => {
   isQuitting = true;
+  startupLog("Electron before quit");
 });

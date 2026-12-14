@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { promises as fs } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
-import { collectValidScanRegions, importFeedbackIssues, pdfTranscriptionMatches } from "../src/features/ai/main/pdf-import-tolerance.js";
+import { finishExplanation, learnerDescription, normalizePdfQuestions, stripAppendedChoices } from "../src/features/ai/main/pdf-ai-generation.js";
+import { verifyPdfDraftSource } from "../src/features/ai/main/pdf-draft-validation.js";
+import { collectValidScanRegions, importFeedbackIssues, pdfTranscriptionMatches, sourceDisplayReference, pdfTranscriptionPages } from "../src/features/ai/main/pdf-import-tolerance.js";
 
 test("PDF transcription rejects a neighboring paper, wrong number, and reordered choices", () => {
   const source = "1) Which number replaces ▲?\nA) 2 B) 3 C) 4";
@@ -40,4 +46,165 @@ test("duplicate scan regions retain the first crop and flag the later draft", ()
   const warnings = new WeakMap<typeof first, string[]>();
   assert.equal(collectValidScanRegions([first, second], [{ id: "scan", page: 1 }], () => false, warnings).length, 1);
   assert.match(warnings.get(second)?.[0] ?? "", /duplicates Q1 A/i);
+});
+
+test("the final PDF save check isolates wording review and still rejects substituted artwork", async t => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "getgo-pdf-source-"));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  await Promise.all(["assets", "questions", "source-extract"].map(folder => fs.mkdir(path.join(directory, folder))));
+  const pdf = "selected source PDF";
+  const art = "selected source figure";
+  const hash = (value: string) => createHash("sha256").update(value).digest("hex");
+  const writeJson = (file: string, value: unknown) => fs.writeFile(path.join(directory, file), JSON.stringify(value));
+  const elements = [
+    { id: "p1-text-1", text: "1. Which picture is a cat?" },
+    { id: "p1-image-1", type: "image", asset: "assets/cat.png", sha256: hash(art) },
+  ];
+  await Promise.all([
+    fs.writeFile(path.join(directory, "source.pdf"), pdf),
+    fs.writeFile(path.join(directory, "assets/cat.png"), art),
+    writeJson("source-extract/document.json", { source: { sha256: hash(pdf) }, pages: [{ elements }] }),
+    writeJson("source-extract/question-map.json", { questions: [{ questionId: "q1", elementIds: elements.map(element => element.id) }] }),
+  ]);
+  const writeQuestion = (en: string) => writeJson("questions/q1.json", {
+    text: { en: `${en} ![Diagram](asset:cat.png?size=custom&width=40&height=30)` },
+    sourceContent: { rawText: en, elements },
+  });
+  await writeQuestion("Which picture is a cat?");
+  await verifyPdfDraftSource(directory, ["q1"]);
+  await writeQuestion("How many balloons will the darts hit?");
+  await writeJson("questions/q2.json", { status: "draft", text: { en: "" }, feedback: { issues: ["missing-image"] } });
+  const untouched = await fs.readFile(path.join(directory, "questions/q2.json"), "utf8");
+  assert.deepEqual(await verifyPdfDraftSource(directory, ["q1", "q2"]), ["q1"]);
+  const flaggedFile = path.join(directory, "questions/q1.json");
+  const flagged = JSON.parse(await fs.readFile(flaggedFile, "utf8"));
+  assert.equal(flagged.status, "draft");
+  assert.deepEqual(flagged.feedback.issues, ["wrong-question"]);
+  assert.match(flagged.feedback.note, /Source transcription needs review/);
+  assert.equal(await fs.readFile(path.join(directory, "questions/q2.json"), "utf8"), untouched);
+  const flaggedBytes = await fs.readFile(flaggedFile, "utf8");
+  assert.deepEqual(await verifyPdfDraftSource(directory, ["q1"]), ["q1"]);
+  assert.equal(await fs.readFile(flaggedFile, "utf8"), flaggedBytes);
+  await writeJson("questions/q1.json", {
+    text: { en: "Which picture is a cat?" },
+    sourceContent: { elements },
+  });
+  await assert.rejects(verifyPdfDraftSource(directory, ["q1"]), /Mapped PDF artwork missing from q1: p1-image-1/);
+  await writeQuestion("Which picture is a cat?");
+  await fs.writeFile(path.join(directory, "assets/cat.png"), "image from another PDF");
+  await assert.rejects(verifyPdfDraftSource(directory, ["q1"]), /does not match its mapped PDF artwork/);
+});
+
+test("scan figures follow the printed page scale without changing ordinary PDF sizing", () => {
+  const crop = { bbox: [63.037, 44.728, 121.467, 63.406] };
+  assert.equal(sourceDisplayReference("figure.png", crop, 184.32),
+    "asset:figure.png?size=custom&width=251&height=80");
+  assert.equal(sourceDisplayReference("figure.png", crop),
+    "asset:figure.png?size=custom&width=78&height=25");
+  assert.equal(sourceDisplayReference("figure.png", crop, 594),
+    sourceDisplayReference("figure.png", crop));
+});
+
+test("PDF import solves, explains and translates each question for its grade", async t => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "getgo-pdf-enrich-"));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  await fs.mkdir(path.join(directory, "questions"));
+  const english = "What is 2 × 3 + 4? ![Figure](asset:fig.png?size=custom&width=10&height=10)";
+  for (const id of ["q1", "q2"]) await fs.writeFile(path.join(directory, "questions", id + ".json"), JSON.stringify({
+    id, text: { en: english, ...(id === "q1" ? { vi: "Tính 2 × 3 + 4. ![Hình](asset:fig.png?size=custom&width=10&height=10)" } : {}) },
+    answer: { type: "text_choice", correct: "", choices: { A: "10", B: "12" } }, assets: [],
+    feedback: { issues: ["wrong-answer"], note: "Source answer unavailable or uncertain.", updatedAt: new Date().toISOString() },
+  }));
+  const requests: string[] = [];
+  const provider = {
+    async generate(request: Parameters<Parameters<typeof normalizePdfQuestions>[2]["generate"]>[0]) {
+      const context = request.payload.context as { question: { id: string }; learners: string; imagePaths: string[] };
+      assert.match(context.learners, /grades 1–2/);
+      assert.deepEqual(context.imagePaths, [path.join(directory, "assets", "fig.png")]);
+      requests.push(context.question.id);
+      // q2 first answers with an invalid letter and drops the image from the translation; the retry fixes both.
+      const first = context.question.id === "q2" && requests.filter(id => id === "q2").length === 1;
+      return { output: {
+        correct: first ? "F" : "A", solvable: true, unresolvedReason: "",
+        vi: first ? "2 × 3 + 4 bằng bao nhiêu?" : "2 × 3 + 4 bằng bao nhiêu? ![Hình](asset:other.png)\nA. 10\nB. 12",
+        explanationEn: "- Multiply first: 2 × 3 = 6.\n- Then add: 6 + 4 = 10.\nThe answer is A",
+        explanationVi: "- Nhân trước: 2 × 3 = 6.\n- Rồi cộng: 6 + 4 = 10.",
+      } };
+    },
+  };
+  const messages: string[] = [];
+  await normalizePdfQuestions(directory, ["q1", "q2"], provider as unknown as Parameters<typeof normalizePdfQuestions>[2], () => false,
+    { activity() {}, async update(message: string) { messages.push(message); } } as unknown as Parameters<typeof normalizePdfQuestions>[4],
+    undefined, { grade: "1–2" });
+  assert.deepEqual(requests.sort(), ["q1", "q2", "q2"]);
+  const [q1, q2] = await Promise.all(["q1", "q2"].map(id => fs.readFile(path.join(directory, "questions", id + ".json"), "utf8").then(JSON.parse)));
+  assert.equal(q1.text.vi, "Tính 2 × 3 + 4. ![Hình](asset:fig.png?size=custom&width=10&height=10)");
+  assert.equal(q2.text.vi, "2 × 3 + 4 bằng bao nhiêu? ![Hình](asset:fig.png?size=custom&width=10&height=10)");
+  for (const question of [q1, q2]) {
+    assert.equal(question.answer.correct, "A");
+    assert.equal(question.explanation.en, "- Multiply first: 2 × 3 = 6.\n- Then add: 6 + 4 = 10.\n\nThe answer is A.");
+    assert.equal(question.explanation.vi, "- Nhân trước: 2 × 3 = 6.\n- Rồi cộng: 6 + 4 = 10.\n\nĐáp án là A.");
+    assert.equal(question.feedback, undefined);
+  }
+  assert(messages.includes("Solved and translated q2."));
+});
+
+test("PDF import keeps questions the AI cannot solve for review", async t => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "getgo-pdf-unsolved-"));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  await fs.mkdir(path.join(directory, "questions"));
+  await fs.writeFile(path.join(directory, "questions", "q1.json"), JSON.stringify({
+    id: "q1", text: { en: "Which picture is different?" }, answer: { type: "text_choice", correct: "", choices: { A: "1", B: "2" } }, assets: [],
+  }));
+  const provider = { async generate() { return { output: { correct: "", solvable: false, unresolvedReason: "The picture is missing",
+    vi: "Hình nào khác các hình còn lại?", explanationEn: "", explanationVi: "" } }; } };
+  await normalizePdfQuestions(directory, ["q1"], provider as unknown as Parameters<typeof normalizePdfQuestions>[2], () => false,
+    { activity() {}, async update() {} } as unknown as Parameters<typeof normalizePdfQuestions>[4]);
+  const saved = JSON.parse(await fs.readFile(path.join(directory, "questions", "q1.json"), "utf8"));
+  assert.equal(saved.text.vi, "Hình nào khác các hình còn lại?");
+  assert.equal(saved.answer.correct, "");
+  assert.deepEqual(saved.feedback.issues, ["wrong-answer"]);
+  assert.match(saved.feedback.note, /The picture is missing/);
+});
+
+test("translations lose appended choices and explanations get the exact answer line", () => {
+  assert.equal(stripAppendedChoices("Đường nào dài nhất?\nA. asset:a.png\nB. asset:b.png", "Which path is longest?"), "Đường nào dài nhất?");
+  assert.equal(stripAppendedChoices("Câu nào đúng?\nA. Một\nB. Hai", "Which is true?\nA. One\nB. Two"), "Câu nào đúng?\nA. Một\nB. Hai");
+  assert.equal(finishExplanation("- 3 + 4 = 7.\n\n**The answer is C**", "C", "en"), "- 3 + 4 = 7.\n\nThe answer is C.");
+  assert.equal(finishExplanation("- 3 + 4 = 7.\nVậy đáp án là C", "C", "vi"), "- 3 + 4 = 7.\n\nĐáp án là C.");
+  assert.equal(learnerDescription({ grade: "3–4" }), "grades 3–4 students (about ages 8–10); write for the youngest of them");
+});
+
+test("source element IDs do not count as missing images, and wrapped hyphens still match", () => {
+  assert.deepEqual(importFeedbackIssues(["Source transcription needs review: no match (p2-text-1, p2-image-5)."], "A"), ["wrong-question"]);
+  assert.deepEqual(importFeedbackIssues(["Figure p1-drawing-2 requires source review."], "A"), ["missing-image", "wrong-question"]);
+  assert.equal(pdfTranscriptionMatches("Some are facing backwards.", ["2", "3"], "7. Some are facing back-\nwards.\n(A) 2\n(B) 3", 7), true);
+});
+
+test("large PDF requests keep text and image anchors while omitting covered vector paths", () => {
+  const paths = Array.from({ length: 12_000 }, (_, index) => ({
+    id: `p1-drawing-${index}`, type: "drawing", bbox: [0.012, 1.234, 5.678, 9.012],
+  }));
+  const text = { id: "p1-text-1", type: "text", text: "1. Which is the same figure?" };
+  const image = { id: "p1-figure-a", type: "image", derivedFrom: paths.map(element => element.id) };
+  const pages = [{ number: 1, elements: [text, ...paths, image, { id: "p1-drawing-other", type: "drawing" }] }];
+  assert.deepEqual(pdfTranscriptionPages(pages)[0].elements.map(element => element.id),
+    ["p1-text-1", "p1-figure-a", "p1-drawing-other"]);
+  assert.equal(pages[0].elements.length, paths.length + 3);
+});
+
+test("transcription check tolerates letters repeated at overlapping text spans", () => {
+  const source = ["9. It ta", "akes Jenn", "nifer half", "f an hour?", "(A) 15", "5 minute", "s ", "(B) 30 m", "(", "inutes"].join("\n");
+  assert.equal(pdfTranscriptionMatches("It takes Jennifer half an hour?", ["15 minutes", "30 minutes"], source, 9), true);
+  assert.equal(pdfTranscriptionMatches("It takes Jennifer half an hour?", ["45 minutes", "30 minutes"], source, 9), false);
+  assert.equal(pdfTranscriptionMatches("It takes Jennifer two hours?", ["15 minutes", "30 minutes"], source, 9), false);
+});
+
+test("AI text never keeps picture file paths", async () => {
+  const { localImageReferences } = await import("../src/features/ai/main/pdf-ai-generation.ts");
+  const en = "Look ![Figure](asset:page-003-image-030.png?size=custom&width=40&height=20) here.";
+  assert.equal(localImageReferences("Xem ![](/Users/x/.getgo-pdf-import-checkpoints/job/assets/page-003-image-030.png) đây.", en),
+    "Xem ![](asset:page-003-image-030.png?size=custom&width=40&height=20) đây.");
+  assert.equal(localImageReferences("Xem ![](/tmp/other.png) đây.", en), "Xem  đây.");
+  assert.equal(localImageReferences(en, en), en);
 });

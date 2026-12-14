@@ -20,6 +20,7 @@ import { readPreference, writePreference } from "../../../../shared/ui/preferenc
 import { clearConversationCommand, clearsConversation, conversationCommands } from "../../../ai/domain/conversation-commands";
 import { StaticReviewHistoryDialog } from "../../../quiz-editor/components/StaticReviewHistoryDialog";
 import { undoStaticReviewFields } from "../../../quiz-editor/domain/static-review-undo";
+import { normalizeQuestionText } from "@tnp/getgo-logics/quiz-builder";
 
 type StaticReviewCopy = InlineQuestionEditorCopy & {
   staticQuestion: string;
@@ -73,8 +74,8 @@ export function QuizStaticReviewPanel({
   aiRoute,
   copy,
   listMode = false,
-  loadAnswerJobs = loadDefaultAnswerJobs,
   normalizationTargets,
+  loadAnswerJobs = loadDefaultAnswerJobs,
   reviewPending,
   reviewDisabled,
   onToggleReviewed,
@@ -95,8 +96,8 @@ export function QuizStaticReviewPanel({
   aiRoute: string;
   copy: StaticReviewCopy;
   listMode?: boolean;
-  loadAnswerJobs?: typeof loadDefaultAnswerJobs;
   normalizationTargets?: QuizNormalizationTargets;
+  loadAnswerJobs?: typeof loadDefaultAnswerJobs;
   reviewPending: boolean;
   reviewDisabled: boolean;
   onToggleReviewed?(advanceToNextUnreviewed: boolean): void;
@@ -195,14 +196,29 @@ export function QuizStaticReviewPanel({
     return () => { active = false; };
   }, [aiRoute, loadAnswerJobs, record]);
   const dirty = Boolean(draft && !contentValuesEqual(draft, record));
-  const shownPreview = searchPreview && !draft ? questionService.loadStatic(searchPreview.record) : preview;
   useQuizNormalizationTarget(normalizationTargets, String(record.question_no), () => Boolean(saving || draft));
+  const shownPreview = searchPreview && !draft ? questionService.loadStatic(searchPreview.record) : preview;
   useSearchHighlights(contentRef, searchPreview && !draft ? searchPreview.highlights : undefined);
   const save = async (next: ContestQuizQuestionRecord) => {
     setSaving(true);
     setError(null);
     try {
-      await onSave(next);
+      const normalizeEditedText = (value: unknown, previous: unknown) =>
+        typeof value === "string" && value !== previous ? normalizeQuestionText(value) : value;
+      const explanation = next.explanation as Record<string, unknown> | undefined;
+      const previousExplanation = record.explanation as Record<string, unknown> | undefined;
+      await onSave({
+        ...next,
+        text_en: normalizeEditedText(next.text_en, record.text_en),
+        text_vn: normalizeEditedText(next.text_vn, record.text_vn),
+        ...(explanation && typeof explanation === "object" && !Array.isArray(explanation) ? {
+          explanation: {
+            ...explanation,
+            en: normalizeEditedText(explanation.en, previousExplanation?.en),
+            vi: normalizeEditedText(explanation.vi, previousExplanation?.vi),
+          },
+        } : {}),
+      });
       const jobToResolve = answerJobId ?? conversationJobs.at(-1)?.id;
       if (jobToResolve) await window.getgo.resolveDynamicQuestionAiJobDraft(jobToResolve, "saved");
       setConversationJobs([]);

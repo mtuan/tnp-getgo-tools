@@ -23,6 +23,8 @@ export function detectPdfBundleSections(pages: Array<{ number: number; text?: st
     if (!matched.length) return [];
     const questionNumbers = [...new Set(matched.flatMap(page => [...(page.text ?? "").matchAll(expression())]
       .map(match => Number(match[1]))))].sort((left, right) => left - right);
+    // A real section numbers its questions C1., C2., ...; a stray "C14." in a question's text is not a section.
+    if (questionNumbers.length < 3 || !questionNumbers.includes(1)) return [];
     return [{ ...definition, grades: [...definition.grades], pages: matched.map(page => page.number), questionNumbers }];
   });
 }

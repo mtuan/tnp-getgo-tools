@@ -36,6 +36,7 @@ export function PdfQuizCreateDialog({ locale, existingIds, onClose, onCreated }:
   const [error, setError] = useState<string | null>(null);
   const [errors, setErrors] = useState<ui.FormErrors>({});
   const existing = useMemo(() => new Set(existingIds), [existingIds]);
+  const repairing = existing.has(input.quizId);
   const fields = useMemo<ui.FormSchema[]>(() => [
     {
       type: "file", name: "sourcePdfPath", label: copy.sourceFile, required: true, accept: ".pdf,application/pdf",
@@ -50,20 +51,22 @@ export function PdfQuizCreateDialog({ locale, existingIds, onClose, onCreated }:
     [
       { type: "text", name: "quizId", label: copy.quizId, width: "compact", transformInput: value => value.toLowerCase().replace(/[^a-z0-9_-]/g, ""), rules: {
         pattern: { value: /^[a-z][a-z0-9_-]*$/, message: copy.quizIdInvalid },
-        validate: value => existing.has(String(value)) ? copy.quizIdExists : null,
-      } },
-      { type: "text", name: "title", label: copy.name },
+      }, helper: repairing ? copy.repairExisting : undefined,
+      },
+      ...(!repairing ? [{ type: "text", name: "title", label: copy.name } as const] : []),
     ],
-    { type: "textarea", name: "description", label: copy.description, rows: 2 },
-    [
-      { type: "text", name: "year", label: copy.year },
-      { type: "text", name: "grade", label: copy.grade },
-      { type: "text", name: "round", label: copy.round },
-    ],
-    { type: "multi-select", name: "supportedLanguages", label: copy.languages, options: [
-      { value: "en", label: copy.english }, { value: "vi", label: copy.vietnamese },
-    ] },
-  ], [copy, existing, locale]);
+    ...(!repairing ? [
+      { type: "textarea", name: "description", label: copy.description, rows: 2 },
+      [
+        { type: "text", name: "year", label: copy.year },
+        { type: "text", name: "grade", label: copy.grade },
+        { type: "text", name: "round", label: copy.round },
+      ],
+      { type: "multi-select", name: "supportedLanguages", label: copy.languages, options: [
+        { value: "en", label: copy.english }, { value: "vi", label: copy.vietnamese },
+      ] },
+    ] satisfies ui.FormSchema[] : []),
+  ], [copy, locale, repairing]);
   const change = (name: string, value: unknown) => {
     setErrors(current => { const next = { ...current }; delete next[name]; return next; });
     setInput(current => {
@@ -88,7 +91,7 @@ export function PdfQuizCreateDialog({ locale, existingIds, onClose, onCreated }:
       setBusy(false);
     }
   };
-  return <ui.DialogFrame presentation="modal" title={copy.title} submitLabel={copy.create} cancelLabel={copy.cancel}
+  return <ui.DialogFrame presentation="modal" title={copy.title} submitLabel={repairing ? copy.repair : copy.create} cancelLabel={copy.cancel}
     processingLabel={copy.queueing} busy={busy} error={error} onClose={onClose} onSubmit={submit}>
     <ui.Form fields={fields} values={values} errors={errors} onChange={change} />
   </ui.DialogFrame>;

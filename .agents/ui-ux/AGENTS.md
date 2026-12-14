@@ -32,6 +32,6 @@ Read these instructions when changing pages, components, layouts, styling, respo
 
 - Forms or validation: read `forms.md` and `localization.md`.
 - CRUD flows: read `crud.md`, `forms.md`, and `modals.md`.
-- Modals, drawers, dropdowns, or overlays: read `modals.md` and `accessibility.md`.
+- Modals, drawers, dropdowns, or overlays: read `modals.md` (including its "Modal copy" rules) and `accessibility.md`.
 - Async/data-dependent UI: read `loading-states.md`.
 - Responsive/orientation work: read `responsive.md`.

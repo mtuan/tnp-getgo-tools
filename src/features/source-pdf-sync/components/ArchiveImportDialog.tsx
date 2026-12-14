@@ -1,129 +1,168 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Folder } from "lucide-react";
+import { FileText, Folder } from "lucide-react";
 import type { AppSettings, BackgroundJobsSnapshot } from "../../../shared/domain/models";
 import { aiCliProviderLabels, isAiCliProviderPreference, type AiCliProviderPreference } from "../../../shared/domain/ai-cli-provider";
-import { collapseFolderSelection, type SourcePdfFolderNode } from "../domain/source-pdf-browser";
+import type { ArchiveImportPaper } from "../domain/source-pdf-browser";
+import { kangarooLevels, type KangarooLevel } from "../domain/source-pdf-sync";
 import * as ui from "../../../shared/ui";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
 
-const allPaths = (nodes: SourcePdfFolderNode[]): string[] => nodes.flatMap(node => [node.path, ...allPaths(node.children)]);
-const leafCount = (nodes: SourcePdfFolderNode[], selected: Set<string>): number =>
-  nodes.reduce((sum, node) => sum + (selected.has(node.path) ? node.fileCount : leafCount(node.children, selected)), 0);
-const toRows = (nodes: SourcePdfFolderNode[]): ui.TreeDataRow<SourcePdfFolderNode>[] =>
-  nodes.map(node => ({ row: node, children: node.children.length ? toRows(node.children) : undefined }));
+type ImportRow = { path: string; name: string; kind: "folder" | "file"; papers: readonly ArchiveImportPaper[] };
 
-/**
- * Chooses which sources/ folders to import into V3 and which AI provider the job uses, then queues the
- * "Import archive PDFs to V3" job. Checking a folder checks everything inside it.
- */
+const levelLabels: Record<KangarooLevel, string> = {
+  "pre-ecolier": "Pré-Écolier",
+  ecolier: "Écolier",
+  benjamin: "Benjamin",
+  cadet: "Cadet",
+  junior: "Junior",
+  student: "Student",
+};
+
+function paperRows(papers: readonly ArchiveImportPaper[], parent = ""): ui.TreeDataRow<ImportRow>[] {
+  const folders = new Map<string, ArchiveImportPaper[]>();
+  const files: ui.TreeDataRow<ImportRow>[] = [];
+  for (const paper of papers) {
+    const remainder = parent ? paper.path.slice(parent.length + 1) : paper.path;
+    const slash = remainder.indexOf("/");
+    if (slash < 0) {
+      files.push({ row: { path: paper.path, name: remainder, kind: "file", papers: [paper] } });
+      continue;
+    }
+    const folder = remainder.slice(0, slash);
+    const group = folders.get(folder) ?? [];
+    group.push(paper);
+    folders.set(folder, group);
+  }
+  return [
+    ...Array.from(folders, ([name, group]) => {
+      const path = parent ? `${parent}/${name}` : name;
+      return { row: { path, name, kind: "folder" as const, papers: group }, children: paperRows(group, path) };
+    }),
+    ...files,
+  ];
+}
+
+function folderKeys(rows: readonly ui.TreeDataRow<ImportRow>[]): string[] {
+  return rows.flatMap(({ row, children }) => children ? [row.path, ...folderKeys(children)] : []);
+}
+
 export function ArchiveImportDialog({ locale, initialFolder = "", onClose, onStarted }: {
   locale: AppSettings["locale"];
-  /** A folder to start with selected alone, such as the one being browsed; "" selects everything. */
   initialFolder?: string;
   onClose(): void;
   onStarted(snapshot: BackgroundJobsSnapshot): void;
 }) {
   const copy = (locale === "vi" ? vi : en).sourcePdfs;
-  const [tree, setTree] = useState<SourcePdfFolderNode[] | null>(null);
+  const [papers, setPapers] = useState<ArchiveImportPaper[] | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [levels, setLevels] = useState<string[]>([]);
+  const [filename, setFilename] = useState("");
   const [provider, setProvider] = useState<AiCliProviderPreference>("auto");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    void Promise.all([window.getgo.getSourcePdfFolderTree(), window.getgo.getSettings()]).then(([nodes, settings]) => {
+    void Promise.all([window.getgo.listArchiveImportPapers(), window.getgo.getSettings()]).then(([entries, settings]) => {
       if (!active) return;
-      setTree(nodes);
-      const everything = allPaths(nodes);
-      const start = initialFolder && everything.includes(initialFolder)
-        ? everything.filter(item => item === initialFolder || item.startsWith(`${initialFolder}/`)) : everything;
-      setSelected(new Set(start));
+      setPapers(entries);
+      setSelected(new Set(entries.filter(paper => !initialFolder || paper.path.startsWith(`${initialFolder}/`)).map(paper => paper.path)));
       if (isAiCliProviderPreference(settings.aiCliProvider)) setProvider(settings.aiCliProvider);
     }).catch(cause => { if (active) setError(`${copy.loadFailed} ${cause instanceof Error ? cause.message : String(cause)}`); });
     return () => { active = false; };
   }, [copy.loadFailed, initialFolder]);
 
-  const total = useMemo(() => (tree ?? []).reduce((sum, node) => sum + node.fileCount, 0), [tree]);
-  const chosen = useMemo(() => leafCount(tree ?? [], selected), [tree, selected]);
-  // A folder counts as selected when it is checked itself; its checkbox shows partial when only some children are.
-  const descendants = (node: SourcePdfFolderNode) => allPaths(node.children);
-  const toggle = (node: SourcePdfFolderNode, checked: boolean) => setSelected(current => {
+  const query = filename.trim().toLowerCase();
+  const filtering = levels.length > 0 || query.length > 0;
+  const matching = useMemo(() => (papers ?? []).filter(paper =>
+    (!levels.length || levels.includes(paper.level)) && paper.path.split("/").at(-1)?.toLowerCase().includes(query),
+  ), [papers, levels, query]);
+  const rows = useMemo(() => paperRows(matching), [matching]);
+  const chosen = matching.filter(paper => selected.has(paper.path));
+
+  const toggle = (entries: readonly ArchiveImportPaper[], checked: boolean) => setSelected(current => {
     const next = new Set(current);
-    for (const item of [node.path, ...descendants(node)]) checked ? next.add(item) : next.delete(item);
-    // Keep parents in step: checked when every child is, unchecked otherwise.
-    const parts = node.path.split("/");
-    for (let depth = parts.length - 1; depth > 0; depth -= 1) {
-      const parentPath = parts.slice(0, depth).join("/");
-      const parent = findNode(tree ?? [], parentPath);
-      if (!parent) continue;
-      if (parent.children.every(child => next.has(child.path))) next.add(parentPath); else next.delete(parentPath);
+    for (const paper of entries) {
+      if (checked) next.add(paper.path);
+      else next.delete(paper.path);
     }
     return next;
   });
-  const partial = (node: SourcePdfFolderNode) => !selected.has(node.path) && descendants(node).some(item => selected.has(item));
 
-  const providerOptions: ui.SelectOption[] = [
-    { value: "auto", label: copy.auto },
-    { value: "codex", label: aiCliProviderLabels.codex },
-    { value: "claude-code", label: aiCliProviderLabels["claude-code"] },
-  ];
   const fields: ui.FormSchema[] = [
+    { type: "multi-select", name: "levels", label: copy.levelFilter, placeholder: copy.allLevels, disabled: busy || !papers?.length,
+      options: kangarooLevels.map(level => ({ value: level, label: levelLabels[level] })) },
+    { type: "search", name: "filename", label: copy.filenameFilter, placeholder: copy.filenamePlaceholder, disabled: busy || !papers?.length },
     {
-      type: "custom", name: "includeFolders", label: copy.foldersLabel, helper: copy.foldersHelper,
-      render: () => tree === null
-        ? <div className="source-pdf-import-loading" role="status"><span className="mini-spinner" aria-hidden="true" />{copy.loadingFolders}</div>
-        : !tree.length ? <ui.EmptyState scope="section" title={copy.noSources} description={copy.missingDescription} />
+      type: "custom", name: "papers", label: copy.papersLabel, helper: copy.papersHelper,
+      render: () => papers === null
+        ? error ? null : <div className="source-pdf-import-loading" role="status"><span className="mini-spinner" aria-hidden="true" />{copy.loading}</div>
+        : !papers.length ? <ui.EmptyState scope="section" title={copy.noSources} description={copy.missingDescription} />
         : <div className="source-pdf-import-folders">
           <div className="source-pdf-import-toolbar">
-            <span>{copy.selectedCount.replace("{count}", String(chosen)).replace("{total}", String(total))}</span>
-            <ui.Button variant="text" disabled={busy} onClick={() => setSelected(new Set(allPaths(tree)))}>{copy.selectAll}</ui.Button>
-            <ui.Button variant="text" disabled={busy} onClick={() => setSelected(new Set())}>{copy.selectNone}</ui.Button>
+            <span role="status">{copy.selectedCount.replace("{count}", String(chosen.length)).replace("{total}", String(matching.length))}</span>
+            <ui.Button variant="text" disabled={busy || chosen.length === matching.length} onClick={() => toggle(matching, true)}>{copy.selectAll}</ui.Button>
+            <ui.Button variant="text" disabled={busy || !chosen.length} onClick={() => toggle(matching, false)}>{copy.selectNone}</ui.Button>
           </div>
-          <ui.TreeDataTable ariaLabel={copy.folderTree} rows={toRows(tree)} rowKey={node => node.path}
-            defaultExpandedKeys={tree.map(node => node.path)} emptyText={copy.empty}
-            renderIdentity={(node, _depth, toggleButton) => <span className="source-pdf-tree-identity">
-              {toggleButton}
-              <ui.Checkbox checked={selected.has(node.path)} indeterminate={partial(node)} disabled={busy}
-                ariaLabel={copy.selectFolder.replace("{folder}", node.path)} onCheckedChange={checked => toggle(node, checked)} />
-              <Folder aria-hidden="true" />
-              <span>{node.name}</span>
-            </span>}
+          {rows.length ? <ui.TreeDataTable key={filtering ? `${levels.join(",")}:${query}` : "all"}
+            ariaLabel={copy.papersLabel} rows={rows} rowKey={row => row.path}
+            defaultExpandedKeys={filtering ? folderKeys(rows) : folderKeys(rows).filter(path =>
+              !path.includes("/") || path === initialFolder || initialFolder.startsWith(`${path}/`))}
+            renderIdentity={(row, _depth, toggleButton) => {
+              const count = row.papers.filter(paper => selected.has(paper.path)).length;
+              const Icon = row.kind === "folder" ? Folder : FileText;
+              return <span className="source-pdf-tree-identity">
+                {toggleButton}
+                <ui.Checkbox checked={count === row.papers.length} indeterminate={count > 0 && count < row.papers.length}
+                  disabled={busy} ariaLabel={copy.selectFolder.replace("{folder}", row.path)}
+                  onCheckedChange={checked => toggle(row.papers, checked)} />
+                <Icon aria-hidden="true" />
+                <span className="source-pdf-tree-name">{row.name}</span>
+              </span>;
+            }}
             columns={[
-              { key: "name", title: copy.name, render: node => node.name },
-              { key: "count", title: copy.size, width: 110, align: "right", render: node => copy.pdfCount.replace("{count}", String(node.fileCount)) },
-            ]} />
+              { key: "name", title: copy.name, render: row => row.name },
+              { key: "details", title: copy.details, width: 130, align: "right", render: row => row.kind === "folder"
+                ? copy.pdfCount.replace("{count}", String(row.papers.length)) : levelLabels[row.papers[0].level] },
+            ]} /> : <ui.EmptyState scope="section" title={copy.noMatches} />}
         </div>,
     },
-    { type: "select", name: "aiProvider", label: copy.providerLabel, options: providerOptions, presentation: "dropdown" },
+    { type: "select", name: "aiProvider", label: copy.providerLabel, disabled: busy, presentation: "dropdown",
+      options: [
+        { value: "auto", label: copy.auto },
+        { value: "codex", label: aiCliProviderLabels.codex },
+        { value: "claude-code", label: aiCliProviderLabels["claude-code"] },
+      ] },
   ];
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    const includeFolders = collapseFolderSelection([...selected]);
-    if (!includeFolders.length) { setError(copy.noFolders); return; }
+    if (busy || !chosen.length) return;
     setBusy(true);
     setError(null);
-    try { onStarted(await window.getgo.startArchiveV3Import({ includeFolders, aiProvider: provider })); }
-    catch (cause) {
+    try {
+      onStarted(await window.getgo.startArchiveV3Import({ includeFiles: chosen.map(paper => paper.path), aiProvider: provider }));
+    } catch (cause) {
       setError(`${copy.startFailed} ${cause instanceof Error ? cause.message : String(cause)}`.trim());
       setBusy(false);
     }
   };
 
   return <ui.DialogFrame presentation="modal" title={copy.importTitle} submitLabel={copy.start} cancelLabel={copy.cancel}
-    processingLabel={copy.starting} busy={busy} error={error} submitDisabled={!tree?.length || !selected.size}
+    processingLabel={copy.starting} busy={busy} error={error} submitDisabled={!chosen.length}
     onClose={onClose} onSubmit={submit}>
-    <ui.Form fields={fields} values={{ includeFolders: [...selected], aiProvider: provider }} errors={{}}
-      onChange={(name, value) => { if (name === "aiProvider" && isAiCliProviderPreference(value)) setProvider(value); }} />
+    <div onKeyDown={event => {
+      if (event.key === "Enter" && event.target instanceof HTMLInputElement && event.target.type === "search") {
+        event.preventDefault();
+      }
+    }}>
+      <ui.Form fields={fields} values={{ levels, filename, aiProvider: provider }} errors={{}}
+        onChange={(name, value) => {
+          if (name === "levels" && Array.isArray(value)) setLevels(value);
+          if (name === "filename" && typeof value === "string") setFilename(value);
+          if (name === "aiProvider" && isAiCliProviderPreference(value)) setProvider(value);
+        }} />
+    </div>
   </ui.DialogFrame>;
-}
-
-function findNode(nodes: SourcePdfFolderNode[], target: string): SourcePdfFolderNode | undefined {
-  for (const node of nodes) {
-    if (node.path === target) return node;
-    if (target.startsWith(`${node.path}/`)) return findNode(node.children, target);
-  }
-  return undefined;
 }

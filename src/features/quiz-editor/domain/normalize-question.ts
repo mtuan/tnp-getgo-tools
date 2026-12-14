@@ -104,12 +104,24 @@ export function collapseRepeatedSpaces(value: string): string {
   }).join("\n");
 }
 
-export function normalizeQuestionText(value: string, { lineWraps = true } = {}): string {
+export const defaultQuestionNormalization = {
+  vietnameseOptions: true,
+  lineBreaks: true,
+  spacing: true,
+  sharedFigure: true,
+  duplicateFigures: true,
+  dynamicFigures: true,
+  // Applied before the other rules, with the quiz's asset list (invalid-image-references.ts).
+  invalidImages: true,
+};
+
+export type QuestionNormalization = typeof defaultQuestionNormalization;
+
+export function normalizeQuestionText(value: string, { lineWraps = true, spacing = true } = {}): string {
   let out = value;
   if (lineWraps) out = normalizeBlankLines(joinSoftLineWraps(out));
-  out = normalizePunctuationSpacing(out);
-  out = collapseRepeatedSpaces(out);
-  return out.trim();
+  if (spacing) out = collapseRepeatedSpaces(normalizePunctuationSpacing(out));
+  return lineWraps || spacing ? out.trim() : out;
 }
 
 // ---- Unused images ----
@@ -130,14 +142,7 @@ function withoutUnusedImages(images: unknown[], texts: unknown[]): unknown[] {
 
 const isImageValue = (value: string) => value.startsWith("asset:") || value.startsWith("data:image/");
 
-export function normalizeQuestionDraft(record: ContestQuizQuestionRecord): ContestQuizQuestionRecord {
-  const next: ContestQuizQuestionRecord = structuredClone(record);
-  const text = (value: unknown, options?: { lineWraps?: boolean }) =>
-    typeof value === "string" && !isImageValue(value) ? normalizeQuestionText(value, options) : value;
-  const choices = (next.answer as { choices?: Record<string, unknown> } | undefined)?.choices;
-  next.text_vn = withoutVietnameseOptions(next.text_vn, next.text_en, choices) ?? next.text_vn;
-  next.text_en = text(next.text_en);
-  next.text_vn = text(next.text_vn);
+function normalizeTrailingFigure(next: ContestQuizQuestionRecord) {
   const prompts = (["text_en", "text_vn"] as const).filter(key => typeof next[key] === "string" && next[key].trim());
   const trailingSharedImage = /(?:\\)?\r?\n[ \t]*!\[[^\]\r\n]*\]\((asset:[^\s)]+)\)[ \t\r\n]*$/u;
   const matches = prompts.map(key => {
@@ -151,14 +156,25 @@ export function normalizeQuestionDraft(record: ContestQuizQuestionRecord): Conte
     prompts.forEach((key, index) => { next[key] = String(next[key]).slice(0, matches[index]!.index).trimEnd(); });
     next.image_datas = [reference];
   }
-  if (Array.isArray(next.image_datas)) {
+}
+
+export function normalizeQuestionDraft(record: ContestQuizQuestionRecord, rules = defaultQuestionNormalization): ContestQuizQuestionRecord {
+  const next: ContestQuizQuestionRecord = structuredClone(record);
+  const text = (value: unknown, options?: { lineWraps?: boolean }) =>
+    typeof value === "string" && !isImageValue(value) ? normalizeQuestionText(value, { lineWraps: rules.lineBreaks && options?.lineWraps !== false, spacing: rules.spacing }) : value;
+  const choices = (next.answer as { choices?: Record<string, unknown> } | undefined)?.choices;
+  if (rules.vietnameseOptions) next.text_vn = withoutVietnameseOptions(next.text_vn, next.text_en, choices) ?? next.text_vn;
+  next.text_en = text(next.text_en);
+  next.text_vn = text(next.text_vn);
+  if (rules.sharedFigure) normalizeTrailingFigure(next);
+  if (rules.duplicateFigures && Array.isArray(next.image_datas)) {
     const images = withoutUnusedImages(next.image_datas, [next.text_en, next.text_vn]);
     if (images.length !== next.image_datas.length) next.image_datas = images;
   }
   if (next.explanation && typeof next.explanation === "object" && !Array.isArray(next.explanation)) {
     const explanation = { ...(next.explanation as Record<string, unknown>) };
     for (const key of ["en", "vi"] as const) if (key in explanation) explanation[key] = text(explanation[key]);
-    if (Array.isArray(explanation.images)) {
+    if (rules.duplicateFigures && Array.isArray(explanation.images)) {
       const images = withoutUnusedImages(explanation.images, [explanation.en, explanation.vi]);
       if (images.length !== explanation.images.length) explanation.images = images;
     }

@@ -41,6 +41,25 @@ try {
           box: box.getBoundingClientRect().toJSON(), radius: getComputedStyle(box).borderRadius });
       }
     }
+    const svg = await window.getgo.readQuizAsset();
+    const renderAsset = (manifestPath, value) => renderer.render(React.createElement(PreviewAsset, {
+      manifestPath, value, alt: "Question diagram",
+    }));
+    const waitFor = async (selector, accept = () => true) => {
+      for (let attempt = 0; attempt < 100; attempt++) {
+        const element = host.querySelector(selector);
+        if (element && accept(element)) return element;
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      throw Error(`Expected ${selector} after updating the question preview`);
+    };
+    renderAsset("/quiz/quiz.json", svg);
+    const initial = await waitFor("img.is-loaded");
+    renderAsset("/next-quiz/quiz.json", svg);
+    await waitFor("img.is-loaded", (image) => image !== initial && !host.querySelector(".mini-spinner"));
+    renderAsset("/next-quiz/quiz.json", "data:image/png;base64,AAAA");
+    await waitFor(".question-preview-asset-error");
+    if (host.querySelector(".mini-spinner")) throw Error("Image failure left the spinner running");
     renderer.unmount();
     return results;
   }, process.cwd());

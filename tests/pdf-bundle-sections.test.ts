@@ -14,3 +14,9 @@ test("bundled competition papers retain every repeated question sequence by sect
   assert.equal(selectPdfBundleSection(sections, "ikmc-main-benjamin", "")?.prefix, "B");
   assert.equal(selectPdfBundleSection(sections, "ikmc-main-pre-ecolier", "")?.prefix, "N");
 });
+
+test("a stray letter-number label in question text is not a bundle section", () => {
+  assert.deepEqual(detectPdfBundleSections([
+    { number: 1, text: "1. First question\n2. Second" }, { number: 3, text: "14. The points A, B, C14. are..." },
+  ]), []);
+});

@@ -77,3 +77,22 @@ test("filters archive papers by the folders chosen for an import", async () => {
   assert.throws(() => normalizeSourceRelativePath("ikmc/../../secrets"));
   assert.throws(() => normalizeSourceRelativePath("/etc"));
 });
+
+test("persists an exact PDF selection without widening the archive job", async () => {
+  const { archiveImportMatcher, folderSelectionKey, parseArchiveImportRequest } = await import("../src/features/source-pdf-sync/domain/source-pdf-browser.js");
+  const chosen = "ikmc/2009/ecolier-pakistan.pdf";
+  const request = parseArchiveImportRequest({ includeFiles: [chosen, chosen.replaceAll("/", "\\")], aiProvider: "codex" });
+  assert.deepEqual(request, { includeFiles: [chosen], aiProvider: "codex" });
+  const match = archiveImportMatcher(JSON.parse(JSON.stringify(request)));
+  assert.equal(match(`sources/${chosen}`), true);
+  assert.equal(match("sources/ikmc/2009/pre-ecolier-pakistan.pdf"), false);
+  assert.equal(match("sources/ikmc/2010/ecolier-pakistan.pdf"), false);
+  assert.equal(match("sources/ikmc/2009/ecolier-matematica.pdf"), false);
+  assert.equal(archiveImportMatcher({ includeFiles: [] })(`sources/${chosen}`), false);
+  assert.equal(archiveImportMatcher({ includeFolders: ["ikmc/2009"] })(`sources/${chosen}`), true);
+  assert.notEqual(folderSelectionKey(request), folderSelectionKey({
+    includeFiles: ["ikmc/2009/pre-ecolier-pakistan.pdf"], aiProvider: "codex",
+  }));
+  assert.throws(() => parseArchiveImportRequest({ includeFiles: [chosen, "../extra.pdf"], aiProvider: "auto" }));
+  assert.throws(() => parseArchiveImportRequest({ includeFiles: [], aiProvider: "auto" }));
+});

@@ -1,3 +1,4 @@
+import { pdfArtworkDisplaySize } from "../../topics/domain/pdf-display-geometry.js";
 import { formatImageAssetReference } from "../../../shared/domain/image-asset-reference.js";
 
 export type ScanRegion = { page: number; bbox: number[]; choice: string };
@@ -24,7 +25,8 @@ function matchesStackedFraction(choice: string, index: number, elements: Positio
 
 export function pdfTranscriptionMatches(body: string, choices: string[], source: string, number?: number, elements: PositionedText[] = []) {
   const normalize = (text: string) => text.normalize("NFKC").replace(/[‘’]/g, "'")
-    .replace(/[“”]/g, '"').replace(/\s+/g, "");
+    // Hyphens are dropped on both sides: PDF lines break words as "back-" + "wards".
+    .replace(/[“”]/g, '"').replace(/[-\u00ad\u2010\u2011]/g, "").replace(/\s+/g, "");
   const raw = normalize(source);
   const chunks = body.split(/image:p\d+-[a-z0-9_-]+|!\[[^\]]*\]\([^)]*\)/gi).map(normalize).filter(Boolean);
   if (!raw || !chunks.length) return false;
@@ -32,18 +34,61 @@ export function pdfTranscriptionMatches(body: string, choices: string[], source:
   if (number !== undefined && firstNumber !== undefined && Number(firstNumber) !== number) return false;
   let offset = 0;
   const textChoices = choices.filter((choice, index) => !/^(?:image:|asset:)/i.test(choice) && !matchesStackedFraction(choice, index, elements));
-  for (const part of [...chunks, ...textChoices.map(normalize).filter(Boolean)]) {
+  const parts = [...chunks, ...textChoices.map(normalize).filter(Boolean)];
+  let exact = true;
+  for (const part of parts) {
     const at = raw.indexOf(part, offset);
-    if (at < 0) return false;
+    if (at < 0) { exact = false; break; }
     offset = at + part.length;
   }
-  return true;
+  return exact || overlappingSpansMatch(parts.join(""), raw);
 }
 
-export function sourceDisplayReference(filename: string, element: { bbox?: number[] }) {
-  const bounds = element.bbox;
-  return formatImageAssetReference({ path: filename, ...(bounds ? { customSize: true,
-    width: Math.round((bounds[2] - bounds[0]) * 4 / 3), height: Math.round((bounds[3] - bounds[1]) * 4 / 3) } : {}) });
+/**
+ * Some PDFs draw text as overlapping spans, so a letter at each seam is repeated ("It ta" + "akes").
+ * The transcription then matches as an in-order subsequence of the source with a few extra characters.
+ */
+function overlappingSpansMatch(transcript: string, raw: string) {
+  let at = 0;
+  for (const char of transcript) {
+    at = raw.indexOf(char, at);
+    if (at < 0) return false;
+    at += 1;
+  }
+  // Question numbers and choice labels are printed but not transcribed.
+  const printed = raw.replace(/^\d{1,3}[.)]/, "").replace(/\(?[A-E]\)/g, "").replace(/[()]/g, "");
+  return transcript.length >= 0.75 * printed.length;
+}
+
+export function sourceDisplayReference(filename: string, element: { bbox?: number[] }, scannedPageWidth?: number) {
+  const size = pdfArtworkDisplaySize(element.bbox, scannedPageWidth);
+  return formatImageAssetReference({ path: filename, ...(size ? { ...size, customSize: true } : {}) });
+}
+
+export const pdfSourceReviewPrefix = "Source transcription needs review:";
+
+export function needsPdfSourceReview(question: { feedback?: { note?: string } }) {
+  return question.feedback?.note?.includes(pdfSourceReviewPrefix) ?? false;
+}
+
+type TranscriptionElement = PositionedText & { id: string; type: string; role?: string; derivedFrom?: string[] };
+
+/** Heavy vector figures already have an extracted image. Keep their anchors and the original manifest. */
+export function pdfTranscriptionPages(pages: Array<{ number: number; text?: string; elements: TranscriptionElement[] }>) {
+  const toPrompt = (page: (typeof pages)[number], omit = new Set<string>()) => ({
+    number: page.number, text: page.text,
+    elements: page.elements.filter(element => !omit.has(element.id))
+      .map(({ id, type, text, role, bbox }) => ({ id, type, text, role, bbox })),
+  });
+  const full = pages.map(page => toPrompt(page));
+  // Leave room for the instructions, coverage checklist, and provider request framing.
+  if (JSON.stringify(full).length < 700_000) return full;
+  return pages.map(page => {
+    const covered = new Set(page.elements.flatMap(element =>
+      element.type === "image" && (element.derivedFrom?.length ?? 0) >= 50 ? element.derivedFrom! : []));
+    const drawings = new Set(page.elements.filter(element => element.type === "drawing" && covered.has(element.id)).map(element => element.id));
+    return toPrompt(page, drawings);
+  });
 }
 
 export function addImportWarning<T extends object>(warnings: WeakMap<T, string[]>, row: T, message: string) {
@@ -81,7 +126,9 @@ export function collectValidScanRegions<T extends { number: number; choices: str
 export function importFeedbackIssues(warnings: string[], correct: string) {
   const questionWarnings = warnings.filter(message => !/source answer unavailable|answer.*uncertain/i.test(message));
   return [...new Set([
-    ...(warnings.some(message => /image|figure|crop|artwork/i.test(message)) ? ["missing-image" as const] : []),
+    // Element IDs such as p2-image-5 name a source element, not a missing image.
+    ...(warnings.some(message => /image|figure|crop|artwork/i.test(message.replace(/\b(?:p\d+|page-\d+)-[\w.-]+/gi, "")))
+      ? ["missing-image" as const] : []),
     ...(questionWarnings.length ? ["wrong-question" as const] : []),
     ...(!correct ? ["wrong-answer" as const] : []),
   ])];

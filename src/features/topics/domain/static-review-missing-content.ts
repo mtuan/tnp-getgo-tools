@@ -1,0 +1,41 @@
+import type { ContestQuizQuestionRecord, QuizSupportedLanguage } from "../../../shared/domain/models.js";
+
+const fields = {
+  en: { prompt: "textEn", explanation: "explanationEn" },
+  vi: { prompt: "textVi", explanation: "explanationVi" },
+} as const;
+
+type MissingField = (typeof fields)[QuizSupportedLanguage]["prompt" | "explanation"];
+
+function hasText(value: unknown): boolean {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+export function missingStaticReviewFields(
+  record: ContestQuizQuestionRecord,
+  languages: readonly QuizSupportedLanguage[],
+) {
+  const explanation = record.explanation as Partial<Record<QuizSupportedLanguage, unknown>> | undefined;
+  return languages.flatMap(language => {
+    const prompt = language === "en" ? record.text_en : record.text_vn;
+    const missing: MissingField[] = [];
+    if (!(Array.isArray(prompt) ? prompt.some(hasText) : hasText(prompt))) missing.push(fields[language].prompt);
+    if (!hasText(explanation?.[language])) missing.push(fields[language].explanation);
+    return missing;
+  });
+}
+
+export function staticReviewAnswerIssues(record: ContestQuizQuestionRecord) {
+  const answer = record.answer as { type?: string; correct?: unknown; value?: unknown; choices?: Record<string, unknown> } | undefined;
+  const choices = answer?.choices;
+  const hasValue = (value: unknown): boolean =>
+    hasText(value) || (typeof value === "number" && Number.isFinite(value)) || typeof value === "boolean";
+  const emptyChoices = Object.entries(choices ?? {})
+    .filter(([, value]) => !hasValue(value)).map(([key]) => key);
+  const correct = answer?.correct ?? answer?.value;
+  const keys = Array.isArray(correct) ? correct : [correct];
+  const invalidAnswer = choices || answer?.type?.endsWith("choice")
+    ? !choices || !keys.length || keys.some(key => typeof key !== "string" || !Object.hasOwn(choices, key))
+    : !keys.length || keys.some(value => !hasValue(value));
+  return { invalidAnswer, emptyChoices };
+}

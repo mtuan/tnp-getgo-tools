@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Check, Languages, Moon, Settings, Sun, Type } from "lucide-react";
+import { ArrowLeftRight, Check, Languages, Monitor, Moon, Settings, Sparkles, Sun, Type } from "lucide-react";
 import { useEffect, useState } from "react";
 import * as ui from "../../../shared/ui/index.js";
 import {
@@ -8,6 +8,11 @@ import {
   writeInterfaceScale,
   type InterfaceScale,
 } from "../domain/interface-scale-preference.js";
+import { aiCliProviderIds, aiCliProviderLabels, type AiCliProviderPreference } from "../../../shared/domain/ai-cli-provider.js";
+import { ClaudeCodeLogo, CodexLogo } from "../../ai/components/AiProviderLogo.js";
+
+export type AppearanceSource = "system" | "light" | "dark";
+const providerLogos = { codex: CodexLogo, "claude-code": ClaudeCodeLogo };
 
 type Copy = {
   interfaceSize: string;
@@ -17,6 +22,9 @@ type Copy = {
   appearance: string;
   appearanceLight: string;
   appearanceDark: string;
+  appearanceAuto: string;
+  aiProvider: string;
+  aiProviderAuto: string;
   language: string;
   languageEnglish: string;
   languageVietnamese: string;
@@ -24,13 +32,18 @@ type Copy = {
   switchToV1: string;
 };
 
-export function InterfaceScaleMenu({ copy, locale, dark, onLocaleChange, onAppearanceChange, onVersionChange }: {
+/** Header gear menu: text size, appearance (Auto follows the system), AI provider, language and version. */
+export function InterfaceScaleMenu({ copy, locale, appearance, aiProvider, onLocaleChange, onAppearanceChange, onAiProviderChange, onVersionChange, onOpen }: {
   copy: Copy;
   locale: "en" | "vi";
-  dark: boolean;
+  appearance: AppearanceSource | undefined;
+  aiProvider: AiCliProviderPreference;
   onLocaleChange(locale: "en" | "vi"): void;
-  onAppearanceChange(appearance: "light" | "dark"): void;
+  onAppearanceChange(appearance: AppearanceSource): void;
+  /** Same preference as Settings > AI provider and the Jobs page picker. */
+  onAiProviderChange(provider: AiCliProviderPreference): void;
   onVersionChange(): void;
+  onOpen?(): void;
 }) {
   const [value, setValue] = useState<InterfaceScale>(readInterfaceScale);
 
@@ -48,6 +61,7 @@ export function InterfaceScaleMenu({ copy, locale, dark, onLocaleChange, onAppea
     buttonClassName="route-common-action route-interface-scale"
     menuClassName="route-settings-menu"
     triggerIcon={<Settings size={17} />}
+    onOpen={onOpen}
     items={[
       { id: "interface-label", type: "label", label: copy.interfaceSize },
       ...interfaceScaleOptions.map(option => ({
@@ -62,8 +76,19 @@ export function InterfaceScaleMenu({ copy, locale, dark, onLocaleChange, onAppea
       })),
       { id: "appearance-separator", type: "separator" },
       { id: "appearance-label", type: "label", label: copy.appearance },
-      { id: "appearance-light", label: copy.appearanceLight, icon: Sun, trailingIcon: !dark ? Check : undefined, onSelect: () => onAppearanceChange("light") },
-      { id: "appearance-dark", label: copy.appearanceDark, icon: Moon, trailingIcon: dark ? Check : undefined, onSelect: () => onAppearanceChange("dark") },
+      { id: "appearance-system", label: copy.appearanceAuto, icon: Monitor, trailingIcon: appearance === "system" ? Check : undefined, onSelect: () => onAppearanceChange("system") },
+      { id: "appearance-light", label: copy.appearanceLight, icon: Sun, trailingIcon: appearance === "light" ? Check : undefined, onSelect: () => onAppearanceChange("light") },
+      { id: "appearance-dark", label: copy.appearanceDark, icon: Moon, trailingIcon: appearance === "dark" ? Check : undefined, onSelect: () => onAppearanceChange("dark") },
+      { id: "ai-provider-separator", type: "separator" },
+      { id: "ai-provider-label", type: "label", label: copy.aiProvider },
+      { id: "ai-provider-auto", label: copy.aiProviderAuto, icon: Sparkles, trailingIcon: aiProvider === "auto" ? Check : undefined, onSelect: () => onAiProviderChange("auto") },
+      ...aiCliProviderIds.map(provider => ({
+        id: `ai-provider-${provider}`,
+        label: aiCliProviderLabels[provider],
+        icon: providerLogos[provider],
+        trailingIcon: aiProvider === provider ? Check : undefined,
+        onSelect: () => onAiProviderChange(provider),
+      })),
       { id: "language-separator", type: "separator" },
       { id: "language-label", type: "label", label: copy.language },
       { id: "language-en", label: copy.languageEnglish, icon: Languages, trailingIcon: locale === "en" ? Check : undefined, onSelect: () => onLocaleChange("en") },

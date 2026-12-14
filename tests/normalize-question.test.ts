@@ -47,3 +47,31 @@ test("normalization aligns fixed Dynamic images with Static without editing the 
   assert.deepEqual(question.answer, original.question.answer);
   assert.deepEqual(await normalizeQuestionWithDynamic(draft, ""), { draft, dynamicNeedsReview: false });
 });
+
+test("normalization trims duplicate options from a parameterized Vietnamese prompt", async () => {
+  const record = {
+    question_no: 19,
+    text_en: "Which of Andi and Dani is older?",
+    text_vn: "Andi và Dani, ai lớn tuổi hơn?",
+    answer,
+    advancedDynamic: {
+      paramsGeneratorTs: "() => ({ name: 'Betti' })",
+      originParamsTs: "{ name: 'Andi' }",
+      explanationGeneratorTs: "() => ({})",
+      questionGeneratorTs: `({ name }) => ({
+        question_no: 19,
+        text_en: QB.fmt\`Which of \${name} and Dani is older?\`,
+        text_vn: QB.fmt\`\${name} và Dani, ai lớn tuổi hơn?
+          A. \${name}
+          B. Dani
+        \`,
+        answer: QB.answer.fixedChoice("B", [name, "Dani"]),
+      })`,
+    },
+  };
+  const { draft, dynamicNeedsReview } = await normalizeQuestionWithDynamic(record, "");
+  assert.equal(dynamicNeedsReview, false);
+  const { question } = await questionService.generateDynamic(draft);
+  assert.equal(question.text_vn, "Betti và Dani, ai lớn tuổi hơn?");
+  assert.deepEqual(question.answer.choices, { A: "Betti", B: "Dani" });
+});

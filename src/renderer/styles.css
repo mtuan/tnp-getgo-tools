@@ -14129,13 +14129,14 @@ body {
 .v3-verify-answers-items > li > div { display: grid; gap: 2px; min-width: 0; }
 .v3-verify-answers-items > li span, .v3-verify-answers-hint { color: var(--muted); font-size: calc(12px + var(--interface-font-size-increase)); overflow-wrap: anywhere; }
 
-/* Source PDFs: import dialog folder tree. */
+/* Source PDFs: import dialog paper tree. */
 .source-pdf-import-folders {
   display: grid;
   gap: 8px;
 }
 .source-pdf-import-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
@@ -14153,6 +14154,9 @@ body {
   min-width: 0;
   align-items: center;
   gap: 6px;
+}
+.source-pdf-tree-name {
+  overflow-wrap: anywhere;
 }
 .source-pdf-tree-identity > svg {
   width: 16px;

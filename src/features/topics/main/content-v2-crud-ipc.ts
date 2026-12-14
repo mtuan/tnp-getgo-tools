@@ -2,7 +2,7 @@ import { promises as fs } from "node:fs";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { app, shell, type IpcMain } from "electron";
+import { app, nativeImage, shell, type IpcMain } from "electron";
 import {
   loadContentV2Quiz,
   contentQuizDirectory,
@@ -17,7 +17,7 @@ import { reviewAllContentV2Questions } from "../repository/content-v2-question-r
 import { parseMarketplaceTopicState } from "./marketplace-sync.js";
 import { applyMarketplaceAccessManagement, setContentV2MarketplaceState } from "./content-v2-marketplace-batch.js";
 import { contentTopicsRoot, withContentDataset } from "../repository/content-source.js";
-import { stripQuestionAssetDimensions } from "../../../shared/domain/image-asset-reference.js";
+import { formatImageAssetReference, parseImageAssetReference, stripQuestionAssetDimensions } from "../../../shared/domain/image-asset-reference.js";
 import { addQuizAssetFromSourceExtract, ensureQuizSourceExtraction, readQuizSourceExtractImage, replaceQuizAssetFromSourceExtract, resolveQuizSourcePdfPath } from "./pdf-source-extraction.js";
 import { ensurePdfSourceBundleTopic, loadPdfSourceBundle } from "./pdf-source-bundle.js";
 import { migrateContentV3FolderStructure, planContentV3FolderMigration } from "./content-v3-folder-migration.js";
@@ -274,6 +274,52 @@ export function registerContentV2CrudIpc(ipcMain: IpcMain, { repositoryRoot }: D
     return images.sort((a, b) => a.id.localeCompare(b.id));
   });
 
+  /**
+   * The size an image was shown at in the source PDF, so a picked image keeps the PDF's
+   * scale like the images imported with the quiz. Tried in order: the source extract (by
+   * file content, since copied-* files are renamed), a sized reference already in the quiz,
+   * then, for a crop rendered from the PDF page, its pixels at the extract's render DPI.
+   */
+  const pickerAssetDisplaySize = async (quizDirectory: string, name: string, bytes: Buffer, sha256: string) => {
+    const document = await fs.readFile(path.join(quizDirectory, "source-extract", "document.json"), "utf8")
+      .then(text => JSON.parse(text) as {
+        extractor?: { renderDpi?: number; displayDpi?: number };
+        pages?: Array<{ elements?: Array<Record<string, unknown>> }>;
+      }).catch(() => null);
+    const element = document?.pages?.flatMap(page => page.elements ?? [])
+      .find(item => typeof item.displayWidth === "number" && typeof item.displayHeight === "number"
+        && (item.sha256 === sha256 || (typeof item.asset === "string" && path.basename(item.asset) === name)));
+    if (element) return { width: element.displayWidth as number, height: element.displayHeight as number };
+    // A copied-* file is the same bytes as an asset the import named; that name says what it is.
+    const assets = path.join(quizDirectory, "assets");
+    let names = [name];
+    if (name.startsWith("copied-")) {
+      for (const entry of await fs.readdir(assets).catch(() => [] as string[])) {
+        if (entry === name || entry.startsWith("copied-")) continue;
+        const other = await fs.readFile(path.join(assets, entry)).catch(() => null);
+        if (other && other.length === bytes.length && other.equals(bytes)) names = [entry, ...names];
+      }
+    }
+    const questions = await fs.readdir(path.join(quizDirectory, "questions")).catch(() => [] as string[]);
+    for (const file of questions.filter(entry => entry.endsWith(".json"))) {
+      const text = await fs.readFile(path.join(quizDirectory, "questions", file), "utf8").catch(() => "");
+      for (const candidate of names) {
+        const escaped = candidate.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        for (const match of text.matchAll(new RegExp(`asset:${escaped}\\?[^"\\s)\\\\]+`, "g"))) {
+          const parsed = parseImageAssetReference(match[0]);
+          if (parsed?.customSize && parsed.width && parsed.height) return { width: parsed.width, height: parsed.height };
+        }
+      }
+    }
+    // Native PDF images are named page-NNN-image-NNN; other page-NNN-* assets are crops of the page render.
+    const original = names[0];
+    if (!document?.extractor || !/^page-\d+-/.test(original) || /^page-\d+-image-\d+\./.test(original)) return null;
+    const size = nativeImage.createFromBuffer(bytes).getSize();
+    if (!size.width || !size.height) return null;
+    const scale = (document.extractor.displayDpi ?? 96) / (document.extractor.renderDpi ?? 600);
+    return { width: size.width * scale, height: size.height * scale };
+  };
+
   ipcMain.handle("content-v2:quiz:picker-asset:copy", async (_event, source: unknown, destination: unknown, reference: unknown) => {
     const root = await repositoryRoot();
     if (typeof source !== "string" || typeof destination !== "string" || typeof reference !== "string" || !reference.startsWith("asset:")) throw new Error("Invalid asset selection.");
@@ -291,11 +337,16 @@ export function registerContentV2CrudIpc(ipcMain: IpcMain, { repositoryRoot }: D
     const mime: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml" };
     if (!mime[extension]) throw new Error("Unsupported image.");
     const bytes = await fs.readFile(file);
-    const filename = `copied-${createHash("sha256").update(bytes).digest("hex").slice(0, 20)}${extension}`;
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
+    const filename = `copied-${sha256.slice(0, 20)}${extension}`;
+    const displaySize = await pickerAssetDisplaySize(path.dirname(source), name, bytes, sha256);
     const target = path.join(path.dirname(destination), "assets");
     await fs.mkdir(target, { recursive: true });
     await fs.writeFile(path.join(target, filename), bytes);
-    return { reference: source === destination ? reference : `asset:${filename}`, preview: `data:${mime[extension]};base64,${bytes.toString("base64")}` };
+    const sized = (assetPath: string) => displaySize
+      ? formatImageAssetReference({ path: assetPath, ...displaySize, customSize: true })
+      : `asset:${assetPath}`;
+    return { reference: sized(source === destination ? name : filename), preview: `data:${mime[extension]};base64,${bytes.toString("base64")}` };
   });
 
   ipcMain.handle("content-v2:quiz:source-extract:image:read", async (_event, manifestPathValue: unknown, assetValue: unknown) =>

@@ -29,7 +29,7 @@ import { ActionMenu } from "../../../../shared/ui/ActionMenu";
 import { TopicDynamicBulkReview } from "./QuizDynamicBulkReview";
 import { V3TopicMoveDialog } from "../../components/V3TopicMoveDialog";
 import { V3FolderInfoDialog } from "../../components/V3FolderInfoDialog";
-import { V3VerifyAnswers } from "./V3VerifyAnswers";
+import { V3ConvertDynamic } from "./V3ConvertDynamic";
 
 type ManagerPageContext = Record<string, any> & {
   snapshot: RepositoryViewData;
@@ -225,7 +225,7 @@ export function renderManagerPage(context: ManagerPageContext) {
                   { reopen: true })}
                 notify={(title, description, error) => toast.show({ title, description, ...(error ? { variant: "error" } : {}) })}
               />}
-              <V3VerifyAnswers locale={locale} snapshot={snapshot} currentPath={currentV3Path}
+              <V3ConvertDynamic locale={locale} snapshot={snapshot} currentPath={currentV3Path}
                 folderTitle={currentV3Path ? v3PathLabel(currentV3Path, v3Segments.at(-1) ?? currentV3Path) : "V3"}
                 route={["/v2/topics/content-v3", ...v3Segments.map(encodeURIComponent)].join("/")}
                 disabled={Boolean(buttonAction)} onOpenJobs={onOpenJobs} toast={toast} />

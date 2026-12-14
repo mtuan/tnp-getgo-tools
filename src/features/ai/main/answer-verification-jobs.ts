@@ -107,7 +107,7 @@ export function questionHasImages(question: Pick<QuizQuestionRecord, "image_data
   return strings.some(text => inlineImageAssetReferences(text).length > 0)
 }
 
-function questionRecord(question: CompetitionQuestionV2): QuizQuestionRecord {
+export function questionRecord(question: CompetitionQuestionV2): QuizQuestionRecord {
   const match = question.id.match(/^q(\d+)$/i)
   return {
     question_no: Number(match?.[1] ?? question.order + 1),
@@ -128,14 +128,14 @@ function isCheckable(question: ContentV2Question): question is CompetitionQuesti
   return Boolean(answer && typeof answer === "object" && !Array.isArray(answer))
 }
 
-async function quizQuestions(root: string, target: AnswerVerificationTarget) {
+export async function quizQuestions(root: string, target: AnswerVerificationTarget) {
   const directory = path.join(contentQuizDirectory(root, target.topicId, target.quizId), "questions")
   const names = (await fs.readdir(directory).catch(() => [] as string[])).filter(name => name.endsWith(".json"))
   const questions = await Promise.all(names.map(name => loadContentV2Question(root, target.topicId, target.quizId, name.slice(0, -5))))
   return questions.sort((left, right) => left.order - right.order)
 }
 
-async function questionImagePaths(root: string, target: AnswerVerificationTarget, record: QuizQuestionRecord) {
+export async function questionImagePaths(root: string, target: AnswerVerificationTarget, record: QuizQuestionRecord) {
   const references: string[] = []
   const collect = (value: unknown) => {
     if (typeof value === "string") {
@@ -260,7 +260,7 @@ function byQuestionNumber(left: string, right: string) {
   return Number(left.match(/^q(\d+)/)?.[1] ?? 0) - Number(right.match(/^q(\d+)/)?.[1] ?? 0)
 }
 
-async function waitWhilePaused(runtime: AiMigrationRuntime) {
+export async function waitWhilePaused(runtime: AiMigrationRuntime) {
   if (!runtime.paused) return
   // Several workers can wait at once, so resuming wakes all of them.
   await new Promise<void>(resolve => {

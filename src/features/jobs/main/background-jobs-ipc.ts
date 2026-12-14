@@ -13,6 +13,7 @@ import type { SettingsStore } from "../../settings/main/settings.js";
 import { normalizeBackgroundJobReport } from "./background-job-report.js";
 import { createAiQuestionJobReport } from "../../ai/main/ai-question-job-report.js";
 import { answerVerificationCounts } from "../../ai/main/answer-verification-jobs.js";
+import { dynamicConversionCounts, hasDynamicConversionRedo } from "../../ai/main/dynamic-conversion-jobs.js";
 import { archiveImportJobDescription, folderSelectionKey, parseArchiveImportRequest } from "../../source-pdf-sync/domain/source-pdf-browser.js";
 
 export function registerBackgroundJobsIpc(
@@ -43,12 +44,14 @@ export function registerBackgroundJobsIpc(
     const questionJobs = questionAi.jobs.map((job) => ({
       id: job.id,
       kind: "ai-question" as const,
-      name: (job.input.context.conversationMode ? "AI conversation" : job.operation === "content-v3-migration" ? "Migrate content to v3" : job.operation === "archive-v3-import" ? "Import archive PDFs to V3" : job.operation === "pdf-create" ? "Create quiz from PDF" : job.operation === "pdf-reimport" ? "Reimport source PDF" : job.operation === "revise-static" ? "Revise static question" : job.operation === "answer"
+      name: (job.input.context.conversationMode ? "AI conversation" : job.operation === "content-v3-migration" ? "Migrate content to v3" : job.operation === "archive-v3-import" ? "Import archive PDFs to V3" : job.operation === "pdf-create" ? "Create quiz from PDF" : job.operation === "pdf-reextract-images" ? (job.input.context.artworkMode === "remap"
+        ? (job.input.context.locale === "vi" ? "Gán lại hình ảnh" : "Re-map quiz images")
+        : (job.input.context.locale === "vi" ? "Trích xuất lại hình ảnh" : "Re-extract quiz images")) : job.operation === "pdf-reimport" ? "Reimport source PDF" : job.operation === "revise-static" ? "Revise static question" : job.operation === "answer"
         ? job.input.fixImages ? (job.input.solveQuestion === false ? "Fix question images" : "Fix images and solve question") : "Answer static question"
         : `${job.operation === "fix" ? "Fix" : job.operation === "regenerate" ? "Regenerate" : "Generate"} dynamic question`)
-        + (!["content-v3-migration", "archive-v3-import", "pdf-create", "pdf-reimport"].includes(job.operation)
+        + (!["content-v3-migration", "archive-v3-import", "pdf-create", "pdf-reimport", "pdf-reextract-images"].includes(job.operation)
           ? ` · ${String(job.input.context.title ?? job.input.context.quizId ?? "Quiz")} · Q${job.input.question.question_no}` : ""),
-      description: job.operation === "content-v3-migration" ? String(job.input.context.title ?? "All topics") : job.operation === "archive-v3-import" ? archiveImportJobDescription(job.input.context) : ["pdf-create", "pdf-reimport"].includes(job.operation)
+      description: job.operation === "content-v3-migration" ? String(job.input.context.title ?? "All topics") : job.operation === "archive-v3-import" ? archiveImportJobDescription(job.input.context) : ["pdf-create", "pdf-reimport", "pdf-reextract-images"].includes(job.operation)
         ? String(job.input.context.title ?? "Quiz")
         : `Question ${String(job.input.question.question_no)} · ${String(job.input.context.title ?? job.input.context.quizId ?? "Quiz")}`,
       status: job.status,
@@ -61,7 +64,7 @@ export function registerBackgroundJobsIpc(
         items: [], steps: job.steps,
       } : undefined,
       progressLabel: job.status === "running"
-        ? job.steps?.find(step => step.status === "running")?.label ?? "AI is processing the question"
+        ? job.steps?.find(step => step.status === "running")?.label ?? (job.operation === "pdf-reextract-images" ? (job.input.context.artworkMode === "remap" ? "Re-mapping source images" : "Re-extracting source images") : "AI is processing the question")
         : undefined,
       createdAt: job.createdAt,
       startedAt: job.startedAt,
@@ -81,7 +84,30 @@ export function registerBackgroundJobsIpc(
       aiProviders: job.aiProviders,
     }));
     const verifyLabel = (job: { scope?: string }) => job.scope === "verify-answers" ? "Answer verification" : undefined;
-    const migrated = migration.jobs.map((job) => job.scope === "verify-answers" ? (() => {
+    const migrated = migration.jobs.map((job) => job.scope === "convert-dynamic" ? (() => {
+      const counts = dynamicConversionCounts(job);
+      const settings = (job.context.convertDynamic ?? {}) as { route?: string };
+      return {
+        id: job.id, kind: "ai-migrate" as const,
+        name: `Convert to dynamic · ${job.quizTitle}`,
+        description: `${(job.context.convertDynamic as { questions?: unknown[] } | undefined)?.questions?.length ? "Retry of flagged and failed · " : ""}${job.processed}/${job.total} quizzes · ${counts.converted} converted · ${counts.alreadyDynamic} already dynamic · ${counts.notPossible} flagged · ${counts.failed} failed · ${counts.notReviewed} not reviewed`,
+        status: job.status, completed: job.processed, total: job.total,
+        progressLabel: job.currentQuestion ?? `${job.processed}/${job.total}`,
+        createdAt: job.createdAt, startedAt: job.startedAt, finishedAt: job.finishedAt,
+        route: typeof settings.route === "string" && settings.route ? settings.route : undefined,
+        cancellable: ["queued", "running", "paused"].includes(job.status),
+        // Retry redoes only the flagged and failed questions, so a completed run that left some can retry too.
+        retryable: ["failed", "cancelled"].includes(job.status) || (job.status === "completed" && hasDynamicConversionRedo(job)),
+        error: job.errors.at(-1)?.message, aiProviders: job.aiProviders,
+        report: createAiQuestionJobReport(job),
+        logs: [
+          { timestamp: job.createdAt, stream: "system" as const, message: "Dynamic conversion queued." },
+          ...(job.startedAt ? [{ timestamp: job.startedAt, stream: "system" as const, message: "Dynamic conversion started." }] : []),
+          ...job.errors.map(error => ({ timestamp: job.finishedAt ?? job.startedAt ?? job.createdAt, stream: "stderr" as const, message: `${error.questionNo}: ${error.message}` })),
+          ...(job.finishedAt ? [{ timestamp: job.finishedAt, stream: "system" as const, message: `Dynamic conversion ${job.status}.` }] : []),
+        ],
+      };
+    })() : job.scope === "verify-answers" ? (() => {
       const counts = answerVerificationCounts(job);
       const settings = (job.context.verifyAnswers ?? {}) as { route?: string; scope?: string };
       return {
@@ -156,11 +182,11 @@ export function registerBackgroundJobsIpc(
   ipcMain.handle("jobs:list", snapshot);
   ipcMain.handle("jobs:archive-v3-import:start", async (_event, value: unknown) => {
     const request = parseArchiveImportRequest(value);
-    // The route carries the selection, so an import of other folders or with another provider queues instead of
+    // The route identifies the selection and provider, so a different import queues instead of
     // returning the running one.
     await dynamicQuestionAiJobs.start({
       operation: "archive-v3-import", question: {} as never, instructions: "",
-      context: { title: request.includeFolders.map((folder) => `sources/${folder}`).join(", "), includeFolders: request.includeFolders, aiProvider: request.aiProvider },
+      context: { ...request, title: archiveImportJobDescription(request) },
       route: `/v2/topics/source-pdfs?import=${folderSelectionKey(request)}`,
     });
     return snapshot();

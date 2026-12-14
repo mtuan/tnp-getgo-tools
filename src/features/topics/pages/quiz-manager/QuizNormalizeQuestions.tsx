@@ -1,12 +1,15 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { BrushCleaning } from "lucide-react";
+import { BrushCleaning, FileUp, Images, ScanLine, Wrench } from "lucide-react";
 import type { AppSettings, ContestQuizQuestionRecord } from "../../../../shared/domain/models";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
 import * as ui from "../../../../shared/ui";
+import type { QuestionNormalization } from "../../../quiz-editor/domain/normalize-question";
+import { QuizNormalizationDialog } from "./QuizNormalizationDialog";
 import { normalizeQuestionWithDynamic } from "../../../quiz-editor/domain/normalize-question-with-dynamic";
 import { withQuestionStatus } from "../../../quiz-editor/domain/question-status";
 import { contentValuesEqual } from "../../../quiz-editor/domain/question-comparison";
+import { repairInvalidImageReferences } from "../../../quiz-editor/domain/invalid-image-references";
 
 type GetTarget = () => boolean;
 export type NormalizedQuestionChange = {
@@ -57,38 +60,43 @@ export function useQuizNormalizationTarget(targets: QuizNormalizationTargets | u
   useLayoutEffect(() => targets?.register(number, () => current.current()), [targets, number]);
 }
 
-export function QuizNormalizeQuestions({ targets, locale, questions, sharedCode, disabled, saveMany }: {
+export function QuizNormalizeQuestions({ targets, locale, questions, sharedCode, disabled, saveMany, reviewTab, queueArtwork, listAssets }: {
   targets: QuizNormalizationTargets;
   locale: AppSettings["locale"];
   questions: ContestQuizQuestionRecord[];
   saveMany: SaveNormalizedQuestions;
+  reviewTab: "static" | "dynamic";
   sharedCode: string;
   disabled: boolean;
+  queueArtwork?: (mode: "remap" | "reextract" | "reimport") => Promise<void>;
+  /** File names under the quiz's assets folder, as used after `asset:`. */
+  listAssets?: () => Promise<string[]>;
 }) {
-  const ready = useSyncExternalStore(targets.subscribe, targets.count) === questions.length;
+  const registered = useSyncExternalStore(targets.subscribe, targets.count);
+  const ready = reviewTab === "dynamic" || registered === questions.length;
   const copy = (locale === "vi" ? vi : en).quizNormalize;
   const toast = ui.useToast();
-  const trigger = useRef<HTMLButtonElement>(null);
-  const [confirmOpen, setConfirmOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const close = () => {
-    setConfirmOpen(false);
-    window.requestAnimationFrame(() => trigger.current?.focus());
-  };
-
-  const run = async () => {
-    if (busy || disabled || !ready) return;
+  const [queuing, setQueuing] = useState(false);
+  const [open, setOpen] = useState(false);
+  const run = async (rules: QuestionNormalization) => {
+    if (busy || queuing || disabled || !ready) return false;
     setBusy(true);
     const changes: NormalizedQuestionChange[] = [];
     const review: string[] = [];
     const openEdits: string[] = [];
+    const images = { rewritten: 0, removed: 0 };
     try {
+      const assets = rules.invalidImages ? await listAssets?.() ?? [] : [];
       for (const before of questions) {
         const number = String(before.question_no);
         try {
-          const result = await normalizeQuestionWithDynamic(before, sharedCode);
+          const repaired = rules.invalidImages ? repairInvalidImageReferences(before, assets) : undefined;
+          const result = await normalizeQuestionWithDynamic(repaired?.draft ?? before, sharedCode, rules);
           if (result.dynamicNeedsReview) review.push(number);
           if (contentValuesEqual(before, result.draft)) continue;
+          images.rewritten += repaired?.rewritten ?? 0;
+          images.removed += repaired?.removed ?? 0;
           const after = withQuestionStatus({ ...result.draft, reviewStages: { static: false, dynamic: false } }, "pending");
           changes.push({ before, after });
         } catch (error) {
@@ -110,34 +118,56 @@ export function QuizNormalizeQuestions({ targets, locale, questions, sharedCode,
           : failed.length ? copy.failed : review.length || openEdits.length ? copy.incomplete : copy.noChanges,
         description: [
           changed ? copy.reviewReset : "",
+          changed && images.rewritten + images.removed ? copy.imagesRepaired
+            .replace("{rewritten}", String(images.rewritten)).replace("{removed}", String(images.removed)) : "",
           review.length ? copy.reviewQuestions.replace("{numbers}", review.join(", ")) : "",
           openEdits.length ? copy.openEdits.replace("{numbers}", openEdits.join(", ")) : "",
           failed.length ? copy.failedQuestions.replace("{numbers}", failed.join(", ")) : "",
         ].filter(Boolean).join(" "),
         ...(failed.length ? { variant: "error" as const } : {}),
       });
+      return failed.length === 0;
     } catch (error) {
       console.error("Unable to save normalized questions", error);
       toast.show({ title: copy.failed, description: copy.retry, variant: "error" });
+      return false;
     } finally {
       setBusy(false);
-      close();
     }
   };
 
+  async function queueImageRepair(mode: "remap" | "reextract" | "reimport") {
+    if (!queueArtwork || disabled || busy || queuing || !ready) return false;
+    setQueuing(true);
+    try {
+      await queueArtwork(mode);
+      toast.show({ title: mode === "reimport" ? copy.reimportQueued : mode === "remap" ? copy.remapQueued : copy.artworkQueued });
+      return true;
+    } catch (cause) {
+      console.error("Unable to queue PDF image repair", cause);
+      toast.show({ title: mode === "reimport" ? copy.reimportFailed : copy.artworkFailed, variant: "error" });
+      return false;
+    } finally {
+      setQueuing(false);
+    }
+  }
+
   return <>
-    <ui.Button ref={trigger} variant="icon" color="primary" icon={<BrushCleaning size={16} />}
-      aria-label={copy.action} title={copy.action} disabled={disabled || busy || !ready} onClick={() => setConfirmOpen(true)} />
-    {confirmOpen && <ui.DialogFrame presentation="modal" title={copy.confirmTitle}
-      description={copy.confirmDescription.replace("{count}", String(questions.length))}
-      busy={busy} error={null} submitDisabled={disabled || !ready}
-      onClose={close} onSubmit={() => void run()} processingLabel={copy.processing}
-      footer={<>
-        <ui.Button variant="outline" autoFocus disabled={busy} onClick={close}>{copy.cancel}</ui.Button>
-        <ui.Button type="submit" variant="solid" icon={<BrushCleaning size={16} />}
-          loading={busy} disabled={disabled || !ready}>{copy.confirm}</ui.Button>
-      </>}>
-      {null}
-    </ui.DialogFrame>}
+    <ui.ActionMenu compact color="primary" label={copy.fix} triggerIcon={<Wrench size={16} />}
+      disabled={disabled || busy || queuing || !ready}
+      items={[
+        { id: "normalize", label: copy.normalize, icon: BrushCleaning, onSelect: () => setOpen(true) },
+        { id: "remap-images", label: copy.remap, icon: Images, disabled: !queueArtwork,
+          description: queueArtwork ? copy.remapHelp : copy.artworkUnavailable,
+          onSelect: () => void queueImageRepair("remap") },
+        { id: "reextract-images", label: copy.artworkAction, icon: ScanLine, disabled: !queueArtwork,
+          description: queueArtwork ? copy.artworkHelp : copy.artworkUnavailable,
+          onSelect: () => void queueImageRepair("reextract") },
+        { id: "reimport", label: copy.reimport, icon: FileUp, disabled: !queueArtwork,
+          description: queueArtwork ? copy.reimportHelp : copy.artworkUnavailable,
+          onSelect: () => void queueImageRepair("reimport") },
+      ]} />
+    {open && <QuizNormalizationDialog locale={locale} count={questions.length} disabled={disabled || !ready}
+      close={() => setOpen(false)} normalize={run} queueArtwork={queueArtwork ? () => queueImageRepair("reextract") : undefined} />}
   </>;
 }

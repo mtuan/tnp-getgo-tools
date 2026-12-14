@@ -1,3 +1,4 @@
+import { pdfArtworkDisplaySize, scannedPageWidths } from "../../topics/domain/pdf-display-geometry.js";
 import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
@@ -42,7 +43,8 @@ export async function fixStaticQuestionImages(
     await createExtraction(root, pdf, extraction);
     if (cancelled()) throw new Error("AI request cancelled.");
     const documentPath = path.join(extraction, "document.json");
-    const document = JSON.parse(await fs.readFile(documentPath, "utf8")) as { pages: { number: number; elements: SourceElement[] }[] };
+    const document = JSON.parse(await fs.readFile(documentPath, "utf8")) as { pages: { number: number; width?: number; elements: SourceElement[] }[] };
+    const scanWidths = scannedPageWidths(document.pages);
     const pageNumbers = stored.sourceContent?.pages;
     const pages = pageNumbers?.length ? document.pages.filter(page => pageNumbers.includes(page.number)) : document.pages;
     const elements = new Map(pages.flatMap(page => page.elements.map(element => [element.id, element] as const)));
@@ -130,9 +132,9 @@ export async function fixStaticQuestionImages(
       const hash = createHash("sha256").update(bytes).digest("hex");
       if (hash !== element.sha256) throw new Error("Extracted source image failed verification.");
       const size = nativeImage.createFromBuffer(bytes).getSize();
-      const bounds = element.bbox;
-      const displayWidth = bounds ? Math.round((bounds[2] - bounds[0]) * 4 / 3) : size.width;
-      const displayHeight = bounds ? Math.round((bounds[3] - bounds[1]) * 4 / 3) : size.height;
+      const display = pdfArtworkDisplaySize(element.bbox, scanWidths.get(element.page)) ?? size;
+      const displayWidth = display.width;
+      const displayHeight = display.height;
       const registered = await registerSourceAsset(path.join(path.dirname(pdf), "source-extract"), bytes,
         { page: element.page, ...size, displayWidth, displayHeight, sourceElementIds: [element.id] },
         `q${String(route.question).padStart(3, "0")}-${target}`);

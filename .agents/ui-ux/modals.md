@@ -12,3 +12,11 @@
 - Position portaled menus from their trigger and update placement on scroll/resize. Opening a menu must not change form height or scroll range.
 - Avoid arbitrary z-index escalation and nested dialogs. Verify focus order, Escape behavior, overlay interaction, and stacking.
 - Respect reduced motion and verify long translations, window resizing, and small displays.
+
+## Modal copy
+
+- Title: a short verb phrase naming the action, usually the same words as the button that opened it.
+- Description: optional, one sentence of at most about 20 words. Say only what the person needs to decide or what happens that isn't obvious (for example "Fixes are saved and the question goes back to unreviewed"). Leave it out when the title and fields already say it.
+- Never restate the title, list each field, explain how the job works internally, or describe edge cases in the description. Put a rule that matters for one field in that field's hint, and put detailed outcomes in the job report or result toast.
+- Field labels are nouns of two or three words; hints are one short line shown only when they change the choice.
+- Submit labels name the action ("Start job", "Save"), never "OK" or "Submit".

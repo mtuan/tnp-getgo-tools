@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 
-export type PdfImportStage = "extract" | "assemble" | "normalize";
+export type PdfImportStage = "extract" | "assemble" | "assemble-verified-artwork" | "assemble-complete-artwork" | "verify-bilingual" | "enrich-bilingual";
 
 export function pdfImportCheckpoint(root: string, jobId: string) {
   if (!/^[a-z0-9-]+$/i.test(jobId)) throw new Error("Invalid PDF import job ID.");

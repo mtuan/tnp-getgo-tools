@@ -1,0 +1,36 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { missingStaticReviewFields, staticReviewAnswerIssues } from "../src/features/topics/domain/static-review-missing-content";
+
+test("reports each missing prompt or explanation, including on already reviewed questions", () => {
+  assert.deepEqual(missingStaticReviewFields({
+    question_no: 24,
+    reviewStages: { static: true, dynamic: false },
+    text_en: "How many?",
+    text_vn: ["", "  "],
+    explanation: { en: "\n", images: ["asset:figure.png"] },
+  }, ["en", "vi"]), ["explanationEn", "textVi", "explanationVi"]);
+});
+
+test("accepts multiline prompts and checks only the quiz's supported languages", () => {
+  const record = { question_no: 1, text_en: ["", "How many?"], explanation: { en: "Count them." } };
+  assert.deepEqual(missingStaticReviewFields(record, ["en"]), []);
+  assert.deepEqual(missingStaticReviewFields(record, ["vi"]), ["textVi", "explanationVi"]);
+});
+
+test("detects an unset or invalid answer and blank choices", () => {
+  for (const correct of ["", "C"]) {
+    const answer = { type: "text_choice", correct, choices: { A: "20", B: " " } };
+    assert.deepEqual(staticReviewAnswerIssues({ question_no: 10, answer }), {
+      invalidAnswer: true, emptyChoices: ["B"],
+    });
+  }
+});
+
+test("accepts image choices and zero as a numeric answer", () => {
+  const answer = { type: "image_choice", correct: "A", choices: { A: "asset:figure.png", B: "asset:other.png" } };
+  assert.deepEqual(staticReviewAnswerIssues({ question_no: 1, answer }), {
+    invalidAnswer: false, emptyChoices: [],
+  });
+  assert.equal(staticReviewAnswerIssues({ question_no: 2, answer: { type: "input", correct: 0 } }).invalidAnswer, false);
+});

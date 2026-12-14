@@ -1,3 +1,4 @@
+import { describeDiagnosticError, type DiagnosticError } from "../../../shared/domain/diagnostic-error";
 import type {
   DynamicGenerationInput,
   DynamicGenerationWorkerRequest,
@@ -12,6 +13,21 @@ type PendingGeneration = {
   resolve: (generated: GeneratedQuestion) => void;
   reject: (error: Error) => void;
 };
+
+function logPreviewFailure(
+  request: DynamicGenerationWorkerRequest,
+  phase: string,
+  error: Partial<DiagnosticError>,
+) {
+  console.error("[GetGo Tools][Dynamic preview] " + JSON.stringify({
+    requestId: request.id,
+    questionNumber: Number(request.record.question_no) || undefined,
+    path: window.location.pathname,
+    mode: request.original ? "original" : "random",
+    phase,
+    error,
+  }));
+}
 
 class DynamicGenerationWorkerClient {
   private worker: Worker | null = null;
@@ -50,7 +66,12 @@ class DynamicGenerationWorkerClient {
       if (!active) return;
       if (event.data.ok) active.resolve(event.data.generated);
       else {
-        const error = new Error(event.data.error.message);
+        const { error: details, phase } = event.data;
+        // Validation messages may contain expected and generated question text.
+        logPreviewFailure(active.request, phase, phase === "validation"
+          ? { name: details.name, message: "Generated question failed validation." }
+          : details);
+        const error = new Error(details.message, { cause: details.cause });
         error.name = event.data.error.name;
         error.stack = event.data.error.stack;
         active.reject(error);
@@ -61,7 +82,11 @@ class DynamicGenerationWorkerClient {
       if (worker !== this.worker) return;
       const active = this.takeActive();
       this.replaceWorker();
-      active?.reject(new Error(event.message || "Dynamic question worker failed."));
+      const error = new Error(event.message || "Dynamic question worker failed.");
+      if (active) {
+        logPreviewFailure(active.request, "worker error", describeDiagnosticError(error));
+        active.reject(error);
+      }
       this.pump();
     };
     this.worker = worker;
@@ -75,9 +100,13 @@ class DynamicGenerationWorkerClient {
     this.timeout = window.setTimeout(() => {
       const active = this.takeActive();
       this.replaceWorker();
-      active?.reject(new Error(
+      const error = new Error(
         `Question generation exceeded ${GENERATION_TIMEOUT_MS / 1_000} seconds. Check the dynamic code for an infinite loop.`,
-      ));
+      );
+      if (active) {
+        logPreviewFailure(active.request, "timeout", describeDiagnosticError(error));
+        active.reject(error);
+      }
       this.pump();
     }, GENERATION_TIMEOUT_MS);
     worker.postMessage(this.active.request);

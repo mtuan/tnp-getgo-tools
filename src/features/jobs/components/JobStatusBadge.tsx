@@ -14,7 +14,14 @@ export function jobStatusLabel(status: BackgroundJob["status"], locale: AppSetti
   return (locale === "vi" ? vi : en).jobs.statuses[status];
 }
 
-export function JobStatusBadge({ status, locale }: { status: BackgroundJob["status"]; locale: AppSettings["locale"] }) {
+/** Whole-number percentage for a running job, or undefined when its task count is unknown. */
+export function runningJobPercent(job: Pick<BackgroundJob, "status" | "completed" | "total">): number | undefined {
+  if (job.status !== "running" || !(job.total > 0)) return undefined;
+  // Floor and cap at 99 so a running job never claims 100%.
+  return Math.min(99, Math.max(0, Math.floor((job.completed / job.total) * 100)));
+}
+
+export function JobStatusBadge({ status, locale, completed, total }: { status: BackgroundJob["status"]; locale: AppSettings["locale"]; completed?: number; total?: number }) {
   const tone = status === "completed"
     ? "success"
     : status === "failed"
@@ -25,5 +32,6 @@ export function JobStatusBadge({ status, locale }: { status: BackgroundJob["stat
           ? "primary"
           : "neutral";
 
-  return <ui.StatusBadge tone={tone}>{jobStatusLabel(status, locale)}</ui.StatusBadge>;
+  const percent = completed === undefined || total === undefined ? undefined : runningJobPercent({ status, completed, total });
+  return <ui.StatusBadge tone={tone}>{jobStatusLabel(status, locale)}{percent !== undefined && ` ${percent}%`}</ui.StatusBadge>;
 }

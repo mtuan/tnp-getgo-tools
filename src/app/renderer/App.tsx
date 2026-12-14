@@ -45,6 +45,7 @@ import en from "../../shared/localization/en.json";
 import vi from "../../shared/localization/vi.json";
 import { JobsNotificationCenter } from "../../features/jobs/components/JobsNotificationCenter";
 import { InterfaceScaleMenu } from "../../features/settings/components/InterfaceScaleMenu";
+import type { AiCliProviderPreference } from "../../shared/domain/ai-cli-provider";
 import { v2RouteBreadcrumbs } from "./v2-route-breadcrumbs";
 
 const rendererStartedAt = performance.now();
@@ -436,7 +437,25 @@ export function App() {
   useEffect(() => {
     rendererStartupLog("App mounted");
     void window.getgo.getAppearance().then(setAppearance);
+    // With Appearance set to Auto, keep the menu's state in step when the system switches light/dark.
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const onSystemChange = () => void window.getgo.getAppearance().then(setAppearance);
+    media.addEventListener("change", onSystemChange);
+    return () => media.removeEventListener("change", onSystemChange);
   }, []);
+  // The AI provider is one preference shared with Settings and the Jobs page picker; re-read it so the gear menu never shows a stale choice.
+  const syncAiProviderFromSettings = () => {
+    void window.getgo.getSettings().then(next => setSettings(current => ({ ...current, aiCliProvider: next.aiCliProvider }))).catch(() => undefined);
+  };
+  async function changeAiProvider(provider: AiCliProviderPreference) {
+    if (provider === (settings.aiCliProvider ?? "auto")) return;
+    try {
+      const next = await window.getgo.setAiCliProvider(provider);
+      setSettings(current => ({ ...current, aiCliProvider: next.aiCliProvider }));
+    } catch (cause) {
+      toast.show({ title: v2NavigationCopy.aiProviderChangeFailed, description: cause instanceof Error ? cause.message : String(cause), variant: "error" });
+    }
+  }
   useEffect(() => {
     window.getgo.getSettings()
       .then((value) => {
@@ -747,19 +766,30 @@ export function App() {
             ? (settings.locale === "vi" ? vi.v2Dashboard.switchToV1 : en.v2Dashboard.switchToV1)
             : (settings.locale === "vi" ? vi.v2Dashboard.switchToV2 : en.v2Dashboard.switchToV2)}
         </Button>}
-        <div className="route-address">
+        <form className="route-address" onSubmit={(event) => {
+          event.preventDefault();
+          if (!routeDraft.trim()) {
+            setRouteDraft(currentRoute);
+            return;
+          }
+          // Open a typed route from its URL, including query-only changes to
+          // pages that keep their own tab and question selection.
+          goToRoute(routeDraft, { reopen: normalizedRoute(routeDraft) !== currentRoute });
+          const active = document.activeElement;
+          if (active instanceof HTMLInputElement && event.currentTarget.contains(active)) active.blur();
+        }}>
           <input
             className="route-value"
             value={routeDraft}
-            aria-label="Application route"
+            aria-label={settings.locale === "vi" ? "Đường dẫn ứng dụng" : "Application route"}
+            autoCapitalize="none"
+            autoComplete="off"
             spellCheck={false}
             onFocus={(event) => event.currentTarget.select()}
             onChange={(event) => setRouteDraft(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                goToRoute(routeDraft);
-                event.currentTarget.blur();
+              if (event.nativeEvent.isComposing) {
+                if (event.key === "Enter") event.preventDefault();
               } else if (event.key === "Escape") {
                 event.preventDefault();
                 setRouteDraft(currentRoute);
@@ -785,7 +815,7 @@ export function App() {
               {routeCopied ? <Check size={16} /> : <Copy size={16} />}
             </button>
           </div>}
-        </div>
+        </form>
         {isV2Route && <>
           <Button className="route-common-action" variant="icon" icon={routeCopied ? <Check size={17} /> : <Copy size={17} />} aria-label={routeCopied ? "Route copied" : "Copy route"} title={routeCopied ? "Copied" : "Copy route"} onClick={() => void copyCurrentRoute()} />
           <Button className="route-common-action" variant="icon" icon={<RefreshCw size={17} />} aria-label="Refresh route" title="Refresh route" onClick={refreshCurrentRoute} />
@@ -793,9 +823,12 @@ export function App() {
           <InterfaceScaleMenu
             copy={v2NavigationCopy}
             locale={settings.locale}
-            dark={Boolean(appearance?.dark)}
+            appearance={appearance?.source}
+            aiProvider={settings.aiCliProvider ?? "auto"}
+            onOpen={syncAiProviderFromSettings}
             onLocaleChange={locale => void changeLocale(locale)}
             onAppearanceChange={source => void window.getgo.setAppearance(source).then(setAppearance)}
+            onAiProviderChange={provider => void changeAiProvider(provider)}
             onVersionChange={() => goToRoute(versionCounterpartRoute(currentRoute))}
           />
         </>}

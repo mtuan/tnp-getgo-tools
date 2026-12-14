@@ -131,7 +131,7 @@ function setInlineEditableValue(element: HTMLDivElement, value: string, spacedLi
 /** Reads editable text back to Markdown, turning image chips into `![label](reference)`. */
 export function serializeInlineEditable(element: HTMLElement): string {
   let out = "";
-  const walk = (node: Node, root: boolean) => {
+  const walk = (node: Node) => {
     if (node.nodeType === Node.TEXT_NODE) { out += node.nodeValue ?? ""; return; }
     if (!(node instanceof HTMLElement)) return;
     if (node.dataset.markdown !== undefined) { out += node.dataset.markdown; return; }
@@ -140,11 +140,18 @@ export function serializeInlineEditable(element: HTMLElement): string {
       if (!(node.parentElement !== element && node.parentElement?.childNodes.length === 1)) out += "\n";
       return;
     }
-    const block = !root && /^(DIV|P)$/.test(node.tagName);
-    if (block && out && !out.endsWith("\n")) out += "\n";
-    node.childNodes.forEach(child => walk(child, false));
+    let previous: ChildNode | undefined;
+    for (const child of node.childNodes) {
+      // Empty block rows still contribute a boundary. Chromium uses them
+      // for blank lines created with Enter in a contenteditable field.
+      const previousBlock = previous instanceof HTMLElement && /^(DIV|P)$/.test(previous.tagName);
+      const currentBlock = child instanceof HTMLElement && /^(DIV|P)$/.test(child.tagName);
+      if (previousBlock || (previous && currentBlock && !out.endsWith("\n"))) out += "\n";
+      walk(child);
+      previous = child;
+    }
   };
-  walk(element, true);
+  walk(element);
   return out;
 }
 
@@ -201,6 +208,7 @@ function InlineEditableText({ value, label, className = "", spacedLines = false,
   }, [editing]);
   const classes = `question-preview-inline-editable${spacedLines ? " is-spaced-lines" : ""} ${className}`.trim();
   if (hasMath && !editing) return <div
+    key="rendered-math"
     className={classes}
     role="textbox"
     aria-label={label}
@@ -225,6 +233,7 @@ function InlineEditableText({ value, label, className = "", spacedLines = false,
       preserveSelectionOnMouseUp.current = document.activeElement !== event.currentTarget;
     }}
     onFocus={(event) => {
+      setEditing(true);
       if (onCaret && preserveSelectionOnMouseUp.current) return;
       const selection = window.getSelection();
       if (!selection) return;
@@ -244,7 +253,8 @@ function InlineEditableText({ value, label, className = "", spacedLines = false,
       rememberCaret(event.currentTarget);
       preserveSelectionOnMouseUp.current = false;
       const next = event.relatedTarget;
-      if (hasMath && !(next instanceof Node && event.currentTarget.contains(next))) setEditing(false);
+      // Keep the field and its saved Range mounted while an image action can use it.
+      if (!onCaret && !(next instanceof Node && event.currentTarget.contains(next))) setEditing(false);
     }}
     onInput={(event) => {
       rememberCaret(event.currentTarget);
@@ -383,6 +393,7 @@ export function PreviewAsset({
     setRenderedSize(null);
     if (value.startsWith("data:image/")) {
       setSource(value);
+      setSourceRevision((current) => current + 1);
       return () => {
         active = false;
         window.removeEventListener("getgo:quiz-asset-updated", assetUpdated);
@@ -394,7 +405,15 @@ export function PreviewAsset({
     void window.getgo
       .readQuizAsset(manifestPath, value)
       .then((result) => {
-        if (active) setSource(result);
+        if (!active) return;
+        if (!result) {
+          setFailed(true);
+          return;
+        }
+        setSource(result);
+        // A cached asset may resolve to the same URL before React clears the
+        // previous image. Give the new request its own load event.
+        setSourceRevision((current) => current + 1);
       })
       .catch(() => {
         if (active) setFailed(true);
@@ -436,6 +455,7 @@ export function PreviewAsset({
       alt={alt}
       style={imageStyle}
       className={loaded ? "is-loaded" : ""}
+      onError={() => setFailed(true)}
       onLoad={(event) => {
         setRenderedSize({
           width: event.currentTarget.naturalWidth,
@@ -681,7 +701,11 @@ function QuestionPreviewContent({
     const { element, range, language } = caret;
     const label = (imageAssetLabel(reference) || (language === "vi" ? "Hình" : "Figure")).replace(/[\[\]\r\n]/g, " ");
     const node = createInlineImageNode(`![${label}](${reference})`);
+    const line = range.startContainer;
+    const placeholder = line instanceof HTMLElement && line !== element && line.childNodes.length === 1
+      && line.firstChild instanceof HTMLBRElement ? line.firstChild : undefined;
     range.insertNode(node);
+    placeholder?.remove();
     range.setStartAfter(node);
     range.collapse(true);
     // The field's own input handler reads the Markdown back and reports the change.

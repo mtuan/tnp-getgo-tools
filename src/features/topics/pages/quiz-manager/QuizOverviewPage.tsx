@@ -30,7 +30,7 @@ import { QuizAiJobs } from "../../../jobs/components/QuizAiJobs";
 import { adjacentQuestionValue } from "../../../../shared/ui/question-navigation";
 import { V3TopicMoveDialog } from "../../components/V3TopicMoveDialog";
 import { OriginMismatchHeaderSlot, QuizOriginMismatchTab } from "./QuizOriginMismatchTab";
-import { DynamicBulkReviewRevision, QuizDynamicBulkReview } from "./QuizDynamicBulkReview";
+import { DynamicBulkReviewRevision, QuizDynamicBulkReview, reloadDynamicReviewEditors } from "./QuizDynamicBulkReview";
 import { QuizNormalizationScope, QuizNormalizeQuestions } from "./QuizNormalizeQuestions";
 import { QuestionSearchReplace, QuizSearchReplace } from "./QuizSearchReplace";
 
@@ -150,6 +150,9 @@ export function renderQuizOverview(context: QuizOverviewContext) {
   };
   const notify = (title: string, description: string, error?: boolean) =>
     toast.show({ title, description, ...(error ? { variant: "error" } : {}) });
+  const quizReviewRoute = isV3
+    ? `${contestRoute(quiz.contest).replace(/^\/topics/, "/v2/topics/content-v3")}/quizzes/${encodeURIComponent(quiz.id)}`
+    : `/v2/topics/content/${quiz.contest}/quizzes/${quiz.id}`;
   const compareQuestionIndex = Math.min(
     Math.max(Number(requestedCompareQuestionIndex) || 0, 0),
     Math.max(questions.length - 1, 0),
@@ -250,18 +253,33 @@ export function renderQuizOverview(context: QuizOverviewContext) {
             </>
           }
           navigation={(quizTab === "review" || quizTab === "dynamic") && questions.length > 0 ? (
-            <div className="quiz-question-navigation-actions">{isV3 && staticReview && quizTab === "review" && quiz.type === "contest"
+            <div className="quiz-question-navigation-actions">{isV3 && quiz.type === "contest" && (quizTab === "dynamic" || staticReview)
               && <QuizNormalizeQuestions targets={normalizationTargets} locale={locale}
+                reviewTab={quizTab === "dynamic" ? "dynamic" : "static"}
                 questions={questionRecords as ContestQuizQuestionRecord[]} sharedCode={quiz.sharedCode ?? ""}
-                disabled={sourceLoading || Boolean(buttonAction) || !managerApi.saveNormalizedQuestions}
+                disabled={sourceLoading || Boolean(buttonAction) || !managerApi.saveNormalizedQuestions
+                  || (quizTab === "dynamic" && (dynamicReviewBusy || dynamicReviewDirty))}
+                queueArtwork={quiz.hasSourcePdf ? async (artworkMode) => {
+                  const skip = questionRecords.filter(question => normalizationTargets.hasOpenEdits(String(question.question_no)))
+                    .map(question => questionRouteId(question as ContestQuizQuestionRecord));
+                  await window.getgo.startDynamicQuestionAiJob({
+                    operation: artworkMode === "reimport" ? "pdf-reimport" : "pdf-reextract-images", route: quizReviewRoute, manifestPath: quiz.manifestPath,
+                    question: { question_no: "" }, context: { title: quiz.title, skip, locale, artworkMode }, instructions: "",
+                  });
+                } : undefined}
+                listAssets={async () => (await window.getgo.listQuizPickerAssets(quiz.manifestPath)).map(image => image.id)}
                 saveMany={async changes => {
                   const result = await managerApi.saveNormalizedQuestions(quiz.manifestPath, changes);
                   reconcileQuestionRecords(result.saved);
+                  if (quizTab === "dynamic" && result.saved.some((record: ContestQuizQuestionRecord) =>
+                    String(record.question_no) === questions[compareQuestionIndex]?.number))
+                    reloadDynamicReviewEditors();
                   return result;
                 }} />}{isV3 && quiz.type === "contest"
               && <QuizDynamicBulkReview locale={locale}
                 questions={questionRecords as ContestQuizQuestionRecord[]}
                 sharedCode={quiz.sharedCode ?? ""}
+                staticLanguages={quiz.supportedLanguages ?? ["en", "vi"]}
                 disabled={(quizTab === "dynamic" && dynamicReviewBusy) || sourceLoading}
                 dirty={quizTab === "dynamic" && dynamicReviewDirty}
                 dirtyConfirm={compareCopy.dynamicNavigateUnsaved}
@@ -280,10 +298,24 @@ export function renderQuizOverview(context: QuizOverviewContext) {
                   const index = questions.findIndex(question => String(question.number) === String(record.question_no));
                   if (index >= 0) selectReviewQuestion(index);
                 }}
-                notify={notify} />}<QuizAiJobs locale={locale}
+                notify={notify} />}<QuizAiJobs locale={locale} topicId={quiz.contest}
               stage={isV3 ? quizTab === "dynamic" ? "dynamic" : "static" : undefined}
-              route={isV3 ? `${contestRoute(quiz.contest).replace(/^\/topics/, "/v2/topics/content-v3")}/quizzes/${encodeURIComponent(quiz.id)}` : `/v2/topics/content/${quiz.contest}/quizzes/${quiz.id}`} onNavigate={(route) => {
+              route={quizReviewRoute}
+              canRefresh={() => !sourceLoading && !dynamicReviewDirty && !dynamicReviewBusy && !buttonAction
+                && !questionRecords.some(record => normalizationTargets.hasOpenEdits(String(record.question_no)))}
+              onRepairCompleted={async canApply => {
+                const records = await managerApi.loadQuizQuestions(quiz.manifestPath);
+                if (!canApply()) return false;
+                reconcileQuestionRecords(records);
+                if (quizTab === "dynamic") reloadDynamicReviewEditors();
+                return true;
+              }}
+              onNavigate={(route) => {
               const number = new URL(route, "http://getgo.local").searchParams.get("question");
+              if (!number) {
+                onRouteChange(route, { reopen: true });
+                return;
+              }
               const index = questions.findIndex(question => question.number === number);
               if (index >= 0) selectReviewQuestion(index);
             }} /><QuestionNavigator
@@ -454,7 +486,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
                             }),
                         }]
                       : []),
-                    {
+                    ...(!isV3 || quiz.type !== "contest" ? [{
                       id: "mark-all-reviewed",
                       label: quizPublishCopy.markAllReviewed,
                       icon: CheckCheck,
@@ -466,7 +498,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
                           "mark-all-reviewed",
                           markAllQuestionsReviewed,
                         ),
-                    },
+                    }] : []),
                     {
                       id: "reorder",
                       label: "Reorder questions",
@@ -677,8 +709,8 @@ export function renderQuizOverview(context: QuizOverviewContext) {
           ) : (
             <QuizCompareTab
               staticReview={staticReview}
-              locale={locale}
               normalizationTargets={isV3 && staticReview ? normalizationTargets : undefined}
+              locale={locale}
               manifestPath={quiz.manifestPath}
               hasSourcePdf={quiz.hasSourcePdf}
               questions={questionRecords as ContestQuizQuestionRecord[]}
