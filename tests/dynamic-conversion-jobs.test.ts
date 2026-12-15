@@ -56,3 +56,20 @@ test("quizzes converted at once are kept between 1 and 4 and carried into a retr
   assert.equal(parseDynamicConversionRequest({ ...base, quizConcurrency: 0 }).quizConcurrency, 1);
   assert.equal(parseDynamicConversionRequest(base).quizConcurrency, undefined);
 });
+
+test("a retry also reruns finished quizzes that skipped unreviewed questions, without redoing what was handled", async () => {
+  const { dynamicConversionContext, dynamicConversionRetryRequest, hasDynamicConversionRedo } = await import("../src/features/ai/main/dynamic-conversion-jobs.js");
+  const request = parseDynamicConversionRequest({ title: "Ecolier", route: "/x", provider: "auto", quizzes: [
+    { topicId: "ikmc", quizId: "e2012", title: "2012 Euro" }, { topicId: "ikmc", quizId: "e2013", title: "2013" },
+  ] });
+  const job = { id: "j", scope: "convert-dynamic", status: "completed", context: dynamicConversionContext(request) } as never as import("../src/shared/domain/models.js").AiMigrationJob;
+  const tasks = job.context.jobTasks as Array<{ status: string; details: string[] }>;
+  tasks[0].status = "completed"; tasks[0].details = ["1 converted · 0 already dynamic · 1 flagged · 0 failed · 22 not reviewed, skipped", "q1 converted.", "q2 flagged: fixed."];
+  tasks[1].status = "completed"; tasks[1].details = ["3 converted · 0 already dynamic · 0 flagged · 0 failed", "q1 converted."];
+  job.context.convertDone = ["ikmc/e2012/q1", "ikmc/e2012/q2", "ikmc/e2013/q1"];
+  assert.equal(hasDynamicConversionRedo(job), true);
+  const retry = dynamicConversionRetryRequest(job);
+  assert.deepEqual(retry.quizzes.map(quiz => quiz.quizId), ["e2012"]);
+  assert.equal(retry.questions, undefined);
+  assert.deepEqual(retry.skip, ["ikmc/e2012/q1", "ikmc/e2013/q1"]);
+});

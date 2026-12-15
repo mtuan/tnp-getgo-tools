@@ -18,7 +18,6 @@ import { compileDynamicQuestion } from "./dynamic-question-compiler.js"
 import type { DynamicPreviewValidator } from "./dynamic-preview-validation.js"
 import { staticExplanationGenerator } from "./dynamic-static-sync.js"
 import { spotCheckDynamicVariants } from "./dynamic-variant-spot-check.js"
-import { needsPdfSourceReview } from "./pdf-import-tolerance.js"
 import { withQuizWriteLock } from "./quiz-write-lock.js"
 
 export interface DynamicConversionTarget { topicId: string; quizId: string; title: string }
@@ -113,7 +112,7 @@ export function storedDynamicConversionRequest(job: AiMigrationJob): DynamicConv
 
 /**
  * A retry reruns the quizzes the earlier run did not finish, and in finished quizzes only the questions it flagged or
- * failed, so questions it already converted are not generated again.
+ * failed, plus any it skipped as unreviewed. Questions it already converted are never generated again.
  */
 export function dynamicConversionRetryRequest(job: AiMigrationJob): DynamicConversionRequest {
   const request = storedDynamicConversionRequest(job)
@@ -124,22 +123,28 @@ export function dynamicConversionRetryRequest(job: AiMigrationJob): DynamicConve
   // Runs from before convertRedo existed only list them in each quiz task's details.
   const fromDetails = request.quizzes.flatMap(quiz => (tasks.find(task => task.id === dynamicConversionTaskId(quiz))?.details ?? [])
     .flatMap(detail => /^(q\d+) (?:flagged|failed): /.exec(detail)?.[1] ?? []).map(id => `${prefix(quiz)}${id}`))
+  const fullRerun = (quiz: DynamicConversionTarget) => finished(quiz)
+    && skippedUnreviewed(tasks.find(task => task.id === dynamicConversionTaskId(quiz))?.details ?? [])
   const redo = [...new Set([...(Array.isArray(job.context.convertRedo) ? job.context.convertRedo.map(String) : []), ...fromDetails])]
     .filter(key => request.quizzes.some(quiz => finished(quiz) && key.startsWith(prefix(quiz))))
   // Everything this run or an earlier run of it already handled is skipped, except what it flagged or failed. That keeps
   // converted questions that are still waiting for review exactly as they are, also in quizzes the run did not finish.
   const done = Array.isArray(job.context.convertDone) ? job.context.convertDone.map(String) : []
   const skip = [...new Set([...(request.skip ?? []), ...done])].filter(key => !redo.includes(key))
-  const quizzes = request.quizzes.filter(quiz => !finished(quiz) || redo.some(key => key.startsWith(prefix(quiz))))
+  // A quiz that skipped unreviewed questions (they may be reviewed now) runs in full minus the skip list, so its redo
+  // keys are left out of the question list, which would otherwise limit the quiz to them.
+  const listed = redo.filter(key => !request.quizzes.some(quiz => fullRerun(quiz) && key.startsWith(prefix(quiz))))
+  const quizzes = request.quizzes.filter(quiz => !finished(quiz) || fullRerun(quiz) || redo.some(key => key.startsWith(prefix(quiz))))
   return { title: request.title, route: request.route, provider: request.provider, quizzes: quizzes.length ? quizzes : request.quizzes,
     ...(request.quizConcurrency ? { quizConcurrency: request.quizConcurrency } : {}),
-    ...(redo.length ? { questions: redo } : {}), ...(skip.length ? { skip } : {}) }
+    ...(listed.length ? { questions: listed } : {}), ...(skip.length ? { skip } : {}) }
 }
 
 /** True when a finished run left flagged or failed questions that a retry would redo. */
 export function hasDynamicConversionRedo(job: AiMigrationJob) {
   return (Array.isArray(job.context.convertRedo) && job.context.convertRedo.length > 0)
-    || storedAiQuestionTasks(job).some(task => task.details.some(detail => /^q\d+ (?:flagged|failed): /.test(detail)))
+    || storedAiQuestionTasks(job).some(task => task.details.some(detail => /^q\d+ (?:flagged|failed): /.test(detail))
+      || (["completed", "failed"].includes(task.status) && skippedUnreviewed(task.details)))
 }
 
 export function dynamicConversionCounts(job: AiMigrationJob): DynamicConversionCounts {
@@ -157,10 +162,16 @@ function isCompetitionStatic(question: ContentV2Question): question is Competiti
   return Boolean(answer && typeof answer === "object" && !Array.isArray(answer))
 }
 
-/** Only questions whose Static version a person has reviewed are converted. */
+/**
+ * Only questions whose Static version a person has reviewed are converted. A person's review wins over a leftover PDF
+ * import note ("Source transcription needs review"), which stays on a question after it is reviewed.
+ */
 function isReviewedStatic(question: CompetitionQuestionV2) {
-  return (question.reviewStages?.static ?? question.status === "reviewed") && !needsPdfSourceReview(question)
+  return question.reviewStages?.static ?? question.status === "reviewed"
 }
+
+/** A finished quiz whose summary says it skipped unreviewed questions; they may have been reviewed since. */
+const skippedUnreviewed = (details: string[]) => /not reviewed/.test(details[0] ?? "")
 
 type DynamicCode = NonNullable<CompetitionQuestionV2["dynamic"]>
 type SourceCode = Pick<DynamicCode, "paramsGeneratorTs" | "questionGeneratorTs" | "originParamsTs" | "explanationGeneratorTs">
