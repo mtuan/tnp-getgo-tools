@@ -39,15 +39,14 @@ test("every route follows one rule: sidebar section, sidebar page, sub-pages", (
   ]);
   assert.deepEqual(names("/v2/jobs/abc"), ["System", "Jobs"]);
   // Content V3 folders on the Dev and Prod pages follow their content path.
-  assert.deepEqual(v2RouteAncestors("/v2/environments/development/quizzes/IKMC/cadet", labels), [
+  assert.deepEqual(v2RouteAncestors("/v2/environments/development/IKMC/cadet?tab=quizzes", labels), [
     { label: "Firebase" },
-    { label: "Dev", route: "/v2/environments/development" },
-    { label: "Quizzes", route: "/v2/environments/development/quizzes" },
-    { label: "IKMC", route: "/v2/environments/development/quizzes/IKMC" },
+    { label: "Dev", route: "/v2/environments/development?tab=quizzes" },
+    { label: "IKMC", route: "/v2/environments/development/IKMC?tab=quizzes" },
   ]);
-  assert.deepEqual(v2RouteBreadcrumbs("/v2/environments/production/quizzes/IKMC", "Prod", labels).map(item => item.label), ["Firebase", "Prod", "Quizzes", "IKMC"]);
+  assert.deepEqual(v2RouteBreadcrumbs("/v2/environments/production/IKMC?tab=quizzes", "Prod", labels).map(item => item.label), ["Firebase", "Prod", "IKMC"]);
   // A tab is the page itself.
-  assert.deepEqual(v2RouteBreadcrumbs("/v2/environments/production/configurations", "Prod", labels).map(item => item.label), ["Firebase", "Prod"]);
+  assert.deepEqual(v2RouteBreadcrumbs("/v2/environments/production?tab=configurations", "Prod", labels).map(item => item.label), ["Firebase", "Prod"]);
   // Pages kept off the sidebar follow the same shape.
   assert.deepEqual(names("/v2/topics/source-pdfs"), ["Content"]);
   assert.deepEqual(names("/v2/topics/source-pdfs/ikmc/2014"), ["Content", "Source PDFs", "ikmc"]);

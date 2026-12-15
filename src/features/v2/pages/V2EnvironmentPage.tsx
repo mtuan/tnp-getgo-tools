@@ -56,19 +56,22 @@ export function V2EnvironmentPage({ locale, target, route, onNavigate }: {
   const active = jobs.jobs.some((job) => job.kind === "deploy" && job.component === "firebase" && job.target === target && ["queued", "running", "paused"].includes(job.status));
   const backend = state.rules;
   const root = `/v2/environments/${target}`;
-  // /v2/environments/<target>[/quizzes/<content folder path> | /configurations]: each tab has its own route.
-  const [tabSegment, ...folders] = new URL(route, "app://getgo").pathname.slice(root.length).split("/").filter(Boolean).map(decodeURIComponent);
-  const tab: EnvironmentTab = tabSegment === "quizzes" || tabSegment === "configurations" ? tabSegment : "firebase";
+  // /v2/environments/<target>[/<content folder path>]?tab=firebase|quizzes|configurations. A folder path is the
+  // Quizzes tab's folder, so without a tab param it opens that tab.
+  const url = new URL(route, "app://getgo");
+  const folders = url.pathname.slice(root.length).split("/").filter(Boolean).map(decodeURIComponent);
+  const tabParam = url.searchParams.get("tab");
+  const tab: EnvironmentTab = tabParam === "firebase" || tabParam === "quizzes" || tabParam === "configurations" ? tabParam : folders.length ? "quizzes" : "firebase";
   const title = copy.environmentTitle.replace("{environment}", target);
   const tabs = <ui.Tabs<EnvironmentTab> variant="underline" ariaLabel={title} value={tab}
-    onChange={(next) => onNavigate(next === "firebase" ? root : `${root}/${next}`)} items={[
+    onChange={(next) => onNavigate(`${root}?tab=${next}`)} items={[
       { id: "firebase", label: copy.environmentTabFirebase },
       { id: "quizzes", label: copy.environmentTabQuizzes },
       { id: "configurations", label: copy.environmentTabConfigurations },
     ]} />;
   if (tab === "quizzes") return <section className="v2-job-page">
     {error && <ui.ErrorFrame message={error} />}
-    <ContentV3DeployPanel locale={locale} target={target} jobs={jobs} folderPath={folders.join("/")} rootRoute={`${root}/quizzes`}
+    <ContentV3DeployPanel locale={locale} target={target} jobs={jobs} folderPath={folders.join("/")} rootRoute={root}
       onNavigate={onNavigate} title={title} tabs={tabs} />
   </section>;
   if (tab === "configurations") return <section className="v2-job-page">

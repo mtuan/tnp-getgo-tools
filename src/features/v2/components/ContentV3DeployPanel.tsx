@@ -22,7 +22,7 @@ const activeStatuses = ["queued", "running", "paused"];
  */
 export function ContentV3DeployPanel({ locale, target, jobs, folderPath, rootRoute, onNavigate, title, tabs }: {
   locale: AppSettings["locale"]; target: ContentV3DeployTarget; jobs: BackgroundJobsSnapshot;
-  /** Content path of the folder shown ("" for the top), as the Quizzes page names it. */
+  /** Content path of the folder shown ("" for the top), as the Quizzes page names it; folders open at <rootRoute>/<path>?tab=quizzes. */
   folderPath: string;
   rootRoute: string;
   onNavigate(route: string): void;
@@ -118,35 +118,32 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, rootRou
     ? copy.contentV3SignedInAs.replace("{project}", state.projectId).replace("{email}", state.signedInAs)
     : copy.contentV3NotSignedIn.replace("{project}", state.projectId);
   const checked = state.verifiedAt ? copy.contentV3VerifiedAt.replace("{time}", relativeTime(state.verifiedAt, locale)) : copy.contentV3NeverVerified;
-  const panel = <ui.Panel className="content-v3-deploy" title={copy.contentV3Title}
-    description={folderPath || copy.contentV3Description.replace("{project}", state.projectId)}
-    meta={<ui.ControlGroup>
-      {!state.signedInAs && <ui.Button icon={<LogIn />} onClick={signIn}>{copy.contentV3SignIn}</ui.Button>}
-      <ui.Button icon={<RefreshCw />} loading={verifying} onClick={() => auth.requireEnvironmentAuth(authTarget, verify)}>{copy.verifyFirebase}</ui.Button>
-      <ui.Button variant="solid" color="primary" icon={<Rocket />} loading={starting === "all" || Boolean(deployJob)} disabled={busy || pending === 0}
-        onClick={() => deploy("all", folder ? { kind: "folder", folderId: folder.id } : { kind: "all-changes" }, pending)}>
-        {(folder ? copy.deployFolderChanges : copy.deployAllChanges).replace("{count}", String(pending))}
-      </ui.Button>
-    </ui.ControlGroup>}>
-    <ui.PanelBody className="content-v3-deploy-summary"><span>{account}</span><span>{checked}</span></ui.PanelBody>
+  const header = <ui.PageHeader title={folderPath ? folder?.title ?? folderPath.split("/").at(-1) : title} actions={<ui.ControlGroup>
+    {!state.signedInAs && <ui.Button icon={<LogIn />} onClick={signIn}>{copy.contentV3SignIn}</ui.Button>}
+    <ui.Button icon={<RefreshCw />} loading={verifying} onClick={() => auth.requireEnvironmentAuth(authTarget, verify)}>{copy.verifyFirebase}</ui.Button>
+    <ui.Button variant="solid" color="primary" icon={<Rocket />} loading={starting === "all" || Boolean(deployJob)} disabled={busy || pending === 0}
+      onClick={() => deploy("all", folder ? { kind: "folder", folderId: folder.id } : { kind: "all-changes" }, pending)}>
+      {(folder ? copy.deployFolderChanges : copy.deployAllChanges).replace("{count}", String(pending))}
+    </ui.Button>
+  </ui.ControlGroup>} />;
+  // The folder table is the page: header actions above, tabs, one status line, then the Quizzes page's own table.
+  // Inside a folder the header names the folder; the route map gives its parents (Firebase › Dev › …).
+  return <>
+    {header}
+    {tabs}
+    <div className="content-v3-deploy-summary"><span>{account}</span><span>{checked}</span></div>
     {error && <ui.ErrorFrame message={error} />}
     {state.verifyError && <ui.ErrorFrame message={copy.contentV3VerifyFailed.replace("{error}", state.verifyError)} />}
     {!folderPath && state.problems.length > 0 && <ui.ErrorFrame message={`${copy.contentV3Problems}: ${state.problems.join(" · ")}`} />}
-    {remoteOnly.length > 0 && <ui.PanelBody className="content-v3-deploy-summary">
+    {remoteOnly.length > 0 && <div className="content-v3-deploy-summary">
       <span>{copy.contentV3RemoteOnlySummary.replace("{count}", String(remoteOnly.length))}</span>
       <ui.Button icon={<Trash2 />} loading={starting === "remote-only"} disabled={busy} onClick={() => deploy("remote-only", {
         kind: "items",
         folderIds: remoteOnly.filter((item) => item.kind === "folder").map((item) => item.id),
         quizIds: remoteOnly.filter((item) => item.kind === "quiz").map((item) => item.id),
       }, remoteOnly.length)}>{copy.removeFromFirebase}</ui.Button>
-    </ui.PanelBody>}
+    </div>}
     <V3FolderContentsTable locale={locale} snapshot={content} currentPath={folderPath} rootRoute={rootRoute}
-      onRouteChange={onNavigate} extraColumns={columns} />
-  </ui.Panel>;
-  // Inside a folder the page header names the folder; the route map gives its parents (Firebase › Dev › Quizzes › …).
-  return <>
-    <ui.PageHeader title={folderPath ? folder?.title ?? folderPath.split("/").at(-1) : title} />
-    {tabs}
-    {panel}
+      onRouteChange={(next) => onNavigate(`${next}?tab=quizzes`)} extraColumns={columns} />
   </>;
 }

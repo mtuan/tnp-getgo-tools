@@ -39,7 +39,9 @@ Read these instructions when changing pages, components, layouts, styling, respo
 - The trail is built from the route by `v2RouteAncestors` (`src/app/renderer/v2-route-breadcrumbs.ts`), the single route-to-crumb map. The section crumb is plain text (sections have no page). The sidebar page is a link once you are below it, and the current page (last crumb) is plain text. Parent crumbs with a page always render as links in the accent color (hover: darker shade and underline); never style a clickable crumb like plain text.
 - The top bar has one route header. It shows the route's trail the moment you navigate; a crumb whose name must load first (a quiz name) is a skeleton until the page hands over its own header with the real title and actions.
 - The header's small label (eyebrow) is always the route's sidebar section on v2 routes; a page's own `eyebrow` is ignored there.
-- Tabs always go in the page body, right below the header, never in the route/breadcrumb header (no `ui.Tabs` in `PageHeader`'s `navigation` or `actions`).
+- Tabs always go in the page body, right below the header, never in the route/breadcrumb header (no `ui.Tabs` in `PageHeader`'s `navigation` or `actions`). The selected tab is the `?tab=` query param (e.g. `/v2/environments/development?tab=quizzes`), never a path segment.
+- A page's actions (deploy, verify, sign in, add) go in its `PageHeader` `actions`, in the route header.
+- Never wrap a page's only content in a single `ui.Panel`: put the table or list directly in the page. Use panels only to separate several sections.
 - Pages must not pass their own ancestors in `breadcrumbs`. When adding a route or nesting a page, extend `v2RouteAncestors` and its test instead. Only the Quizzes (V3) and V2 topic pages add crumbs below their page, because those labels come from loaded content, and they follow the same shape.
 
 ## Navigation and Back
