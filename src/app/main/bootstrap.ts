@@ -605,6 +605,7 @@ app.whenReady().then(async () => {
     targetEnvironment: async () => (await firebaseAuth!.publishingTarget()).environment,
     firebaseAuth,
     releases: fullReleaseJobs,
+    toolsRoot: app.getAppPath(),
   });
   registerBillingOrdersIpc(ipcMain, firebaseAuth);
   registerMemberManagementIpc(ipcMain, firebaseAuth);

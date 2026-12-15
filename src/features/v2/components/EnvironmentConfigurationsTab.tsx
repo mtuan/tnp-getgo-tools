@@ -1,0 +1,70 @@
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { BadgePercent, ExternalLink, Package, ShieldCheck, UploadCloud } from "lucide-react";
+import type { AppSettings, ConfigDeployItemId, ConfigDeployStateSnapshot } from "../../../shared/domain/models";
+import { relativeTime } from "../../../shared/domain/relative-time";
+import * as ui from "../../../shared/ui";
+import { useToast } from "../../../shared/ui/Toast";
+import en from "../../../shared/localization/en.json";
+import vi from "../../../shared/localization/vi.json";
+import { useAuth } from "../../authentication/components/AuthContext";
+import { V2ActionList, V2ActionRow } from "./V2ActionList";
+
+/**
+ * The Configurations tab of the Firebase Dev and Prod pages: each configuration Tools keeps locally, its status
+ * against what this environment last received (deploy state in git), and a sync action.
+ */
+export function EnvironmentConfigurationsTab({ locale, target, onNavigate }: {
+  locale: AppSettings["locale"]; target: "development" | "production"; onNavigate(route: string): void;
+}) {
+  const copy = (locale === "vi" ? vi : en).v2Workflow;
+  const auth = useAuth();
+  const toast = useToast();
+  const [state, setState] = useState<ConfigDeployStateSnapshot | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState<ConfigDeployItemId | null>(null);
+  const load = useCallback(() => window.getgo.getConfigDeployState().then(setState, (cause) => setError(cause instanceof Error ? cause.message : String(cause))), []);
+  useEffect(() => { void load(); }, [load, target]);
+  if (!state) return error ? <ui.ErrorFrame message={error} /> : <ui.PageLoading label={copy.configLoading} />;
+  const sync = (id: ConfigDeployItemId, title: string) => {
+    if (target === "production" && !window.confirm(copy.configProductionConfirm.replace("{name}", title))) return;
+    auth.requireAuth(() => void (async () => {
+      setSyncing(id); setError(null);
+      try {
+        const result = id === "paymentPackages" ? await window.getgo.syncPaymentPackages() : await window.getgo.syncPaymentEvents();
+        toast.show({ title: copy.configSynced.replace("{name}", title).replace("{count}", String(result.count)), description: result.stateNote });
+        await load();
+      } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
+      finally { setSyncing(null); }
+    })());
+  };
+  const meta: Record<ConfigDeployItemId, { icon: ReactNode; title: string; description: string; route: string }> = {
+    paymentPackages: { icon: <Package />, title: copy.configPaymentPackages, description: copy.configPaymentPackagesDescription, route: "/payments" },
+    paymentEvents: { icon: <BadgePercent />, title: copy.configSaleEvents, description: copy.configSaleEventsDescription, route: "/payments?tab=events" },
+  };
+  return <>
+    {error && <ui.ErrorFrame message={error} />}
+    <V2ActionList>
+      {state.items.map((item) => {
+        const { icon, title, description, route } = meta[item.id];
+        const status = !item.deployed ? "new" : item.deployed.hash === item.localHash ? "in-sync" : "changed";
+        return <V2ActionRow key={item.id} icon={icon} title={title} description={description}
+          tone={status === "in-sync" ? "success" : "warning"} active={syncing === item.id}
+          details={[
+            { label: copy.status, value: <ui.StatusBadge tone={status === "in-sync" ? "success" : status === "changed" ? "warning" : "info"}>
+              {status === "in-sync" ? copy.contentV3StatusInSync : status === "changed" ? copy.contentV3StatusChanged : copy.contentV3StatusNew}</ui.StatusBadge> },
+            { label: copy.configItems, value: item.count },
+            { label: copy.configLastSync, value: item.deployed
+              ? copy.configLastSyncValue.replace("{time}", relativeTime(item.deployed.deployedAt, locale)).replace("{computer}", item.deployed.deployedFrom)
+              : copy.configNeverSynced },
+          ]}
+          actions={<ui.ControlGroup>
+            <ui.Button icon={<ExternalLink />} onClick={() => onNavigate(route)}>{copy.configEdit}</ui.Button>
+            <ui.Button variant="solid" color="primary" icon={<UploadCloud />} loading={syncing === item.id} disabled={syncing !== null}
+              onClick={() => sync(item.id, title)}>{copy.configSync}</ui.Button>
+          </ui.ControlGroup>} />;
+      })}
+      <V2ActionRow icon={<ShieldCheck />} title={copy.configAccessPolicy} description={copy.configAccessPolicyDescription} tone="neutral"
+        actions={<ui.Button icon={<ExternalLink />} onClick={() => onNavigate("/access")}>{copy.configEdit}</ui.Button>} />
+    </V2ActionList>
+  </>;
+}

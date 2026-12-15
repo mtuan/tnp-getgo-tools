@@ -866,6 +866,13 @@ export interface MarketplaceSyncJobItem {
   topicId: string;
   quizId?: string;
 }
+export type ConfigDeployItemId = "paymentPackages" | "paymentEvents";
+export interface ConfigDeployEntry { hash: string; count: number; deployedAt: string; deployedFrom: string }
+export interface ConfigDeployStateSnapshot {
+  environment: AppSettings["environment"];
+  items: Array<{ id: ConfigDeployItemId; count: number; localHash: string; deployed: ConfigDeployEntry | null }>;
+}
+
 export interface PaymentPackage {
   id: string; platform: "web" | "ios" | "android"; storeProductId?: string; storeBasePlanId?: string; serviceCode?: string; name: { en: string; vi: string }; type: "free" | "monthly" | "annual" | "one-time";
   targetEnvironments: Array<AppSettings["environment"]>;
@@ -1112,7 +1119,7 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   publishMarketplaceTopic(topicId: string, state: import("../../features/topics/domain/content-v2.js").MarketplaceTopicState): Promise<MarketplaceTopicPublishResult>; syncContentV2Marketplace(items: MarketplaceSyncJobItem[]): Promise<BackgroundJobsSnapshot>;
   listPaymentPackages(): Promise<PaymentPackage[]>;
   savePaymentPackages(items: PaymentPackage[]): Promise<PaymentPackage[]>;
-  syncPaymentPackages(): Promise<{ count: number; syncedAt: string }>;
+  syncPaymentPackages(): Promise<{ count: number; syncedAt: string; stateNote?: string }>;
   getVietQrRuntimeStatus(): Promise<VietQrRuntimeStatus>;
   configureVietQrRuntime(input: VietQrConfigurationInput): Promise<VietQrRuntimeStatus>;
   disableVietQrRuntime(): Promise<VietQrRuntimeStatus>;
@@ -1120,7 +1127,9 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   saveGetGoAccessPolicy(policy: GetGoAccessPolicy): Promise<GetGoAccessPolicy>;
   listPaymentEvents(): Promise<PaymentEvent[]>;
   savePaymentEvents(items: PaymentEvent[]): Promise<PaymentEvent[]>;
-  syncPaymentEvents(): Promise<{ count: number; syncedAt: string; nativeOffers: { apple: number; google: number; skipped: string[] } }>;
+  syncPaymentEvents(): Promise<{ count: number; syncedAt: string; nativeOffers: { apple: number; google: number; skipped: string[] }; stateNote?: string }>;
+  /** Payment packages and sale events for the signed-in environment against what it last received (deploy state in git). */
+  getConfigDeployState(): Promise<ConfigDeployStateSnapshot>;
   listBillingOrders(query: BillingOrderQuery): Promise<BillingOrderPage>;
   loadBillingOrderDetail(orderId: string): Promise<BillingOrderDetail>;
   listPaymentReviews(cursor?: string, limit?: number): Promise<PaymentReviewPage>;

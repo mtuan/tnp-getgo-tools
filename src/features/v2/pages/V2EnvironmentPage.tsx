@@ -7,6 +7,9 @@ import vi from "../../../shared/localization/vi.json";
 import { useAuth } from "../../authentication/components/AuthContext";
 import { V2ActionList, V2ActionRow } from "../components/V2ActionList";
 import { ContentV3DeployPanel } from "../components/ContentV3DeployPanel";
+import { EnvironmentConfigurationsTab } from "../components/EnvironmentConfigurationsTab";
+
+type EnvironmentTab = "firebase" | "quizzes" | "configurations";
 
 /** One Firebase project (Dev or Prod): its backend (rules, indexes, Functions) and its Content V3. */
 export function V2EnvironmentPage({ locale, target, route, onNavigate }: {
@@ -53,12 +56,27 @@ export function V2EnvironmentPage({ locale, target, route, onNavigate }: {
   const active = jobs.jobs.some((job) => job.kind === "deploy" && job.component === "firebase" && job.target === target && ["queued", "running", "paused"].includes(job.status));
   const backend = state.rules;
   const root = `/v2/environments/${target}`;
-  const folderPath = new URL(route, "app://getgo").pathname.slice(root.length).split("/").filter(Boolean).map(decodeURIComponent).join("/");
-  const content = <ContentV3DeployPanel locale={locale} target={target} jobs={jobs} folderPath={folderPath} rootRoute={root} onNavigate={onNavigate} />;
-  // Inside a content folder the page is about that folder only; the backend belongs to the environment's top.
-  if (folderPath) return <section className="v2-job-page">{error && <ui.ErrorFrame message={error} />}{content}</section>;
+  // /v2/environments/<target>[/quizzes/<content folder path> | /configurations]: each tab has its own route.
+  const [tabSegment, ...folders] = new URL(route, "app://getgo").pathname.slice(root.length).split("/").filter(Boolean).map(decodeURIComponent);
+  const tab: EnvironmentTab = tabSegment === "quizzes" || tabSegment === "configurations" ? tabSegment : "firebase";
+  const title = copy.environmentTitle.replace("{environment}", target);
+  const tabs = <ui.Tabs<EnvironmentTab> variant="underline" ariaLabel={title} value={tab}
+    onChange={(next) => onNavigate(next === "firebase" ? root : `${root}/${next}`)} items={[
+      { id: "firebase", label: copy.environmentTabFirebase },
+      { id: "quizzes", label: copy.environmentTabQuizzes },
+      { id: "configurations", label: copy.environmentTabConfigurations },
+    ]} />;
+  if (tab === "quizzes") return <section className="v2-job-page">
+    {error && <ui.ErrorFrame message={error} />}
+    <ContentV3DeployPanel locale={locale} target={target} jobs={jobs} folderPath={folders.join("/")} rootRoute={`${root}/quizzes`}
+      onNavigate={onNavigate} title={title} headerNavigation={tabs} />
+  </section>;
+  if (tab === "configurations") return <section className="v2-job-page">
+    <ui.PageHeader title={title} navigation={tabs} />
+    <EnvironmentConfigurationsTab locale={locale} target={target} onNavigate={onNavigate} />
+  </section>;
   return <section className="v2-job-page">
-    <ui.PageHeader title={copy.environmentTitle.replace("{environment}", target)} />
+    <ui.PageHeader title={title} navigation={tabs} />
     {error && <ui.ErrorFrame message={error} />}
     <V2ActionList><V2ActionRow icon={<CloudCog />} title={copy.firebaseJob} description={copy.firebaseJobDescription} details={[
       { label: copy.status, value: backend.status },
@@ -68,6 +86,5 @@ export function V2EnvironmentPage({ locale, target, route, onNavigate }: {
       <ui.Button icon={<ExternalLink />} onClick={() => void window.getgo.openExternal(state.firebaseConsoleUrl)}>{copy.openConsole}</ui.Button>
       <ui.Button variant="solid" color="primary" icon={<Rocket />} loading={busy || active} onClick={deploy}>{copy.deploy}</ui.Button>
     </ui.ControlGroup>} /></V2ActionList>
-    {content}
   </section>;
 }

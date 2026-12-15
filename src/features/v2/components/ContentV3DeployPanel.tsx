@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { LogIn, RefreshCw, Rocket, Trash2, UploadCloud } from "lucide-react";
 import type { AppSettings, BackgroundJobsSnapshot, RepositoryViewData } from "../../../shared/domain/models";
 import type { ContentV3DeployScope, ContentV3DeployState, ContentV3DeployTarget, ContentV3ItemStatus } from "../../content-v3-deploy/domain/content-v3-deploy";
@@ -20,12 +20,15 @@ const activeStatuses = ["queued", "running", "paused"];
  * Firebase status column (rolled up from everything below a folder) and a deploy action added to it. Status
  * comes from the deploy state in git; Verify reads Firebase's deploy hashes.
  */
-export function ContentV3DeployPanel({ locale, target, jobs, folderPath, rootRoute, onNavigate }: {
+export function ContentV3DeployPanel({ locale, target, jobs, folderPath, rootRoute, onNavigate, title, headerNavigation }: {
   locale: AppSettings["locale"]; target: ContentV3DeployTarget; jobs: BackgroundJobsSnapshot;
   /** Content path of the folder shown ("" for the top), as the Quizzes page names it. */
   folderPath: string;
   rootRoute: string;
   onNavigate(route: string): void;
+  /** The page's title and tabs: the header names the folder inside one, and keeps the tabs everywhere. */
+  title: string;
+  headerNavigation: ReactNode;
 }) {
   const copy = (locale === "vi" ? vi : en).v2Workflow;
   const auth = useAuth();
@@ -53,7 +56,7 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, rootRou
     }, (cause) => { if (active) fail(cause); });
     return () => { active = false; };
   }, [target]);
-  const deployJob = jobs.jobs.find((job) => job.kind === "publish" && job.target === target && job.route === `/v2/environments/${target}` && activeStatuses.includes(job.status));
+  const deployJob = jobs.jobs.find((job) => job.kind === "publish" && job.target === target && job.route?.startsWith(`/v2/environments/${target}`) && activeStatuses.includes(job.status));
   const [watchedJob, setWatchedJob] = useState<string | null>(null);
   // Refresh status when the deploy this page started finishes.
   useEffect(() => {
@@ -63,7 +66,10 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, rootRou
     void window.getgo.getContentV3DeployState(target).then(setState, () => undefined);
   }, [deployJob, target, watchedJob]);
   const deployed = useMemo(() => state ? deployRowsByPath(deployTree(state)) : new Map<string, DeployTreeRow>(), [state]);
-  if (!state || !content) return error ? <ui.ErrorFrame message={error} /> : <ui.PageLoading label={copy.contentV3Loading} />;
+  if (!state || !content) return <>
+    <ui.PageHeader title={folderPath ? folderPath.split("/").at(-1) : title} navigation={headerNavigation} />
+    {error ? <ui.ErrorFrame message={error} /> : <ui.PageLoading label={copy.contentV3Loading} />}
+  </>;
 
   const deployRow = (row: V3FolderRow) => deployed.get(`${row.kind === "quiz" ? "quiz" : "folder"}:${row.path}`);
   const folder = folderPath ? deployed.get(`folder:${folderPath}`) : undefined;
@@ -136,9 +142,9 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, rootRou
     <V3FolderContentsTable locale={locale} snapshot={content} currentPath={folderPath} rootRoute={rootRoute}
       onRouteChange={onNavigate} extraColumns={columns} />
   </ui.Panel>;
-  // Inside a folder the page header names the folder; the route map gives its parents (Firebase › Dev › …).
-  return folderPath ? <>
-    <ui.PageHeader title={folder?.title ?? folderPath.split("/").at(-1)} />
+  // Inside a folder the page header names the folder; the route map gives its parents (Firebase › Dev › Quizzes › …).
+  return <>
+    <ui.PageHeader title={folderPath ? folder?.title ?? folderPath.split("/").at(-1) : title} navigation={headerNavigation} />
     {panel}
-  </> : panel;
+  </>;
 }

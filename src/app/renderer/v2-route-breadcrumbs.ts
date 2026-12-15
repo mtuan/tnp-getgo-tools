@@ -58,7 +58,14 @@ export function v2RouteAncestors(route: string, labels: V2RouteLabels): V2RouteB
     return [...section, { label: labels.topics, route: "/v2/topics/content" }];
   if (under(pathname, "/v2/jobs")) return page("/v2/jobs", labels.jobs);
   const environment = environmentRoot(pathname);
-  if (environment) return page(environment, environment.endsWith("production") ? labels.prod : labels.dev, segments(pathname, environment).slice(0, -1));
+  if (environment) {
+    // Tabs (Firebase, Quizzes, Configurations) are the page itself; Quizzes folders go below the Quizzes tab.
+    const [tab, ...folders] = segments(pathname, environment);
+    if (tab !== "quizzes" || !folders.length) return section;
+    const quizzesRoot = `${environment}/quizzes`;
+    return [...section, { label: environment.endsWith("production") ? labels.prod : labels.dev, route: environment },
+      { label: labels.quizzes, route: quizzesRoot }, ...folderCrumbs(quizzesRoot, folders.slice(0, -1))];
+  }
   return section;
 }
 
@@ -76,6 +83,7 @@ export function v2RouteBreadcrumbs(route: string, currentLabel: string, labels: 
   if (under(pathname, sitesRoot) && segments(pathname, sitesRoot).length) return [...ancestors, { label: segments(pathname, sitesRoot)[0] }];
   if (under(pathname, sourcesRoot) && segments(pathname, sourcesRoot).length) return [...ancestors, { label: segments(pathname, sourcesRoot).at(-1)! }];
   const environment = environmentRoot(pathname);
-  if (environment && segments(pathname, environment).length) return [...ancestors, { label: segments(pathname, environment).at(-1)! }];
+  if (environment && segments(pathname, environment)[0] === "quizzes" && segments(pathname, environment).length > 1)
+    return [...ancestors, { label: segments(pathname, environment).at(-1)! }];
   return [...ancestors, { label: currentLabel }];
 }

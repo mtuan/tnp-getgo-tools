@@ -138,7 +138,7 @@ export class ContentV3DeployService {
     const job = await this.dependencies.jobs.start({
       name: `Deploy Content V3 to ${environment}`,
       description: `${plan.writeQuizzes.length} quizzes, ${plan.writeFolders.length} folders, ${plan.removeQuizzes.length + plan.removeFolders.length} removals on ${projectId}.`,
-      route: `/v2/environments/${target}`,
+      route: `/v2/environments/${target}/quizzes`,
       target,
     }, (control) => runContentV3Deploy({
       client, projectId, target, environment, catalog, known, plan, control,

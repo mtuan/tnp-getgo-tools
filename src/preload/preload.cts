@@ -98,6 +98,7 @@ const api: DesktopApi = {
   listPaymentEvents: () => ipcRenderer.invoke("payment-events:list"),
   savePaymentEvents: (items) => ipcRenderer.invoke("payment-events:save", items),
   syncPaymentEvents: () => ipcRenderer.invoke("payment-events:sync"),
+  getConfigDeployState: () => ipcRenderer.invoke("config-deploy:state"),
   listBillingOrders: (query) => ipcRenderer.invoke("billing-orders:list", query),
   loadBillingOrderDetail: (orderId) => ipcRenderer.invoke("billing-orders:detail", orderId),
   listPaymentReviews: (cursor, limit) => ipcRenderer.invoke("payment-reviews:list", { cursor, limit }),

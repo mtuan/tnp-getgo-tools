@@ -12,6 +12,7 @@ import type { FirebaseAuthService } from "../../authentication/main/firebase-aut
 import type { FullReleaseJobManager } from "../../deployment/main/full-release-jobs.js";
 import { paymentEventsForEnvironment, paymentPackagesForEnvironment } from "../domain/payment-environment.js";
 import { syncNativeStoreOffers } from "./native-store-offers.js";
+import { ConfigDeployState, configHash } from "./config-deploy-state.js";
 
 const filePath = (root: string) => path.join(root, "content-v2", "payment-packages.json");
 const eventsFilePath = (root: string) => path.join(root, "content-v2", "payment-events.json");
@@ -35,16 +36,43 @@ async function save(root: string, value: unknown) {
   await fs.writeFile(filePath(root), `${JSON.stringify(packages, null, 2)}\n`, "utf8");
   return packages;
 }
-export function registerPaymentPackagesIpc(ipcMain: IpcMain, dependencies: { repositoryRoot(): Promise<string>; publishing: FirestorePublishingService; accessPolicy: GetGoAccessPolicyService; targetEnvironment(): Promise<AppSettings["environment"]>; firebaseAuth: FirebaseAuthService; releases: FullReleaseJobManager }) {
+/** What a sync publishes to one environment: that environment's packages, and its events with native sale targets added. */
+function targetedPackages(packages: PaymentPackage[], environment: AppSettings["environment"]) {
+  return paymentPackagesForEnvironment(publishablePaymentPackagesSchema.parse(packages), environment);
+}
+function targetedEvents(events: PaymentEvent[], packages: PaymentPackage[], environment: AppSettings["environment"]) {
+  const expanded = expandNativeSaleTargets(events.filter(item => item.targetEnvironments.includes(environment)),
+    packages.filter(item => item.targetEnvironments.includes(environment)));
+  return { expanded, published: paymentEventsForEnvironment(publishablePaymentEventsSchema.parse(expanded), environment) };
+}
+
+export function registerPaymentPackagesIpc(ipcMain: IpcMain, dependencies: { repositoryRoot(): Promise<string>; publishing: FirestorePublishingService; accessPolicy: GetGoAccessPolicyService; targetEnvironment(): Promise<AppSettings["environment"]>; firebaseAuth: FirebaseAuthService; releases: FullReleaseJobManager; toolsRoot: string }) {
+  const deployState = new ConfigDeployState(dependencies.toolsRoot);
   ipcMain.handle("payment-packages:list", async () => load(await dependencies.repositoryRoot()));
   ipcMain.handle("payment-packages:save", async (_event, value: unknown) => save(await dependencies.repositoryRoot(), value));
   ipcMain.handle("payment-packages:sync", async () => {
     const packages = await load(await dependencies.repositoryRoot());
     await assertRepositoryContentSafe(await dependencies.repositoryRoot(), "Payment packages", packages);
     const environment = await dependencies.targetEnvironment();
-    const targeted = paymentPackagesForEnvironment(publishablePaymentPackagesSchema.parse(packages), environment);
+    const targeted = targetedPackages(packages, environment);
     await dependencies.publishing.publishPaymentPackages(targeted);
-    return { count: targeted.length, syncedAt: new Date().toISOString() };
+    const stateNote = await deployState.record(environment, "paymentPackages", configHash(targeted), targeted.length);
+    return { count: targeted.length, syncedAt: new Date().toISOString(), ...(stateNote ? { stateNote } : {}) };
+  });
+  // Local configurations against what the signed-in environment last received, from the deploy state in git.
+  ipcMain.handle("config-deploy:state", async () => {
+    const root = await dependencies.repositoryRoot();
+    const environment = await dependencies.targetEnvironment();
+    const [packages, events, deployed] = await Promise.all([load(root), loadEvents(root), deployState.read(environment)]);
+    const localPackages = targetedPackages(packages, environment);
+    const localEvents = targetedEvents(events, packages, environment).published;
+    return {
+      environment,
+      items: [
+        { id: "paymentPackages" as const, count: localPackages.length, localHash: configHash(localPackages), deployed: deployed.paymentPackages ?? null },
+        { id: "paymentEvents" as const, count: localEvents.length, localHash: configHash(localEvents), deployed: deployed.paymentEvents ?? null },
+      ],
+    };
   });
   const runtimeStatus = async (): Promise<VietQrRuntimeStatus> => {
     const { response } = await dependencies.firebaseAuth.firestoreRequest("/getgo-config/payment-runtime");
@@ -118,13 +146,13 @@ export function registerPaymentPackagesIpc(ipcMain: IpcMain, dependencies: { rep
     await assertRepositoryContentSafe(root, "Payment events", events);
     const environment = await dependencies.targetEnvironment();
     const allPackages = await load(root);
-    const targetedPackages = allPackages.filter(item => item.targetEnvironments.includes(environment));
-    const expanded = expandNativeSaleTargets(events.filter(item => item.targetEnvironments.includes(environment)), targetedPackages);
-    const targeted = paymentEventsForEnvironment(publishablePaymentEventsSchema.parse(expanded), environment);
+    const environmentPackages = allPackages.filter(item => item.targetEnvironments.includes(environment));
+    const { expanded, published: targeted } = targetedEvents(events, allPackages, environment);
     await dependencies.publishing.publishPaymentEvents(targeted as Array<Record<string, unknown>>);
     const nativeOffers = environment === "production"
-      ? await syncNativeStoreOffers(expanded, targetedPackages)
+      ? await syncNativeStoreOffers(expanded, environmentPackages)
       : { apple: 0, google: 0, skipped: [] };
-    return { count: targeted.length, syncedAt: new Date().toISOString(), nativeOffers };
+    const stateNote = await deployState.record(environment, "paymentEvents", configHash(targeted), targeted.length);
+    return { count: targeted.length, syncedAt: new Date().toISOString(), nativeOffers, ...(stateNote ? { stateNote } : {}) };
   });
 }
