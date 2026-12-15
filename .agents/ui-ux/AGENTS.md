@@ -28,12 +28,18 @@ Read these instructions when changing pages, components, layouts, styling, respo
 - Keep layout stable while content loads or changes state.
 - Respect `prefers-reduced-motion` and avoid transformed ancestors around fixed or portaled overlays.
 
+## Buttons
+
+- A button that is loading or processing is always disabled: it cannot be clicked again and it looks disabled (dimmed), with the spinner in place of its icon. The shared `ui.Button` does this for any `loading` button, so pages only pass `loading`; never style a busy button as active.
+
 ## Page headers and breadcrumbs
 
 - Every page renders one shared `ui.PageHeader`. Its `title` is the page itself: the entity's name on a detail page, the current folder on a folder page.
-- In the v2 shell the breadcrumb trail is built from the route by `v2RouteAncestors` (`src/app/renderer/v2-route-breadcrumbs.ts`), which follows the sidebar hierarchy: `GetGo Tools › <group> › <section> › … › <title>`. Parent crumbs with a page are clickable and always render as links in the accent color (hover: darker shade and underline); sidebar groups without a page (Web, Firebase) and the current page (last crumb) are plain text in the heading color. Never style a clickable crumb like plain text.
-- The header's small section label (eyebrow) defaults to the route's sidebar group (Topics, Web, Firebase), and "Application" for top-level pages. Pass `eyebrow` only for a deliberate sub-section label.
-- Pages must not pass their own ancestors in `breadcrumbs`. When adding a route or nesting a page, extend `v2RouteAncestors` and its test instead. Only topic content pages (V2/V3 quiz manager) add crumbs below "Topics", because those labels come from loaded content.
+- One rule for every v2 page, following the sidebar: `GetGo Tools › <sidebar section> › <sidebar page> › <sub-pages> › <title>`. Examples: `GetGo Tools › Content › Quizzes`, `GetGo Tools › Content › Source sites › kangaroo-pakistan`, `GetGo Tools › Development › Web`, `GetGo Tools › System › Jobs › <job>`. Pages kept off the sidebar (Source PDFs, Access, V2 topics) sit in the section they belong to the same way.
+- The trail is built from the route by `v2RouteAncestors` (`src/app/renderer/v2-route-breadcrumbs.ts`), the single route-to-crumb map. The section crumb is plain text (sections have no page). The sidebar page is a link once you are below it, and the current page (last crumb) is plain text. Parent crumbs with a page always render as links in the accent color (hover: darker shade and underline); never style a clickable crumb like plain text.
+- The top bar has one route header. It shows the route's trail the moment you navigate; a crumb whose name must load first (a quiz name) is a skeleton until the page hands over its own header with the real title and actions.
+- The header's small label (eyebrow) is always the route's sidebar section on v2 routes; a page's own `eyebrow` is ignored there.
+- Pages must not pass their own ancestors in `breadcrumbs`. When adding a route or nesting a page, extend `v2RouteAncestors` and its test instead. Only the Quizzes (V3) and V2 topic pages add crumbs below their page, because those labels come from loaded content, and they follow the same shape.
 
 ## Navigation and Back
 

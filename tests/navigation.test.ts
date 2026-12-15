@@ -535,8 +535,8 @@ test("v2 platform pages use flat action lists without nested panels", () => {
   assert.doesNotMatch(local, /SummaryStrip|PanelBody/);
   assert.doesNotMatch(environment, /SummaryStrip|PanelBody className="v2-deploy-panel"/);
   assert.doesNotMatch(native, /v2-native-grid|PanelBody/);
-  // Native pages lead with local testing, then Dev, then Production; the Web page leads with local readiness.
-  assert.match(native, /step=\{1\} featured[\s\S]*step=\{2\}[\s\S]*step=\{3\}/);
+  // Native pages lead with local testing, then a compact publish list; the Web page leads with local readiness.
+  assert.match(native, /copy\.stageLocal[\s\S]*copy\.publishTitle[\s\S]*v2-compact-list/);
   assert.match(page, /copy\.stageLocal[\s\S]*copy\.deployWebTitle/);
   assert.match(styles, /\.v2-action-row \+ \.v2-action-row\s*\{[^}]*border-top/s);
   assert.match(styles, /\.v2-action-row\s*\{[^}]*align-items:\s*start;[^}]*padding:\s*16px 18px/s);

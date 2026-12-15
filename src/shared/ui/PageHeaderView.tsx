@@ -1,0 +1,27 @@
+import type { ReactNode } from "react"
+import { Breadcrumbs, type BreadcrumbItem } from "./Breadcrumbs"
+
+export interface PageHeaderProps {
+  eyebrow?: ReactNode
+  title: ReactNode
+  breadcrumbs?: BreadcrumbItem[]
+  leading?: ReactNode
+  titleAction?: ReactNode
+  navigation?: ReactNode
+  actions?: ReactNode
+  className?: string
+}
+
+/** The page header markup, used in place by PageHeader and in the shell's top bar by the route header. */
+export function PageHeaderView({ eyebrow, title, breadcrumbs, leading, titleAction, navigation, actions, className = "" }: PageHeaderProps) {
+  return <header className={`ui-page-header ${className}`.trim()}>
+    <div className="ui-page-header-main">
+      {leading}
+      <div className="ui-page-header-copy">
+        {eyebrow && <span className="ui-page-header-eyebrow">{eyebrow}</span>}
+        <div className="ui-page-header-title">{breadcrumbs?.length ? <><Breadcrumbs items={[...breadcrumbs, { label: title }]} /><h1 className="visually-hidden">{title}</h1></> : <h1>{title}</h1>}{titleAction}</div>
+      </div>
+    </div>
+    {(navigation || actions) && <div className="ui-page-header-controls">{actions && <div className="ui-page-header-actions">{actions}</div>}{navigation && <div className="ui-page-header-navigation">{navigation}</div>}</div>}
+  </header>
+}

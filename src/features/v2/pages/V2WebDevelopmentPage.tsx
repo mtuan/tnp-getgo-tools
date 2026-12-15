@@ -106,6 +106,13 @@ export function V2WebDevelopmentPage({ locale }: { locale: AppSettings["locale"]
   const backendReady = backend.status === "up-to-date" || onlySkippedChanged;
   const preparing = runtimeBusy === "start" || runtime.status === "starting" || backendDeploying;
   const ready = online && backendReady;
+  // Deployed sites open in the localhost device preview (it frames them); without localhost, open the site itself.
+  const sitePreviewUrl = (webUrl: string) => {
+    if (!online) return webUrl;
+    const preview = new URL("/__preview", runtime.url);
+    preview.searchParams.set("target", new URL(webUrl).origin);
+    return preview.href;
+  };
   // One click makes the local environment ready: start localhost and deploy the Dev backend if either is missing.
   const prepare = () => {
     if (!online && !runtimeBusy) void controlRuntime("start");
@@ -158,7 +165,7 @@ export function V2WebDevelopmentPage({ locale }: { locale: AppSettings["locale"]
           title={production ? copy.productionTarget : copy.devTarget}
           description={stateLabel(snapshot.web)}
           actions={<ui.ControlGroup>
-            <ui.Button icon={<ExternalLink />} disabled={!snapshot.webUrl} onClick={() => void window.getgo.openExternal(snapshot.webUrl)}>{copy.openSite}</ui.Button>
+            <ui.Button icon={<ExternalLink />} disabled={!snapshot.webUrl} title={online ? undefined : copy.previewNeedsLocal} onClick={() => void window.getgo.openExternal(sitePreviewUrl(snapshot.webUrl))}>{copy.openSite}</ui.Button>
             <ui.Button icon={<Rocket />} loading={busy} disabled={anyDeploying} onClick={() => startDeploy("web", target)}>{copy.deploy}</ui.Button>
           </ui.ControlGroup>} />;
       })}

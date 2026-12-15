@@ -244,6 +244,19 @@ function guardRestore(before) {
  * Recursively hash all files under a directory.
  * Returns a hex SHA-256 string, or null if the path doesn't exist.
  */
+function applyTargetRuntimeConfig() {
+  const dist = join(root, 'dist')
+  const environment = target === 'getgo-dev' ? 'development' : target === 'getgo-staging' ? 'staging' : 'production'
+  const source = join(dist, 'release-configs', `${environment}.js`)
+  if (!existsSync(source)) fail(`Missing ${relative(root, source)}. Rebuild the Web artifact.`)
+  const runtimeSource = readFileSync(source, 'utf8')
+  if (!runtimeSource.includes(`"projectId":"${firebaseProject}"`))
+    fail(`Runtime configuration for ${environment} does not target ${firebaseProject}.`)
+  const files = readdirSync(dist).filter(name => /^runtime-config(-[\w-]+)?\.js$/.test(name))
+  for (const name of files) writeFileSync(join(dist, name), runtimeSource)
+  console.log(`\n  🔧 Runtime config set to ${environment} (${firebaseProject}) in ${files.join(', ')}`)
+}
+
 function hashDir(dirPath) {
   if (!existsSync(dirPath)) return null
   const h = createHash('sha256')
@@ -1135,6 +1148,10 @@ if (shouldBuildHosting) {
 } else if (!firebaseOnly && !skipHosting && !firebaseOnlyScope && !deployOnly) {
   console.log('\n  ⏭️  Web build inputs unchanged; reusing the existing dist artifact.')
 }
+// The shared artifact is built once with the production runtime config. Each
+// target must serve its own config, or the app refuses to boot on that host
+// ("Runtime configuration for getgo is not allowed on tnp-getgo-dev.web.app").
+if (!firebaseOnly && !skipHosting && !firebaseOnlyScope) applyTargetRuntimeConfig()
 releaseProgress(3, 'Web artifact ready')
 
 // ── Deploy ────────────────────────────────────────────────────────────────────

@@ -675,7 +675,7 @@ export function App() {
   const sourcePdfsCopy = settings.locale === "vi" ? vi.sourcePdfs : en.sourcePdfs;
   const sourceSitesCopy = settings.locale === "vi" ? vi.sourceSites : en.sourceSites;
   const v2RouteLabels = useMemo(() => ({
-    development: v2NavigationCopy.developmentSection, content: v2NavigationCopy.contentSection, firebase: v2NavigationCopy.firebase, topics: v2NavigationCopy.topics, quizzes: v2NavigationCopy.contentV3,
+    development: v2NavigationCopy.developmentSection, content: v2NavigationCopy.contentSection, firebase: v2NavigationCopy.firebase, system: v2NavigationCopy.systemSection, topics: v2NavigationCopy.topics, quizzes: v2NavigationCopy.contentV3,
     sourcePdfs: sourcePdfsCopy.title, sourceSites: sourceSitesCopy.title, jobs: v2NavigationCopy.jobs,
   }), [sourcePdfsCopy.title, sourceSitesCopy.title, v2NavigationCopy]);
   const v2RouteTitle = view === "v2-web" ? v2NavigationCopy.web
@@ -690,6 +690,15 @@ export function App() {
               : v2NavigationCopy.dashboard;
   const v2HeaderItems = v2RouteBreadcrumbs(currentRoute, v2RouteTitle, v2RouteLabels)
     .filter((item, index, items) => index === 0 || item.label !== items[index - 1].label);
+  // The route header shows this trail from the moment the route changes. A crumb whose name the page still has
+  // to load (a quiz name) is a skeleton until the page hands over its own header.
+  const v2Crumbs = v2HeaderItems.map((item, index, items) => ({
+    label: item.loading
+      ? <i className="v2-app-breadcrumb-skeleton" role="status" aria-label={settings.locale === "vi" ? "Đang tải" : "Loading"} />
+      : item.label,
+    onClick: item.route && index !== items.length - 1 ? () => goToRoute(item.route!) : undefined,
+  }));
+  const v2RouteHeader = { fullTrail: true, breadcrumbs: v2Crumbs.slice(0, -1), title: v2Crumbs.at(-1)?.label ?? v2RouteTitle };
   const v2Ancestors = useMemo(() => v2RouteAncestors(currentRoute, v2RouteLabels)
     .map(item => ({ label: item.label, onClick: item.route ? () => goToRoute(item.route!) : undefined })),
   [currentRoute, goToRoute, v2RouteLabels]);
@@ -783,6 +792,7 @@ export function App() {
       defaultEyebrow={v2Ancestors[0]?.label ?? (settings.locale === "vi" ? "Ứng dụng" : "Application")}
       onRootClick={() => goToRoute("/v2")}
       ancestors={v2Ancestors}
+      routeHeader={v2RouteHeader}
     >
     <div
       className={`app-shell ${isV2Route ? "v2-app-shell" : ""} ${sidebarCollapsed ? "sidebar-collapsed" : ""}`.trim()}
@@ -918,18 +928,7 @@ export function App() {
         >
           {isV2Route ? <>
             <div className="v2-route-header-slot" ref={setRouteHeaderTarget} />
-            <div className="v2-app-location">
-            <span className="v2-app-location-label">{v2Ancestors[0]?.label ?? (settings.locale === "vi" ? "Ứng dụng" : "Application")}</span>
-            <div className="v2-app-breadcrumbs" role="navigation" aria-label={settings.locale === "vi" ? "Đường dẫn ứng dụng" : "Application breadcrumb"}>
-              <button type="button" onClick={() => goToRoute("/v2")}>GetGo Tools</button>
-              {v2HeaderItems.map((item, index, items) => <span className="v2-app-breadcrumb-item" key={`${item.label}-${index}`}>
-                <span aria-hidden="true">›</span>
-                {item.route && index !== items.length - 1
-                  ? <button type="button" onClick={() => goToRoute(item.route!)}>{item.label}</button>
-                  : <strong aria-current={index === items.length - 1 ? "page" : undefined}>{item.label}</strong>}
-              </span>)}
-            </div>
-          </div></> : <div className="topbar-leading">
+          </> : <div className="topbar-leading">
               {canNavigateBack && (
                 <Button
                   className="ui-page-header-folder topbar-back"

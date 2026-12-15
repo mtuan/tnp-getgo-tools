@@ -6,12 +6,15 @@ import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
 import { useAuth } from "../../authentication/components/AuthContext";
 import { V2ActionList, V2ActionRow } from "../components/V2ActionList";
-import { V2WorkflowStage } from "../components/V2WorkflowStage";
 
 type NativeTarget = "development" | "production";
 type NativeTask = `${DeploymentOperation}:${NativeTarget}`;
+const activeStatuses = ["queued", "running", "paused"];
 
-/** iOS or Android development in workflow order: local testing first, then a Dev store build, then Production. */
+/**
+ * iOS or Android development, laid out like the Web page. Local testing (simulator, connected device) is the
+ * everyday job and comes first; publishing to the stores is a compact secondary section.
+ */
 export function V2NativePage({ locale, platform }: {
   locale: AppSettings["locale"];
   platform: "ios" | "android";
@@ -36,11 +39,9 @@ export function V2NativePage({ locale, platform }: {
     const timer = window.setInterval(() => void load(), 1000);
     return () => window.clearInterval(timer);
   }, [load]);
-  const storeDestination = (target: NativeTarget) => ios
-    ? copy.testFlight
-    : target === "production" ? copy.playProduction : copy.internalTesting;
+  const store = (target: NativeTarget) => ios ? copy.storeTestFlight : target === "production" ? copy.storePlay : copy.storeInternalTesting;
   const run = (operation: DeploymentOperation, target: NativeTarget) => {
-    if (operation === "deploy" && !window.confirm(copy.storeDeployConfirm.replace("{destination}", `${storeDestination(target)} (${target === "production" ? copy.productionStoreBuild : copy.devStoreBuild})`))) return;
+    if (operation === "deploy" && !window.confirm(copy.storeDeployConfirm.replace("{destination}", `${store(target)} (${target === "production" ? copy.productionStoreBuild : copy.devStoreBuild})`))) return;
     const execute = async () => {
       setBusy(`${operation}:${target}`); setError(null);
       try { setJobs(await window.getgo.startDeployment(operation, component, target, "web")); }
@@ -57,56 +58,56 @@ export function V2NativePage({ locale, platform }: {
     finally { setBusy(null); }
   };
   if (!jobs) return error ? <ui.ErrorFrame message={error} /> : <ui.PageLoading label={copy.loadingNative} />;
-  const active = jobs.jobs.find((job) => (job.component === "mobile-ios" || job.component === "mobile-android") && ["queued", "running", "paused"].includes(job.status));
-  const activeOnPage = active?.component === component ? active : undefined;
-  const isActive = (operation: DeploymentOperation, target: NativeTarget) => activeOnPage?.operation === operation && activeOnPage.target === target;
-  const progress = (operation: DeploymentOperation, target: NativeTarget) => {
-    if (!isActive(operation, target)) return null;
-    return <div className="v2-native-progress" role="status">
-      <span>{activeOnPage!.progressLabel ?? copy.running}</span>
-      <progress max={Math.max(activeOnPage!.total, 1)} value={activeOnPage!.completed} />
-      <small>{activeOnPage!.completed}/{activeOnPage!.total}</small>
-    </div>;
+
+  // iOS and Android builds share signing, Gradle and Xcode state, so while any native job runs, no other can start.
+  const active = jobs.jobs.find((job) => (job.component === "mobile-ios" || job.component === "mobile-android") && activeStatuses.includes(job.status));
+  const locked = Boolean(active) || busy !== null;
+  const latest = (operation: DeploymentOperation, target: NativeTarget) => jobs.jobs
+    .filter((job) => job.component === component && job.operation === operation && job.target === target)
+    .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""))[0];
+  const running = (operation: DeploymentOperation, target: NativeTarget) => busy === `${operation}:${target}`
+    || (active?.component === component && active.operation === operation && active.target === target);
+
+  /** One task row: shows progress while it runs, the error if its last run failed, otherwise the description. */
+  const taskRow = ({ operation, target, icon, title, description, label, solid, tone = "primary" }: {
+    operation: DeploymentOperation; target: NativeTarget; icon: ReactNode; title: string; description: string;
+    label: string; solid: boolean; tone?: "primary" | "warning";
+  }) => {
+    const job = latest(operation, target);
+    const isRunning = running(operation, target);
+    const failed = !isRunning && job?.status === "failed" ? job : undefined;
+    return <V2ActionRow key={`${operation}:${target}`} icon={icon} tone={tone} active={isRunning} title={title}
+      description={failed
+        ? <span className="v2-inline-error">{operation === "deploy" ? copy.deployFailed : copy.runFailed}: {failed.error ?? failed.progressLabel}</span>
+        : description}
+      extra={isRunning && job && activeStatuses.includes(job.status) ? <div className="v2-native-progress" role="status">
+        <span>{job.progressLabel ?? copy.running}</span>
+        <progress max={Math.max(job.total, 1)} value={job.completed} />
+        <small>{job.completed}/{job.total}</small>
+      </div> : undefined}
+      actions={<ui.Button variant={solid ? "solid" : undefined} color={solid ? "primary" : undefined} icon={icon}
+        loading={isRunning} disabled={locked} onClick={() => run(operation, target)}>{label}</ui.Button>} />;
   };
-  const taskButton = (operation: DeploymentOperation, target: NativeTarget, icon: ReactNode, label: string, solid = true) => <ui.Button
-    variant={solid ? "solid" : undefined}
-    color={solid ? "primary" : undefined}
-    icon={icon}
-    loading={busy === `${operation}:${target}` || isActive(operation, target)}
-    disabled={Boolean(active) || busy !== null}
-    onClick={() => run(operation, target)}
-  >{label}</ui.Button>;
-  const uploadLabel = (target: NativeTarget) => ios ? copy.uploadTestFlight : target === "production" ? copy.uploadPlayProduction : copy.uploadInternalTesting;
-  const storeRow = (target: NativeTarget) => <V2ActionRow
-    icon={target === "production" ? <Rocket /> : <UploadCloud />}
-    tone={target === "production" ? "warning" : "primary"}
-    title={`${storeDestination(target)} · ${target === "production" ? copy.productionStoreBuild : copy.devStoreBuild}`}
-    description={target === "production"
-      ? (ios ? copy.testFlightProductionNote : copy.playProductionNote)
-      : (ios ? copy.testFlightDevNote : copy.internalTestingDevNote)}
-    active={isActive("deploy", target)}
-    extra={progress("deploy", target)}
-    actions={taskButton("deploy", target, <UploadCloud />, uploadLabel(target))} />;
 
   return <section className="v2-job-page v2-platform-page">
     <ui.PageHeader title={ios ? "iOS" : "Android"} actions={<ui.Button icon={<ExternalLink />} loading={busy === "open"} disabled={Boolean(active)} onClick={() => void openProject()}>{copy.openNativeProject}</ui.Button>} />
-    <p className="v2-platform-intro">{ios ? copy.devIosDescription : copy.devAndroidDescription}</p>
     {error && <ui.ErrorFrame message={error} />}
-    {active && !activeOnPage && <div className="v2-active-job" role="status">{copy.otherNativeRunning}</div>}
-    <V2WorkflowStage step={1} featured title={copy.stageLocal} description={copy.stageLocalNativeDescription}>
-      <V2ActionList>
-        <V2ActionRow icon={<Play />} title={copy.simulator} description={ios ? copy.iosSimulatorDescription : copy.androidSimulatorDescription} details={[{ label: copy.status, value: copy.fastLocalTest }]} active={isActive("run", "development")} extra={progress("run", "development")} actions={taskButton("run", "development", <Play />, copy.runSimulator)} />
-        <V2ActionRow icon={<Cable />} title={copy.connectedDevice} description={copy.connectedDeviceDescription} details={[{ label: copy.status, value: copy.realDeviceTest }]} active={isActive("run-device", "development")} extra={progress("run-device", "development")} actions={taskButton("run-device", "development", <Cable />, copy.runDevice)} />
-      </V2ActionList>
-    </V2WorkflowStage>
-    <V2WorkflowStage step={2} title={copy.stageDev} description={ios ? copy.stageDevIosDescription : copy.stageDevAndroidDescription}>
-      <V2ActionList>{storeRow("development")}</V2ActionList>
-    </V2WorkflowStage>
-    <V2WorkflowStage step={3} tone="warning" title={copy.stageProduction} description={ios ? copy.stageProductionIosDescription : copy.stageProductionAndroidDescription}>
-      <V2ActionList>
-        <V2ActionRow icon={<Cable />} title={copy.productionDevice} description={copy.productionDeviceDescription} active={isActive("run-device", "production")} extra={progress("run-device", "production")} actions={taskButton("run-device", "production", <Cable />, copy.runProductionDevice, false)} />
-        {storeRow("production")}
-      </V2ActionList>
-    </V2WorkflowStage>
+    {active && active.component !== component && <div className="v2-active-job" role="status">{copy.otherNativeRunning}</div>}
+    <h2 className="v2-section-title">{copy.stageLocal}</h2>
+    <V2ActionList>
+      {taskRow({ operation: "run", target: "development", icon: <Play />, title: copy.simulator,
+        description: ios ? copy.iosSimulatorDescription : copy.androidSimulatorDescription, label: copy.runSimulator, solid: true })}
+      {taskRow({ operation: "run-device", target: "development", icon: <Cable />, title: copy.connectedDevice,
+        description: copy.connectedDeviceDescription, label: copy.runDevice, solid: true })}
+    </V2ActionList>
+    <h2 className="v2-section-title">{copy.publishTitle}</h2>
+    <V2ActionList className="v2-compact-list">
+      {taskRow({ operation: "deploy", target: "development", icon: <UploadCloud />, title: `${store("development")} · ${copy.devTarget}`,
+        description: ios ? copy.testFlightDevNote : copy.internalTestingDevNote, label: copy.upload, solid: false })}
+      {taskRow({ operation: "run-device", target: "production", icon: <Cable />, title: copy.productionDevice,
+        description: copy.productionDeviceDescription, label: copy.runDevice, solid: false, tone: "warning" })}
+      {taskRow({ operation: "deploy", target: "production", icon: <Rocket />, title: `${store("production")} · ${copy.productionTarget}`,
+        description: ios ? copy.testFlightProductionNote : copy.playProductionNote, label: copy.upload, solid: false, tone: "warning" })}
+    </V2ActionList>
   </section>;
 }
