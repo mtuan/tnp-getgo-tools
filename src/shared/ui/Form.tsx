@@ -8,9 +8,10 @@ import { SegmentedControl } from "./SegmentedControl"
 import { Toggle } from "./Toggle"
 import { Button } from "./Button"
 import { Input } from "./Input"
+import { IconBadgeSelect } from "./IconBadgeSelect"
 import { QuizCodeEditor } from "../../features/quiz-editor/components/QuizCodeEditor"
 import { encodeFourLetterIcon, FourLetterIcon, fourLetterIconColors, fourLetterIconThemeGrades, fourLetterIconThemes, parseFourLetterIcon, type FourLetterIconTheme } from "./FourLetterIcon"
-import { isTextContentIconText } from "../domain/content-icon"
+import { isTextContentIconText, normalizeTextContentIconFlag, normalizeTextContentIconRegion } from "../domain/content-icon"
 import { FormValidationContext } from "./form-validation-context"
 import { AssetListField } from "./AssetListField"
 import { FormImageControl } from "./FormImageControl"
@@ -126,6 +127,9 @@ function IconControl({ field, value, disabled, onChange }: { field: Extract<Form
   const [search, setSearch] = useState("")
   const [textCode, setTextCode] = useState("")
   const [textTheme, setTextTheme] = useState<FourLetterIconTheme>("violet")
+  const [textFlag, setTextFlag] = useState("")
+  const [textRegion, setTextRegion] = useState("")
+  const textBadges = { flag: textFlag, region: textRegion }
   const [popoverPosition, setPopoverPosition] = useState({ left: 8, width: 420, top: 0, bottom: 0, openUp: false })
   const inputRef = useRef<HTMLInputElement>(null)
   const pickerRef = useRef<HTMLDivElement>(null)
@@ -150,13 +154,14 @@ function IconControl({ field, value, disabled, onChange }: { field: Extract<Form
       ? category.items.filter(([symbol, keywords]) => symbol.includes(normalizedSearch) || keywords.includes(normalizedSearch) || category.name.toLocaleLowerCase().includes(normalizedSearch))
       : category.items.slice(0, 16),
   })).filter(category => category.items.length)
-  useEffect(() => {
+  // Layout effect: place the popover before the first paint, so it never shows at its default spot first.
+  useLayoutEffect(() => {
     if (!open) return
     const place = () => {
       const rect = pickerRef.current?.getBoundingClientRect()
       if (!rect) return
       const width = Math.min(420, window.innerWidth - 16)
-      const preferredHeight = open === "symbol" ? 440 : 290
+      const preferredHeight = open === "symbol" ? 440 : 360
       const openUp = window.innerHeight - rect.bottom < preferredHeight && rect.top > window.innerHeight - rect.bottom
       setPopoverPosition({
         left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)),
@@ -169,10 +174,12 @@ function IconControl({ field, value, disabled, onChange }: { field: Extract<Form
     place()
     const close = () => { setOpen(null); setSearch("") }
     const pointerDown = (event: PointerEvent) => {
-      if (!pickerRef.current?.contains(event.target as Node) && !popoverRef.current?.contains(event.target as Node)) close()
+      // The flag/region dropdown renders its list outside the popover; it still belongs to it.
+      const insideBadgeMenu = event.target instanceof Element && Boolean(event.target.closest(".icon-badge-menu"))
+      if (!insideBadgeMenu && !pickerRef.current?.contains(event.target as Node) && !popoverRef.current?.contains(event.target as Node)) close()
     }
     const keyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close()
+      if (event.key === "Escape" && !event.defaultPrevented) close()
     }
     document.addEventListener("pointerdown", pointerDown)
     window.addEventListener("keydown", keyDown)
@@ -191,12 +198,12 @@ function IconControl({ field, value, disabled, onChange }: { field: Extract<Form
     onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false) }}
     onDrop={event => { event.preventDefault(); setDragging(false); if (!disabled) load(event.dataTransfer.files?.[0]) }}>
     <div className="schema-icon-value">
-      <span className="schema-icon-preview">{isImage && previewSource ? <img src={previewSource} alt="" /> : textIcon ? <FourLetterIcon code={textIcon.code} theme={textIcon.theme} /> : source && !isImage ? source : <ImagePlus />}</span>
-      <span>{textIcon ? `Text icon · ${textIcon.code}` : source ? isImage ? source.startsWith("asset:") ? source.slice(6) : "Selected image" : source : "Select an image, symbol, or text icon"}</span>
+      <span className="schema-icon-preview">{isImage && previewSource ? <img src={previewSource} alt="" /> : textIcon ? <FourLetterIcon code={textIcon.code} theme={textIcon.theme} flag={textIcon.flag} region={textIcon.region} /> : source && !isImage ? source : <ImagePlus />}</span>
+      <span>{textIcon ? `Text icon · ${[textIcon.code, textIcon.flag, textIcon.region].filter(Boolean).join(" · ")}` : source ? isImage ? source.startsWith("asset:") ? source.slice(6) : "Selected image" : source : "Select an image, symbol, or text icon"}</span>
     </div>
     <Button variant="icon" color="primary" icon={<FolderOpen />} title="Browse icon image" aria-label="Browse icon image" disabled={disabled} onClick={event => { event.stopPropagation(); inputRef.current?.click() }} />
     <Button variant="icon" color="neutral" icon={<SmilePlus />} title="Choose Unicode symbol" aria-label="Choose Unicode symbol" disabled={disabled} onClick={event => { event.stopPropagation(); setOpen(current => current === "symbol" ? null : "symbol") }} />
-    <Button variant="icon" color="neutral" icon={<Type />} title="Use text icon" aria-label="Use text icon" disabled={disabled} onClick={event => { event.stopPropagation(); setTextCode(textIcon?.code ?? ""); setTextTheme(textIcon?.theme ?? "violet"); setOpen(current => current === "text" ? null : "text") }} />
+    <Button variant="icon" color="neutral" icon={<Type />} title="Use text icon" aria-label="Use text icon" disabled={disabled} onClick={event => { event.stopPropagation(); setTextCode(textIcon?.code ?? ""); setTextTheme(textIcon?.theme ?? "violet"); setTextFlag(textIcon?.flag ?? ""); setTextRegion(textIcon?.region ?? ""); setOpen(current => current === "text" ? null : "text") }} />
     {(source || textIcon) && <Button variant="icon" color="danger" icon={<X />} title="Remove icon" aria-label="Remove icon" disabled={disabled} onClick={() => onChange("")} />}
     <input ref={inputRef} type="file" accept={field.accept ?? "image/png,image/jpeg,image/webp,image/svg+xml"} hidden onChange={event => { load(event.target.files?.[0]); event.currentTarget.value = "" }} />
     {open === "symbol" && createPortal(<div ref={popoverRef} className="schema-icon-popover schema-icon-popover-portal" style={{ left: popoverPosition.left, width: popoverPosition.width, top: popoverPosition.openUp ? "auto" : popoverPosition.top, bottom: popoverPosition.openUp ? popoverPosition.bottom : "auto" }} role="dialog" aria-label="Choose icon symbol">
@@ -209,11 +216,12 @@ function IconControl({ field, value, disabled, onChange }: { field: Extract<Form
     {open === "text" && createPortal(<div ref={popoverRef} className="schema-icon-popover schema-icon-popover-portal schema-icon-text-popover" style={{ left: popoverPosition.left, width: popoverPosition.width, top: popoverPosition.openUp ? "auto" : popoverPosition.top, bottom: popoverPosition.openUp ? popoverPosition.bottom : "auto" }} role="dialog" aria-label="Create text icon">
       <div className="schema-icon-popover-header"><div><strong>Text icon</strong><Button variant="icon" icon={<X />} aria-label="Close text icon editor" title="Close" onClick={() => setOpen(null)} /></div></div>
       <div className="schema-icon-text-editor">
-        <FourLetterIcon code={textCode || "ABCDEF"} theme={textTheme} label="Text icon preview" className="schema-icon-text-preview" />
-        <Input className="schema-icon-code-input" autoFocus aria-label="Icon text" placeholder="SEA-MO" value={textCode} onChange={event => { const cleaned = Array.from(event.target.value.toLocaleUpperCase().replace(/[\p{Z}\p{C}]/gu, "")).slice(0, 13).join(""); setTextCode(cleaned) }} onKeyDown={event => { if (event.key === "Enter" && isTextContentIconText(textCode)) { event.preventDefault(); onChange(encodeFourLetterIcon(textCode, textTheme)); setOpen(null) } }} />
+        <FourLetterIcon code={textCode || "ABCDEF"} theme={textTheme} flag={normalizeTextContentIconFlag(textFlag)} region={normalizeTextContentIconRegion(textRegion)} label="Text icon preview" className="schema-icon-text-preview" />
+        <Input className="schema-icon-code-input" autoFocus aria-label="Icon text" placeholder="SEA-MO" value={textCode} onChange={event => { const cleaned = Array.from(event.target.value.toLocaleUpperCase().replace(/[\p{Z}\p{C}]/gu, "")).slice(0, 13).join(""); setTextCode(cleaned) }} onKeyDown={event => { if (event.key === "Enter" && isTextContentIconText(textCode)) { event.preventDefault(); onChange(encodeFourLetterIcon(textCode, textTheme, textBadges)); setOpen(null) } }} />
+        <IconBadgeSelect value={textBadges} onChange={badges => { setTextFlag(badges.flag ?? ""); setTextRegion(badges.region ?? "") }} />
         <div className="schema-icon-color-field"><strong>Theme color</strong><div className="schema-icon-theme-picker" role="radiogroup" aria-label="Monogram theme color">{fourLetterIconThemes.map((theme, index) => { const grade = fourLetterIconThemeGrades[index]; const color = fourLetterIconColors[theme]; return <button type="button" role="radio" aria-checked={textTheme === theme} className={textTheme === theme ? "selected" : ""} style={{ "--monogram-border": color, "--monogram-from": color, "--monogram-to": color } as CSSProperties} aria-label={`${theme}: ${color}`} title={`${theme} · ${color}`} onClick={() => setTextTheme(theme)} key={theme}><span>{textTheme === theme ? <Check /> : grade}</span></button> })}</div></div>
         <p>Enter up to 12 letters, numbers, or symbols. Add one “-” to choose the row break; each row supports up to 6 characters.</p>
-        <Button variant="solid" color="primary" disabled={!isTextContentIconText(textCode)} onClick={() => { onChange(encodeFourLetterIcon(textCode, textTheme)); setOpen(null) }}>Use text icon</Button>
+        <Button variant="solid" color="primary" disabled={!isTextContentIconText(textCode)} onClick={() => { onChange(encodeFourLetterIcon(textCode, textTheme, textBadges)); setOpen(null) }}>Use text icon</Button>
       </div>
     </div>, document.body)}
   </div>

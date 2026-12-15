@@ -1,5 +1,5 @@
 import { Check, ChevronDown } from "lucide-react"
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 
 export interface SelectOption { value: string; label: ReactNode }
@@ -64,7 +64,9 @@ export function useSelectDropdown() {
     match?.focus()
     typeaheadTimer.current = window.setTimeout(() => { typeahead.current = "" }, 500)
   }
-  useEffect(() => {
+  // Layout effect, not useEffect: the menu must be placed before the browser paints it,
+  // or it shows for a frame at its default spot (top-left) and visibly jumps.
+  useLayoutEffect(() => {
     if (!open) return
     const place = () => {
       const rect = ref.current?.getBoundingClientRect()

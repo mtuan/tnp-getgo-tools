@@ -77,7 +77,7 @@ export function QuizCrudDialog({ quiz, contest, defaultSupportedLanguages = ["en
     ],
     { type: "textarea", name: "description", label: "Description", rows: 3 },
     [
-      { type: "icon", name: "icon", label: "Icon", maxBytes: 2097152, previewSrc: iconPreview, helper: "Choose an image, a Unicode symbol, or a two-line text icon with up to 6 characters per line." },
+      { type: "icon", name: "icon", label: "Icon", maxBytes: 2097152, previewSrc: iconPreview, helper: "Choose an image, a Unicode symbol, or a two-line text icon with up to 6 characters per line, plus an optional flag and region." },
       { type: "select", name: "subject", label: "Subject", required: true, options: quizSubjectOptions },
       input.type === "contest"
         ? { type: "multi-select", name: "supportedLanguages", label: "Supported languages", required: true, options: [{ value: "vi", label: "Vietnamese" }, { value: "en", label: "English" }] }
@@ -85,7 +85,7 @@ export function QuizCrudDialog({ quiz, contest, defaultSupportedLanguages = ["en
     ] as FormSchema,
     { type: "select", name: "type", label: "Quiz type", required: true, presentation: "dropdown", options: [{ value: "contest", label: "Contest" }, { value: "alphabet", label: "Alphabet" }, { value: "pronunciation", label: "Vietnamese pronunciation" }] },
   ], [iconPreview, input.type, quiz])
-  const editFields: FormSchema[] = quiz ? [fields[0] instanceof Array ? fields[0][1] : fields[0], fields[1]] : fields
+  const editFields: FormSchema[] = quiz ? [fields[0] instanceof Array ? fields[0][1] : fields[0], fields[1], fields[2] instanceof Array ? fields[2][0] : fields[2]] : fields
   const values: FormValues = { ...input, quizBuilderApiVersion: String(input.quizBuilderApiVersion ?? currentQuizBuilderApiVersion) }
   const change = (name: string, value: unknown) => {
     setFieldErrors(current => { const next = { ...current }; delete next[name]; return next })

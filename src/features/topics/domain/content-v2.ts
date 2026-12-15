@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { sanitizeVietnamesePronunciationQuestion } from "../../quiz-editor/domain/pronunciation-safety.js";
 import { z } from "zod";
 import { marketplaceTopicStates } from "./marketplace-topic-state.js";
-import { isTextContentIconText, parseTextContentIcon, textContentIconColors, textContentIconThemes } from "../../../shared/domain/content-icon.js";
+import { isTextContentIconRegion, isTextContentIconText, parseTextContentIcon, textContentIconColors, textContentIconThemes } from "../../../shared/domain/content-icon.js";
 import { marketplaceContentAccess, type MarketplaceContentAccess } from "./marketplace-content-access.js";
 export { localizedText, type LocalizedText } from "../../../shared/domain/localized-text.js";
 export { automaticMarketplaceTopicTags } from "../../../shared/domain/topic-search-tags.js";
@@ -81,6 +81,8 @@ const iconSchema = z.union([
     type: z.literal("text"),
     text: z.string().refine(isTextContentIconText),
     theme: z.enum(textContentIconThemes),
+    flag: z.string().regex(/^[A-Z]{2}$/).optional(),
+    region: z.string().refine(isTextContentIconRegion).optional(),
   }),
   z.object({ type: z.literal("text"), text: z.string(), color: z.string().regex(/^#[0-9a-f]{6}$/i) })
     .transform(({ type, text, color }) => ({ type, text, theme: textContentIconThemes.find(theme => textContentIconColors[theme] === color.toLowerCase()) ?? "violet" as const })),

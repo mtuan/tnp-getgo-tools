@@ -7009,6 +7009,7 @@ tbody tr:hover {
   --monogram-to: #d946ef;
   display: flex;
   flex-direction: column;
+  position: relative;
   container-type: inline-size;
   width: 100%;
   height: 100%;
@@ -7024,6 +7025,54 @@ tbody tr:hover {
   display: flex;
   width: 100%;
   height: 50%;
+}
+/*
+ * Flag or region badge: a round tag hanging off the tile's top-right corner, far enough
+ * out to clear the full-size characters, with a thin dark edge so white flags stay
+ * visible on white backgrounds.
+ */
+.four-letter-icon.four-letter-icon-has-badge {
+  overflow: visible;
+}
+.four-letter-icon-badge {
+  position: absolute;
+  top: -17%;
+  right: -17%;
+  display: grid;
+  width: 39%;
+  aspect-ratio: 1;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 999px;
+  box-shadow: 0 0 0 1px #0f172a40;
+  line-height: 1;
+}
+.four-letter-icon-badge > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+.four-letter-icon-badge-emoji {
+  box-shadow: none;
+}
+.four-letter-icon-badge-emoji > span {
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  font-size: 31cqi;
+}
+.four-letter-icon-badge-text {
+  background: #1e293b;
+}
+.four-letter-icon-badge-text > span {
+  font-family: system-ui, sans-serif;
+  font-size: calc(58cqi / var(--badge-characters));
+  font-weight: 800;
+  color: #fff;
+  -webkit-text-fill-color: #fff;
+}
+/* List cells clip their content; let a badge hang over the cell edge. */
+.manager-list-icon:has(> .four-letter-icon-has-badge) {
+  overflow: visible;
 }
 .four-letter-icon-row > span {
   display: grid;
@@ -7122,10 +7171,82 @@ tbody tr:hover {
   gap: 10px 14px;
 }
 .schema-icon-text-preview {
-  grid-row: 1 / span 4;
+  grid-row: 1 / span 5;
   width: 88px;
   height: 88px;
   align-self: start;
+}
+.schema-icon-text-editor > :not(.schema-icon-text-preview) {
+  grid-column: 2;
+}
+.icon-badge-select {
+  display: grid;
+  gap: 8px;
+}
+.icon-badge-option {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+.icon-badge-option > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.icon-badge-option > small {
+  margin-left: auto;
+  color: var(--muted);
+}
+.icon-badge-flag {
+  width: 20px;
+  height: 15px;
+  flex: none;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px #0f172a1f;
+  object-fit: cover;
+}
+.icon-badge-emoji {
+  display: inline-grid;
+  width: 20px;
+  flex: none;
+  place-items: center;
+  font-size: 15px;
+  line-height: 1;
+}
+.icon-badge-none {
+  color: var(--muted);
+}
+.icon-badge-custom {
+  width: 16px;
+  height: 16px;
+  margin: 0 2px;
+  flex: none;
+  color: var(--muted);
+}
+.schema-select-menu.schema-select-portal.icon-badge-menu {
+  z-index: 3100;
+  max-height: 300px;
+  padding-top: 0;
+}
+.schema-select-menu.icon-badge-menu > button > .icon-badge-option {
+  flex: 1;
+}
+.icon-badge-search {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  margin: 0 -5px 4px;
+  padding: 6px 6px 5px;
+  background: inherit;
+}
+.icon-badge-heading {
+  margin: 6px 9px 2px;
+  color: var(--muted);
+  font-size: calc(10px + var(--interface-font-size-increase));
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 .schema-icon-theme-picker {
   display: flex;
