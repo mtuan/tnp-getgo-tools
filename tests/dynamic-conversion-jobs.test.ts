@@ -49,3 +49,10 @@ test("a retry redoes only flagged and failed questions in finished quizzes, and 
   const parsed = parseDynamicConversionRequest(JSON.parse(JSON.stringify(again)));
   assert.deepEqual(parsed.skip, again.skip);
 });
+
+test("quizzes converted at once are kept between 1 and 4 and carried into a retry", () => {
+  const base = { title: "x", route: "", provider: "auto", quizzes: [{ topicId: "a", quizId: "b", title: "c" }] };
+  assert.equal(parseDynamicConversionRequest({ ...base, quizConcurrency: 9 }).quizConcurrency, 4);
+  assert.equal(parseDynamicConversionRequest({ ...base, quizConcurrency: 0 }).quizConcurrency, 1);
+  assert.equal(parseDynamicConversionRequest(base).quizConcurrency, undefined);
+});
