@@ -199,7 +199,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
           eyebrow={standaloneReview ? contentCopy.questionDetail : "Quiz detail"}
           breadcrumbs={[
             {
-              label: isV3 ? "V3" : routeMode === "topics" ? "Topics" : "Contests",
+              label: isV3 ? (locale === "vi" ? vi : en).v2Dashboard.contentV3 : routeMode === "topics" ? "Topics" : "Contests",
               onClick: () => context.openTopicList(),
             },
             ...(isV3 ? ancestorSegments.map((segment: string, index: number) => {

@@ -36,7 +36,8 @@ test("native deployment UI exposes a dedicated connected-iPhone action", () => {
 
 test("v2 native cards own the active job state without recent-job history", () => {
   const source = readFileSync(new URL("../src/features/v2/pages/V2NativePage.tsx", import.meta.url), "utf8");
-  assert.match(source, /activeOnPage\?\.operation === "run-device"/);
+  assert.match(source, /activeOnPage\?\.operation === operation && activeOnPage\.target === target/);
+  assert.match(source, /isActive\("run-device", "development"\)/);
   assert.match(source, /className="v2-native-progress"/);
   assert.match(source, /<progress max=/);
   assert.doesNotMatch(source, /V2RecentJobs|Recent jobs/);

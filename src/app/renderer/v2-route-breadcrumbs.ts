@@ -2,9 +2,11 @@ export type V2RouteBreadcrumb = { label: string; route?: string };
 
 /** Sidebar labels the route hierarchy is named with. */
 export type V2RouteLabels = {
-  web: string;
+  development: string;
+  content: string;
   firebase: string;
   topics: string;
+  quizzes: string;
   sourcePdfs: string;
   sourceSites: string;
   jobs: string;
@@ -40,8 +42,10 @@ export function v2RouteAncestors(route: string, labels: V2RouteLabels): V2RouteB
       : [];
   }
   if (pathname === "/v2/topics/access") return [];
-  if (pathname.startsWith("/v2/topics/")) return [{ label: labels.topics, route: "/v2/topics" }];
-  if (pathname === "/v2/local" || pathname === "/v2/web/deployment") return [{ label: labels.web }];
+  // V3 is the sidebar's Content entry; its page adds the Quizzes crumb and folders itself.
+  if (under(pathname, contentV3Root)) return [{ label: labels.content }];
+  if (pathname.startsWith("/v2/topics/")) return [{ label: labels.topics, route: "/v2/topics/content" }];
+  if (pathname === "/v2/web" || pathname === "/v2/ios" || pathname === "/v2/android") return [{ label: labels.development }];
   if (pathname.startsWith("/v2/environments/")) return [{ label: labels.firebase }];
   if (pathname.startsWith("/v2/jobs/")) return [{ label: labels.jobs, route: "/v2/jobs" }];
   return [];
@@ -54,7 +58,7 @@ export function v2RouteBreadcrumbs(route: string, currentLabel: string, labels: 
     const raw = pathname.slice(contentV3Root.length).split("/").filter(Boolean);
     const marker = raw.indexOf("quizzes");
     const folders = raw.slice(0, marker >= 0 ? marker : raw.length).map(decodeURIComponent);
-    return [{ label: labels.topics, route: "/v2/topics" }, { label: "V3", route: contentV3Root }, ...folderCrumbs(contentV3Root, folders)];
+    return [{ label: labels.content }, { label: labels.quizzes, route: contentV3Root }, ...folderCrumbs(contentV3Root, folders)];
   }
   const ancestors = v2RouteAncestors(route, labels);
   if (under(pathname, sitesRoot) && ancestors.length) return [...ancestors, { label: segments(pathname, sitesRoot)[0] }];

@@ -20,12 +20,10 @@ test("main window and appearance restore persisted preferences", () => {
 test("renderer-owned disclosure and table preferences are durable", () => {
   const accordion = source("src/shared/ui/Accordion.tsx");
   const table = source("src/shared/ui/DataTable.tsx");
-  const sidebar = source("src/app/renderer/SidebarNavigation.tsx");
   assert.match(accordion, /preferenceKey\?: string/);
   assert.match(accordion, /writePreference\(preferenceKey, value\)/);
   assert.match(accordion, /writePreference\(preferenceKey, open\)/);
   assert.match(table, /writePreference\(`\$\{preferenceKey\}:sort`, next\)/);
-  assert.match(sidebar, /writePreference\("v2-sidebar-groups"/);
 });
 
 test("v2 jobs expose notifications, list navigation, and detail routing", () => {

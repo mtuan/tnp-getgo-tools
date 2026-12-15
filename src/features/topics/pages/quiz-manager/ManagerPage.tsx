@@ -81,6 +81,7 @@ export function renderManagerPage(context: ManagerPageContext) {
   const isContest = page.kind === "contest";
   const topicMode = routeMode === "topics";
   const folderCopy = (locale === "vi" ? vi : en).contentV3Folders;
+  const v3RootLabel = (locale === "vi" ? vi : en).v2Dashboard.contentV3;
   const folderLabel = (name: string) => v3FolderLabel(name, folderCopy.other);
   const topicAncestors = typeof topicRelativePath === "string"
     ? topicRelativePath.split("/").filter(Boolean).slice(0, -1)
@@ -124,7 +125,7 @@ export function renderManagerPage(context: ManagerPageContext) {
         eyebrow="Quiz manager"
         breadcrumbs={isV3
           ? (v3Segments.length ? [
-              { label: "V3", onClick: () => { onRouteChange(rootRoute); setPage({ kind: "contests" }); } },
+              { label: v3RootLabel, onClick: () => { onRouteChange(rootRoute); setPage({ kind: "contests" }); } },
               ...v3Segments.slice(0, -1).map((segment: string, index: number) => ({
                 label: v3PathLabel(v3Segments.slice(0, index + 1).join("/"), segment),
                 onClick: () => {
@@ -136,7 +137,7 @@ export function renderManagerPage(context: ManagerPageContext) {
           : isContest
             ? [
                 {
-                  label: isV3 ? "V3" : topicMode ? "Topics" : "Contests",
+                  label: isV3 ? v3RootLabel : topicMode ? "Topics" : "Contests",
                   onClick: () => {
                     if (isV3) onRouteChange(rootRoute);
                     setPage({ kind: "contests" });
@@ -154,7 +155,7 @@ export function renderManagerPage(context: ManagerPageContext) {
             : undefined
         }
         title={
-          isV3 ? v3PathLabel(currentV3Path, v3Segments.at(-1) ?? "V3")
+          isV3 ? v3PathLabel(currentV3Path, v3Segments.at(-1) ?? v3RootLabel)
           : isContest
             ? (selectedContest?.title ?? page.contest.toUpperCase())
             : topicMode
@@ -218,7 +219,7 @@ export function renderManagerPage(context: ManagerPageContext) {
                 notify={(title, description, error) => toast.show({ title, description, ...(error ? { variant: "error" } : {}) })}
               />}
               <V3ConvertDynamic locale={locale} snapshot={snapshot} currentPath={currentV3Path}
-                folderTitle={currentV3Path ? v3PathLabel(currentV3Path, v3Segments.at(-1) ?? currentV3Path) : "V3"}
+                folderTitle={currentV3Path ? v3PathLabel(currentV3Path, v3Segments.at(-1) ?? currentV3Path) : v3RootLabel}
                 route={["/v2/topics/content-v3", ...v3Segments.map(encodeURIComponent)].join("/")}
                 disabled={Boolean(buttonAction)} toast={toast} />
               <Button

@@ -1,10 +1,8 @@
 import { type ReactNode, useEffect, useState } from "react";
-import { Apple, BriefcaseBusiness, Check, ChevronDown, Code2, Flame, Gauge, FileText, Globe2, Library, LockKeyhole, Rocket, Settings, Smartphone, Wrench } from "lucide-react";
+import { Apple, BriefcaseBusiness, ChevronDown, Flame, Gauge, Globe2, Library, Settings, Smartphone, Wrench } from "lucide-react";
 import type { AppSettings } from "../../shared/domain/models";
 import en from "../../shared/localization/en.json";
 import vi from "../../shared/localization/vi.json";
-import { ActionMenu } from "../../shared/ui/ActionMenu";
-import { readPreference, writePreference } from "../../shared/ui/preferences";
 import { otherToolsNavigation, primaryNavigation, settingsNavigation, type NavigableView, type View } from "./navigation";
 
 const expandedKey = "getgo-tools:other-tools-expanded";
@@ -28,7 +26,6 @@ export function SidebarNavigation({ locale, view, collapsed, version = "v1", cur
 }) {
   const copy = locale === "vi" ? vi : en;
   const [expanded, setExpanded] = useState(() => readExpanded(view));
-  const [expandedV2Groups, setExpandedV2Groups] = useState(() => new Set(readPreference("v2-sidebar-groups", ["web", "topics"])));
   const otherToolsLabel = locale === "vi" ? "Công cụ khác" : "Other Tools";
   const itemLabel = (item: (typeof primaryNavigation)[number]) => item.id === "topics"
     ? copy.contentV2.nav
@@ -95,59 +92,6 @@ export function SidebarNavigation({ locale, view, collapsed, version = "v1", cur
         <span>{item.label}</span>
       </button>;
     };
-    const renderGroup = (id: "web" | "topics", label: string, Icon: typeof Globe2, routes: Array<{ route: string; label: string; icon: typeof Gauge }>) => {
-      const open = expandedV2Groups.has(id);
-      // The group is highlighted while one of its pages is open and its children are not visible.
-      const childActive = routes.some(routeActive);
-      if (collapsed) {
-        // Collapsed: the group icon opens a flyout beside it (hover, click, Enter or Arrow keys) listing its pages.
-        return <div className="sidebar-platform-group sidebar-expandable-group" key={id}>
-          <ActionMenu
-            label={label}
-            placement="right"
-            openOnHover
-            menuClassName="sidebar-flyout-menu"
-            items={[
-              { id: `${id}-label`, type: "label", label },
-              ...routes.map(item => ({
-                id: item.route,
-                label: item.label,
-                icon: item.icon,
-                trailingIcon: routeActive(item) ? Check : undefined,
-                onSelect: () => onNavigateRoute?.(item.route),
-              })),
-            ]}
-            renderTrigger={props => <button type="button" {...props} className={`sidebar-submenu-trigger ${childActive ? "active" : ""}`.trim()}>
-              <i><Icon size={18} strokeWidth={1.8} /></i>
-            </button>}
-          />
-        </div>;
-      }
-      return <div className="sidebar-platform-group sidebar-expandable-group" key={id}>
-        <button
-          type="button"
-          className={`sidebar-submenu-trigger ${childActive && !open ? "active" : ""}`.trim()}
-          aria-expanded={open}
-          aria-controls={`sidebar-v2-${id}`}
-          aria-label={label}
-          onClick={() => {
-            setExpandedV2Groups((current) => {
-              const next = new Set(current);
-              if (next.has(id)) next.delete(id); else next.add(id);
-              writePreference("v2-sidebar-groups", [...next]);
-              return next;
-            });
-          }}
-        >
-          <i><Icon size={18} strokeWidth={1.8} /></i>
-          <span>{label}</span>
-          <ChevronDown className={`sidebar-submenu-chevron ${open ? "expanded" : ""}`} size={15} aria-hidden="true" />
-        </button>
-        {open && <div id={`sidebar-v2-${id}`} className="sidebar-submenu-items">
-          {routes.map((item) => renderRouteItem(item, true))}
-        </div>}
-      </div>;
-    };
     const sourceCopy = locale === "vi" ? vi : en;
     // Sections are titled with a small label instead of divider lines; the route breadcrumbs follow the same hierarchy.
     const renderSection = (id: string, label: string | null, children: ReactNode) => <div
@@ -161,22 +105,16 @@ export function SidebarNavigation({ locale, view, collapsed, version = "v1", cur
     </div>;
     return <nav className="sidebar-navigation" aria-label={v2Copy.navigation}>
       {renderSection("home", null, renderRouteItem({ route: "/v2", label: v2Copy.dashboard, icon: Gauge, exact: true }))}
-      {renderSection("apps", v2Copy.appsSection, <>
-        {renderGroup("web", v2Copy.web, Globe2, [
-          { route: "/v2/local", label: v2Copy.localWeb, icon: Code2 },
-          { route: "/v2/web/deployment", label: v2Copy.deployment, icon: Rocket },
-        ])}
+      {/* Development: one page per platform, each laid out as local testing, then Dev, then Production. */}
+      {renderSection("development", v2Copy.developmentSection, <>
+        {renderRouteItem({ route: "/v2/web", label: v2Copy.web, icon: Globe2 })}
         {renderRouteItem({ route: "/v2/ios", label: v2Copy.ios, icon: Apple })}
         {renderRouteItem({ route: "/v2/android", label: v2Copy.android, icon: Smartphone })}
       </>)}
+      {/* Content: V3 is the final quiz data. V2 topics, Source PDFs and Access keep their routes but are not listed. */}
       {renderSection("content", v2Copy.contentSection, <>
-        {renderGroup("topics", v2Copy.topics, Library, [
-          { route: "/v2/topics/content", label: "V2", icon: Library },
-          { route: "/v2/topics/content-v3", label: "V3", icon: Library },
-        ])}
-        {renderRouteItem({ route: "/v2/topics/source-pdfs", label: sourceCopy.sourcePdfs.navigation, icon: FileText })}
+        {renderRouteItem({ route: "/v2/topics/content-v3", label: v2Copy.contentV3, icon: Library })}
         {renderRouteItem({ route: "/v2/topics/source-sites", label: sourceCopy.sourceSites.navigation, icon: Globe2 })}
-        {renderRouteItem({ route: "/v2/topics/access", label: v2Copy.manageTopicAccess, icon: LockKeyhole })}
       </>)}
       {renderSection("firebase", v2Copy.firebase, <>
         {renderRouteItem({ route: "/v2/environments/development", label: v2Copy.development, icon: Flame })}

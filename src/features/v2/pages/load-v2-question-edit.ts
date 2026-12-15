@@ -85,7 +85,7 @@ export async function loadV2QuestionEdit({
         : {}),
     },
     breadcrumbs: [
-      { label: routeInfo.dataset === "v3" ? "V3" : copy.topics, onClick: () => onNavigate(base) },
+      { label: routeInfo.dataset === "v3" ? copy.contentV3 : copy.topics, onClick: () => onNavigate(base) },
       ...(folder ? [{
         label: v3FolderLabel(folder, translations.contentV3Folders.other),
         onClick: () => onNavigate(v3ContentRoute(base, folder)),

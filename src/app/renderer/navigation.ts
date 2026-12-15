@@ -2,7 +2,7 @@ import { BriefcaseBusiness, Camera, Code2, CreditCard, FileDown, Images, KeyRoun
 import type { AppSettings } from "../../shared/domain/models";
 import type { SelectOption } from "../../shared/ui/Select";
 
-export type View = "v2" | "v2-local" | "v2-web-deployment" | "v2-environment" | "v2-ios" | "v2-android" | "v2-configurations" | "v2-topics" | "v2-source-pdfs" | "v2-source-sites" | "topics" | "quizzes" | "feedbacks" | "jobs" | "development" | "deploy"
+export type View = "v2" | "v2-web" | "v2-environment" | "v2-ios" | "v2-android" | "v2-configurations" | "v2-topics" | "v2-source-pdfs" | "v2-source-sites" | "topics" | "quizzes" | "feedbacks" | "jobs" | "development" | "deploy"
   | "amc-import" | "image-pdf" | "screenshots" | "designs" | "avatar-sets" | "payments" | "access" | "members" | "safe-words" | "settings" | "not-found";
 export type NavigableView = Exclude<View, "not-found">;
 type NavigationItem = { id: NavigableView; label: string; icon: LucideIcon };
@@ -49,7 +49,7 @@ export function versionCounterpartRoute(route: string): string {
   const url = new URL(route, "app://getgo");
   const suffix = `${url.search}${url.hash}`;
   if (url.pathname === "/v2" || url.pathname === "/v2/") return `/development${suffix}`;
-  if (url.pathname === "/v2/local") return `/development${suffix}`;
+  if (url.pathname === "/v2/web" || url.pathname === "/v2/local") return `/development${suffix}`;
   if (url.pathname === "/v2/web/deployment") return `/deploy${suffix}`;
   if (url.pathname === "/v2/configs") return `/settings${suffix}`;
   if (url.pathname === "/v2/topics" || url.pathname === "/v2/topics/content") return `/topics${suffix}`;
@@ -68,8 +68,8 @@ export function versionCounterpartRoute(route: string): string {
   if (url.pathname === "/amc-import") return `/v2/import/pdf${suffix}`;
   if (url.pathname === "/image-pdf") return `/v2/import/images${suffix}`;
   if (url.pathname === "/settings") return `/v2/configs${suffix}`;
-  if (url.pathname === "/development") return `/v2/local${suffix}`;
-  if (url.pathname === "/deploy" || url.pathname.startsWith("/deploy/")) return `/v2/web/deployment${suffix}`;
+  if (url.pathname === "/development") return `/v2/web${suffix}`;
+  if (url.pathname === "/deploy" || url.pathname.startsWith("/deploy/")) return `/v2/web${suffix}`;
   if (url.pathname === "/topics" || url.pathname.startsWith("/topics/")) return `/v2/topics/content${url.pathname.slice("/topics".length)}${suffix}`;
   if (["/development", "/deploy", "/topics", "/access", "/jobs"].some((path) => url.pathname === path || url.pathname.startsWith(`${path}/`)))
     return `/v2${url.pathname}${suffix}`;

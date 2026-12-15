@@ -26,7 +26,7 @@ export function V2DashboardPage({
     <div className="v2-dashboard-grid">
       <ui.Panel title={<><Code2 size={19} />{copy.development}</>} description={copy.developmentDescription}>
         <ui.PanelBody className="v2-dashboard-actions">
-          {action("/v2/local", copy.openDevelopment)}
+          {action("/v2/web", copy.openDevelopment)}
           {action("/v2/environments/development", copy.openStaging)}
           {action("/v2/environments/production", copy.openProduction)}
         </ui.PanelBody>
@@ -39,7 +39,7 @@ export function V2DashboardPage({
       </ui.Panel>
       <ui.Panel className="v2-dashboard-wide" title={<><Library size={19} />{copy.topics}</>} description={copy.topicsDescription}>
         <ui.PanelBody className="v2-dashboard-actions">
-          {action("/v2/topics", copy.manageTopics)}
+          {action("/v2/topics/content-v3", copy.manageTopics)}
         </ui.PanelBody>
       </ui.Panel>
       <ui.Panel title={<><Apple size={19} />{copy.ios}</>} description={copy.iosDescription}>

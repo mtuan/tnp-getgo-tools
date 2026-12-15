@@ -39,7 +39,8 @@ test("route header switches between matching v1 and v2 pages", () => {
   assert.equal(versionCounterpartRoute("/v2/environments/development"), "/deploy/staging");
   assert.equal(versionCounterpartRoute("/amc-import"), "/v2/import/pdf");
   assert.equal(versionCounterpartRoute("/v2/import/images"), "/image-pdf");
-  assert.equal(versionCounterpartRoute("/deploy?tab=builds"), "/v2/web/deployment?tab=builds");
+  assert.equal(versionCounterpartRoute("/deploy?tab=builds"), "/v2/web?tab=builds");
+  assert.equal(versionCounterpartRoute("/v2/web"), "/development");
   assert.equal(versionCounterpartRoute("/v2/web/deployment"), "/deploy");
   assert.equal(versionCounterpartRoute("/settings"), "/v2/configs");
   assert.equal(versionCounterpartRoute("/v2/configs"), "/settings");
@@ -520,9 +521,9 @@ test("Firebase deployment access stays separate from application authentication"
   assert.match(preload, /firebase-cli:login/);
 });
 
-test("v2 Web deployment uses one flat environment list without nested panels", () => {
-  const page = readFileSync(new URL("../src/features/v2/pages/V2WebDeploymentPage.tsx", import.meta.url), "utf8");
-  const local = readFileSync(new URL("../src/features/v2/pages/V2LocalDevelopmentPage.tsx", import.meta.url), "utf8");
+test("v2 platform pages use flat action lists without nested panels", () => {
+  const page = readFileSync(new URL("../src/features/v2/pages/V2WebDevelopmentPage.tsx", import.meta.url), "utf8");
+  const local = page;
   const environment = readFileSync(new URL("../src/features/v2/pages/V2EnvironmentPage.tsx", import.meta.url), "utf8");
   const native = readFileSync(new URL("../src/features/v2/pages/V2NativePage.tsx", import.meta.url), "utf8");
   const shared = readFileSync(new URL("../src/features/v2/components/V2ActionList.tsx", import.meta.url), "utf8");
@@ -534,6 +535,9 @@ test("v2 Web deployment uses one flat environment list without nested panels", (
   assert.doesNotMatch(local, /SummaryStrip|PanelBody/);
   assert.doesNotMatch(environment, /SummaryStrip|PanelBody className="v2-deploy-panel"/);
   assert.doesNotMatch(native, /v2-native-grid|PanelBody/);
+  // Native pages lead with local testing, then Dev, then Production; the Web page leads with local readiness.
+  assert.match(native, /step=\{1\} featured[\s\S]*step=\{2\}[\s\S]*step=\{3\}/);
+  assert.match(page, /copy\.stageLocal[\s\S]*copy\.deployWebTitle/);
   assert.match(styles, /\.v2-action-row \+ \.v2-action-row\s*\{[^}]*border-top/s);
   assert.match(styles, /\.v2-action-row\s*\{[^}]*align-items:\s*start;[^}]*padding:\s*16px 18px/s);
   assert.doesNotMatch(styles.match(/\.v2-action-row\s*\{[^}]*\}/s)?.[0] ?? "", /min-height/);

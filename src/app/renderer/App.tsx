@@ -95,8 +95,7 @@ const FilesystemContentV2Manager = lazy(() =>
   import("../../features/topics/pages/FilesystemContentV2Manager").then((module) => ({ default: module.FilesystemContentV2Manager })),
 );
 const V2DashboardPage = lazy(() => import("../../features/v2/pages/V2DashboardPage").then((module) => ({ default: module.V2DashboardPage })));
-const V2LocalDevelopmentPage = lazy(() => import("../../features/v2/pages/V2LocalDevelopmentPage").then((module) => ({ default: module.V2LocalDevelopmentPage })));
-const V2WebDeploymentPage = lazy(() => import("../../features/v2/pages/V2WebDeploymentPage").then((module) => ({ default: module.V2WebDeploymentPage })));
+const V2WebDevelopmentPage = lazy(() => import("../../features/v2/pages/V2WebDevelopmentPage").then((module) => ({ default: module.V2WebDevelopmentPage })));
 const V2ConfigurationsPage = lazy(() => import("../../features/v2/pages/V2ConfigurationsPage").then((module) => ({ default: module.V2ConfigurationsPage })));
 const V2EnvironmentPage = lazy(() => import("../../features/v2/pages/V2EnvironmentPage").then((module) => ({ default: module.V2EnvironmentPage })));
 const V2NativePage = lazy(() => import("../../features/v2/pages/V2NativePage").then((module) => ({ default: module.V2NativePage })));
@@ -129,8 +128,7 @@ function viewFromRoute(route: string): View {
     pathname = route.split("?")[0];
   }
   if (pathname === "/v2" || pathname === "/v2/") return "v2";
-  if (pathname === "/v2/local") return "v2-local";
-  if (pathname === "/v2/web/deployment") return "v2-web-deployment";
+  if (pathname === "/v2/web") return "v2-web";
   if (pathname === "/v2/configs") return "v2-configurations";
   if (pathname === "/v2/topics/source-pdfs" || pathname.startsWith("/v2/topics/source-pdfs/")) return "v2-source-pdfs";
   if (pathname === "/v2/topics/source-sites" || pathname.startsWith("/v2/topics/source-sites/")) return "v2-source-sites";
@@ -207,13 +205,15 @@ const normalizedRoute = (route: string) => {
   const normalized = value.startsWith("/") ? value : `/${value}`;
   try {
     const url = new URL(normalized, "app://getgo");
-    if (url.pathname === "/v2/topics" || url.pathname === "/v2/topics/") return `/v2/topics/content${url.search}`;
+    // V3 is the final quiz data, so the Topics root opens it; V2 content stays reachable by its own route.
+    if (url.pathname === "/v2/topics" || url.pathname === "/v2/topics/") return `/v2/topics/content-v3${url.search}`;
     if (url.pathname === "/v2/topics/source-pdfs" || url.pathname.startsWith("/v2/topics/source-pdfs/")
       || url.pathname === "/v2/topics/source-sites" || url.pathname.startsWith("/v2/topics/source-sites/"))
       return normalized;
     if (url.pathname.startsWith("/v2/topics/") && !url.pathname.startsWith("/v2/topics/content") && !url.pathname.startsWith("/v2/topics/access"))
       return `/v2/topics/content${url.pathname.slice("/v2/topics".length)}${url.search}`;
-    if (url.pathname === "/v2/development") return `/v2/local${url.search}`;
+    // Local Web and Web deployment were merged into one Web development page.
+    if (url.pathname === "/v2/development" || url.pathname === "/v2/local" || url.pathname === "/v2/web/deployment") return `/v2/web${url.search}`;
     if (url.pathname === "/v2/configurations") return `/v2/configs${url.search}`;
     if (url.pathname === "/v2/deploy/staging" || url.pathname === "/v2/access") return `/v2/environments/development${url.search}`;
     if (url.pathname === "/v2/deploy/production") return `/v2/environments/production${url.search}`;
@@ -675,11 +675,10 @@ export function App() {
   const sourcePdfsCopy = settings.locale === "vi" ? vi.sourcePdfs : en.sourcePdfs;
   const sourceSitesCopy = settings.locale === "vi" ? vi.sourceSites : en.sourceSites;
   const v2RouteLabels = useMemo(() => ({
-    web: v2NavigationCopy.web, firebase: v2NavigationCopy.firebase, topics: v2NavigationCopy.topics,
+    development: v2NavigationCopy.developmentSection, content: v2NavigationCopy.contentSection, firebase: v2NavigationCopy.firebase, topics: v2NavigationCopy.topics, quizzes: v2NavigationCopy.contentV3,
     sourcePdfs: sourcePdfsCopy.title, sourceSites: sourceSitesCopy.title, jobs: v2NavigationCopy.jobs,
   }), [sourcePdfsCopy.title, sourceSitesCopy.title, v2NavigationCopy]);
-  const v2RouteTitle = view === "v2-local" ? v2NavigationCopy.localWeb
-    : view === "v2-web-deployment" ? v2NavigationCopy.deployment
+  const v2RouteTitle = view === "v2-web" ? v2NavigationCopy.web
       : view === "v2-ios" ? v2NavigationCopy.ios
         : view === "v2-android" ? v2NavigationCopy.android
           : view === "v2-environment" ? (deploymentTarget === "production" ? v2NavigationCopy.production : v2NavigationCopy.development)
@@ -997,14 +996,9 @@ export function App() {
                 <V2DashboardPage locale={settings.locale} onNavigate={goToRoute} />
               </Suspense>
             )}
-            {view === "v2-local" && (
+            {view === "v2-web" && (
               <Suspense fallback={<PageLoading label={settings.locale === "vi" ? "Đang tải trang" : "Loading page"} />}>
-                <V2LocalDevelopmentPage locale={settings.locale} />
-              </Suspense>
-            )}
-            {view === "v2-web-deployment" && (
-              <Suspense fallback={<PageLoading label={settings.locale === "vi" ? "Đang tải trang" : "Loading page"} />}>
-                <V2WebDeploymentPage locale={settings.locale} />
+                <V2WebDevelopmentPage locale={settings.locale} />
               </Suspense>
             )}
             {view === "v2-configurations" && (
