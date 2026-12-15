@@ -54,14 +54,13 @@ const copies = {
 };
 
 /** Folder-header button that queues one background job converting the chosen items' reviewed static questions to dynamic. */
-export function V3ConvertDynamic({ locale, snapshot, currentPath, folderTitle, route, disabled, onOpenJobs, toast }: {
+export function V3ConvertDynamic({ locale, snapshot, currentPath, folderTitle, route, disabled, toast }: {
   locale: AppSettings["locale"];
   snapshot: RepositoryViewData;
   currentPath: string;
   folderTitle: string;
   route: string;
   disabled?: boolean;
-  onOpenJobs(): void;
   toast: ReturnType<typeof ui.useToast>;
 }) {
   const copy = copies[locale === "vi" ? "vi" : "en"];
@@ -104,7 +103,7 @@ export function V3ConvertDynamic({ locale, snapshot, currentPath, folderTitle, r
         title: copy.queued,
         description: copy.queuedDescription.replace("{count}", String(job.total)),
         variant: "success",
-        action: { label: copy.viewJob, onSelect: onOpenJobs },
+        job: job.id,
       });
     } catch (cause) {
       setError(`${copy.failed}: ${cause instanceof Error ? cause.message : String(cause)}`);

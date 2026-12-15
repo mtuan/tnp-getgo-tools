@@ -2464,7 +2464,8 @@ main {
   opacity: 0.45;
   cursor: default;
 }
-.ui-action-menu > button > svg {
+.ui-action-menu > button > svg,
+.ui-action-menu > button > .ui-action-menu-icon-slot {
   width: 15px;
   height: 15px;
   flex: 0 0 15px;
@@ -4725,8 +4726,18 @@ tbody tr:hover {
   place-items: center;
   width: 100%;
 }
-.page-transition:has(> .ui-page-loading) {
+/* A page-level loader is centered in the content area whether it is the page itself or the only
+   content under a page's root element (e.g. section > PageHeader + PageLoading). */
+.page-transition:has(> .ui-page-loading, > * > .ui-page-loading) {
   display: grid;
+}
+.page-transition > :has(> .ui-page-loading) {
+  display: flex;
+  flex-direction: column;
+}
+.page-transition > :has(> .ui-page-loading) > .ui-page-loading {
+  flex: 1 1 auto;
+  height: auto;
 }
 .ui-page-loading-spinner {
   width: 36px;
@@ -8714,6 +8725,26 @@ button.danger svg {
 .ui-data-table td {
   height: 54px;
   padding: 8px 11px;
+}
+/* Long cell text never spills into the next column; use ui.CellText to cap it at a few lines. */
+.ui-data-table td {
+  overflow-wrap: anywhere;
+}
+.ui-cell-text {
+  display: -webkit-box;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.ui-cell-text-1 { -webkit-line-clamp: 1; }
+.ui-cell-text-3 { -webkit-line-clamp: 3; }
+.ui-cell-text-muted {
+  color: var(--theme-text-muted);
+  font-size: calc(12px + var(--interface-font-size-increase));
 }
 .ui-data-table tbody tr {
   cursor: default;
@@ -14481,4 +14512,35 @@ body {
   align-items: center;
   gap: 8px;
   color: var(--muted);
+}
+
+/* Source sites: files table and its filters. */
+.source-site-files {
+  display: grid;
+  gap: 12px;
+}
+.source-site-files-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+.source-site-files-toolbar > :first-child {
+  flex: 1 1 480px;
+  min-width: 0;
+}
+.source-site-target {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+.source-site-file-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.source-site-target > strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

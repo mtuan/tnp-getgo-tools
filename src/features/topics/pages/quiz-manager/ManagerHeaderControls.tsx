@@ -38,7 +38,7 @@ function applyMarketplaceStateUpdate(snapshot: RepositoryViewData, result: Marke
   };
 }
 
-function useMarketplaceSync(locale: Context["locale"], toast: Context["toast"], onOpenJobs: () => void, onSettled: () => Promise<void>) {
+function useMarketplaceSync(locale: Context["locale"], toast: Context["toast"], onSettled: () => Promise<void>) {
   const copy = (locale === "vi" ? vi : en).marketplaceManager;
   const [job, setJob] = useState<BackgroundJob | null>(null);
   const activeJobId = useRef<string | null>(null);
@@ -65,7 +65,7 @@ function useMarketplaceSync(locale: Context["locale"], toast: Context["toast"], 
         title: copy.syncStarted,
         description: nextJob?.description ?? copy.syncStartedDescription,
         variant: "success",
-        action: { label: copy.viewJob, onSelect: onOpenJobs },
+        job: nextJob?.id ?? true,
       });
       return true;
     }
@@ -79,7 +79,7 @@ function useMarketplaceSync(locale: Context["locale"], toast: Context["toast"], 
 
 export function ManagerHeaderControls(context: Context) {
   const auth = useAuth();
-  const { allLegacyQuizCount, buttonAction, headerStateControl, isContest, legacyQuizCount, locale, managerApi, migrateAllLegacyQuizzes, migrateLegacyQuizzes, onOpenJobs, onSnapshotChange, quizSearchQuery, runButtonAction, selectedContest, setContestDialog, setQuizDialog, setQuizSearchQuery, setTopicGrades, setTopicSearchQuery, snapshot, toast, topicGradeOptions, topicGrades, topicMode, topicSearchQuery } = context;
+  const { allLegacyQuizCount, buttonAction, headerStateControl, isContest, legacyQuizCount, locale, managerApi, migrateAllLegacyQuizzes, migrateLegacyQuizzes, onSnapshotChange, quizSearchQuery, runButtonAction, selectedContest, setContestDialog, setQuizDialog, setQuizSearchQuery, setTopicGrades, setTopicSearchQuery, snapshot, toast, topicGradeOptions, topicGrades, topicMode, topicSearchQuery } = context;
   const copy = (locale === "vi" ? vi : en).marketplaceManager;
   const bulkAiCopy = (locale === "vi" ? vi : en).quizBulkAi;
   const selectedTopic = isContest
@@ -97,7 +97,7 @@ export function ManagerHeaderControls(context: Context) {
     const route = await window.getgo.loadContentV2Route();
     onSnapshotChange({ ...snapshot, loadedAt: route.loadedAt, contentV2: route.content });
   }, [onSnapshotChange, snapshot]);
-  const sync = useMarketplaceSync(locale, toast, onOpenJobs, refreshAfterSync);
+  const sync = useMarketplaceSync(locale, toast, refreshAfterSync);
   const [syncPreviewOpen, setSyncPreviewOpen] = useState(false);
   const [loadingSyncPreview, setLoadingSyncPreview] = useState(false);
   const [syncPreviewError, setSyncPreviewError] = useState<string | null>(null);
@@ -216,7 +216,7 @@ export function ManagerHeaderControls(context: Context) {
         title: bulkAiCopy.topicQueued,
         description: bulkAiCopy.topicQueuedDescription.replace("{count}", String(job.total)),
         variant: "success",
-        action: { label: copy.viewJob, onSelect: onOpenJobs },
+        job: job.id,
       });
     });
   };
@@ -229,7 +229,7 @@ export function ManagerHeaderControls(context: Context) {
         title: bulkAiCopy.allTopicsQueued,
         description: bulkAiCopy.allTopicsQueuedDescription.replace("{count}", String(job.total)),
         variant: "success",
-        action: { label: copy.viewJob, onSelect: onOpenJobs },
+        job: job.id,
       });
     });
   };
@@ -255,7 +255,7 @@ export function ManagerHeaderControls(context: Context) {
         title: copy.reviewsSyncStarted,
         description: job?.description ?? copy.reviewsSyncStartedDescription,
         variant: "success",
-        action: { label: copy.viewJob, onSelect: onOpenJobs },
+        job: job?.id ?? true,
       });
     }));
   };
@@ -298,7 +298,7 @@ export function ManagerHeaderControls(context: Context) {
       },
       instructions: "",
     });
-    toast.show({ title: migrationCopy.queued });
+    toast.show({ title: migrationCopy.queued, job: true });
   });
   const items: ui.ActionMenuItem[] = [
     ...(context.dataset === "v3" && !isContest ? [{ id: "migrate-v3-folders", label: (locale === "vi" ? vi : en).contentV3Folders.menu, icon: FolderTree, onSelect: () => setFolderMigrationOpen(true) }] : []),

@@ -43,6 +43,8 @@ import { registerDesignProjectIpc } from "../../features/design-projects/main/de
 import { registerAmcImportIpc } from "../../features/amc-import/main/amc-import-ipc.js";
 import { SourcePdfSyncJobManager } from "../../features/source-pdf-sync/main/source-pdf-sync-jobs.js";
 import { registerSourcePdfsIpc } from "../../features/source-pdf-sync/main/source-pdfs-ipc.js";
+import { registerSourceSitesIpc } from "../../features/source-sites/main/source-sites-ipc.js";
+import { renderPageLinks, sessionFetch } from "../../features/source-sites/main/browser-page-links.js";
 import { assertRepositoryContentSafe, setContentSafetyWarningHandler } from "../../features/content-safety/repository/content-safety-repository.js";
 import {
   GETGO_TOOLS_PROTOCOL,
@@ -530,11 +532,14 @@ app.whenReady().then(async () => {
   registerImagePdfIpc(ipcMain);
   registerAuthIpc(ipcMain, firebaseAuth);
   registerSourcePdfsIpc(ipcMain, repositoryRoot);
+  const sourcePdfSyncJobs = new SourcePdfSyncJobManager(app.getPath("userData"), repositoryRoot, renderPageLinks, sessionFetch);
+  void sourcePdfSyncJobs.resumeInterrupted().catch(() => undefined);
+  registerSourceSitesIpc(ipcMain, repositoryRoot, sourcePdfSyncJobs, async () => (await dynamicQuestionAiJobs.list()).jobs);
   registerAiIpc(ipcMain, localAi, aiMigrationJobs, dynamicQuestionAiJobs, repositoryRoot);
   const backgroundJobsSnapshot = registerBackgroundJobsIpc(
     ipcMain, aiMigrationJobs, dynamicQuestionAiJobs, publishJobs, webDeploymentJobs, nativeDeploymentJobs, fullReleaseJobs, localWebRuntime,
     appNativeRuntimeJobs, localAppRuntime, localDesignRuntime,
-    amcImportJobs, settings, new SourcePdfSyncJobManager(app.getPath("userData"), repositoryRoot),
+    amcImportJobs, settings, sourcePdfSyncJobs, repositoryRoot,
   );
   ipcMain.handle(
     "publishing:quiz",

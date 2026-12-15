@@ -141,7 +141,7 @@ export function QuizNormalizeQuestions({ targets, locale, questions, sharedCode,
     setQueuing(true);
     try {
       await queueArtwork(mode);
-      toast.show({ title: mode === "reimport" ? copy.reimportQueued : mode === "remap" ? copy.remapQueued : copy.artworkQueued });
+      toast.show({ title: mode === "reimport" ? copy.reimportQueued : mode === "remap" ? copy.remapQueued : copy.artworkQueued, job: true });
       return true;
     } catch (cause) {
       console.error("Unable to queue PDF image repair", cause);

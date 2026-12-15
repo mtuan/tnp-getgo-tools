@@ -72,7 +72,7 @@ async function listArchiveImportPapers(root: string): Promise<ArchiveImportPaper
     const file = paper.file.replace(/\\/g, "/");
     if (!file.startsWith("sources/") || !file.toLowerCase().endsWith(".pdf")) continue;
     const relative = file.slice("sources/".length);
-    entries.set(relative, { path: relative, level: paper.level });
+    entries.set(relative, { path: relative, contest: paper.contest, ...(paper.level ? { level: paper.level } : {}) });
   }
   return [...entries.values()].sort((left, right) => byName.compare(left.path, right.path));
 }

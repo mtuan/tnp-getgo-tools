@@ -15,7 +15,7 @@ import { pdfImportSteps } from "../../ai/main/pdf-import-progress.js";
 import { reimportPdfQuiz } from "../../ai/main/pdf-quiz-reimport.js";
 import { generateV3DynamicQuestions, hasCompleteV3DynamicQuestions, validateV3DynamicQuestions } from "../../ai/main/content-v3-dynamic.js";
 import {
-  kangarooLevels, planArchiveImport, type ArchivePaper, type ExistingV3Quiz, type KangarooLevel,
+  archiveContestFolder, archiveLevelTitle, archiveTopicId, kangarooLevels, planArchiveImport, type ArchivePaper, type ExistingV3Quiz, type KangarooLevel,
 } from "../domain/source-pdf-sync.js";
 import { archiveImportMatcher } from "../domain/source-pdf-browser.js";
 import { readArchive } from "./archive-papers.js";
@@ -25,15 +25,15 @@ const exists = (file: string) => fs.access(file).then(() => true, () => false);
 /** Papers imported at the same time, each with its own AI provider. */
 const archiveImportConcurrency = 3;
 
-/** Existing IKMC V3 quizzes with their title, year and the hash of their source PDF. */
+/** Existing V3 contest quizzes (any "<contest>-main-<level>" topic) with their title, year and source PDF hash. */
 async function existingV3Quizzes(root: string): Promise<{ quizzes: ExistingV3Quiz[]; topics: Map<string, string>; exactSources: Map<string, string> }> {
   return withGroupedContentV3(root, async () => {
     const index = groupedContentV3Folders();
-    const topics = new Map([...(index?.topics ?? new Map())].filter(([id]) => id.startsWith("ikmc-main-")).map(([id, node]) => [id, node.directory]));
+    const topics = new Map([...(index?.topics ?? new Map())].filter(([id]) => contestTopic.test(id)).map(([id, node]) => [id, node.directory]));
     const quizzes: ExistingV3Quiz[] = [];
     const exactSources = new Map<string, string>();
     for (const node of index?.quizzes.values() ?? []) {
-      if (!node.parentTopicId?.startsWith("ikmc-main-")) continue;
+      if (!node.parentTopicId || !contestTopic.test(node.parentTopicId)) continue;
       const fields = node.fields as { title?: unknown; year?: unknown };
       const pdf = path.join(node.directory, "source.pdf");
       const bundle = JSON.parse(await fs.readFile(path.join(node.directory, "source-bundle.json"), "utf8").catch(() => "null"));
@@ -50,19 +50,33 @@ async function existingV3Quizzes(root: string): Promise<{ quizzes: ExistingV3Qui
   });
 }
 
-/** Creates content-v3/IKMC/<topicId> from the content-v2 topic metadata, or from a sibling IKMC topic. */
-async function ensureTopic(root: string, topicId: string, topics: Map<string, string>, level: KangarooLevel): Promise<string> {
+/** Contest topics the archive import reads and writes: ikmc-main-benjamin, iksc-main-cadet, hippo-main, … */
+const contestTopic = /^[a-z0-9]+-main(?:-[a-z0-9-]+)?$/;
+
+/**
+ * Creates content-v3/<CONTEST>/<topicId> from the content-v2 topic metadata, or from an existing contest topic:
+ * the same level of another contest first (so grades carry over), then any topic of the same contest, then any.
+ */
+async function ensureTopic(root: string, paper: ArchivePaper, topicId: string, topics: Map<string, string>): Promise<string> {
   const known = topics.get(topicId);
   if (known) return known;
-  const destination = path.join(root, "content-v3", "IKMC", topicId);
+  const destination = path.join(root, "content-v3", archiveContestFolder(paper.contest), topicId);
   const v2 = path.join(root, "content-v2", "topics", topicId, "topic.json");
   let topic: Record<string, unknown>;
   if (await exists(v2)) topic = JSON.parse(await fs.readFile(v2, "utf8"));
   else {
-    const sibling = [...topics.values()][0];
-    if (!sibling) throw new Error(`No IKMC topic exists to copy for ${topicId}.`);
-    topic = JSON.parse(await fs.readFile(path.join(sibling, "topic.json"), "utf8"));
-    topic = { ...topic, id: topicId, title: `Kangaroo ${level.replace("-", " ")}`, order: kangarooLevels.indexOf(level) };
+    const ids = [...topics.keys()];
+    const contest = paper.contest || "ikmc";
+    const template = (paper.level && ids.find(id => id.endsWith(`-main-${paper.level}`)))
+      || ids.find(id => id.startsWith(`${contest}-main`)) || ids[0];
+    if (!template) throw new Error(`No V3 contest topic exists to copy for ${topicId}.`);
+    topic = JSON.parse(await fs.readFile(path.join(topics.get(template)!, "topic.json"), "utf8"));
+    const levelOrder = kangarooLevels.indexOf(paper.level as KangarooLevel);
+    topic = {
+      ...topic, id: topicId, title: [contest === "ikmc" ? "Kangaroo" : contest.toUpperCase(), paper.level ? archiveLevelTitle(paper.level) : ""].filter(Boolean).join(" "),
+      order: levelOrder >= 0 ? levelOrder : ids.filter(id => id.startsWith(`${contest}-main`)).length,
+      ...(paper.level && levelOrder < 0 ? { grades: [] } : {}),
+    };
   }
   await fs.mkdir(path.join(destination, "quizzes"), { recursive: true });
   await fs.writeFile(path.join(destination, "topic.json"), `${JSON.stringify(topic, null, 2)}\n`, { encoding: "utf8", flag: "wx" });
@@ -71,7 +85,7 @@ async function ensureTopic(root: string, topicId: string, topics: Map<string, st
 }
 
 /**
- * Imports every paper in sources/ikmc that is not yet a V3 quiz. Each paper is one task. Completed tasks stay
+ * Imports every paper in the sources/ contest archives (ikmc, iksc, iklc, …) that is not yet a V3 quiz. Each paper is one task. Completed tasks stay
  * completed across pause, resume, retry and restart; a paused or interrupted task starts again.
  */
 export async function importArchiveToV3(
@@ -83,7 +97,7 @@ export async function importArchiveToV3(
   const log = (message: string, stream: "system" | "stderr" = "system") =>
     job.logs!.push({ timestamp: new Date().toISOString(), stream, message });
   const previous = new Map((job.steps ?? []).map((task) => [task.id, task]));
-  log("Reading sources/ikmc and existing V3 quizzes.");
+  log("Reading the sources/ archives and existing V3 quizzes.");
   await persist();
 
   const papers = await readArchive(root);
@@ -112,7 +126,7 @@ export async function importArchiveToV3(
       entries.push({ paper, absolute: item.absolute, ...started, title: startedQuiz.title, task: earlier, staticDone: true });
       continue;
     }
-    const matches = existing.filter(quiz => quiz.topicId === `ikmc-main-${paper.level}`
+    const matches = existing.filter(quiz => quiz.topicId === archiveTopicId(paper.contest, paper.level)
       && quiz.year === paper.year && exactSources.get(`${quiz.topicId}/${quiz.quizId}`) === paper.sha256);
     const match = matches.length === 1 ? matches[0] : undefined;
     if (match) {
@@ -150,7 +164,7 @@ export async function importArchiveToV3(
   // Workers share topic creation and quiz ordering, so each topic is created once and orders stay unique.
   const topicCreation = new Map<string, Promise<string>>();
   const topicDirectory = (entry: Entry) => {
-    if (!topicCreation.has(entry.topicId)) topicCreation.set(entry.topicId, ensureTopic(root, entry.topicId, topics, entry.paper.level));
+    if (!topicCreation.has(entry.topicId)) topicCreation.set(entry.topicId, ensureTopic(root, entry.paper, entry.topicId, topics));
     return topicCreation.get(entry.topicId)!;
   };
   const nextOrder = new Map<string, number>();
@@ -317,6 +331,7 @@ export async function unresolvedArchiveStaticQuestions(directory: string) {
   return unresolved;
 }
 
-function kangarooLevelGrade(level: KangarooLevel): string {
-  return { "pre-ecolier": "1–2", ecolier: "3–4", benjamin: "5–6", cadet: "7–8", junior: "9–10", student: "11–12" }[level];
+/** Grades of a Kangaroo level; "" for other levels, whose topic grades are used instead. */
+function kangarooLevelGrade(level: string | undefined): string {
+  return ({ "pre-ecolier": "1–2", ecolier: "3–4", benjamin: "5–6", cadet: "7–8", junior: "9–10", student: "11–12" } as Record<string, string>)[level ?? ""] ?? "";
 }

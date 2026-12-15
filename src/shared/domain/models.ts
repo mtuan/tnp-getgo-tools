@@ -795,7 +795,10 @@ export interface LocalWebRuntimeSnapshot {
 }
 export type LocalWebProtocol = "http" | "https";
 export interface DeploymentJobReportStep {
+  /** A page that shows what this task made (a quiz, a question). The job page links done tasks to it. */
   resultRoute?: string;
+  /** A file in the quiz repository, relative to it, that this task made or used (e.g. a downloaded PDF). The job page opens it. */
+  resultFile?: string;
   topicTitle?: import("./localized-text.js").LocalizedText;
   id: string;
   label: string;
@@ -1356,6 +1359,8 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   pauseBackgroundJob(jobId: string): Promise<BackgroundJobsSnapshot>;
   resumeBackgroundJob(jobId: string): Promise<BackgroundJobsSnapshot>;
   retryBackgroundJobTask(jobId: string, taskId: string): Promise<BackgroundJobsSnapshot>;
+  /** Opens a job task's `resultFile` in its default app. */
+  openBackgroundJobTaskFile(jobId: string, taskId: string): Promise<void>;
   retryBackgroundJob(jobId: string): Promise<BackgroundJobsSnapshot>;
   deleteBackgroundJob(jobId: string): Promise<BackgroundJobsSnapshot>;
   clearFinishedBackgroundJobs(): Promise<BackgroundJobsSnapshot>;
@@ -1364,6 +1369,14 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   listSourcePdfFolder(folder: string): Promise<import("../../features/source-pdf-sync/domain/source-pdf-browser.js").SourcePdfFolderListing>;
   listArchiveImportPapers(): Promise<import("../../features/source-pdf-sync/domain/source-pdf-browser.js").ArchiveImportPaper[]>;
   openSourcePdf(file: string): Promise<void>;
+  listSourceSites(): Promise<import("../../features/source-sites/domain/source-sites.js").SourceSiteList>;
+  getSourceSite(id: string): Promise<import("../../features/source-sites/domain/source-sites.js").SourceSiteDetail>;
+  createSourceSite(input: import("../../features/source-sites/domain/source-sites.js").SourceSiteInput): Promise<import("../../features/source-sites/domain/source-sites.js").SourceSite>;
+  updateSourceSite(id: string, input: import("../../features/source-sites/domain/source-sites.js").SourceSiteInput): Promise<import("../../features/source-sites/domain/source-sites.js").SourceSite>;
+  deleteSourceSite(id: string): Promise<string>;
+  rescanSourceSites(ids: string[]): Promise<void>;
+  downloadSourceSiteFiles(id: string, urls: string[]): Promise<void>;
+  openSourceSiteUrl(url: string): Promise<void>;
   setAiMigrationConcurrency(
     concurrency: number,
   ): Promise<AiMigrationJobsSnapshot>;

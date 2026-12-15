@@ -429,6 +429,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
                         toast.show({
                           title: bulkAiCopy.queued,
                           description: bulkAiCopy.queuedDescription.replace("{count}", String(job.total)),
+                          job: job.id,
                         });
                       });
                     }}

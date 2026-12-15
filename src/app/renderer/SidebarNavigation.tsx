@@ -134,6 +134,7 @@ export function SidebarNavigation({ locale, view, collapsed, version = "v1", cur
           { route: "/v2/topics/content", label: "V2", icon: Library },
           { route: "/v2/topics/content-v3", label: "V3", icon: Library },
           { route: "/v2/topics/source-pdfs", label: (locale === "vi" ? vi : en).sourcePdfs.navigation, icon: FileText },
+          { route: "/v2/topics/source-sites", label: (locale === "vi" ? vi : en).sourceSites.navigation, icon: Globe2 },
           { route: "/v2/topics/access", label: v2Copy.manageTopicAccess, icon: LockKeyhole },
         ])}
         {renderGroup("firebase", v2Copy.firebase, Flame, [

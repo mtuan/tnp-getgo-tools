@@ -75,14 +75,13 @@ export function v3RowQuizTargets(snapshot: RepositoryViewData, row: V3FolderRow)
 }
 
 /** Folder-header button that queues one background /verify-answer job for the chosen items. */
-export function V3VerifyAnswers({ locale, snapshot, currentPath, folderTitle, route, disabled, onOpenJobs, toast }: {
+export function V3VerifyAnswers({ locale, snapshot, currentPath, folderTitle, route, disabled, toast }: {
   locale: AppSettings["locale"];
   snapshot: RepositoryViewData;
   currentPath: string;
   folderTitle: string;
   route: string;
   disabled?: boolean;
-  onOpenJobs(): void;
   toast: ReturnType<typeof ui.useToast>;
 }) {
   const copy = copies[locale === "vi" ? "vi" : "en"];
@@ -125,7 +124,7 @@ export function V3VerifyAnswers({ locale, snapshot, currentPath, folderTitle, ro
         title: copy.queued,
         description: copy.queuedDescription.replace("{count}", String(job.total)),
         variant: "success",
-        action: { label: copy.viewJob, onSelect: onOpenJobs },
+        job: job.id,
       });
     } catch (cause) {
       setError(`${copy.failed}: ${cause instanceof Error ? cause.message : String(cause)}`);

@@ -63,8 +63,7 @@ export function QuizSourceBundleTab({ locale, manifestPath, year, round, onRoute
       setBundle(current => current ? { ...current, sections: current.sections.map(item =>
         item.id === section.id ? { ...item, targetTopicId } : item) } : current);
       setQueuedJobs(current => ({ ...current, [section.id]: job.id }));
-      toast.show({ title: text.queued, description: text.queuedDescription, variant: "success",
-        action: { label: text.job, onSelect: () => onRouteChange(`/v2/jobs/${encodeURIComponent(job.id)}`) } });
+      toast.show({ title: text.queued, description: text.queuedDescription, variant: "success", job: job.id });
     } catch (reason) {
       toast.show({ title: text.createFailed, description: reason instanceof Error ? reason.message : text.createFailed, variant: "error" });
     } finally { setQueueing(null); }

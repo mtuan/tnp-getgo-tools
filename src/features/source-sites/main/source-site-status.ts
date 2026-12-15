@@ -1,0 +1,135 @@
+import { promises as fs } from "node:fs";
+import path from "node:path";
+import type { DynamicQuestionAiJob } from "../../../shared/domain/models.js";
+import { groupedContentV3Folders, groupedQuizQuestionsRoute, withGroupedContentV3 } from "../../topics/repository/content-source.js";
+import { planArchiveImport, type ExistingV3Quiz } from "../../source-pdf-sync/domain/source-pdf-sync.js";
+import {
+  fileExtension, kangarooArchiveFolder, type SourceArchiveIndexEntry, type SourceSite, type SourceSiteDetail, type SourceSiteFile, type SourceSiteOverview, type SourceSiteQuizLink,
+} from "../domain/source-sites.js";
+import { fileSha256 } from "./file-hash.js";
+import { archiveFolders, entryOfSite, indexedFile, readArchiveIndex, readScanResult, readSourceSites } from "./source-sites-repository.js";
+
+interface V3Quiz extends ExistingV3Quiz { route: string; canonicalSource?: string }
+const quizLink = (quiz: V3Quiz): SourceSiteQuizLink => ({ topicId: quiz.topicId, quizId: quiz.quizId, title: quiz.title, route: quiz.route });
+
+const exists = (file: string) => fs.access(file).then(() => true, () => false);
+
+/** Every V3 quiz with the hash of its source.pdf (or of its bundle's canonical source) and its Tools route. */
+async function v3Quizzes(root: string): Promise<V3Quiz[]> {
+  return withGroupedContentV3(root, async () => {
+    const quizzes: V3Quiz[] = [];
+    for (const node of groupedContentV3Folders()?.quizzes.values() ?? []) {
+      if (!node.parentTopicId) continue;
+      const fields = node.fields as { title?: unknown; year?: unknown };
+      const bundle = JSON.parse(await fs.readFile(path.join(node.directory, "source-bundle.json"), "utf8").catch(() => "null"));
+      const canonicalSource = typeof bundle?.canonicalSource === "string" ? bundle.canonicalSource.replace(/\\/g, "/") : undefined;
+      const canonical = canonicalSource ? path.join(root, canonicalSource) : null;
+      const pdf = path.join(node.directory, "source.pdf");
+      const source = canonical && await exists(canonical) ? canonical : await exists(pdf) ? pdf : null;
+      quizzes.push({
+        topicId: node.parentTopicId, quizId: node.id, title: String(fields.title ?? node.id), year: Number(fields.year),
+        sourceSha256: source ? await fileSha256(source) : undefined, canonicalSource,
+        route: groupedQuizQuestionsRoute(root, path.dirname(path.dirname(node.directory)), node.id),
+      });
+    }
+    return quizzes;
+  });
+}
+
+/** The newest archive import task for each source file, keyed by repository-relative path. */
+function importTasks(jobs: DynamicQuestionAiJob[]) {
+  const tasks = new Map<string, { status: string; active: boolean; detail?: string; route?: string }>();
+  const imports = jobs.filter(job => job.operation === "archive-v3-import").sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  for (const job of imports) {
+    const active = ["queued", "running", "paused"].includes(job.status);
+    for (const step of job.steps ?? []) tasks.set(step.id, { status: step.status, active, detail: step.details.at(-1), route: step.resultRoute });
+  }
+  return tasks;
+}
+
+type Indexes = Map<string, SourceArchiveIndexEntry[]>;
+
+async function readIndexes(root: string): Promise<Indexes> {
+  const indexes: Indexes = new Map();
+  for (const folder of new Set([kangarooArchiveFolder, ...await archiveFolders(root)])) indexes.set(folder, await readArchiveIndex(root, folder));
+  return indexes;
+}
+
+/** A site's downloaded files from every archive folder, then the files its last scan listed that are not downloaded. */
+async function siteFiles(root: string, site: SourceSite, indexes: Indexes, quizzes: V3Quiz[], jobs: DynamicQuestionAiJob[]): Promise<SourceSiteFile[]> {
+  const files: SourceSiteFile[] = [];
+  const stored = new Set<string>();
+  for (const [folder, index] of indexes) {
+    for (const entry of index) for (const url of [entry.url, ...entry.aliases ?? []]) stored.add(url);
+    files.push(...await downloadedFiles(root, site, folder, index, quizzes, jobs));
+  }
+  const scan = await readScanResult(root, site.id);
+  for (const found of scan?.files ?? []) {
+    if (stored.has(found.url)) continue;
+    files.push({
+      key: found.url, path: "", name: found.label || found.url, url: found.url, label: found.label, year: found.year,
+      level: found.answersFor ? `${found.answersFor} answers` : found.level, contest: found.contest, bytes: 0, extension: found.extension, status: "found",
+    });
+  }
+  return files.sort((a, b) => (b.year ?? 0) - (a.year ?? 0) || (a.path || a.url).localeCompare(b.path || b.url, undefined, { numeric: true }));
+}
+
+async function downloadedFiles(root: string, site: SourceSite, folder: string, index: SourceArchiveIndexEntry[], quizzes: V3Quiz[], jobs: DynamicQuestionAiJob[]): Promise<SourceSiteFile[]> {
+  const bySha = new Map(quizzes.filter(quiz => quiz.sourceSha256).map(quiz => [quiz.sourceSha256!, quiz]));
+  const byCanonical = new Map(quizzes.filter(quiz => quiz.canonicalSource).map(quiz => [quiz.canonicalSource!, quiz]));
+  const contestQuizzes: ExistingV3Quiz[] = quizzes.filter(quiz => /-main(?:-|$)/.test(quiz.topicId));
+  const takenIds = new Set(quizzes.map(quiz => `${quiz.topicId}/${quiz.quizId}`));
+  const routes = new Map(quizzes.map(quiz => [`${quiz.topicId}/${quiz.quizId}`, quizLink(quiz)]));
+  const tasks = importTasks(jobs);
+  const files: SourceSiteFile[] = [];
+  for (const entry of index.filter(item => entryOfSite(site, item))) {
+    const file = await indexedFile(root, folder, entry);
+    if (!file) continue;
+    const extension = fileExtension(`file:///${file}`);
+    const row: SourceSiteFile = {
+      key: file.replace(/^sources\//, ""), path: file.replace(/^sources\//, ""), contest: entry.contest, name: file.split("/").pop() ?? file, url: entry.url, label: entry.label,
+      year: entry.year, level: entry.level, bytes: entry.bytes, extension, downloadedAt: entry.downloadedAt, status: "not-convertible",
+    };
+    files.push(row);
+    const sha256 = entry.sha256 ?? await fileSha256(path.join(root, file));
+    const quiz = byCanonical.get(file) ?? bySha.get(sha256);
+    if (quiz) { Object.assign(row, { status: "converted", target: { topicId: quiz.topicId, quizId: quiz.quizId, title: quiz.title }, route: quiz.route, quizzes: [quizLink(quiz)] }); continue; }
+    const task = tasks.get(file);
+    if (task?.active && task.status !== "completed") { Object.assign(row, { status: "converting", reason: task.detail }); continue; }
+    // Any contest converts; only files that are not a dated question paper PDF are left out.
+    const level = entry.level || undefined;
+    const reason = extension !== "pdf" ? `Only PDF papers can be converted; this is a ${extension ? `.${extension}` : "non-PDF"} file.`
+      : level === "answers" ? "This is an answer key, not a question paper, so it does not become a quiz of its own."
+      : level === "other" ? "This file is not a question paper."
+      : !entry.year ? "The file has no year, which a V3 paper needs. Scan the site again or rename it with its year." : undefined;
+    if (reason) { row.reason = reason; continue; }
+    const plan = planArchiveImport({ contest: folder, year: entry.year!, level, site: /matematica/.test(entry.site) ? "matematica-pt" : "kangaroo-pakistan", file, sha256 }, contestQuizzes, takenIds);
+    if ("skip" in plan) {
+      const quizzes = plan.matches.map(match => routes.get(`${match.topicId}/${match.quizId}`)).filter((link): link is SourceSiteQuizLink => Boolean(link));
+      Object.assign(row, { status: "covered", reason: plan.skip, quizzes });
+      continue;
+    }
+    Object.assign(row, { status: task?.status === "failed" ? "failed" : "ready", target: plan.import, reason: task?.status === "failed" ? task.detail : undefined });
+    contestQuizzes.push({ ...plan.import, year: entry.year!, sourceSha256: sha256 });
+  }
+  return files;
+}
+
+export async function sourceSiteOverviews(root: string, jobs: DynamicQuestionAiJob[]): Promise<SourceSiteOverview[]> {
+  const sites = await readSourceSites(root);
+  const quizzes = await v3Quizzes(root);
+  const indexes = await readIndexes(root);
+  const overviews: SourceSiteOverview[] = [];
+  for (const site of sites) {
+    const files = await siteFiles(root, site, indexes, quizzes, jobs);
+    const found = files.filter(file => file.status === "found").length;
+    overviews.push({ site, found, files: files.length - found, converted: files.filter(file => file.status === "converted").length, ready: files.filter(file => file.status === "ready").length });
+  }
+  return overviews;
+}
+
+export async function sourceSiteDetail(root: string, id: unknown, jobs: DynamicQuestionAiJob[]): Promise<SourceSiteDetail> {
+  const site = (await readSourceSites(root)).find(item => item.id === id);
+  if (!site) throw new Error("This site no longer exists.");
+  return { site, files: await siteFiles(root, site, await readIndexes(root), await v3Quizzes(root), jobs) };
+}

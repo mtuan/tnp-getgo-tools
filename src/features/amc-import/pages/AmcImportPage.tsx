@@ -48,7 +48,7 @@ export function AmcImportPage({ locale, onOpenQuiz }: { locale: Locale; onOpenQu
     void window.getgo.startAmcImport(input).then((next) => {
       setDashboard(next);
       void window.getgo.getBackgroundJobs().then((snapshot) => setJobs(snapshot.jobs.filter((job) => job.kind === "amc-import")));
-      toast.show({ title: vi ? "Đã thêm công việc nhập AMC" : "AMC import job queued", description: vi ? "Theo dõi tiến độ và nhật ký chi tiết trong trang Công việc." : "Track detailed progress and logs on the Jobs page.", variant: "success" });
+      toast.show({ title: vi ? "Đã thêm công việc nhập AMC" : "AMC import job queued", description: vi ? "Theo dõi tiến độ và nhật ký chi tiết trong trang Công việc." : "Track detailed progress and logs on the Jobs page.", variant: "success", job: true });
     }).catch((cause) => { toast.show({ title: vi ? "Không thể thêm công việc AMC" : "Could not queue AMC import", description: cause instanceof Error ? cause.message : String(cause), variant: "error" }); void load(); });
   };
   const controlJob = async (job: BackgroundJob, action: BackgroundJobAction) => {

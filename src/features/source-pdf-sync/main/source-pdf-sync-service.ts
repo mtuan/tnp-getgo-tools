@@ -14,13 +14,21 @@ export interface SourcePdfSyncProgress {
   report(label: string): Promise<void>;
   advance(label: string): Promise<void>;
   warn(label: string): Promise<void>;
+  /** Optional per-item tasks, shown as the job's subtasks. */
+  tasks?: {
+    define(tasks: Array<{ id: string; label: string }>): Promise<void>;
+    start(id: string): Promise<void>;
+    /** Progress of a running task: bytes or steps done of a total, and what it is doing now (e.g. a wait). */
+    update(id: string, progress: { completed?: number; total?: number; detail?: string }): Promise<void>;
+    finish(id: string, status: "completed" | "failed" | "skipped", detail?: string, result?: { file?: string; route?: string }): Promise<void>;
+  };
 }
 
 export interface SourcePdfSyncSummary { missing: number; archived: number; saved: number; notFound: number; failed: number }
 
 const userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) GetGoTools/1.0 Safari/537.36";
 
-async function fetchWithTimeout(url: string, accept: string, timeoutMs = 45_000): Promise<Response> {
+export async function fetchWithTimeout(url: string, accept: string, timeoutMs = 45_000): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -31,7 +39,7 @@ async function fetchWithTimeout(url: string, accept: string, timeoutMs = 45_000)
     throw new Error(`${url}: ${cause instanceof Error ? (cause.name === "AbortError" ? "timed out" : cause.message) : String(cause)}`);
   } finally { clearTimeout(timer); }
 }
-const fetchHtml = async (url: string) => (await fetchWithTimeout(url, "text/html")).text();
+export const fetchHtml = async (url: string) => (await fetchWithTimeout(url, "text/html")).text();
 
 const exists = (file: string) => fs.access(file).then(() => true, () => false);
 

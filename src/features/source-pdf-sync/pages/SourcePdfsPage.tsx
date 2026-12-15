@@ -63,7 +63,7 @@ export function SourcePdfsPage({ locale, route, onNavigate }: {
   const details = (entry: SourcePdfEntry) => [entry.level, entry.site, entry.year].filter(Boolean).join(" · ") || "—";
 
   return <section className="v2-job-page source-pdfs-page">
-    <ui.PageHeader title={copy.title}
+    <ui.PageHeader title={folder ? folder.split("/").at(-1) : copy.title}
       actions={<ui.Button variant="solid" icon={<FileInput />} disabled={!listing?.entries.length} onClick={() => setImporting(true)}>{copy.importToV3}</ui.Button>} />
     {error ? <ui.ErrorFrame message={error} />
       : !listing ? <ui.PageLoading label={copy.loading} />
@@ -82,7 +82,7 @@ export function SourcePdfsPage({ locale, route, onNavigate }: {
         ]} />}
     {importing && <ArchiveImportDialog locale={locale} initialFolder={folder} onClose={() => setImporting(false)} onStarted={() => {
       setImporting(false);
-      toast.show({ title: copy.started, description: copy.startedDescription });
+      toast.show({ title: copy.started, description: copy.startedDescription, job: true });
     }} />}
   </section>;
 }

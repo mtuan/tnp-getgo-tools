@@ -1,6 +1,5 @@
 import { isAiCliProviderPreference, type AiCliProviderPreference } from "../../../shared/domain/ai-cli-provider.js";
 
-import type { KangarooLevel } from "./source-pdf-sync.js";
 
 /** One row of a folder under the quiz repository's sources/ folder. */
 export interface SourcePdfEntry {
@@ -18,8 +17,8 @@ export interface SourcePdfEntry {
 
 export interface SourcePdfFolderListing { path: string; entries: SourcePdfEntry[] }
 
-/** An importable paper from the IKMC archive index, relative to sources/. */
-export interface ArchiveImportPaper { path: string; level: KangarooLevel }
+/** An importable paper from a contest archive index (sources/<contest>/index.json), relative to sources/. */
+export interface ArchiveImportPaper { path: string; contest: string; level?: string }
 
 export type ArchiveImportRequest = { aiProvider: AiCliProviderPreference } & (
   { includeFiles: string[]; includeFolders?: never } | { includeFolders: string[]; includeFiles?: never }
@@ -95,7 +94,7 @@ export function archiveImportJobDescription(context: Record<string, unknown>): s
   const folders = Array.isArray(context.includeFolders) ? context.includeFolders.filter((item): item is string => typeof item === "string") : [];
   const files = Array.isArray(context.includeFiles) ? context.includeFiles : undefined;
   const scope = files ? `${files.length} selected source ${files.length === 1 ? "PDF" : "PDFs"}`
-    : folders.length ? folders.map(folder => `sources/${folder}`).join(", ") : "All papers in sources/ikmc";
+    : folders.length ? folders.map(folder => `sources/${folder}`).join(", ") : "All papers in sources";
   const provider = isAiCliProviderPreference(context.aiProvider) ? providerNames[context.aiProvider] : null;
   return `${scope} not in V3 yet${provider ? ` · ${provider}` : ""}`;
 }

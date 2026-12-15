@@ -2,6 +2,7 @@ import {
   lazy,
   Suspense,
   useCallback,
+  useMemo,
   useEffect,
   useRef,
   useState,
@@ -37,7 +38,7 @@ import { RouteHeaderPortalProvider } from "../../shared/ui/RouteHeaderPortal";
 import { Select } from "../../shared/ui/Select";
 import { deploymentTargetFromRoute, environmentOptions, versionCounterpartRoute, type NavigableView, type View } from "./navigation";
 import { SidebarNavigation } from "./SidebarNavigation";
-import { useToast } from "../../shared/ui/Toast";
+import { registerToastJobOpener, useToast } from "../../shared/ui/Toast";
 import { StartupEnvironmentPage } from "../../features/settings/components/StartupEnvironmentPage";
 import { useStartupEnvironment } from "../../features/settings/components/useStartupEnvironment";
 import { SettingsPage } from "../../features/settings/components/SettingsPage";
@@ -46,7 +47,8 @@ import vi from "../../shared/localization/vi.json";
 import { JobsNotificationCenter } from "../../features/jobs/components/JobsNotificationCenter";
 import { InterfaceScaleMenu } from "../../features/settings/components/InterfaceScaleMenu";
 import type { AiCliProviderPreference } from "../../shared/domain/ai-cli-provider";
-import { v2RouteBreadcrumbs } from "./v2-route-breadcrumbs";
+import { v2RouteAncestors, v2RouteBreadcrumbs } from "./v2-route-breadcrumbs";
+import { isRouteRedirect } from "./route-history";
 
 const rendererStartedAt = performance.now();
 function parentRouteFor(route: string): string | null {
@@ -69,6 +71,7 @@ const rendererStartupLog = (
   );
 
 const SourcePdfsPage = lazy(() => import("../../features/source-pdf-sync/pages/SourcePdfsPage").then((module) => ({ default: module.SourcePdfsPage })));
+const SourceSitesPage = lazy(() => import("../../features/source-sites/pages/SourceSitesPage").then((module) => ({ default: module.SourceSitesPage })));
 const JobsPage = lazy(() => import("../../features/jobs/pages/JobsPage").then((module) => ({ default: module.JobsPage })));
 const JobDetailPage = lazy(() => import("../../features/jobs/pages/JobDetailPage").then((module) => ({ default: module.JobDetailPage })));
 const QuestionFeedbackPage = lazy(() => import("../../features/feedback/pages/QuestionFeedbackPage").then((module) => ({ default: module.QuestionFeedbackPage })));
@@ -130,6 +133,7 @@ function viewFromRoute(route: string): View {
   if (pathname === "/v2/web/deployment") return "v2-web-deployment";
   if (pathname === "/v2/configs") return "v2-configurations";
   if (pathname === "/v2/topics/source-pdfs" || pathname.startsWith("/v2/topics/source-pdfs/")) return "v2-source-pdfs";
+  if (pathname === "/v2/topics/source-sites" || pathname.startsWith("/v2/topics/source-sites/")) return "v2-source-sites";
   if (pathname === "/v2/topics" || pathname.startsWith("/v2/topics/")) return "v2-topics";
   if (/^\/v2\/environments\/(development|production)\/?$/.test(pathname)) return "v2-environment";
   if (pathname === "/v2/ios") return "v2-ios";
@@ -204,7 +208,8 @@ const normalizedRoute = (route: string) => {
   try {
     const url = new URL(normalized, "app://getgo");
     if (url.pathname === "/v2/topics" || url.pathname === "/v2/topics/") return `/v2/topics/content${url.search}`;
-    if (url.pathname === "/v2/topics/source-pdfs" || url.pathname.startsWith("/v2/topics/source-pdfs/"))
+    if (url.pathname === "/v2/topics/source-pdfs" || url.pathname.startsWith("/v2/topics/source-pdfs/")
+      || url.pathname === "/v2/topics/source-sites" || url.pathname.startsWith("/v2/topics/source-sites/"))
       return normalized;
     if (url.pathname.startsWith("/v2/topics/") && !url.pathname.startsWith("/v2/topics/content") && !url.pathname.startsWith("/v2/topics/access"))
       return `/v2/topics/content${url.pathname.slice("/v2/topics".length)}${url.search}`;
@@ -280,6 +285,17 @@ export function App() {
   const quizBackAction = useRef<(() => void) | null>(null);
   const routeHistory = useRef<string[]>([]);
   const navigatingBack = useRef(false);
+  /** Set by any click or key press; cleared when a route is applied. Tells user navigation from page redirects. */
+  const userInputSinceRouteChange = useRef(true);
+  useEffect(() => {
+    const mark = () => { userInputSinceRouteChange.current = true; };
+    window.addEventListener("pointerdown", mark, true);
+    window.addEventListener("keydown", mark, true);
+    return () => {
+      window.removeEventListener("pointerdown", mark, true);
+      window.removeEventListener("keydown", mark, true);
+    };
+  }, []);
   useEffect(() => window.getgo.onContentSafetyWarning((warning) => {
     const matches = warning.findings.slice(0, 4).map(item => `“${item.term}” at ${item.path}`).join("; ");
     toast.show({
@@ -528,7 +544,8 @@ export function App() {
   }, [currentRoute]);
   const goToRoute = useCallback((route: string, options?: { reopen?: boolean }) => {
     const nextRoute = normalizedRoute(route);
-    const canonicalRedirect = isCanonicalV2QuestionDetailRedirect(currentRoute, nextRoute);
+    const canonicalRedirect = isCanonicalV2QuestionDetailRedirect(currentRoute, nextRoute)
+      || isRouteRedirect(currentRoute, nextRoute, userInputSinceRouteChange.current);
     console.info("[GetGo Tools][Navigation] route request", {
       currentRoute,
       requestedRoute: route,
@@ -549,6 +566,7 @@ export function App() {
       && !canonicalRedirect
     ) routeHistory.current.push(currentRoute);
     navigatingBack.current = false;
+    userInputSinceRouteChange.current = false;
     const nextView = viewFromRoute(nextRoute);
     if (nextView !== "quizzes") updateQuizBackAction(null);
     setView(nextView);
@@ -564,6 +582,15 @@ export function App() {
   }, [currentRoute, updateQuizBackAction]);
   const routeNavigation = useRef(goToRoute);
   useEffect(() => { routeNavigation.current = goToRoute; }, [goToRoute]);
+  // Job-created toasts open their job: by id, or the newest job created around the time the toast appeared.
+  useEffect(() => registerToastJobOpener(async (job, shownAt) => {
+    if (typeof job === "string") return goToRoute(`/v2/jobs/${encodeURIComponent(job)}`);
+    const jobs = await window.getgo.getBackgroundJobs().then(snapshot => snapshot.jobs, () => []);
+    const newest = jobs
+      .filter(item => Date.parse(item.createdAt) >= shownAt - 15_000)
+      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
+    goToRoute(newest ? `/v2/jobs/${encodeURIComponent(newest.id)}` : "/v2/jobs");
+  }, settings.locale === "vi" ? "Mở công việc" : "Open job"), [goToRoute, settings.locale]);
   const goBack = useCallback(() => {
     const previous = routeHistory.current.pop();
     console.info("[GetGo Tools][Navigation] history back", {
@@ -599,7 +626,11 @@ export function App() {
     const canonical = normalizedRoute(currentRoute);
     if (canonical !== currentRoute) goToRoute(canonical);
   }, [currentRoute, goToRoute]);
-  useEffect(() => window.getgo.onOpenRoute(goToRoute), [goToRoute]);
+  // A route opened from outside the window (menu, notification) is the user's navigation, not a redirect.
+  useEffect(() => window.getgo.onOpenRoute(route => {
+    userInputSinceRouteChange.current = true;
+    goToRoute(route);
+  }), [goToRoute]);
   function refreshCurrentRoute() {
     routeHistory.current = [];
     navigatingBack.current = false;
@@ -642,17 +673,27 @@ export function App() {
   );
   const v2NavigationCopy = settings.locale === "vi" ? vi.v2Dashboard : en.v2Dashboard;
   const sourcePdfsCopy = settings.locale === "vi" ? vi.sourcePdfs : en.sourcePdfs;
-  const v2RouteTitle = view === "v2-local" ? `${v2NavigationCopy.web} / ${v2NavigationCopy.localWeb}`
-    : view === "v2-web-deployment" ? `${v2NavigationCopy.web} / ${v2NavigationCopy.deployment}`
+  const sourceSitesCopy = settings.locale === "vi" ? vi.sourceSites : en.sourceSites;
+  const v2RouteLabels = useMemo(() => ({
+    web: v2NavigationCopy.web, firebase: v2NavigationCopy.firebase, topics: v2NavigationCopy.topics,
+    sourcePdfs: sourcePdfsCopy.title, sourceSites: sourceSitesCopy.title, jobs: v2NavigationCopy.jobs,
+  }), [sourcePdfsCopy.title, sourceSitesCopy.title, v2NavigationCopy]);
+  const v2RouteTitle = view === "v2-local" ? v2NavigationCopy.localWeb
+    : view === "v2-web-deployment" ? v2NavigationCopy.deployment
       : view === "v2-ios" ? v2NavigationCopy.ios
         : view === "v2-android" ? v2NavigationCopy.android
-          : view === "v2-environment" ? `${v2NavigationCopy.firebase} / ${deploymentTarget === "production" ? v2NavigationCopy.production : v2NavigationCopy.development}`
+          : view === "v2-environment" ? (deploymentTarget === "production" ? v2NavigationCopy.production : v2NavigationCopy.development)
             : view === "v2-configurations" ? v2NavigationCopy.configurations
               : view === "v2-topics" ? v2NavigationCopy.topics
               : view === "v2-source-pdfs" ? sourcePdfsCopy.title
+              : view === "v2-source-sites" ? sourceSitesCopy.title
             : view === "jobs" ? v2NavigationCopy.jobs
               : v2NavigationCopy.dashboard;
-  const v2HeaderItems = v2RouteBreadcrumbs(currentRoute, v2RouteTitle, v2NavigationCopy.topics, sourcePdfsCopy.title);
+  const v2HeaderItems = v2RouteBreadcrumbs(currentRoute, v2RouteTitle, v2RouteLabels)
+    .filter((item, index, items) => index === 0 || item.label !== items[index - 1].label);
+  const v2Ancestors = useMemo(() => v2RouteAncestors(currentRoute, v2RouteLabels)
+    .map(item => ({ label: item.label, onClick: item.route ? () => goToRoute(item.route!) : undefined })),
+  [currentRoute, goToRoute, v2RouteLabels]);
 
   useEffect(() => {
     const target = deploymentTargetFromRoute(currentRoute);
@@ -740,9 +781,9 @@ export function App() {
       enabled={isV2Route}
       target={routeHeaderTarget}
       rootLabel="GetGo Tools"
-      defaultEyebrow={settings.locale === "vi" ? "Ứng dụng" : "Application"}
+      defaultEyebrow={v2Ancestors[0]?.label ?? (settings.locale === "vi" ? "Ứng dụng" : "Application")}
       onRootClick={() => goToRoute("/v2")}
-      ancestors={v2TopicsWorkspace ? [{ label: v2NavigationCopy.topics, onClick: () => goToRoute("/v2/topics") }] : undefined}
+      ancestors={v2Ancestors}
     >
     <div
       className={`app-shell ${isV2Route ? "v2-app-shell" : ""} ${sidebarCollapsed ? "sidebar-collapsed" : ""}`.trim()}
@@ -879,7 +920,7 @@ export function App() {
           {isV2Route ? <>
             <div className="v2-route-header-slot" ref={setRouteHeaderTarget} />
             <div className="v2-app-location">
-            <span className="v2-app-location-label">{settings.locale === "vi" ? "Ứng dụng" : "Application"}</span>
+            <span className="v2-app-location-label">{v2Ancestors[0]?.label ?? (settings.locale === "vi" ? "Ứng dụng" : "Application")}</span>
             <div className="v2-app-breadcrumbs" role="navigation" aria-label={settings.locale === "vi" ? "Đường dẫn ứng dụng" : "Application breadcrumb"}>
               <button type="button" onClick={() => goToRoute("/v2")}>GetGo Tools</button>
               {v2HeaderItems.map((item, index, items) => <span className="v2-app-breadcrumb-item" key={`${item.label}-${index}`}>
@@ -974,6 +1015,11 @@ export function App() {
             {settings.repositoryPath && view === "v2-source-pdfs" && (
               <Suspense fallback={<PageLoading label={sourcePdfsCopy.loading} />}>
                 <SourcePdfsPage locale={settings.locale} route={currentRoute} onNavigate={goToRoute} />
+              </Suspense>
+            )}
+            {settings.repositoryPath && view === "v2-source-sites" && (
+              <Suspense fallback={<PageLoading label={sourceSitesCopy.loading} />}>
+                <SourceSitesPage locale={settings.locale} route={currentRoute} onNavigate={goToRoute} />
               </Suspense>
             )}
             {view === "v2-topics" && !v2TopicsWorkspace && (

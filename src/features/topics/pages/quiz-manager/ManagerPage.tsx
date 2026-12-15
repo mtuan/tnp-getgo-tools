@@ -52,7 +52,6 @@ export function renderManagerPage(context: ManagerPageContext) {
     moveTopicDialogOpen,
     folderInfoDialogOpen,
     migrationResults,
-    onOpenJobs,
     onRouteChange,
     onSnapshotChange,
     page,
@@ -221,7 +220,7 @@ export function renderManagerPage(context: ManagerPageContext) {
               <V3ConvertDynamic locale={locale} snapshot={snapshot} currentPath={currentV3Path}
                 folderTitle={currentV3Path ? v3PathLabel(currentV3Path, v3Segments.at(-1) ?? currentV3Path) : "V3"}
                 route={["/v2/topics/content-v3", ...v3Segments.map(encodeURIComponent)].join("/")}
-                disabled={Boolean(buttonAction)} onOpenJobs={onOpenJobs} toast={toast} />
+                disabled={Boolean(buttonAction)} toast={toast} />
               <Button
                 color="neutral"
                 icon={<FolderPlus />}
@@ -519,8 +518,7 @@ export function renderManagerPage(context: ManagerPageContext) {
             });
             setQuizDialog(null);
             const copy = (locale === "vi" ? vi : en).pdfQuizCreate;
-            toast.show({ title: copy.queued, description: copy.queuedDescription, variant: "success",
-              action: { label: copy.viewJobs, onSelect: onOpenJobs } });
+            toast.show({ title: copy.queued, description: copy.queuedDescription, variant: "success", job: true });
           }}
         />
       )}

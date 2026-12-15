@@ -20,7 +20,7 @@ export function PdfReimportAction({ locale, quiz, onDeprecated }: {
         question: { question_no: "" }, context: { title: quiz.title }, instructions: "",
       });
       onDeprecated();
-      toast.show({ title: copy.queuedAndDeprecated });
+      toast.show({ title: copy.queuedAndDeprecated, job: true });
     } catch {
       toast.show({ title: copy.failed, variant: "error" });
     } finally {

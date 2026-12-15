@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { Check, CheckCircle2, ExternalLink, RefreshCw, Zap } from "lucide-react";
+import { Check, CheckCircle2, ExternalLink, FileText, RefreshCw, Zap } from "lucide-react";
 import type { AppSettings, ContestQuizQuestionRecord } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
 import en from "../../../../shared/localization/en.json";
@@ -176,9 +176,9 @@ export function QuizOriginMismatchTab({ locale, manifestPath, supportedLanguages
   const headerControls = <>
     <ui.ActionMenu compact label={text.applyAll} triggerIcon={<Check size={17} />}
       disabled={Boolean(busy) || items.length === 0} items={[
-        { id: "use-all-static", label: text.useAllStatic, disabled: items.every(item => item.trulyDynamic),
+        { id: "use-all-static", label: text.useAllStatic, icon: FileText, disabled: items.every(item => item.trulyDynamic),
           onSelect: () => void applyAll("static") },
-        { id: "use-all-dynamic", label: text.useAllDynamic, onSelect: () => void applyAll("dynamic") },
+        { id: "use-all-dynamic", label: text.useAllDynamic, icon: Zap, onSelect: () => void applyAll("dynamic") },
       ]} />
     <ui.Button variant="icon" color="neutral" icon={<RefreshCw size={17} />}
       title={text.refresh} aria-label={text.refresh} disabled={Boolean(busy)}

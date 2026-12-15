@@ -16,14 +16,26 @@ export interface HtmlLink { href: string; text: string }
 
 const entities: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: "\"", "#39": "'", nbsp: " " };
 
+const decodeEntities = (value: string) => value.replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_all, name: string) => entities[name]);
+
+/**
+ * Every <a href> on a page with its text, resolved against the page's <base href> when it has one. A link's
+ * text ends at its </a> or at the next <a>, so one unclosed anchor cannot swallow the links after it.
+ */
 export function extractLinks(html: string, baseUrl: string): HtmlLink[] {
+  let base = baseUrl;
+  const baseHref = /<base\b[^>]*?href\s*=\s*(["'])(.*?)\1/i.exec(html)?.[2];
+  if (baseHref) try { base = new URL(decodeEntities(baseHref.trim()), baseUrl).toString(); } catch { /* keep the page URL */ }
   const links: HtmlLink[] = [];
-  for (const match of html.matchAll(/<a\b[^>]*?href\s*=\s*(["'])(.*?)\1[^>]*>([\s\S]*?)<\/a>/gi)) {
-    const rawHref = match[2].replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_all, name: string) => entities[name]);
+  for (const match of html.matchAll(/<a\b([^>]*)>/gi)) {
+    const rawHref = /\bhref\s*=\s*(["'])(.*?)\1/i.exec(match[1])?.[2];
+    if (rawHref === undefined) continue;
     let href: string;
-    try { href = new URL(rawHref.trim(), baseUrl).toString(); } catch { continue; }
-    const text = match[3].replace(/<[^>]+>/g, " ").replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_all, name: string) => entities[name])
-      .replace(/\s+/g, " ").trim();
+    try { href = new URL(decodeEntities(rawHref).trim(), base).toString(); } catch { continue; }
+    const start = match.index! + match[0].length;
+    const ends = [html.slice(start).search(/<\/a\s*>/i), html.slice(start).search(/<a\b/i)].filter(index => index >= 0);
+    const inner = html.slice(start, start + (ends.length ? Math.min(...ends) : 0));
+    const text = decodeEntities(inner.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
     links.push({ href, text });
   }
   return links;
@@ -141,8 +153,30 @@ export function quizEdition(title: string): string {
 const otherEditions = new Set(["euro", "usa", "mock"]);
 
 export interface ExistingV3Quiz { topicId: string; quizId: string; title: string; year: number; sourceSha256?: string }
-export interface ArchivePaper { year: number; level: KangarooLevel; site: SourcePdfSite; file: string; sha256: string }
-export type ArchiveImportPlan = { import: { topicId: string; quizId: string; title: string } } | { skip: string };
+/**
+ * A downloaded paper that can become a V3 quiz. `contest` is its sources/ folder ("ikmc", "iksc", "iklc", …;
+ * "ikmc" when absent). `level` is a Kangaroo level or any other level slug; without one the paper goes to the
+ * contest's single topic.
+ */
+export interface ArchivePaper { contest?: string; year: number; level?: string; site: SourcePdfSite; file: string; sha256: string }
+
+/** The V3 topic a contest level goes to: "ikmc-main-benjamin", "iksc-main-cadet", or "hippo-main" without a level. */
+export function archiveTopicId(contest: string | undefined, level: string | undefined) {
+  return `${contest || "ikmc"}-main${level ? `-${level}` : ""}`;
+}
+
+/** The content-v3 folder that holds a contest's topics: IKMC, IKSC, … */
+export function archiveContestFolder(contest: string | undefined) {
+  return (contest || "ikmc").toUpperCase();
+}
+
+/** "Benjamin", "Pre Ecolier"-style title of a level slug; Kangaroo levels keep their established spelling. */
+export function archiveLevelTitle(level: string) {
+  return (kangarooLevelTitles as Record<string, string>)[level]
+    ?? level.split(/[-_\s]+/).filter(Boolean).map(word => word[0].toUpperCase() + word.slice(1)).join(" ");
+}
+/** `matches`: the V3 quizzes that already cover the paper. */
+export type ArchiveImportPlan = { import: { topicId: string; quizId: string; title: string } } | { skip: string; matches: ExistingV3Quiz[] };
 
 /**
  * Decides whether an archive paper becomes a new V3 quiz. Skips it when a V3 quiz already holds the same PDF,
@@ -150,15 +184,18 @@ export type ArchiveImportPlan = { import: { topicId: string; quizId: string; tit
  * "Euro"; for a Kangaroo Pakistan paper, any edition except Euro, USA or Mock).
  */
 export function planArchiveImport(paper: ArchivePaper, existing: ExistingV3Quiz[], takenIds: Set<string>): ArchiveImportPlan {
-  const topicId = `ikmc-main-${paper.level}`;
+  const contest = paper.contest || "ikmc";
+  const topicId = archiveTopicId(contest, paper.level);
   const sameFile = existing.find((quiz) => quiz.sourceSha256 === paper.sha256);
-  if (sameFile) return { skip: `already in V3 as ${sameFile.topicId}/${sameFile.quizId} (same PDF)` };
+  if (sameFile) return { skip: `already in V3 as ${sameFile.topicId}/${sameFile.quizId} (same PDF)`, matches: [sameFile] };
   const euro = paper.site === "matematica-pt";
   const sameSlot = existing.filter((quiz) => quiz.topicId === topicId && quiz.year === paper.year)
     .filter((quiz) => euro ? quizEdition(quiz.title) === "euro" : !otherEditions.has(quizEdition(quiz.title).split(" ")[0] ?? ""));
-  if (sameSlot.length) return { skip: `V3 already has ${sameSlot.map((quiz) => `"${quiz.title}"`).join(", ")} for this level and year` };
-  const title = `${kangarooLevelTitles[paper.level]} ${paper.year}${euro ? " Euro" : ""}`;
-  const base = `ikmc-${paper.level}-${paper.year}${euro ? "-euro" : ""}`;
+  if (sameSlot.length) return { skip: `V3 already has ${sameSlot.map((quiz) => `"${quiz.title}"`).join(", ")} for this level and year`, matches: sameSlot };
+  // IKMC quizzes keep their established "Benjamin 2020" titles; other contests name the contest too.
+  const name = [contest === "ikmc" ? "" : contest.toUpperCase(), paper.level ? archiveLevelTitle(paper.level) : ""].filter(Boolean).join(" ");
+  const title = `${name} ${paper.year}${euro ? " Euro" : ""}`.trim();
+  const base = [contest, paper.level, String(paper.year)].filter(Boolean).join("-") + (euro ? "-euro" : "");
   let quizId = base;
   for (let suffix = 2; takenIds.has(`${topicId}/${quizId}`); suffix += 1) quizId = `${base}-${suffix}`;
   takenIds.add(`${topicId}/${quizId}`);

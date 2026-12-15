@@ -63,6 +63,21 @@ test("plans archive papers into V3 without duplicating existing quizzes", async 
   assert.deepEqual(plan("benjamin", 2005, "matematica-pt"), { import: { topicId: "ikmc-main-benjamin", quizId: "ikmc-benjamin-2005-euro", title: "Benjamin 2005 Euro" } });
 });
 
+test("plans papers of any contest into that contest's own V3 topic", async () => {
+  const { planArchiveImport, archiveTopicId, archiveContestFolder } = await import("../src/features/source-pdf-sync/domain/source-pdf-sync.js");
+  const existing = [{ topicId: "ikmc-main-cadet", quizId: "ikmc-cadet-2023", title: "Cadet 2023", year: 2023 }];
+  const taken = new Set(existing.map((quiz) => `${quiz.topicId}/${quiz.quizId}`));
+  const plan = (contest: string, level: string | undefined, year: number) =>
+    planArchiveImport({ contest, level, year, site: "kangaroo-pakistan", file: "f.pdf", sha256: `${contest}${level}${year}` }, existing, taken);
+  assert.deepEqual(plan("iksc", "cadet", 2023), { import: { topicId: "iksc-main-cadet", quizId: "iksc-cadet-2023", title: "IKSC Cadet 2023" } },
+    "an IKMC quiz of the same level and year is a different paper");
+  assert.deepEqual(plan("iklc", "pre-ecolier", 2024), { import: { topicId: "iklc-main-pre-ecolier", quizId: "iklc-pre-ecolier-2024", title: "IKLC PreEcolier 2024" } });
+  assert.deepEqual(plan("hippo", "category-3", 2022), { import: { topicId: "hippo-main-category-3", quizId: "hippo-category-3-2022", title: "HIPPO Category 3 2022" } });
+  assert.deepEqual(plan("teen-eagle", undefined, 2021), { import: { topicId: "teen-eagle-main", quizId: "teen-eagle-2021", title: "TEEN-EAGLE 2021" } });
+  assert.equal(archiveTopicId(undefined, "junior"), "ikmc-main-junior");
+  assert.equal(archiveContestFolder("iksc"), "IKSC");
+});
+
 test("filters archive papers by the folders chosen for an import", async () => {
   const { paperInFolders, parseArchiveImportRequest, collapseFolderSelection, normalizeSourceRelativePath } = await import("../src/features/source-pdf-sync/domain/source-pdf-browser.js");
   assert.equal(paperInFolders("sources/ikmc/2009/benjamin-matematica.pdf", ["ikmc/2009"]), true);

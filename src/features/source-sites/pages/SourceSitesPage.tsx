@@ -1,0 +1,111 @@
+import { useCallback, useEffect, useState } from "react";
+import { ExternalLink, Globe2, Pencil, Plus, RefreshCw } from "lucide-react";
+import type { AppSettings } from "../../../shared/domain/models";
+import type { SourceSite, SourceSiteActivity, SourceSiteOverview } from "../domain/source-sites";
+import { SourceSiteEditor } from "../components/SourceSiteEditor";
+import { SourceSiteDetailView } from "../components/SourceSiteDetailView";
+import { errorMessage } from "../components/error-message";
+import * as ui from "../../../shared/ui";
+import en from "../../../shared/localization/en.json";
+import vi from "../../../shared/localization/vi.json";
+
+export const sourceSitesRoute = "/v2/topics/source-sites";
+
+/** The site id of a /v2/topics/source-sites/<id> route, or "" for the list. */
+export function sourceSiteIdFromRoute(route: string): string {
+  const pathname = new URL(route, "app://getgo").pathname;
+  const id = pathname.startsWith(`${sourceSitesRoute}/`) ? pathname.slice(sourceSitesRoute.length + 1).split("/")[0] : "";
+  try { return decodeURIComponent(id); } catch { return id; }
+}
+
+export function formatDate(value: string | undefined, locale: AppSettings["locale"]) {
+  return value ? new Date(value).toLocaleString(locale === "vi" ? "vi-VN" : "en-US", { dateStyle: "medium", timeStyle: "short" }) : "";
+}
+
+/** Source sites: rescan them for new papers, edit the list, and open a site to convert its files. */
+export function SourceSitesPage({ locale, route, onNavigate }: { locale: AppSettings["locale"]; route: string; onNavigate(route: string): void }) {
+  const siteId = sourceSiteIdFromRoute(route);
+  if (siteId) return <SourceSiteDetailView key={siteId} locale={locale} siteId={siteId} onNavigate={onNavigate} />;
+  return <SourceSiteList locale={locale} onNavigate={onNavigate} />;
+}
+
+function SourceSiteList({ locale, onNavigate }: { locale: AppSettings["locale"]; onNavigate(route: string): void }) {
+  const copy = (locale === "vi" ? vi : en).sourceSites;
+  const toast = ui.useToast();
+  const [sites, setSites] = useState<SourceSiteOverview[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [activity, setActivity] = useState<Record<string, SourceSiteActivity>>({});
+  const [editor, setEditor] = useState<{ site: SourceSite | null } | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const list = await window.getgo.listSourceSites();
+      setSites(list.sites);
+      setActivity(list.activity);
+      setError(null);
+    } catch (cause) { setError(`${copy.loadFailed} ${errorMessage(cause)}`); }
+  }, [copy.loadFailed]);
+  useEffect(() => { void load(); }, [load]);
+  // While a rescan runs, refresh so new files and the last-scan summary show up when it finishes.
+  useEffect(() => {
+    if (!Object.keys(activity).length) return;
+    const timer = window.setInterval(() => void load(), 4000);
+    return () => window.clearInterval(timer);
+  }, [load, activity]);
+
+  const rescan = async (targets: SourceSite[]) => {
+    try {
+      await window.getgo.rescanSourceSites(targets.map(site => site.id));
+      setActivity(current => ({ ...current, ...Object.fromEntries(targets.map(site => [site.id, "scanning" as const])) }));
+      toast.show({ title: copy.rescanQueued, description: copy.rescanQueuedDescription, job: true });
+    } catch (cause) { toast.show({ title: copy.rescanFailed, description: errorMessage(cause), variant: "error" }); }
+  };
+
+  const lastScan = (site: SourceSite) => {
+    if (activity[site.id]) return <ui.StatusBadge tone="info">{activity[site.id] === "scanning" ? copy.scanning : copy.downloading}</ui.StatusBadge>;
+    if (!site.lastScan) return copy.never;
+    const summary = site.lastScan;
+    return <span className="source-site-target">
+      <strong>{formatDate(summary.at, locale)}</strong>
+      <span title={summary.error}>{summary.error ? `${copy.scanFailed}: ${summary.error}` : copy.lastScanSummary
+        .replace("{found}", String(summary.found)).replace("{notDownloaded}", String(summary.notDownloaded ?? 0))}</span>
+    </span>;
+  };
+
+  return <section className="v2-job-page source-sites-page">
+    <ui.PageHeader title={copy.title} actions={<>
+      <ui.Button icon={<RefreshCw />} disabled={!sites?.length} onClick={() => sites && void rescan(sites.map(item => item.site))}>{copy.rescanAll}</ui.Button>
+      <ui.Button variant="solid" icon={<Plus />} onClick={() => setEditor({ site: null })}>{copy.addSite}</ui.Button>
+    </>} />
+    {error ? <ui.ErrorFrame message={error} />
+      : !sites ? <ui.PageLoading label={copy.loading} />
+      : <ui.DataTable rows={sites} rowKey={item => item.site.id} ariaLabel={copy.sitesLabel} emptyText={copy.noSites} emptyDescription={copy.noSitesDescription}
+        onRowClick={item => onNavigate(`${sourceSitesRoute}/${encodeURIComponent(item.site.id)}`)} columns={[
+          { key: "site", title: copy.site, sortValue: item => item.site.name, render: item => <div className="v3-folder-entry">
+            <span className="manager-list-icon manager-list-icon-default" aria-hidden="true"><Globe2 /></span>
+            <div className="v3-folder-entry-copy"><strong>{item.site.name}</strong><span title={item.site.notes}>{item.site.url}</span></div>
+          </div> },
+          { key: "total", title: copy.total, width: 110, align: "right", sortValue: item => item.found + item.files, render: item => item.found + item.files },
+          { key: "files", title: copy.files, width: 140, align: "right", sortValue: item => item.files, render: item => item.files },
+          { key: "converted", title: copy.converted, width: 130, align: "right", sortValue: item => item.converted, render: item => item.converted },
+          { key: "ready", title: copy.ready, width: 100, align: "right", sortValue: item => item.ready, render: item => item.ready },
+          { key: "lastScan", title: copy.lastScan, width: 260, sortValue: item => item.site.lastScan?.at ?? "", render: item => lastScan(item.site) },
+          { key: "actions", title: "", role: "actions", width: 56, align: "right", render: item => <ui.ActionMenu label={copy.site} iconOnly compact items={[
+            { id: "rescan", label: copy.rescan, icon: RefreshCw, onSelect: () => void rescan([item.site]) },
+            { id: "edit", label: copy.edit, icon: Pencil, onSelect: () => setEditor({ site: item.site }) },
+            { id: "open", label: copy.openSite, icon: ExternalLink, onSelect: () => void window.getgo.openSourceSiteUrl(item.site.url) },
+          ]} /> },
+        ]} />}
+    {editor && <SourceSiteEditor locale={locale} site={editor.site} onClose={() => setEditor(null)}
+      onSaved={saved => {
+        setSites(current => {
+          const list = current ?? [];
+          const existing = list.find(item => item.site.id === saved.id);
+          return existing ? list.map(item => item.site.id === saved.id ? { ...item, site: saved } : item)
+            : [...list, { site: saved, found: 0, files: 0, converted: 0, ready: 0 }];
+        });
+        setEditor(null);
+      }}
+      onDeleted={id => { setSites(current => (current ?? []).filter(item => item.site.id !== id)); setEditor(null); }} />}
+  </section>;
+}
