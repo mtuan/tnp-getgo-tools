@@ -20,15 +20,15 @@ const activeStatuses = ["queued", "running", "paused"];
  * Firebase status column (rolled up from everything below a folder) and a deploy action added to it. Status
  * comes from the deploy state in git; Verify reads Firebase's deploy hashes.
  */
-export function ContentV3DeployPanel({ locale, target, jobs, folderPath, rootRoute, onNavigate, title, headerNavigation }: {
+export function ContentV3DeployPanel({ locale, target, jobs, folderPath, rootRoute, onNavigate, title, tabs }: {
   locale: AppSettings["locale"]; target: ContentV3DeployTarget; jobs: BackgroundJobsSnapshot;
   /** Content path of the folder shown ("" for the top), as the Quizzes page names it. */
   folderPath: string;
   rootRoute: string;
   onNavigate(route: string): void;
-  /** The page's title and tabs: the header names the folder inside one, and keeps the tabs everywhere. */
+  /** The page's title (the header names the folder inside one) and its tabs, shown in the page body above the panel. */
   title: string;
-  headerNavigation: ReactNode;
+  tabs: ReactNode;
 }) {
   const copy = (locale === "vi" ? vi : en).v2Workflow;
   const auth = useAuth();
@@ -67,7 +67,8 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, rootRou
   }, [deployJob, target, watchedJob]);
   const deployed = useMemo(() => state ? deployRowsByPath(deployTree(state)) : new Map<string, DeployTreeRow>(), [state]);
   if (!state || !content) return <>
-    <ui.PageHeader title={folderPath ? folderPath.split("/").at(-1) : title} navigation={headerNavigation} />
+    <ui.PageHeader title={folderPath ? folderPath.split("/").at(-1) : title} />
+    {tabs}
     {error ? <ui.ErrorFrame message={error} /> : <ui.PageLoading label={copy.contentV3Loading} />}
   </>;
 
@@ -144,7 +145,8 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, rootRou
   </ui.Panel>;
   // Inside a folder the page header names the folder; the route map gives its parents (Firebase › Dev › Quizzes › …).
   return <>
-    <ui.PageHeader title={folderPath ? folder?.title ?? folderPath.split("/").at(-1) : title} navigation={headerNavigation} />
+    <ui.PageHeader title={folderPath ? folder?.title ?? folderPath.split("/").at(-1) : title} />
+    {tabs}
     {panel}
   </>;
 }

@@ -69,14 +69,16 @@ export function V2EnvironmentPage({ locale, target, route, onNavigate }: {
   if (tab === "quizzes") return <section className="v2-job-page">
     {error && <ui.ErrorFrame message={error} />}
     <ContentV3DeployPanel locale={locale} target={target} jobs={jobs} folderPath={folders.join("/")} rootRoute={`${root}/quizzes`}
-      onNavigate={onNavigate} title={title} headerNavigation={tabs} />
+      onNavigate={onNavigate} title={title} tabs={tabs} />
   </section>;
   if (tab === "configurations") return <section className="v2-job-page">
-    <ui.PageHeader title={title} navigation={tabs} />
+    <ui.PageHeader title={title} />
+    {tabs}
     <EnvironmentConfigurationsTab locale={locale} target={target} onNavigate={onNavigate} />
   </section>;
   return <section className="v2-job-page">
-    <ui.PageHeader title={title} navigation={tabs} />
+    <ui.PageHeader title={title} />
+    {tabs}
     {error && <ui.ErrorFrame message={error} />}
     <V2ActionList><V2ActionRow icon={<CloudCog />} title={copy.firebaseJob} description={copy.firebaseJobDescription} details={[
       { label: copy.status, value: backend.status },
