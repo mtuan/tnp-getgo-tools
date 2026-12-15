@@ -34,20 +34,23 @@ export function pendingCount(state: Pick<ContentV3DeployState, "folders" | "quiz
   return [...state.folders, ...state.quizzes].filter((item) => item.status !== "in-sync").length;
 }
 
+/** Content paths as the Quizzes page names them: relative to content-v3, without the legacy "topics/" level. */
+const quizzesPagePath = (value: string) => value.replace(/^topics\//, "");
+
 /**
- * One level of the tree, for the folder-by-folder view: the folder at a content path ("" is the top) and the
- * rows directly inside it. Returns null when no local folder has that path (it was renamed or deleted).
+ * Deploy rows keyed the way the Quizzes page's folder table keys its rows, so the Dev and Prod pages can add
+ * deploy columns to that same table: `folder:<path>` for folders and topics, `quiz:<topic path>/<quiz id>`.
  */
-export function deployLevel(tree: DeployTreeNode[], folderPath: string): { folder: DeployTreeNode | null; rows: DeployTreeRow[] } | null {
-  if (!folderPath) return { folder: null, rows: tree.map((node) => node.row) };
-  const find = (nodes: DeployTreeNode[]): DeployTreeNode | null => {
-    for (const node of nodes) {
-      if (node.row.kind !== "folder") continue;
-      if (node.row.path === folderPath) return node;
-      if (folderPath.startsWith(`${node.row.path}/`) && node.children) { const found = find(node.children); if (found) return found; }
+export function deployRowsByPath(tree: DeployTreeNode[]): Map<string, DeployTreeRow> {
+  const rows = new Map<string, DeployTreeRow>();
+  const visit = (nodes: DeployTreeNode[], parentPath: string) => {
+    for (const { row, children } of nodes) {
+      if (row.kind === "quiz") { rows.set(`quiz:${parentPath}/${row.id}`, row); continue; }
+      const path = quizzesPagePath(row.path);
+      rows.set(`folder:${path}`, row);
+      if (children) visit(children, path);
     }
-    return null;
   };
-  const folder = find(tree);
-  return folder ? { folder, rows: (folder.children ?? []).map((node) => node.row) } : null;
+  visit(tree, "");
+  return rows;
 }

@@ -8,7 +8,11 @@ import type { TopicRecentActivity } from "../../domain/recent-activity";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
 
-export function V3FolderContentsTable({ locale, snapshot, currentPath, query, recentActivity, rootRoute, onRouteChange, openQuiz, setPage }: {
+/**
+ * One level of the Content V3 folder tree. The Quizzes page and the Firebase Dev and Prod pages show the same
+ * table; Dev and Prod add their deploy columns with `extraColumns`.
+ */
+export function V3FolderContentsTable({ locale, snapshot, currentPath, query, recentActivity, rootRoute, onRouteChange, openQuiz, setPage, extraColumns = [] }: {
   locale: AppSettings["locale"];
   snapshot: RepositoryViewData;
   currentPath: string;
@@ -16,8 +20,9 @@ export function V3FolderContentsTable({ locale, snapshot, currentPath, query, re
   recentActivity?: TopicRecentActivity;
   rootRoute: string;
   onRouteChange(route: string): void;
-  openQuiz(quiz: QuizSummary): void;
-  setPage(page: { kind: "contests" } | { kind: "contest"; contest: string }): void;
+  openQuiz?(quiz: QuizSummary): void;
+  setPage?(page: { kind: "contests" } | { kind: "contest"; contest: string }): void;
+  extraColumns?: ui.DataColumn<V3FolderRow>[];
 }) {
   const copy = (locale === "vi" ? vi : en).contentV3Folders;
   const normalizedQuery = query?.trim().toLocaleLowerCase() ?? "";
@@ -26,9 +31,9 @@ export function V3FolderContentsTable({ locale, snapshot, currentPath, query, re
   const rows = allRows.filter(row =>
     !normalizedQuery || `${row.title} ${row.description} ${row.kind}`.toLocaleLowerCase().includes(normalizedQuery));
   const open = (row: V3FolderRow) => {
-    if (row.kind === "quiz") return row.quiz ? openQuiz(row.quiz) : undefined;
+    if (row.kind === "quiz") return row.quiz ? openQuiz?.(row.quiz) : undefined;
     onRouteChange(v3ContentRoute(rootRoute, row.path));
-    setPage(row.topic ? { kind: "contest", contest: row.topic.id } : { kind: "contests" });
+    setPage?.(row.topic ? { kind: "contest", contest: row.topic.id } : { kind: "contests" });
   };
   const reviewCounts = (row: V3FolderRow) => {
     const source = row.topic ?? row.contentQuiz ?? row.folderTotals;
@@ -72,5 +77,6 @@ export function V3FolderContentsTable({ locale, snapshot, currentPath, query, re
           <span>{counts.total}</span>
         </span>;
       } },
+      ...extraColumns,
     ]} />;
 }

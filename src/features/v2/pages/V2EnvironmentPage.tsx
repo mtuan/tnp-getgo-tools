@@ -54,8 +54,7 @@ export function V2EnvironmentPage({ locale, target, route, onNavigate }: {
   const backend = state.rules;
   const root = `/v2/environments/${target}`;
   const folderPath = new URL(route, "app://getgo").pathname.slice(root.length).split("/").filter(Boolean).map(decodeURIComponent).join("/");
-  const content = <ContentV3DeployPanel locale={locale} target={target} jobs={jobs} folderPath={folderPath}
-    onOpenFolder={(path) => onNavigate(path ? `${root}/${path.split("/").map(encodeURIComponent).join("/")}` : root)} />;
+  const content = <ContentV3DeployPanel locale={locale} target={target} jobs={jobs} folderPath={folderPath} rootRoute={root} onNavigate={onNavigate} />;
   // Inside a content folder the page is about that folder only; the backend belongs to the environment's top.
   if (folderPath) return <section className="v2-job-page">{error && <ui.ErrorFrame message={error} />}{content}</section>;
   return <section className="v2-job-page">

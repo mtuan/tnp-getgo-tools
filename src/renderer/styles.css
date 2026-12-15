@@ -14549,26 +14549,7 @@ body {
   white-space: nowrap;
 }
 
-/* Content V3 folders on the Dev and Prod pages, one level at a time. */
-.content-v3-identity {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-.content-v3-identity > .content-v3-open {
-  margin-inline-start: auto;
-}
-.content-v3-identity > svg {
-  width: 16px;
-  flex: 0 0 16px;
-  color: var(--muted);
-}
-.content-v3-identity > span {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-}
+/* Firebase status and deploy columns the Dev and Prod pages add to the Content V3 folder table. */
 .content-v3-status {
   display: flex;
   flex-wrap: wrap;
