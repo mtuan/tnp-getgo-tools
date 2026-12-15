@@ -111,7 +111,7 @@ export function V2WebDevelopmentPage({ locale }: { locale: AppSettings["locale"]
             <ui.Select value={protocol} disabled={Boolean(runtimeBusy)} options={[{ value: "https", label: "HTTPS" }, { value: "http", label: "HTTP" }]} onValueChange={(value) => setProtocol(value as LocalWebProtocol)} />
             <ui.Button variant="solid" color="primary" icon={<Play />} loading={runtimeBusy === "start" || runtime.status === "starting"} onClick={() => void controlRuntime("start")}>{copy.startLocal}</ui.Button>
           </> : <>
-            <ui.Button variant="solid" color="primary" icon={<ExternalLink />} onClick={() => void window.getgo.openExternal(runtime.url)}>{copy.openLocal}</ui.Button>
+            <ui.Button variant="solid" color="primary" icon={<MonitorPlay />} onClick={() => void window.getgo.openExternal(new URL("/__preview", runtime.url).href)}>{copy.openLocal}</ui.Button>
             <ui.Button icon={<RefreshCw />} loading={runtimeBusy === "restart"} onClick={() => void controlRuntime("restart")}>{copy.restartLocal}</ui.Button>
             <ui.Button color="danger" icon={<Square />} loading={runtimeBusy === "stop"} onClick={() => void controlRuntime("stop")}>{copy.stopLocal}</ui.Button>
           </>}
