@@ -88,19 +88,34 @@ export function V2WebDevelopmentPage({ locale }: { locale: AppSettings["locale"]
   const online = runtime.status === "online";
   const runtimeLabel = runtime.status === "online" ? copy.online : runtime.status === "starting" ? copy.starting : runtime.status === "error" ? copy.runtimeError : copy.offline;
   const backend = states.development.rules;
-  const backendReady = backend.status === "up-to-date";
   const backendDeploying = deploying("firebase", "development");
+  // Firebase deploys share one CLI session and project state, so while any deploy runs, no other can start.
+  const anyDeploying = deployBusy !== null || jobs.jobs.some((job) => job.kind === "deploy" && (job.component === "web" || job.component === "firebase") && activeStatuses.includes(job.status));
+  // The latest Dev backend job explains what is happening: its progress while it runs, its error if it failed.
+  const backendJob = jobs.jobs
+    .filter((job) => job.kind === "deploy" && job.component === "firebase" && job.target === "development")
+    .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""))[0];
+  const backendFailed = !backendDeploying && backendJob?.status === "failed" ? backendJob : undefined;
+  // A Function codebase whose Secret Manager secrets are missing on Dev is skipped by every deploy, so its
+  // changes stay "not deployed". Everything else is live; say which secrets are missing instead of redeploying.
+  const backendDetails = backendJob?.status === "completed" ? (backendJob.report?.steps ?? []).flatMap((step) => step.details) : [];
+  const missingSecrets = backendDetails.map((line) => /Missing Firebase Functions secrets in [^:]+:\s*(.+)$/.exec(line)?.[1]).find(Boolean);
+  const skippedCodebases = backendDetails.map((line) => /^\s*(\S+)\s+⚠️\s+skipped \(missing secret\)/.exec(line)?.[1]).filter((name): name is string => Boolean(name));
+  const onlySkippedChanged = Boolean(missingSecrets) && skippedCodebases.length > 0 && backend.status === "changed"
+    && backend.items.filter((item) => item.changed).every((item) => item.id === "firebase-inputs" || skippedCodebases.some((codebase) => item.id.startsWith(`functions:${codebase}:`)));
+  const backendReady = backend.status === "up-to-date" || onlySkippedChanged;
+  const preparing = runtimeBusy === "start" || runtime.status === "starting" || backendDeploying;
   const ready = online && backendReady;
   // One click makes the local environment ready: start localhost and deploy the Dev backend if either is missing.
   const prepare = () => {
     if (!online && !runtimeBusy) void controlRuntime("start");
-    if (!backendReady && !backendDeploying) startDeploy("firebase", "development");
+    if (!backendReady && !anyDeploying) startDeploy("firebase", "development");
   };
 
   return <section className="v2-job-page v2-platform-page">
     <ui.PageHeader title="Web" actions={ready
       ? <span className="v2-ready-badge"><CheckCircle2 aria-hidden="true" />{copy.readyToTest}</span>
-      : <ui.Button variant="solid" color="primary" icon={<Play />} loading={runtimeBusy === "start" && backendDeploying} onClick={prepare}>{copy.prepareLocal}</ui.Button>} />
+      : <ui.Button variant="solid" color="primary" icon={<Play />} loading={preparing} disabled={preparing || (online && anyDeploying)} onClick={prepare}>{copy.prepareLocal}</ui.Button>} />
     {error && <ui.ErrorFrame message={error} />}
     <h2 className="v2-section-title">{copy.stageLocal}</h2>
     <V2ActionList>
@@ -117,10 +132,21 @@ export function V2WebDevelopmentPage({ locale }: { locale: AppSettings["locale"]
           </>}
         </ui.ControlGroup>} />
       <V2ActionRow icon={<CloudCog />} tone={backendReady ? "success" : "warning"} active={backendDeploying} title={copy.devBackend}
-        description={<>{stateLabel(backend)} · {copy.devBackendDescription}</>}
+        description={backendDeploying
+          ? <>{backendJob?.progressLabel ?? copy.running} · {copy.devBackendDescription}</>
+          : backendFailed
+            ? <span className="v2-inline-error">{copy.deployFailed}: {backendFailed.error ?? backendFailed.progressLabel}</span>
+            : onlySkippedChanged
+              ? <span className="v2-inline-warning">{copy.functionsSkipped.replace("{codebases}", skippedCodebases.join(", ")).replace("{secrets}", missingSecrets!)}</span>
+              : <>{stateLabel(backend)} · {copy.devBackendDescription}</>}
+        extra={backendDeploying && backendJob ? <div className="v2-native-progress" role="status">
+          <span>{backendJob.progressLabel ?? copy.running}</span>
+          <progress max={Math.max(backendJob.total, 1)} value={backendJob.completed} />
+          <small>{backendJob.completed}/{backendJob.total}</small>
+        </div> : undefined}
         actions={backendReady
           ? <ui.Button icon={<ExternalLink />} onClick={() => void window.getgo.openExternal(states.development!.firebaseConsoleUrl)}>{copy.openConsole}</ui.Button>
-          : <ui.Button variant="solid" color="primary" icon={<CloudCog />} loading={backendDeploying} disabled={backendDeploying} onClick={() => startDeploy("firebase", "development")}>{copy.deployToDev}</ui.Button>} />
+          : <ui.Button variant="solid" color="primary" icon={<CloudCog />} loading={backendDeploying} disabled={anyDeploying} onClick={() => startDeploy("firebase", "development")}>{copy.deployToDev}</ui.Button>} />
     </V2ActionList>
     <h2 className="v2-section-title">{copy.deployWebTitle}</h2>
     <V2ActionList className="v2-compact-list">
@@ -133,7 +159,7 @@ export function V2WebDevelopmentPage({ locale }: { locale: AppSettings["locale"]
           description={stateLabel(snapshot.web)}
           actions={<ui.ControlGroup>
             <ui.Button icon={<ExternalLink />} disabled={!snapshot.webUrl} onClick={() => void window.getgo.openExternal(snapshot.webUrl)}>{copy.openSite}</ui.Button>
-            <ui.Button icon={<Rocket />} loading={busy} disabled={busy} onClick={() => startDeploy("web", target)}>{copy.deploy}</ui.Button>
+            <ui.Button icon={<Rocket />} loading={busy} disabled={anyDeploying} onClick={() => startDeploy("web", target)}>{copy.deploy}</ui.Button>
           </ui.ControlGroup>} />;
       })}
     </V2ActionList>

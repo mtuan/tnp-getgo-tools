@@ -1,6 +1,5 @@
 import { execFile } from "node:child_process";
 import { promises as fs } from "node:fs";
-import path from "node:path";
 import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
@@ -69,8 +68,8 @@ export function inspectFirestoreIndexReadiness(required: RequiredIndex[], remote
   return { ready, total: required.length, pending };
 }
 
-async function requiredIndexes(webRoot: string): Promise<RequiredIndex[]> {
-  const filePath = path.join(webRoot, "configs", "deploys", "getgo", "firestore.indexes.json");
+/** Reads the composite indexes the deployment declares (firestore.indexes.json in the target's deploy resources). */
+async function requiredIndexes(filePath: string): Promise<RequiredIndex[]> {
   const configuration = JSON.parse(await fs.readFile(filePath, "utf8")) as { indexes?: RequiredIndex[] };
   return configuration.indexes ?? [];
 }
@@ -95,14 +94,14 @@ function delay(milliseconds: number) {
 }
 
 export async function waitForFirestoreIndexes(options: {
-  webRoot: string;
+  indexesPath: string;
   firebaseProject: string;
   isCancelled: () => boolean;
   onStatus: (status: FirestoreIndexReadiness) => Promise<void> | void;
   pollIntervalMs?: number;
   timeoutMs?: number;
 }) {
-  const required = await requiredIndexes(options.webRoot);
+  const required = await requiredIndexes(options.indexesPath);
   if (!required.length) return;
   const startedAt = Date.now();
   const pollIntervalMs = options.pollIntervalMs ?? 5_000;

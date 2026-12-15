@@ -189,6 +189,13 @@ export class WebDeploymentJobManager {
     throw new Error("GetGo Web repository was not found. Set GETGO_WEB_ROOT to its absolute path.");
   }
 
+  /** The target's Firebase resource folder (rules, indexes, functions), as its target.json declares it. */
+  private async deployResourceRoot(target: WebDeploymentTarget) {
+    const targetName = target === "development" ? "getgo-dev" : target === "staging" ? "getgo-staging" : "getgo";
+    const targetConfig = JSON.parse(await fs.readFile(path.join(this.deploysRoot(), targetName, "target.json"), "utf8")) as { resourceDir?: string };
+    return path.join(this.toolsAppPath, targetConfig.resourceDir ?? `configs/deploys/${targetName}`);
+  }
+
   private deploysRoot() {
     return path.join(this.toolsAppPath, "configs", "deploys");
   }
@@ -618,7 +625,6 @@ export class WebDeploymentJobManager {
       if (!cause && code === 0) {
         try {
           if (job.component && shouldWaitForFirestoreIndexes(job.operation ?? "deploy", job.component, runtime.deployedResources) && job.target) {
-            const webRoot = await this.webRoot();
             const deploymentState = await this.state(job.target);
             this.beginReportStep(job, runtime, "indexes", "Firebase deployment finished; checking composite index readiness.");
             job.progressLabel = "Checking Firestore indexes";
@@ -626,7 +632,8 @@ export class WebDeploymentJobManager {
             await this.persist();
             let lastIndexStatus = "";
             await waitForFirestoreIndexes({
-              webRoot,
+              // Deploy resources live in Tools (configs/deploys), not in the Web repository.
+              indexesPath: path.join(await this.deployResourceRoot(job.target), "firestore.indexes.json"),
               firebaseProject: deploymentState.firebaseProject,
               isCancelled: () => runtime.cancelled,
               onStatus: async (status) => {
