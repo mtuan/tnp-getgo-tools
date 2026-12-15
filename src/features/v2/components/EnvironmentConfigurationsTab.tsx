@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { BadgePercent, Package, Pencil, ShieldCheck, UploadCloud } from "lucide-react";
+import { ArrowRight, BadgePercent, ClipboardCheck, Package, Pencil, QrCode, ReceiptText, ShieldCheck, UploadCloud } from "lucide-react";
 import type { AppSettings, ConfigDeployItemId, ConfigDeployStateSnapshot } from "../../../shared/domain/models";
 import { relativeTime } from "../../../shared/domain/relative-time";
 import * as ui from "../../../shared/ui";
@@ -63,8 +63,13 @@ export function EnvironmentConfigurationsTab({ locale, target, onNavigate }: {
               onClick={() => sync(item.id, title)}>{copy.configSync}</ui.Button>
           </ui.ControlGroup>} />;
       })}
-      <V2ActionRow icon={<ShieldCheck />} title={copy.configAccessPolicy} description={copy.configAccessPolicyDescription} tone="neutral"
-        actions={<ui.Button icon={<Pencil />} onClick={() => onNavigate(`/v2/environments/${target}/access-policy?tab=configurations`)}>{copy.configEdit}</ui.Button>} />
+      {([
+        ["access-policy", <ShieldCheck />, copy.configAccessPolicy, copy.configAccessPolicyDescription],
+        ["orders", <ReceiptText />, copy.configOrders, copy.configOrdersDescription],
+        ["payment-reviews", <ClipboardCheck />, copy.configPaymentReviews, copy.configPaymentReviewsDescription],
+        ["vietqr", <QrCode />, copy.configVietQr, copy.configVietQrDescription],
+      ] as const).map(([id, icon, rowTitle, rowDescription]) => <V2ActionRow key={id} icon={icon} title={rowTitle} description={rowDescription} tone="neutral"
+        actions={<ui.Button icon={<ArrowRight />} onClick={() => onNavigate(`/v2/environments/${target}/${id}?tab=configurations`)}>{copy.configOpen}</ui.Button>} />)}
     </V2ActionList>
   </>;
 }

@@ -81,7 +81,7 @@ export function V2EnvironmentPage({ locale, target, route, onNavigate }: {
   // A configuration's editor is a page below the Configurations tab: /v2/environments/<env>/<id>?tab=configurations.
   const configId = tab === "configurations" && folders.length === 1 && (environmentConfigurationIds as readonly string[]).includes(folders[0])
     ? folders[0] as EnvironmentConfigurationId : null;
-  if (configId) return <EnvironmentConfigurationPage key={configId} locale={locale} target={target} configId={configId} />;
+  if (configId) return <EnvironmentConfigurationPage key={configId} locale={locale} target={target} configId={configId} route={route} onNavigate={onNavigate} />;
   if (tab === "configurations") return <section className="v2-job-page">
     <ui.PageHeader title={title} />
     {tabs}

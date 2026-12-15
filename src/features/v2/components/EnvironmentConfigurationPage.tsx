@@ -8,16 +8,24 @@ import { useAuth } from "../../authentication/components/AuthContext";
 import { PaymentPackagesManager } from "../../payment-packages/components/PaymentPackagesManager";
 import { PaymentEventsManager } from "../../payment-packages/components/PaymentEventsManager";
 import { AccessPolicyManager } from "../../payment-packages/components/AccessPolicyManager";
+import { VietQrConfigurationPanel } from "../../payment-packages/components/VietQrConfigurationPanel";
+import { BillingOrdersPage } from "../../payment-orders/components/BillingOrdersPage";
+import { PaymentReviewsPage } from "../../payment-orders/components/PaymentReviewsPage";
 
-export const environmentConfigurationIds = ["payment-packages", "sale-events", "access-policy"] as const;
+export const environmentConfigurationIds = ["payment-packages", "sale-events", "access-policy", "orders", "payment-reviews", "vietqr"] as const;
+/** Pages that read and write this environment's Firebase directly, with nothing local to sync. */
+const firebaseOnly: readonly EnvironmentConfigurationId[] = ["access-policy", "orders", "payment-reviews", "vietqr"];
 export type EnvironmentConfigurationId = (typeof environmentConfigurationIds)[number];
 
 /**
  * One configuration of the Firebase Dev and Prod pages, at /v2/environments/<env>/<id>?tab=configurations:
  * the same editors the Payments and Access pages use, with Add and Sync for this environment in the header.
  */
-export function EnvironmentConfigurationPage({ locale, target, configId }: {
+export function EnvironmentConfigurationPage({ locale, target, configId, route, onNavigate }: {
   locale: AppSettings["locale"]; target: "development" | "production"; configId: EnvironmentConfigurationId;
+  /** The current route; the orders page keeps the open order in `&order=`. */
+  route: string;
+  onNavigate(route: string): void;
 }) {
   const copy = (locale === "vi" ? vi : en).v2Workflow;
   const auth = useAuth();
@@ -28,10 +36,20 @@ export function EnvironmentConfigurationPage({ locale, target, configId }: {
   const [error, setError] = useState<string | null>(null);
   const handled = useCallback(() => setCreateRequest(0), []);
   useEffect(() => {
-    if (configId === "access-policy") return;
+    if (firebaseOnly.includes(configId)) return;
     void window.getgo.listPaymentPackages().then(setPackages, (cause) => setError(cause instanceof Error ? cause.message : String(cause)));
   }, [configId]);
-  const title = configId === "payment-packages" ? copy.configPaymentPackages : configId === "sale-events" ? copy.configSaleEvents : copy.configAccessPolicy;
+  const titles: Record<EnvironmentConfigurationId, string> = {
+    "payment-packages": copy.configPaymentPackages, "sale-events": copy.configSaleEvents, "access-policy": copy.configAccessPolicy,
+    orders: copy.configOrders, "payment-reviews": copy.configPaymentReviews, vietqr: copy.configVietQr,
+  };
+  const title = titles[configId];
+  const url = new URL(route, "app://getgo");
+  const selectOrder = (orderId: string | null) => {
+    const next = new URL(url);
+    if (orderId) next.searchParams.set("order", orderId); else next.searchParams.delete("order");
+    onNavigate(`${next.pathname}${next.search}`);
+  };
   const sync = () => {
     if (target === "production" && !window.confirm(copy.configProductionConfirm.replace("{name}", title))) return;
     auth.requireAuth(() => void (async () => {
@@ -43,8 +61,8 @@ export function EnvironmentConfigurationPage({ locale, target, configId }: {
       finally { setSyncing(false); }
     })());
   };
-  // The access policy editor saves straight to Firebase with its own Save; the others edit local files, then sync.
-  const actions = configId === "access-policy" ? undefined : <ui.ControlGroup>
+  // Firebase-only pages save or act straight on Firebase themselves; the others edit local files, then sync.
+  const actions = firebaseOnly.includes(configId) ? undefined : <ui.ControlGroup>
     <ui.Button icon={<Plus />} disabled={!packages} onClick={() => setCreateRequest((value) => value + 1)}>{configId === "payment-packages" ? copy.configAddPackage : copy.configAddEvent}</ui.Button>
     <ui.Button variant="solid" color="primary" icon={<UploadCloud />} loading={syncing} disabled={!packages} onClick={sync}>{copy.configSync}</ui.Button>
   </ui.ControlGroup>;
@@ -52,6 +70,9 @@ export function EnvironmentConfigurationPage({ locale, target, configId }: {
     <ui.PageHeader title={title} actions={actions} />
     {error && <ui.ErrorFrame message={error} />}
     {configId === "access-policy" ? <AccessPolicyManager locale={locale} />
+      : configId === "orders" ? <BillingOrdersPage locale={locale} selectedOrderId={url.searchParams.get("order")} onSelectedOrderChange={selectOrder} />
+      : configId === "payment-reviews" ? <PaymentReviewsPage locale={locale} />
+      : configId === "vietqr" ? <VietQrConfigurationPanel locale={locale} environment={target} />
       : !packages ? <ui.PageLoading label={copy.configLoading} />
       : configId === "payment-packages"
         ? <PaymentPackagesManager locale={locale} items={packages} onItemsChange={setPackages} createRequest={createRequest} onCreateRequestHandled={handled} />
