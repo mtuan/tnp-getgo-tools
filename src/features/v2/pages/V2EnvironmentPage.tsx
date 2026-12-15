@@ -10,6 +10,9 @@ import { ContentV3DeployPanel } from "../components/ContentV3DeployPanel";
 import { EnvironmentConfigurationsTab } from "../components/EnvironmentConfigurationsTab";
 
 type EnvironmentTab = "firebase" | "quizzes" | "configurations";
+/** Last backend status per environment, so coming back to the page shows it at once while it refreshes. */
+const backendCache = new Map<string, DeploymentStateSnapshot>();
+const emptyJobs: BackgroundJobsSnapshot = { aiConcurrency: 0, jobs: [] };
 
 /** One Firebase project (Dev or Prod): its backend (rules, indexes, Functions) and its Content V3. */
 export function V2EnvironmentPage({ locale, target, route, onNavigate }: {
@@ -21,8 +24,16 @@ export function V2EnvironmentPage({ locale, target, route, onNavigate }: {
 }) {
   const copy = (locale === "vi" ? vi : en).v2Workflow;
   const auth = useAuth();
-  const [state, setState] = useState<DeploymentStateSnapshot | null>(null);
+  const root = `/v2/environments/${target}`;
+  // /v2/environments/<target>[/<content folder path>]?tab=firebase|quizzes|configurations. A folder path is the
+  // Quizzes tab's folder, so without a tab param it opens that tab.
+  const url = new URL(route, "app://getgo");
+  const folders = url.pathname.slice(root.length).split("/").filter(Boolean).map(decodeURIComponent);
+  const tabParam = url.searchParams.get("tab");
+  const tab: EnvironmentTab = tabParam === "firebase" || tabParam === "quizzes" || tabParam === "configurations" ? tabParam : folders.length ? "quizzes" : "firebase";
+  const [state, setState] = useState<DeploymentStateSnapshot | null>(() => backendCache.get(target) ?? null);
   const [jobs, setJobs] = useState<BackgroundJobsSnapshot | null>(null);
+  useEffect(() => { if (state) backendCache.set(target, state); }, [state, target]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const loadingRef = useRef(false);
@@ -30,19 +41,20 @@ export function V2EnvironmentPage({ locale, target, route, onNavigate }: {
     if (loadingRef.current) return;
     loadingRef.current = true;
     try {
-      const [nextState, nextJobs] = await Promise.all([window.getgo.getDeploymentState(target), window.getgo.getBackgroundJobs()]);
-      setState(nextState);
+      // The backend status hashes the rules and Functions sources, so only the Firebase tab polls it.
+      const [nextState, nextJobs] = await Promise.all([tab === "firebase" ? window.getgo.getDeploymentState(target) : null, window.getgo.getBackgroundJobs()]);
+      if (nextState) setState(nextState);
       setJobs(nextJobs);
     } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
     finally { loadingRef.current = false; }
-  }, [target]);
+  }, [tab, target]);
   useEffect(() => {
-    setState(null);
+    setState(backendCache.get(target) ?? null);
     setError(null);
     void loadRuntime();
     const timer = window.setInterval(() => void loadRuntime(), 2000);
     return () => window.clearInterval(timer);
-  }, [loadRuntime]);
+  }, [loadRuntime, target]);
   const deploy = () => {
     if (target === "production" && !window.confirm(copy.productionDeployConfirm.replace("{job}", copy.firebaseJob))) return;
     auth.requireAuth(() => void (async () => {
@@ -52,16 +64,6 @@ export function V2EnvironmentPage({ locale, target, route, onNavigate }: {
     finally { setBusy(false); }
     })());
   };
-  if (!state || !jobs) return error ? <ui.ErrorFrame message={error} /> : <ui.PageLoading label={copy.loadingEnvironment} />;
-  const active = jobs.jobs.some((job) => job.kind === "deploy" && job.component === "firebase" && job.target === target && ["queued", "running", "paused"].includes(job.status));
-  const backend = state.rules;
-  const root = `/v2/environments/${target}`;
-  // /v2/environments/<target>[/<content folder path>]?tab=firebase|quizzes|configurations. A folder path is the
-  // Quizzes tab's folder, so without a tab param it opens that tab.
-  const url = new URL(route, "app://getgo");
-  const folders = url.pathname.slice(root.length).split("/").filter(Boolean).map(decodeURIComponent);
-  const tabParam = url.searchParams.get("tab");
-  const tab: EnvironmentTab = tabParam === "firebase" || tabParam === "quizzes" || tabParam === "configurations" ? tabParam : folders.length ? "quizzes" : "firebase";
   const title = copy.environmentTitle.replace("{environment}", target);
   const tabs = <ui.Tabs<EnvironmentTab> variant="underline" ariaLabel={title} value={tab}
     onChange={(next) => onNavigate(`${root}?tab=${next}`)} items={[
@@ -69,9 +71,10 @@ export function V2EnvironmentPage({ locale, target, route, onNavigate }: {
       { id: "quizzes", label: copy.environmentTabQuizzes },
       { id: "configurations", label: copy.environmentTabConfigurations },
     ]} />;
+  // Only the Firebase tab waits for the backend status; the other tabs load their own data.
   if (tab === "quizzes") return <section className="v2-job-page">
     {error && <ui.ErrorFrame message={error} />}
-    <ContentV3DeployPanel locale={locale} target={target} jobs={jobs} folderPath={folders.join("/")} rootRoute={root}
+    <ContentV3DeployPanel locale={locale} target={target} jobs={jobs ?? emptyJobs} folderPath={folders.join("/")} rootRoute={root}
       onNavigate={onNavigate} title={title} tabs={tabs} />
   </section>;
   if (tab === "configurations") return <section className="v2-job-page">
@@ -79,6 +82,13 @@ export function V2EnvironmentPage({ locale, target, route, onNavigate }: {
     {tabs}
     <EnvironmentConfigurationsTab locale={locale} target={target} onNavigate={onNavigate} />
   </section>;
+  if (!state || !jobs) return <section className="v2-job-page">
+    <ui.PageHeader title={title} />
+    {tabs}
+    {error ? <ui.ErrorFrame message={error} /> : <ui.PageLoading label={copy.loadingEnvironment} />}
+  </section>;
+  const active = jobs.jobs.some((job) => job.kind === "deploy" && job.component === "firebase" && job.target === target && ["queued", "running", "paused"].includes(job.status));
+  const backend = state.rules;
   return <section className="v2-job-page">
     <ui.PageHeader title={title} />
     {tabs}

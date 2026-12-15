@@ -96,7 +96,7 @@ export class ContentV3DeployService {
   async verify(target: ContentV3DeployTarget): Promise<ContentV3DeployState> {
     const client = this.client(target);
     const { projectId } = await client.target();
-    await this.git.fetch();
+    await this.git.fetch(true);
     const hashes = hashesById(await this.git.read(target));
     try {
       const [folders, quizzes] = await Promise.all([readCatalogHashes(client, "folders"), readCatalogHashes(client, "quizzes")]);
@@ -127,7 +127,7 @@ export class ContentV3DeployService {
     if (!await client.signedInUser()) throw new Error(`Sign in to ${target} before deploying.`);
     // Prod is checked against Firebase first, so a deploy never overwrites a change made outside Tools unseen.
     if (target === "production") await this.verify(target);
-    else await this.git.fetch();
+    else await this.git.fetch(true);
     const [catalog, known, record] = await Promise.all([this.scan(), this.git.read(target), this.records.read(projectId)]);
     const hashes = hashesById(known);
     const plan = planDeploy(catalog.folders, catalog.quizzes, {

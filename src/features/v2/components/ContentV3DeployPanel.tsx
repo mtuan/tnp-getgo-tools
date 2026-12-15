@@ -14,6 +14,8 @@ import { useAuth } from "../../authentication/components/AuthContext";
 
 const statusTone: Record<ContentV3ItemStatus, ui.StatusBadgeTone> = { "in-sync": "success", changed: "warning", new: "info", "remote-only": "danger" };
 const activeStatuses = ["queued", "running", "paused"];
+/** Last loaded status and content per environment, so revisiting the tab or a folder shows at once and refreshes quietly. */
+const cache = new Map<ContentV3DeployTarget, { state: ContentV3DeployState | null; content: RepositoryViewData | null }>();
 
 /**
  * Content V3 on one Firebase project. The folders are the Quizzes page's own table, one level at a time, with a
@@ -33,8 +35,9 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, rootRou
   const copy = (locale === "vi" ? vi : en).v2Workflow;
   const auth = useAuth();
   const toast = useToast();
-  const [state, setState] = useState<ContentV3DeployState | null>(null);
-  const [content, setContent] = useState<RepositoryViewData | null>(null);
+  const [state, setState] = useState<ContentV3DeployState | null>(() => cache.get(target)?.state ?? null);
+  const [content, setContent] = useState<RepositoryViewData | null>(() => cache.get(target)?.content ?? null);
+  useEffect(() => { cache.set(target, { state, content }); }, [target, state, content]);
   const [error, setError] = useState<string | null>(null);
   const [verifying, setVerifying] = useState(false);
   const [starting, setStarting] = useState<string | null>(null);
@@ -47,7 +50,7 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, rootRou
   }, [target]);
   useEffect(() => {
     let active = true;
-    setState(null); setError(null);
+    setState(cache.get(target)?.state ?? null); setContent(cache.get(target)?.content ?? null); setError(null);
     // Status comes from the deploy state tracked in git, so it needs no Firebase reads. Verify is on demand.
     void window.getgo.getContentV3DeployState(target).then((next) => { if (active) setState(next); }, (cause) => { if (active) fail(cause); });
     // The same local content the Quizzes page lists, for its folder table.

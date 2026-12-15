@@ -32,11 +32,15 @@ export class GitDeployState {
   }
 
   /** Fetches the remote branch so the other computer's deploys show. Offline or slow networks fall back to local files. */
-  async fetch(): Promise<void> {
+  private fetchedAt = 0;
+
+  /** Fetches the upstream branch so other computers' deploys show. Page loads reuse a fetch from the last minute. */
+  async fetch(force = false): Promise<void> {
+    if (!force && Date.now() - this.fetchedAt < 60_000) return;
     const upstream = await this.upstream();
     if (!upstream) return;
     const [remote, ...branch] = upstream.split("/");
-    await this.git(["fetch", "--quiet", remote, branch.join("/")], 20_000).catch(() => undefined);
+    await this.git(["fetch", "--quiet", remote, branch.join("/")], 20_000).then(() => { this.fetchedAt = Date.now(); }, () => undefined);
   }
 
   async read(target: ContentV3DeployTarget): Promise<Map<string, DeployStateEntry>> {
