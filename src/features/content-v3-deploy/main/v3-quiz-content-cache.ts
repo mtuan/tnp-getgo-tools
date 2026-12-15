@@ -17,7 +17,11 @@ export class QuizContentCache {
 
   private async load() {
     if (this.entries) return this.entries;
-    this.entries = await fs.readFile(this.file, "utf8").then((text) => (JSON.parse(text) as { entries?: Record<string, Entry> }).entries ?? {}, () => ({}));
+    // Entries from an older schema lack fields (the review count), so they are rebuilt.
+    this.entries = await fs.readFile(this.file, "utf8").then((text) => {
+      const stored = JSON.parse(text) as { schemaVersion?: number; entries?: Record<string, Entry> };
+      return stored.schemaVersion === 2 ? stored.entries ?? {} : {};
+    }, () => ({}));
     return this.entries;
   }
 
@@ -29,7 +33,7 @@ export class QuizContentCache {
     const built = await buildQuizContent(directory, quizId);
     const entry: Entry = {
       fingerprint, contentHash: built.contentHash, contentBytes: built.content.byteLength,
-      questionCount: built.questionCount, missingAssets: built.missingAssets,
+      questionCount: built.questionCount, reviewedCount: built.reviewedCount, missingAssets: built.missingAssets,
     };
     entries[directory] = entry;
     this.dirty = true;
@@ -40,7 +44,7 @@ export class QuizContentCache {
     if (!this.dirty || !this.entries) return;
     this.dirty = false;
     await fs.mkdir(path.dirname(this.file), { recursive: true });
-    await fs.writeFile(this.file, JSON.stringify({ schemaVersion: 1, entries: this.entries }), "utf8");
+    await fs.writeFile(this.file, JSON.stringify({ schemaVersion: 2, entries: this.entries }), "utf8");
   }
 
   private async fingerprint(directory: string) {

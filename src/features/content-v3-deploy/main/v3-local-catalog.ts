@@ -27,6 +27,8 @@ export interface LocalQuiz {
   directory: string;
   title: string;
   questionCount: number;
+  /** Questions whose static and dynamic reviews are both done. Only fully reviewed quizzes go out with bulk deploys. */
+  reviewedCount: number;
   contentBytes: number;
   contentHash: string;
   missingAssets: string[];
@@ -36,7 +38,7 @@ export interface LocalQuiz {
 
 export interface LocalCatalog { folders: LocalFolder[]; quizzes: LocalQuiz[]; problems: string[] }
 
-export interface BuiltQuiz { content: Buffer; contentHash: string; assets: LocalQuizAsset[]; questionCount: number; missingAssets: string[] }
+export interface BuiltQuiz { content: Buffer; contentHash: string; assets: LocalQuizAsset[]; questionCount: number; reviewedCount: number; missingAssets: string[] }
 
 /** Folders that hold a quiz's or topic's own files, never child folders. */
 const ownFiles = new Set(["assets", "questions", "resources", "source-extract", "source-bundles", "icons", "node_modules"]);
@@ -99,7 +101,7 @@ export async function scanContentV3Tree(root: string, quizContent: (directory: s
       catalog.quizzes.push({
         id, folderId: parentId, path: relative, directory, title: localizedTitle(node.fields, name),
         questionCount: summary.questionCount, contentBytes: summary.contentBytes, contentHash: summary.contentHash,
-        missingAssets: summary.missingAssets, document, deployHash: hash(JSON.stringify(document)),
+        reviewedCount: summary.reviewedCount, missingAssets: summary.missingAssets, document, deployHash: hash(JSON.stringify(document)),
       });
       return;
     }
@@ -126,7 +128,14 @@ export async function scanContentV3Tree(root: string, quizContent: (directory: s
   return catalog;
 }
 
-export type BuiltQuizSummary = Pick<BuiltQuiz, "contentHash" | "questionCount" | "missingAssets"> & { contentBytes: number };
+export type BuiltQuizSummary = Pick<BuiltQuiz, "contentHash" | "questionCount" | "reviewedCount" | "missingAssets"> & { contentBytes: number };
+
+/** The Quizzes page's rule: a question's static and dynamic reviews fall back to its status when not recorded. */
+function fullyReviewed(question: JsonRecord) {
+  const stages = (question.reviewStages ?? {}) as { static?: boolean; dynamic?: boolean };
+  const reviewed = question.status === "reviewed";
+  return (stages.static ?? reviewed) && (stages.dynamic ?? reviewed);
+}
 
 /** Builds the player JSON of a quiz and finds its asset files. Reads every question file of the quiz. */
 export async function buildQuizContent(directory: string, quizId: string): Promise<BuiltQuiz> {
@@ -134,7 +143,7 @@ export async function buildQuizContent(directory: string, quizId: string): Promi
   const files = (await fs.readdir(questionDirectory).catch(() => [])).filter((file) => file.endsWith(".json"));
   const loaded = await Promise.all(files.map(async (file) => {
     const question = await readJson(path.join(questionDirectory, file));
-    return { file, order: Number(question.order ?? 0), question: playerQuestion(question) };
+    return { file, order: Number(question.order ?? 0), question: playerQuestion(question), reviewed: fullyReviewed(question) };
   }));
   loaded.sort(compareQuestionFiles);
   const questions = loaded.map((item) => item.question);
@@ -163,7 +172,7 @@ export async function buildQuizContent(directory: string, quizId: string): Promi
       : { dataUri: inlined.get(asset.name)!, contentType: assetContentType(asset.extension), bytes: asset.bytes }])),
   };
   const content = Buffer.from(JSON.stringify(payload));
-  return { content, contentHash: hash(content, 20), assets, questionCount: questions.length, missingAssets };
+  return { content, contentHash: hash(content, 20), assets, questionCount: questions.length, reviewedCount: loaded.filter((item) => item.reviewed).length, missingAssets };
 }
 
 async function firstExisting(files: string[]) {

@@ -3,6 +3,7 @@ import { LogIn, RefreshCw, Rocket, Trash2, UploadCloud } from "lucide-react";
 import type { AppSettings, BackgroundJobsSnapshot, RepositoryViewData } from "../../../shared/domain/models";
 import type { ContentV3DeployScope, ContentV3DeployState, ContentV3DeployTarget, ContentV3ItemStatus } from "../../content-v3-deploy/domain/content-v3-deploy";
 import { deployRowsByPath, deployTree, pendingCount, type DeployTreeRow } from "../../content-v3-deploy/domain/deploy-tree";
+import { quizReady } from "../../content-v3-deploy/domain/deploy-plan";
 import { V3FolderContentsTable } from "../../topics/pages/quiz-manager/V3FolderContentsTable";
 import type { V3FolderRow } from "../../topics/domain/v3-folder-rows";
 import { relativeTime } from "../../../shared/domain/relative-time";
@@ -102,6 +103,8 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, rootRou
       return <span className="content-v3-status">
         <ui.StatusBadge tone={statusTone[item.status]}>{statusLabel(item.status)}</ui.StatusBadge>
         {item.drift && <ui.StatusBadge tone="danger" title={copy.contentV3DriftHint}>{copy.contentV3Drift}</ui.StatusBadge>}
+        {item.kind === "quiz" && item.status !== "in-sync" && item.status !== "remote-only" && !quizReady(item) && <ui.StatusBadge tone="neutral" title={copy.contentV3NotReviewedHint}>
+          {copy.contentV3NotReviewed.replace("{reviewed}", String(item.reviewedCount)).replace("{total}", String(item.questionCount))}</ui.StatusBadge>}
         {item.kind === "folder" && item.pending > (item.status === "in-sync" ? 0 : 1) && <small className="ui-table-secondary">{copy.contentV3FolderChanges.replace("{count}", String(item.pending))}</small>}
       </span>;
     } },
@@ -112,13 +115,21 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, rootRou
       if (item.kind === "folder" ? count === 0 : item.status === "in-sync") return null;
       const key = `${item.kind}:${item.id}`;
       const scope: ContentV3DeployScope = item.kind === "folder" ? { kind: "folder", folderId: item.id } : { kind: "items", folderIds: [], quizIds: [item.id] };
-      return <ui.Button icon={<UploadCloud />} loading={starting === key} disabled={busy} onClick={(event) => { event.stopPropagation(); deploy(key, scope, count); }}>
-        {item.kind === "folder" ? copy.deployFolder : copy.deployQuiz}
+      // A quiz that is not fully reviewed only goes out when deployed by itself, after a confirmation.
+      const unreviewed = item.kind === "quiz" && item.status !== "remote-only" && !quizReady(item);
+      return <ui.Button icon={<UploadCloud />} loading={starting === key} disabled={busy} onClick={(event) => {
+        event.stopPropagation();
+        if (unreviewed && !window.confirm(copy.contentV3DeployUnreviewedConfirm.replace("{reviewed}", String(item.reviewedCount)).replace("{total}", String(item.questionCount)))) return;
+        deploy(key, scope, count);
+      }}>
+        {item.kind === "folder" ? copy.deployFolder : unreviewed ? copy.contentV3DeployAnyway : copy.deployQuiz}
       </ui.Button>;
     } },
   ];
   const checked = state.verifiedAt ? copy.contentV3VerifiedAt.replace("{time}", relativeTime(state.verifiedAt, locale)) : copy.contentV3NeverVerified;
   const drifted = [...state.folders, ...state.quizzes].filter((item) => item.drift).length;
+  const skipped = state.quizzes.filter((quiz) => quiz.status !== "in-sync" && quiz.status !== "remote-only" && !quizReady(quiz)
+    && (!folderPath || quiz.path.replace(/^topics\//, "").startsWith(`${folderPath}/`))).length;
   const header = <ui.PageHeader title={folderPath ? folder?.title ?? folderPath.split("/").at(-1) : title} actions={!state.signedInAs
     // Nothing on Firebase can be checked or deployed until sign-in is resolved (banner below), so only its status shows.
     ? <ui.StatusBadge tone="warning">{copy.contentV3NotSignedInStatus}</ui.StatusBadge>
@@ -139,6 +150,7 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, rootRou
       {copy.contentV3NotSignedInBanner.replace("{project}", state.projectId)}</ui.Banner>}
     {state.signedInAs && !state.verifiedAt && !state.verifyError && <ui.Banner tone="info">{copy.contentV3NeverVerifiedBanner}</ui.Banner>}
     {drifted > 0 && <ui.Banner tone="warning">{copy.contentV3DriftBanner.replace("{count}", String(drifted))}</ui.Banner>}
+    {skipped > 0 && <ui.Banner tone="info">{copy.contentV3SkippedBanner.replace("{count}", String(skipped))}</ui.Banner>}
     {error && <ui.ErrorFrame message={error} />}
     {state.verifyError && <ui.ErrorFrame message={copy.contentV3VerifyFailed.replace("{error}", state.verifyError)} />}
     {!folderPath && state.problems.length > 0 && <ui.ErrorFrame message={`${copy.contentV3Problems}: ${state.problems.join(" · ")}`} />}

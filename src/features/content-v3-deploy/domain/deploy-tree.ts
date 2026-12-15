@@ -1,4 +1,8 @@
 import type { ContentV3DeployState, ContentV3FolderRow, ContentV3QuizRow } from "./content-v3-deploy.js";
+import { quizReady } from "./deploy-plan.js";
+
+/** What a bulk deploy would write: folders that differ and fully reviewed quizzes that differ. */
+const pendingQuiz = (quiz: ContentV3QuizRow) => quiz.status !== "in-sync" && (quiz.status === "remote-only" || quizReady(quiz));
 
 export type DeployTreeRow = (ContentV3FolderRow & { pending: number; quizCount: number }) | ContentV3QuizRow;
 export interface DeployTreeNode { row: DeployTreeRow; children?: DeployTreeNode[] }
@@ -19,7 +23,7 @@ export function deployTree(state: Pick<ContentV3DeployState, "folders" | "quizze
     const below = folders.map((node) => node.row as ContentV3FolderRow & { pending: number; quizCount: number });
     const pending = (folder.status === "in-sync" ? 0 : 1)
       + below.reduce((sum, row) => sum + row.pending, 0)
-      + quizzes.filter((node) => node.row.status !== "in-sync").length;
+      + quizzes.filter((node) => pendingQuiz(node.row as ContentV3QuizRow)).length;
     const quizCount = quizzes.length + below.reduce((sum, row) => sum + row.quizCount, 0);
     const children = [...folders, ...quizzes];
     return { row: { ...folder, pending, quizCount }, ...(children.length ? { children } : {}) };
@@ -31,7 +35,7 @@ export function deployTree(state: Pick<ContentV3DeployState, "folders" | "quizze
 }
 
 export function pendingCount(state: Pick<ContentV3DeployState, "folders" | "quizzes">) {
-  return [...state.folders, ...state.quizzes].filter((item) => item.status !== "in-sync").length;
+  return state.folders.filter((item) => item.status !== "in-sync").length + state.quizzes.filter(pendingQuiz).length;
 }
 
 /** Content paths as the Quizzes page names them: relative to content-v3, without the legacy "topics/" level. */

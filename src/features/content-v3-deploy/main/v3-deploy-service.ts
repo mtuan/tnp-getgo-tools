@@ -72,7 +72,7 @@ export class ContentV3DeployService {
     const remoteQuizzes: ContentV3QuizRow[] = [
       ...tracked.filter(([, entry]) => entry.kind === "quiz").map(([key, entry]) => ({ id: entry.id, path: key })),
       ...record.firebaseOnly.quizzes.filter((id) => !localQuizzes.has(id) && !(id in hashes.quizzes)).map((id) => ({ id, path: "" })),
-    ].map(({ id, path: itemPath }) => ({ kind: "quiz", id, folderId: null, path: itemPath, title: itemPath || id, questionCount: 0, contentBytes: 0, missingAssets: [], status: "remote-only", drift: driftQuizzes.has(id) }));
+    ].map(({ id, path: itemPath }) => ({ kind: "quiz", id, folderId: null, path: itemPath, title: itemPath || id, questionCount: 0, reviewedCount: 0, contentBytes: 0, missingAssets: [], status: "remote-only", drift: driftQuizzes.has(id) }));
     return {
       target, projectId, signedInAs, verifiedAt: record.verifiedAt, verifyError: record.verifyError, scannedAt: new Date().toISOString(),
       problems: catalog.problems,
@@ -82,7 +82,7 @@ export class ContentV3DeployService {
       })), ...remoteFolders],
       quizzes: [...catalog.quizzes.map((quiz): ContentV3QuizRow => ({
         kind: "quiz", id: quiz.id, folderId: quiz.folderId, path: quiz.path, title: quiz.title,
-        questionCount: quiz.questionCount, contentBytes: quiz.contentBytes, missingAssets: quiz.missingAssets,
+        questionCount: quiz.questionCount, reviewedCount: quiz.reviewedCount, contentBytes: quiz.contentBytes, missingAssets: quiz.missingAssets,
         status: itemStatus(quiz.deployHash, hashes.quizzes[quiz.id]), drift: driftQuizzes.has(quiz.id),
       })), ...remoteQuizzes],
     };

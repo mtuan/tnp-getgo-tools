@@ -31,6 +31,8 @@ export interface ContentV3QuizRow {
   path: string;
   title: string;
   questionCount: number;
+  /** Questions with static and dynamic review done. A quiz is ready when all are, and only ready quizzes go out with folder and all-changes deploys. */
+  reviewedCount: number;
   /** Size of the player JSON that deploy uploads, in bytes. */
   contentBytes: number;
   /** Asset references the quiz uses that have no file in its assets folder. */

@@ -27,7 +27,9 @@ test("item status compares the local hash with the last known Firebase hash", ()
 
 test("a deploy writes only what differs, with missing parent folders", () => {
   const folders = [{ id: "ikmc", parentId: null, deployHash: "f1" }, { id: "cadet", parentId: "ikmc", deployHash: "f2" }, { id: "seamo", parentId: null, deployHash: "f3" }];
-  const quizzes = [{ id: "c2005", folderId: "cadet", deployHash: "q1" }, { id: "c2006", folderId: "cadet", deployHash: "q2" }, { id: "s1", folderId: "seamo", deployHash: "q3" }];
+  const ready = { questionCount: 2, reviewedCount: 2 };
+  const quizzes = [{ id: "c2005", folderId: "cadet", deployHash: "q1", ...ready }, { id: "c2006", folderId: "cadet", deployHash: "q2", ...ready },
+    { id: "s1", folderId: "seamo", deployHash: "q3", ...ready }, { id: "s2", folderId: "seamo", deployHash: "q4", questionCount: 2, reviewedCount: 1 }];
   const record = { folders: { cadet: "f2", seamo: "f3", gone: "x" }, quizzes: { c2005: "q1", s1: "old", lost: "y" } };
   assert.deepEqual(planDeploy(folders, quizzes, record, { kind: "items", folderIds: [], quizIds: ["c2006"] }),
     { writeFolders: ["ikmc"], writeQuizzes: ["c2006"], removeFolders: [], removeQuizzes: [] });
@@ -35,6 +37,8 @@ test("a deploy writes only what differs, with missing parent folders", () => {
     { writeFolders: [], writeQuizzes: ["s1"], removeFolders: [], removeQuizzes: [] });
   assert.deepEqual(planDeploy(folders, quizzes, record, { kind: "all-changes" }),
     { writeFolders: ["ikmc"], writeQuizzes: ["c2006", "s1"], removeFolders: ["gone"], removeQuizzes: ["lost"] });
+  // A quiz that is not fully reviewed is left out of folder and all-changes deploys, but goes out when listed by itself.
+  assert.deepEqual(planDeploy(folders, quizzes, record, { kind: "items", folderIds: [], quizIds: ["s2"] }).writeQuizzes, ["s2"]);
 });
 
 test("the local scan reads folders, metadata and quiz content", async () => {
@@ -95,7 +99,7 @@ test("deploy state is tracked in git, one file per top-level folder, newest entr
 test("deploy rows are keyed like the Quizzes page's folder table, with counts rolled up from below", async () => {
   const { deployTree, deployRowsByPath } = await import("../src/features/content-v3-deploy/domain/deploy-tree.js");
   const folder = (id: string, parentId: string | null, path: string, status = "in-sync") => ({ kind: "folder" as const, id, parentId, path, title: id, status: status as "in-sync", drift: false });
-  const quiz = (id: string, folderId: string, path: string, status = "in-sync") => ({ kind: "quiz" as const, id, folderId, path, title: id, questionCount: 1, contentBytes: 1, missingAssets: [], status: status as "in-sync", drift: false });
+  const quiz = (id: string, folderId: string, path: string, status = "in-sync") => ({ kind: "quiz" as const, id, folderId, path, title: id, questionCount: 1, reviewedCount: 1, contentBytes: 1, missingAssets: [], status: status as "in-sync", drift: false });
   const rows = deployRowsByPath(deployTree({
     folders: [folder("ikmc", null, "IKMC"), folder("cadet", "ikmc", "IKMC/cadet"), folder("misc", null, "topics/misc")],
     quizzes: [quiz("c1", "cadet", "IKMC/cadet/quizzes/c1", "changed"), quiz("c2", "cadet", "IKMC/cadet/quizzes/c2")],
