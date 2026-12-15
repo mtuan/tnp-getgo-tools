@@ -18,7 +18,11 @@ const emptyConfiguration = (): VietQrConfigurationInput => ({
   callbackSigningKey: "",
 });
 
-export function VietQrConfigurationPanel({ locale, environment }: { locale: AppSettings["locale"]; environment: AppSettings["environment"] }) {
+/**
+ * VietQR bank transfers for one environment: its status as a banner, Set up / Replace / Disable, and the setup
+ * dialog. Given a `title`, it renders the page header itself with those actions (V2 Dev and Prod pages).
+ */
+export function VietQrConfigurationPanel({ locale, environment, title }: { locale: AppSettings["locale"]; environment: AppSettings["environment"]; title?: string }) {
   const copy = (locale === "vi" ? vi : en).payments.vietqr;
   const environmentLabel = (locale === "vi" ? vi : en).payments.environments[environment];
   const auth = useAuth();
@@ -56,20 +60,23 @@ export function VietQrConfigurationPanel({ locale, environment }: { locale: AppS
     catch (error) { toast.show({ title: copy.disableFailed, description: String(error), variant: "error" }); }
     finally { setBusy(false); }
   });
-  if (!status) return <ui.PageLoading label={copy.loading} />;
-  return <ui.Panel title={copy.title} description={copy.description} meta={<ui.StatusBadge tone={status.enabled ? "success" : "neutral"}>{status.enabled ? copy.active : copy.inactive}</ui.StatusBadge>}>
-    <ui.PanelBody>
-      <div className="release-doctor-check-actions">
-        <div><strong>{environmentLabel}</strong><p>{status.enabled ? copy.activeDescription : copy.inactiveDescription}</p>{status.configuredAt && <small>{copy.configuredAt.replace("{date}", new Date(status.configuredAt).toLocaleString(locale))}{status.bankAccountLast4 ? ` · •••• ${status.bankAccountLast4}` : ""}</small>}</div>
-        <div className="release-remediation-actions">
-          <ui.Button variant="solid" icon={<Settings2 />} disabled={busy} onClick={() => setDraft(emptyConfiguration())}>{status.configuredAt ? copy.replace : copy.setUp}</ui.Button>
-          {status.enabled && <ui.Button variant="outline" color="danger" icon={<Power />} disabled={busy} onClick={disable}>{copy.disable}</ui.Button>}
-        </div>
-      </div>
-    </ui.PanelBody>
+  if (!status) return <>{title && <ui.PageHeader title={title} />}<ui.PageLoading label={copy.loading} /></>;
+  const actions = <ui.ControlGroup>
+    {status.enabled && <ui.Button variant="outline" color="danger" icon={<Power />} disabled={busy} onClick={disable}>{copy.disable}</ui.Button>}
+    <ui.Button variant="solid" icon={<Settings2 />} disabled={busy} onClick={() => setDraft(emptyConfiguration())}>{status.configuredAt ? copy.replace : copy.setUp}</ui.Button>
+  </ui.ControlGroup>;
+  const configured = status.configuredAt
+    ? ` ${copy.configuredAt.replace("{date}", new Date(status.configuredAt).toLocaleString(locale))}${status.bankAccountLast4 ? ` · •••• ${status.bankAccountLast4}` : ""}`
+    : "";
+  // No wrapping panel: the status is a banner, and the actions go in the page header when this is its own page.
+  return <>
+    {title && <ui.PageHeader title={title} actions={actions} />}
+    <ui.Banner tone={status.enabled ? "success" : "warning"} action={title ? undefined : actions}>
+      <strong>{environmentLabel}: {status.enabled ? copy.active : copy.inactive}.</strong> {status.enabled ? copy.activeDescription : copy.inactiveDescription}{configured}
+    </ui.Banner>
     {draft && <ui.DialogFrame title={copy.dialogTitle} busy={busy} error={null} cancelLabel={copy.cancel} submitLabel={copy.validateAndActivate} onClose={() => !busy && setDraft(null)} onSubmit={configure}>
       <div className="release-deploy-note"><ShieldCheck size={18} /> {copy.securityNote}</div>
       <ui.Form fields={fields} values={{ ...draft }} onChange={(name, value) => setDraft(current => current ? { ...current, [name]: String(value ?? "") } : current)} />
     </ui.DialogFrame>}
-  </ui.Panel>;
+  </>;
 }

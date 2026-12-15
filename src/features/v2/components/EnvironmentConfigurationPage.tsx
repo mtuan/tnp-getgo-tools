@@ -66,13 +66,14 @@ export function EnvironmentConfigurationPage({ locale, target, configId, route, 
     <ui.Button icon={<Plus />} disabled={!packages} onClick={() => setCreateRequest((value) => value + 1)}>{configId === "payment-packages" ? copy.configAddPackage : copy.configAddEvent}</ui.Button>
     <ui.Button variant="solid" color="primary" icon={<UploadCloud />} loading={syncing} disabled={!packages} onClick={sync}>{copy.configSync}</ui.Button>
   </ui.ControlGroup>;
+  // The VietQR page puts its own actions (Set up, Disable) in the header.
   return <section className="v2-job-page">
-    <ui.PageHeader title={title} actions={actions} />
+    {configId !== "vietqr" && <ui.PageHeader title={title} actions={actions} />}
     {error && <ui.ErrorFrame message={error} />}
     {configId === "access-policy" ? <AccessPolicyManager locale={locale} />
       : configId === "orders" ? <BillingOrdersPage locale={locale} selectedOrderId={url.searchParams.get("order")} onSelectedOrderChange={selectOrder} />
       : configId === "payment-reviews" ? <PaymentReviewsPage locale={locale} />
-      : configId === "vietqr" ? <VietQrConfigurationPanel locale={locale} environment={target} />
+      : configId === "vietqr" ? <VietQrConfigurationPanel locale={locale} environment={target} title={title} />
       : !packages ? <ui.PageLoading label={copy.configLoading} />
       : configId === "payment-packages"
         ? <PaymentPackagesManager locale={locale} items={packages} onItemsChange={setPackages} createRequest={createRequest} onCreateRequestHandled={handled} />
