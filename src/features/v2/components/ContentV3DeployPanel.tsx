@@ -114,35 +114,34 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, rootRou
       </ui.Button>;
     } },
   ];
-  const account = state.signedInAs
-    ? copy.contentV3SignedInAs.replace("{project}", state.projectId).replace("{email}", state.signedInAs)
-    : copy.contentV3NotSignedIn.replace("{project}", state.projectId);
   const checked = state.verifiedAt ? copy.contentV3VerifiedAt.replace("{time}", relativeTime(state.verifiedAt, locale)) : copy.contentV3NeverVerified;
+  const drifted = [...state.folders, ...state.quizzes].filter((item) => item.drift).length;
   const header = <ui.PageHeader title={folderPath ? folder?.title ?? folderPath.split("/").at(-1) : title} actions={<ui.ControlGroup>
-    {!state.signedInAs && <ui.Button icon={<LogIn />} onClick={signIn}>{copy.contentV3SignIn}</ui.Button>}
-    <ui.Button icon={<RefreshCw />} loading={verifying} onClick={() => auth.requireEnvironmentAuth(authTarget, verify)}>{copy.verifyFirebase}</ui.Button>
+    <ui.Button icon={<RefreshCw />} loading={verifying} title={state.signedInAs ? `${checked} · ${state.signedInAs}` : checked} onClick={() => auth.requireEnvironmentAuth(authTarget, verify)}>{copy.verifyFirebase}</ui.Button>
     <ui.Button variant="solid" color="primary" icon={<Rocket />} loading={starting === "all" || Boolean(deployJob)} disabled={busy || pending === 0}
       onClick={() => deploy("all", folder ? { kind: "folder", folderId: folder.id } : { kind: "all-changes" }, pending)}>
       {(folder ? copy.deployFolderChanges : copy.deployAllChanges).replace("{count}", String(pending))}
     </ui.Button>
   </ui.ControlGroup>} />;
-  // The folder table is the page: header actions above, tabs, one status line, then the Quizzes page's own table.
+  // The folder table is the page: header actions above, tabs, banners only for what needs attention (with their
+  // one-time fix), then the Quizzes page's own table.
   // Inside a folder the header names the folder; the route map gives its parents (Firebase › Dev › …).
   return <>
     {header}
     {tabs}
-    <div className="content-v3-deploy-summary"><span>{account}</span><span>{checked}</span></div>
+    {!state.signedInAs && <ui.Banner tone="warning" action={<ui.Button icon={<LogIn />} onClick={signIn}>{copy.contentV3SignIn}</ui.Button>}>
+      {copy.contentV3NotSignedInBanner.replace("{project}", state.projectId)}</ui.Banner>}
+    {state.signedInAs && !state.verifiedAt && !state.verifyError && <ui.Banner tone="info">{copy.contentV3NeverVerifiedBanner}</ui.Banner>}
+    {drifted > 0 && <ui.Banner tone="warning">{copy.contentV3DriftBanner.replace("{count}", String(drifted))}</ui.Banner>}
     {error && <ui.ErrorFrame message={error} />}
     {state.verifyError && <ui.ErrorFrame message={copy.contentV3VerifyFailed.replace("{error}", state.verifyError)} />}
     {!folderPath && state.problems.length > 0 && <ui.ErrorFrame message={`${copy.contentV3Problems}: ${state.problems.join(" · ")}`} />}
-    {remoteOnly.length > 0 && <div className="content-v3-deploy-summary">
-      <span>{copy.contentV3RemoteOnlySummary.replace("{count}", String(remoteOnly.length))}</span>
-      <ui.Button icon={<Trash2 />} loading={starting === "remote-only"} disabled={busy} onClick={() => deploy("remote-only", {
+    {remoteOnly.length > 0 && <ui.Banner tone="warning" action={<ui.Button icon={<Trash2 />} loading={starting === "remote-only"} disabled={busy} onClick={() => deploy("remote-only", {
         kind: "items",
         folderIds: remoteOnly.filter((item) => item.kind === "folder").map((item) => item.id),
         quizIds: remoteOnly.filter((item) => item.kind === "quiz").map((item) => item.id),
-      }, remoteOnly.length)}>{copy.removeFromFirebase}</ui.Button>
-    </div>}
+      }, remoteOnly.length)}>{copy.removeFromFirebase}</ui.Button>}>
+      {copy.contentV3RemoteOnlySummary.replace("{count}", String(remoteOnly.length))}</ui.Banner>}
     <V3FolderContentsTable locale={locale} snapshot={content} currentPath={folderPath} rootRoute={rootRoute}
       onRouteChange={(next) => onNavigate(`${next}?tab=quizzes`)} extraColumns={columns} />
   </>;

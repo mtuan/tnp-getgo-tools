@@ -19,6 +19,7 @@ export * from "./DialogFrame";
 export * from "./EditTable";
 export * from "./EmptyState";
 export * from "./ErrorFrame";
+export * from "./Banner";
 export * from "./ProcessingOverlay";
 export * from "./Form";
 export * from "./FormFileControl";

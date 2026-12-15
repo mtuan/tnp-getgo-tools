@@ -14556,10 +14556,29 @@ body {
   align-items: center;
   gap: 6px;
 }
-.content-v3-deploy-summary {
+
+/* Shared page banner (ui.Banner): a status to know or fix, with its one-time fix on the right. */
+.ui-banner {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px 18px;
-  color: var(--muted);
+  align-items: center;
+  gap: 11px;
+  margin-bottom: 12px;
+  padding: 10px 12px 10px 14px;
+  border: 1px solid;
+  border-radius: 11px;
   font-size: calc(13px + var(--interface-font-size-increase));
+  line-height: 1.5;
+}
+.ui-banner > svg { width: 18px; height: 18px; flex: 0 0 18px; }
+.ui-banner > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ui-banner-action { flex: 0 0 auto; }
+.ui-banner-info { color: #1d4ed8; border-color: #bfdbfe; background: #eff6ff; }
+.ui-banner-warning { color: #b45309; border-color: #fde68a; background: #fffbeb; }
+.ui-banner-error { color: #be123c; border-color: #fecdd3; background: #fff1f2; }
+.ui-banner-success { color: #15803d; border-color: #bbf7d0; background: #f0fdf4; }
+@media (prefers-color-scheme: dark) {
+  .ui-banner-info { color: #93c5fd; border-color: #3b82f666; background: #1e3a8a38; }
+  .ui-banner-warning { color: #fcd34d; border-color: #f59e0b66; background: #78350f38; }
+  .ui-banner-error { color: #fda4af; border-color: #e11d4866; background: #88133738; }
+  .ui-banner-success { color: #86efac; border-color: #22c55e66; background: #14532d38; }
 }
