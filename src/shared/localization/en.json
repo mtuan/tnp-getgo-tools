@@ -579,6 +579,7 @@
     "imageHeight": "Height (px)",
     "imageScale": "Scale",
     "imageOriginalSize": "Use original size",
+    "imageReference": "Reference",
     "imageScaleHint": "Scale is relative to the original image. Width and height limit the result.",
     "saveImageProperties": "Apply properties",
     "insertInlineImage": "Insert inline image",

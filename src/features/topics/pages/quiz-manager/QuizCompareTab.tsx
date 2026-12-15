@@ -127,6 +127,7 @@ export type CompareCopy = {
   imageHeight: string;
   imageScale: string;
   imageOriginalSize: string;
+  imageReference: string;
   imageScaleHint: string;
   saveImageProperties: string;
   imageLabelTitle: string;

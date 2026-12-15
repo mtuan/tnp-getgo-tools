@@ -31,6 +31,7 @@ export type InlineQuestionEditorCopy = {
   imageHeight: string;
   imageScale: string;
   imageOriginalSize: string;
+  imageReference: string;
   imageScaleHint: string;
   saveImageProperties: string;
   imageLabelTitle: string;
@@ -49,6 +50,17 @@ type DraftImageTarget =
   | { kind: "inline"; apply: (reference: string) => void };
 
 type ImagePropertiesTarget = Exclude<DraftImageTarget, { kind: "inline" }> | { kind: "inline"; reference: string };
+
+/** The asset reference the Image properties dialog would save for these values. */
+function imageReferenceFromProperties(path: string, values: ui.FormValues): string {
+  const width = Number(values.width) || undefined;
+  const height = Number(values.height) || undefined;
+  const originalSize = values.originalSize === true;
+  return formatImageAssetReference({
+    path, label: String(values.label ?? ""), width, height, scale: Number(values.scale) || undefined, originalSize,
+    customSize: !originalSize && Boolean(width || height),
+  });
+}
 
 function readImage(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -104,7 +116,7 @@ export function QuestionInlinePreviewEditor({
   preserveDynamicLogic?: boolean;
 }) {
   const [extractedImageTarget, setExtractedImageTarget] = useState<DraftImageTarget | null>(null);
-  const [imageProperties, setImageProperties] = useState<{ target: ImagePropertiesTarget; values: ui.FormValues } | null>(null);
+  const [imageProperties, setImageProperties] = useState<{ target: ImagePropertiesTarget; path: string; values: ui.FormValues } | null>(null);
   const [imageLabelDraft, setImageLabelDraft] = useState<{ kind: "question" | "explanation"; index: number; initial: string; value: string } | null>(null);
   const displayedPreview: GeneratedQuestion = questionService.loadStatic(
     withTrailingEmptyInlineChoice(draft),
@@ -198,7 +210,7 @@ export function QuestionInlinePreviewEditor({
       .flatMap(inlineImageAssetReferences).find(asset => imageAssetPath(asset) === parsed.path);
     const settings = inline ? parseImageAssetReference(inline) ?? parsed : parsed;
     const authoredSize = Boolean(target.kind === "inline" || inline || settings.customSize || settings.originalSize || settings.scale);
-    setImageProperties({ target, values: {
+    setImageProperties({ target, path: parsed.path, values: {
       label: parsed.label ?? "", width: authoredSize ? settings.width : undefined,
       height: authoredSize ? settings.height : undefined, scale: settings.scale,
       originalSize: Boolean(settings.originalSize),
@@ -207,15 +219,7 @@ export function QuestionInlinePreviewEditor({
   const applyImageProperties = () => {
     if (!imageProperties) return;
     const { target, values } = imageProperties;
-    const width = Number(values.width) || undefined;
-    const height = Number(values.height) || undefined;
-    const scale = Number(values.scale) || undefined;
-    const originalSize = values.originalSize === true;
-    const label = String(values.label ?? "");
-    const format = (reference: string) => formatImageAssetReference({
-      path: imageAssetPath(reference), label, width, height, scale, originalSize,
-      customSize: !originalSize && Boolean(width || height),
-    });
+    const format = (reference: string) => imageReferenceFromProperties(imageAssetPath(reference), values);
     if (target.kind === "choice") {
       const reference = (answerOf(draft).choices as Record<string, unknown> | undefined)?.[target.label];
       if (typeof reference === "string" && reference.startsWith("asset:")) updateChoice(target.label, format(reference));
@@ -331,8 +335,9 @@ export function QuestionInlinePreviewEditor({
         { name: "height", type: "number", label: copy.imageHeight, min: 1 },
         { name: "scale", type: "number", label: copy.imageScale, min: 0.01, step: 0.01, helper: copy.imageScaleHint },
         { name: "originalSize", type: "checkbox", label: copy.imageOriginalSize },
-      ]} values={imageProperties.values} autoFocus
-        onChange={(name, value) => setImageProperties(current => current ? { ...current, values: { ...current.values, [name]: value } } : current)} />
+        { name: "reference", type: "text", label: copy.imageReference, readOnly: true },
+      ]} values={{ ...imageProperties.values, reference: imageReferenceFromProperties(imageProperties.path, imageProperties.values) }} autoFocus
+        onChange={(name, value) => name !== "reference" && setImageProperties(current => current ? { ...current, values: { ...current.values, [name]: value } } : current)} />
     </ui.DialogFrame>}
     {imageLabelDraft && <ui.DialogFrame presentation="modal" title={copy.imageLabelTitle} busy={false} error={null}
       submitLabel={copy.saveImageLabel}

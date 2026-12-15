@@ -578,6 +578,7 @@
     "imageHeight": "Chiều cao (px)",
     "imageScale": "Tỷ lệ",
     "imageOriginalSize": "Dùng kích thước gốc",
+    "imageReference": "Tham chiếu",
     "imageScaleHint": "Tỷ lệ tính theo ảnh gốc. Chiều rộng và chiều cao giới hạn kích thước hiển thị.",
     "saveImageProperties": "Áp dụng thuộc tính",
     "insertInlineImage": "Chèn ảnh vào nội dung",
