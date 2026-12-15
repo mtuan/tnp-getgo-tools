@@ -1,4 +1,6 @@
-import type { IpcMain } from "electron";
+import { shell, type IpcMain } from "electron";
+import fs from "node:fs/promises";
+import path from "node:path";
 import type { AiMigrationJobManager } from "../../ai/main/ai-migration-jobs.js";
 import type { DynamicQuestionAiJobManager } from "../../ai/main/dynamic-question-ai-jobs.js";
 import type { LocalWebRuntimeManager } from "../../deployment/main/local-web-runtime.js";
@@ -31,6 +33,7 @@ export function registerBackgroundJobsIpc(
   amcImportJobs: AmcImportJobManager,
   settings: SettingsStore,
   sourcePdfSyncJobs: SourcePdfSyncJobManager,
+  repositoryRoot: () => Promise<string>,
 ) {
   const deploymentProduct = (value: unknown) => {
     if (value === undefined || value === "web") return "web" as const;
@@ -199,6 +202,17 @@ export function registerBackgroundJobsIpc(
     if (typeof jobId !== "string" || typeof taskId !== "string") throw new Error("Invalid job or task ID.");
     await dynamicQuestionAiJobs.retryMigrationTask(jobId, taskId);
     return snapshot();
+  });
+  // Only a file a task itself names is opened, and only inside the quiz repository.
+  ipcMain.handle("jobs:open-task-file", async (_event, jobId: unknown, taskId: unknown) => {
+    if (typeof jobId !== "string" || typeof taskId !== "string") throw new Error("Invalid job or task ID.");
+    const task = (await snapshot()).jobs.find((job) => job.id === jobId)?.report?.steps.find((step) => step.id === taskId);
+    if (!task?.resultFile) throw new Error("This task has no file to open.");
+    const root = path.resolve(await repositoryRoot());
+    const file = path.resolve(root, task.resultFile);
+    if (!file.startsWith(root + path.sep) || !(await fs.stat(file).catch(() => null))?.isFile()) throw new Error(`${task.resultFile} no longer exists.`);
+    const error = await shell.openPath(file);
+    if (error) throw new Error(error);
   });
   ipcMain.handle("jobs:clear-finished", async () => {
     await Promise.all([

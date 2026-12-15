@@ -1,4 +1,4 @@
-import { ChevronDown, Dot, MoreHorizontal, type LucideIcon } from "lucide-react";
+import { ChevronDown, MoreHorizontal, type LucideIcon } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useId, type ComponentType, type MouseEvent, type ReactNode } from "react";
 import { Button, type ButtonColor, type ButtonVariant } from "./Button";
@@ -19,10 +19,9 @@ export interface ActionMenuItem {
   onSelect?(): void;
 }
 
-// ActionMenu owns the icon-slot convention: callers should provide a
-// meaningful icon when one exists, while the neutral fallback keeps every
-// actionable row aligned when they do not.
-const DefaultActionMenuIcon = Dot;
+// Every item should carry a meaningful icon. An item without one keeps an empty, same-size slot so rows
+// stay aligned; no placeholder glyph is drawn.
+const EmptyActionMenuIcon = () => <span className="ui-action-menu-icon-slot" aria-hidden="true" />;
 
 export function ActionMenu({
   label = "Actions",
@@ -120,7 +119,7 @@ export function ActionMenu({
                     {item.label}
                   </div>
                 );
-              const Icon = item.icon ?? DefaultActionMenuIcon;
+              const Icon = item.icon ?? EmptyActionMenuIcon;
               const TrailingIcon = item.trailingIcon;
               return (
                 <button

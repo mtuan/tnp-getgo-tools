@@ -53,6 +53,13 @@ export function finishPendingJobTasks(tasks: DeploymentJobReportStep[], status: 
 }
 
 export function normalizeJobTaskReport(report: DeploymentJobReport, job: BackgroundJob) {
+  // A finished job never shows a task as still running or waiting: they end with the job.
+  if (job.status === "completed" || job.status === "failed" || job.status === "cancelled") {
+    for (const task of report.steps) {
+      if (task.status === "running") finishJobTask(task, job.status === "completed" ? "completed" : job.status, task.details, task.finishedAt ?? job.finishedAt);
+      else if (task.status === "pending") task.status = "skipped";
+    }
+  }
   for (const task of report.steps) {
     if (task.startedAt && task.finishedAt)
       task.durationMs = Math.max(0, Date.parse(task.finishedAt) - Date.parse(task.startedAt));

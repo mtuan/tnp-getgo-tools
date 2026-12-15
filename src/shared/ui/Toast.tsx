@@ -2,8 +2,26 @@ import { CheckCircle2, CircleAlert, Info, X } from "lucide-react"
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react"
 
 type ToastVariant = "success" | "error" | "info"
-interface ToastInput { title: string; description?: string; variant?: ToastVariant; action?: { label: string; onSelect(): void } }
+interface ToastInput {
+  title: string
+  description?: string
+  variant?: ToastVariant
+  action?: { label: string; onSelect(): void }
+  /**
+   * The job this toast reports as created. The toast becomes clickable and opens that job's page. Pass the id
+   * the start call returned, or `true` when the call returns none: the click then opens the newest job created
+   * since the toast appeared (or just before it).
+   */
+  job?: string | true
+}
 interface ToastItem extends ToastInput { id: number; variant: ToastVariant; exiting?: boolean }
+/** Opens a job page; the app shell registers it, because only it knows the routes. */
+export type ToastJobOpener = (job: string | true, shownAt: number) => void
+let jobOpener: { open: ToastJobOpener; label: string } | null = null
+export function registerToastJobOpener(open: ToastJobOpener, label: string) {
+  jobOpener = { open, label }
+  return () => { if (jobOpener?.open === open) jobOpener = null }
+}
 interface ToastApi { show(input: ToastInput): void }
 const ToastContext = createContext<ToastApi | null>(null)
 
@@ -16,7 +34,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     }, 240)
   }, [])
   const show = useCallback((input: ToastInput) => {
-    const item: ToastItem = { ...input, id: Date.now() + Math.random(), variant: input.variant ?? "success" }
+    const shownAt = Date.now()
+    const opener = jobOpener
+    const action = input.job !== undefined && opener
+      ? { label: opener.label, onSelect: () => opener.open(input.job!, shownAt) }
+      : input.action
+    const item: ToastItem = { ...input, action, id: shownAt + Math.random(), variant: input.variant ?? "success" }
     setItems(current => [...current, item])
     window.setTimeout(() => dismiss(item.id), item.variant === "error" ? 6000 : 3200)
   }, [dismiss])

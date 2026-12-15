@@ -14,6 +14,15 @@ function stepStatus(job: BackgroundJob, index: number): DeploymentJobReportStep[
   return "pending";
 }
 
+/**
+ * The status of the one task a job without its own task list is shown with. It mirrors the job: the job's
+ * `completed` counter counts items inside that task, so it must never mark the task done while the job runs.
+ */
+function operationStatus(job: BackgroundJob): DeploymentJobReportStep["status"] {
+  if (job.status === "completed" || job.status === "failed" || job.status === "cancelled") return job.status;
+  return activeStatuses.has(job.status) ? "running" : "pending";
+}
+
 function phaseSteps(job: BackgroundJob): DeploymentJobReportStep[] {
   const total = Math.max(1, job.total);
   return Array.from({ length: total }, (_, index) => ({
@@ -57,7 +66,7 @@ export function normalizeBackgroundJobReport(job: BackgroundJob): BackgroundJob 
         operation: job.operation ?? "run", component: job.kind, target: job.target,
         startedAt: job.startedAt ?? job.createdAt, finishedAt: job.finishedAt, durationMs: job.durationMs,
         version: job.version, items: [], steps: [{
-          id: "operation", label: job.name, status: stepStatus(job, 0), startedAt: job.startedAt,
+          id: "operation", label: job.name, status: operationStatus(job), startedAt: job.startedAt,
           finishedAt: job.finishedAt, durationMs: job.durationMs, completed: job.completed,
           total: Math.max(1, job.total), details: job.error ? [job.error] : [],
         }],

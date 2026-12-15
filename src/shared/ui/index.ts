@@ -5,6 +5,7 @@ export * from "./AssetListField";
 export * from "./Breadcrumbs";
 export * from "./PathInput";
 export * from "./Button";
+export * from "./CellText";
 export * from "./Checkbox";
 export * from "./ControlGroup";
 export * from "./ConfirmPopover";

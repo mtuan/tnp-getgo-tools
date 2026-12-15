@@ -134,3 +134,42 @@ test("every job report uses the same canonical inline section layout", () => {
   assert.equal((drawerSource.match(/variant="inline"/g) ?? []).length, 4);
   assert.doesNotMatch(drawerSource, /isWebReleaseReport|sectionVariant|variant="panel"/);
 });
+
+test("a job without its own tasks shows one task that mirrors the job, whatever its item counter says", () => {
+  const job = (status: BackgroundJob["status"]): BackgroundJob => ({
+    id: "download-1", kind: "source-pdf-sync", name: "Download source files", description: "147 files", status,
+    completed: 80, total: 147, createdAt: "2026-01-01T00:00:00.000Z", startedAt: "2026-01-01T00:00:01.000Z", cancellable: true,
+  });
+  assert.equal(normalizeBackgroundJobReport(job("running")).report?.steps[0].status, "running");
+  assert.equal(normalizeBackgroundJobReport(job("paused")).report?.steps[0].status, "running");
+  assert.equal(normalizeBackgroundJobReport(job("queued")).report?.steps[0].status, "pending");
+  assert.equal(normalizeBackgroundJobReport(job("completed")).report?.steps[0].status, "completed");
+  assert.equal(normalizeBackgroundJobReport(job("failed")).report?.steps[0].status, "failed");
+});
+
+test("a finished job never shows tasks still running or waiting", () => {
+  const steps = [createJobTask("a", "A"), createJobTask("b", "B"), createJobTask("c", "C")];
+  finishJobTask(steps[0], "completed", [], "2026-01-01T00:00:02.000Z");
+  startJobTask(steps[1], "2026-01-01T00:00:02.000Z");
+  const job: BackgroundJob = {
+    id: "download-2", kind: "source-pdf-sync", name: "Download source files", description: "3 files", status: "failed",
+    completed: 1, total: 3, createdAt: "2026-01-01T00:00:00.000Z", startedAt: "2026-01-01T00:00:01.000Z",
+    finishedAt: "2026-01-01T00:00:05.000Z", cancellable: false, error: "Job was interrupted when GetGo Tools stopped.",
+  };
+  const report = normalizeJobTaskReport({ operation: "run", component: "source-pdf-sync", startedAt: "", items: [], steps }, job);
+  assert.deepEqual(report.steps.map(step => step.status), ["completed", "failed", "skipped"]);
+});
+
+test("a retry is followed to the job that carries it on", async () => {
+  const { retriedJob } = await import("../src/features/jobs/domain/retried-job.js");
+  const job = (id: string, kind: string, createdAt: string, status = "failed", name = "Download", description = "62 files") =>
+    ({ id, kind, createdAt, status, name, description }) as never;
+  const old = job("a", "source-pdf-sync", "2026-12-15T05:00:00Z");
+  const after = [old, job("b", "source-pdf-sync", "2026-12-15T05:10:00Z"), job("c", "ai-migration", "2026-12-15T05:20:00Z", "running"), job("d", "source-pdf-sync", "2026-12-15T05:20:00Z", "queued")];
+  assert.equal((retriedJob(old, new Set(["a", "b", "c"]), after) as { id: string } | undefined)?.id, "d", "a new job");
+  assert.equal((retriedJob(old, new Set(["a", "b", "c", "d"]), after) as { id: string } | undefined)?.id, "d",
+    "the same work already running (the manager returned it instead of a duplicate)");
+  const inPlace = [job("a", "source-pdf-sync", "2026-12-15T05:00:00Z", "running"), after[3]];
+  assert.equal(retriedJob(old, new Set(["a", "d"]), inPlace), undefined, "retried in place: stay on this job");
+  assert.equal(retriedJob(old, new Set(["a", "b"]), [old, after[1]]), undefined, "nothing carries it on");
+});

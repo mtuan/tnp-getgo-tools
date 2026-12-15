@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowUpRight, Copy, FileText, RotateCcw, Square } from "lucide-react";
-import type { AppSettings, BackgroundJob } from "../../../shared/domain/models";
+import { ArrowUpRight, Copy, FileSearch, FileText, RotateCcw, Square } from "lucide-react";
+import type { AppSettings, BackgroundJob, BackgroundJobsSnapshot } from "../../../shared/domain/models";
+import { retriedJob } from "../domain/retried-job";
 import { localizedText } from "../../../shared/domain/localized-text";
 import * as ui from "../../../shared/ui";
 import en from "../../../shared/localization/en.json";
@@ -35,13 +36,28 @@ export function JobDetailPage({ id, locale, onNavigate, routeBase = "/jobs" }: {
   }, [pollingActive, load]);
   if (job === undefined) return <ui.PageLoading label={copy.loadingJob} />;
   if (job === null) return <ui.ErrorFrame message={copy.notFound} />;
-  const act = async (action: "cancel" | "retry") => { setBusy(true); try { const next = action === "cancel" ? await window.getgo.cancelBackgroundJob(job.id) : await window.getgo.retryBackgroundJob(job.id); setJob(next.jobs.find(item => item.id === id) ?? job); } finally { setBusy(false); } };
+  // A retry that creates a new job (rather than restarting this one) opens that job's page.
+  const showRetried = async (retry: () => Promise<BackgroundJobsSnapshot>) => {
+    const before = new Set((await window.getgo.getBackgroundJobs()).jobs.map(item => item.id));
+    const next = await retry();
+    const created = retriedJob(job, before, next.jobs);
+    if (created) onNavigate(`${routeBase}/${encodeURIComponent(created.id)}`);
+    else setJob(next.jobs.find(item => item.id === id) ?? job);
+  };
+  const act = async (action: "cancel" | "retry") => {
+    setBusy(true);
+    try {
+      if (action === "retry") await showRetried(() => window.getgo.retryBackgroundJob(job.id));
+      else { const next = await window.getgo.cancelBackgroundJob(job.id); setJob(next.jobs.find(item => item.id === id) ?? job); }
+    } catch (error) {
+      toast.show({ title: action === "retry" ? copy.retryFailed : copy.cancelFailed, description: error instanceof Error ? error.message : String(error), variant: "error" });
+    } finally { setBusy(false); }
+  };
   const migration = job.aiOperation === "content-v3-migration";
   const retryTask = async (taskId: string) => {
     setRetryingTask(taskId);
     try {
-      const next = await window.getgo.retryBackgroundJobTask(job.id, taskId);
-      setJob(next.jobs.find(item => item.id === id) ?? job);
+      await showRetried(() => window.getgo.retryBackgroundJobTask(job.id, taskId));
     } catch (error) {
       toast.show({ title: copy.retryTaskFailed, description: error instanceof Error ? error.message : String(error), variant: "error" });
     } finally {
@@ -68,7 +84,7 @@ export function JobDetailPage({ id, locale, onNavigate, routeBase = "/jobs" }: {
     : detailTask?.details.join("\n") ?? "";
   const logText = logs.map(entry => `[${entry.timestamp}] ${entry.message}`).join("\n");
   return <section className="job-detail-page">
-    <ui.PageHeader eyebrow={copy.eyebrow} title={job.name} breadcrumbs={[{ label: copy.title, onClick: () => onNavigate(routeBase) }]} actions={<ui.ControlGroup>{activeJob(job) && <ui.Button color="danger" icon={<Square />} loading={busy} onClick={() => void act("cancel")}>{copy.cancel}</ui.Button>}{job.retryable && <ui.Button color="primary" icon={<RotateCcw />} loading={busy} onClick={() => void act("retry")}>{copy.retry}</ui.Button>}{job.route && <ui.Button variant="solid" color="primary" icon={<ArrowUpRight />} onClick={() => onNavigate(job.route!)}>{copy.viewResult}</ui.Button>}</ui.ControlGroup>} />
+    <ui.PageHeader eyebrow={copy.eyebrow} title={job.name} breadcrumbs={routeBase === "/v2/jobs" ? undefined /* the v2 route header adds Jobs */ : [{ label: copy.title, onClick: () => onNavigate(routeBase) }]} actions={<ui.ControlGroup>{activeJob(job) && <ui.Button color="danger" icon={<Square />} loading={busy} onClick={() => void act("cancel")}>{copy.cancel}</ui.Button>}{job.retryable && <ui.Button color="primary" icon={<RotateCcw />} loading={busy} onClick={() => void act("retry")}>{copy.retry}</ui.Button>}{job.route && <ui.Button variant="solid" color="primary" icon={<ArrowUpRight />} onClick={() => onNavigate(job.route!)}>{copy.viewResult}</ui.Button>}</ui.ControlGroup>} />
     <ui.AccordionSection preferenceKey="job-detail:overview" title={copy.overview} expanded><dl className="job-detail-summary"><div><dt>{copy.status}</dt><dd><JobStatusBadge locale={locale} status={job.status} /></dd></div><div><dt>{copy.started}</dt><dd>{relativeJobTime(job.startedAt ?? job.createdAt, locale)}</dd></div><div><dt>{copy.time}</dt><dd>{jobDuration(job)}</dd></div><div><dt>{copy.description}</dt><dd>{job.description}</dd></div>{job.aiProviders?.length ? <div><dt>{copy.aiProvider}</dt><dd>{aiCliProvidersLabel(job.aiProviders)}</dd></div> : null}{overall !== undefined && <div><dt>{copy.progress}</dt><dd>{percent(overall)}{questionTotal > 0 && <> · {copy.questionProgress.replace("{done}", String(questionsDone)).replace("{total}", String(questionTotal))}</>}</dd></div>}</dl></ui.AccordionSection>
     {tasks.length > 0 && <ui.AccordionSection preferenceKey="job-detail:tasks" title={copy.tasks} expanded>
       <ul className="job-detail-tasks">{tasks.map(task => {
@@ -97,6 +113,10 @@ export function JobDetailPage({ id, locale, onNavigate, routeBase = "/jobs" }: {
               title={copy.retryTask} aria-label={`${copy.retryTask} · ${label}`}
               disabled={retryingTask !== null} loading={retryingTask === task.id}
               onClick={() => void retryTask(task.id)} />}
+            {task.resultFile && task.status !== "failed" && <ui.Button variant="icon" icon={<FileSearch size={16} />}
+              title={`${copy.openTaskFile}: ${task.resultFile}`} aria-label={`${copy.openTaskFile} · ${label}`}
+              onClick={() => void window.getgo.openBackgroundJobTaskFile(job.id, task.id).catch(error =>
+                toast.show({ title: copy.openTaskFileFailed, description: error instanceof Error ? error.message : String(error), variant: "error" }))} />}
             {resultRoute && <ui.Button variant="icon" icon={<ArrowUpRight size={16} />}
               title={copy.viewResult} aria-label={`${copy.viewResult} · ${label}`}
               onClick={() => onNavigate(resultRoute)} />}
