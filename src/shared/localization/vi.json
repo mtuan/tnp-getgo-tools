@@ -138,7 +138,7 @@
     "jobs": "Công việc", "configurations": "Cấu hình", "pdfImport": "Nhập PDF", "imageImport": "Ảnh sang PDF",
     "switchToV1": "Chuyển sang v1", "switchToV2": "Chuyển sang v2",
     "interfaceSize": "Cỡ chữ", "interfaceSizeDefault": "Mặc định", "interfaceSizeLarge": "Lớn (+2 px)", "interfaceSizeLarger": "Lớn hơn (+4 px)",
-    "appearance": "Giao diện", "appearanceLight": "Sáng", "appearanceDark": "Tối", "appearanceAuto": "Tự động",
+    "appearance": "Giao diện", "appearanceLight": "Sáng", "appearanceDark": "Tối", "appearanceAuto": "Tự động", "colorTheme": "Màu chủ đề", "colorThemeIndigo": "Chàm", "colorThemeViolet": "Tím", "colorThemeBlue": "Xanh dương", "colorThemeOrange": "Cam", "colorThemeEmerald": "Ngọc lục bảo", "colorThemeGreen": "Xanh lá",
     "language": "Ngôn ngữ", "languageEnglish": "Tiếng Anh", "languageVietnamese": "Tiếng Việt", "localeChangeFailed": "Không thể đổi ngôn ngữ",
     "aiProvider": "Nhà cung cấp AI", "aiProviderAuto": "Tự động", "aiProviderChangeFailed": "Không thể đổi nhà cung cấp AI",
     "version": "Phiên bản",

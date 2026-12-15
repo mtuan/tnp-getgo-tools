@@ -8,6 +8,8 @@ import {
   writeInterfaceScale,
   type InterfaceScale,
 } from "../domain/interface-scale-preference.js";
+import { colorThemes, readColorTheme, writeColorTheme, type ColorTheme } from "../domain/color-theme-preference.js";
+import { colorThemeSwatchIcons } from "./ColorThemeSwatch.js";
 import { aiCliProviderIds, aiCliProviderLabels, type AiCliProviderPreference } from "../../../shared/domain/ai-cli-provider.js";
 import { ClaudeCodeLogo, CodexLogo } from "../../ai/components/AiProviderLogo.js";
 
@@ -23,6 +25,13 @@ type Copy = {
   appearanceLight: string;
   appearanceDark: string;
   appearanceAuto: string;
+  colorTheme: string;
+  colorThemeIndigo: string;
+  colorThemeViolet: string;
+  colorThemeBlue: string;
+  colorThemeOrange: string;
+  colorThemeEmerald: string;
+  colorThemeGreen: string;
   aiProvider: string;
   aiProviderAuto: string;
   language: string;
@@ -32,7 +41,7 @@ type Copy = {
   switchToV1: string;
 };
 
-/** Header gear menu: text size, appearance (Auto follows the system), AI provider, language and version. */
+/** Header gear menu: text size, appearance (Auto follows the system), color theme, AI provider, language and version. */
 export function InterfaceScaleMenu({ copy, locale, appearance, aiProvider, onLocaleChange, onAppearanceChange, onAiProviderChange, onVersionChange, onOpen }: {
   copy: Copy;
   locale: "en" | "vi";
@@ -48,11 +57,20 @@ export function InterfaceScaleMenu({ copy, locale, appearance, aiProvider, onLoc
   const [value, setValue] = useState<InterfaceScale>(readInterfaceScale);
 
   useEffect(() => applyInterfaceScale(value), [value]);
+  const [colorTheme, setColorTheme] = useState<ColorTheme>(readColorTheme);
 
   const labels: Record<InterfaceScale, string> = {
     default: copy.interfaceSizeDefault,
     large: copy.interfaceSizeLarge,
     larger: copy.interfaceSizeLarger,
+  };
+  const colorThemeLabels: Record<ColorTheme, string> = {
+    indigo: copy.colorThemeIndigo,
+    violet: copy.colorThemeViolet,
+    blue: copy.colorThemeBlue,
+    orange: copy.colorThemeOrange,
+    emerald: copy.colorThemeEmerald,
+    green: copy.colorThemeGreen,
   };
 
   return <ui.ActionMenu
@@ -79,6 +97,18 @@ export function InterfaceScaleMenu({ copy, locale, appearance, aiProvider, onLoc
       { id: "appearance-system", label: copy.appearanceAuto, icon: Monitor, trailingIcon: appearance === "system" ? Check : undefined, onSelect: () => onAppearanceChange("system") },
       { id: "appearance-light", label: copy.appearanceLight, icon: Sun, trailingIcon: appearance === "light" ? Check : undefined, onSelect: () => onAppearanceChange("light") },
       { id: "appearance-dark", label: copy.appearanceDark, icon: Moon, trailingIcon: appearance === "dark" ? Check : undefined, onSelect: () => onAppearanceChange("dark") },
+      { id: "color-theme-separator", type: "separator" },
+      { id: "color-theme-label", type: "label", label: copy.colorTheme },
+      ...colorThemes.map(theme => ({
+        id: `color-theme-${theme}`,
+        label: colorThemeLabels[theme],
+        icon: colorThemeSwatchIcons[theme],
+        trailingIcon: theme === colorTheme ? Check : undefined,
+        onSelect: () => {
+          setColorTheme(theme);
+          writeColorTheme(theme);
+        },
+      })),
       { id: "ai-provider-separator", type: "separator" },
       { id: "ai-provider-label", type: "label", label: copy.aiProvider },
       { id: "ai-provider-auto", label: copy.aiProviderAuto, icon: Sparkles, trailingIcon: aiProvider === "auto" ? Check : undefined, onSelect: () => onAiProviderChange("auto") },

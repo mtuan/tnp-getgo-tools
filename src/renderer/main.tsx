@@ -1,8 +1,12 @@
 import { createRoot } from "react-dom/client"
 import { App } from "../app/renderer/App"
 import "./styles.css"
+import { applyColorTheme, readColorTheme } from "../features/settings/domain/color-theme-preference"
 import { ToastProvider } from "../shared/ui/Toast"
 import { AuthProvider } from "../features/authentication/components/AuthContext"
+
+// Apply the saved color theme before the first render so pages never flash the default accent.
+applyColorTheme(readColorTheme())
 
 // Use the same bounded browser worker as the interactive preview.
 const randomValidationSamples = 200;

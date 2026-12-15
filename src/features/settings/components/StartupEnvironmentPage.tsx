@@ -84,7 +84,6 @@ export function StartupEnvironmentPage({
     <ui.PageHeader
       eyebrow={copy.eyebrow}
       title={copy.title}
-      description={copy.description}
       actions={preview ? <ui.Button icon={<X />} onClick={onClose}>{copy.closePreview}</ui.Button> : <>
         <ui.Button icon={<FolderCog />} onClick={onOpenConfiguration}>{copy.openConfiguration}</ui.Button>
         <ui.Button icon={<RefreshCw />} loading={checking} disabled={checking || restarting} onClick={() => void onRecheck()}>{copy.recheck}</ui.Button>

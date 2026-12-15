@@ -138,7 +138,7 @@
     "jobs": "Jobs", "configurations": "Configurations", "pdfImport": "Import PDF", "imageImport": "Images to PDF",
     "switchToV1": "Switch to v1", "switchToV2": "Switch to v2",
     "interfaceSize": "Text size", "interfaceSizeDefault": "Default", "interfaceSizeLarge": "Large (+2 px)", "interfaceSizeLarger": "Larger (+4 px)",
-    "appearance": "Appearance", "appearanceLight": "Light", "appearanceDark": "Dark", "appearanceAuto": "Auto",
+    "appearance": "Appearance", "appearanceLight": "Light", "appearanceDark": "Dark", "appearanceAuto": "Auto", "colorTheme": "Color theme", "colorThemeIndigo": "Indigo", "colorThemeViolet": "Violet", "colorThemeBlue": "Blue", "colorThemeOrange": "Orange", "colorThemeEmerald": "Emerald", "colorThemeGreen": "Green",
     "language": "Language", "languageEnglish": "English", "languageVietnamese": "Vietnamese", "localeChangeFailed": "Could not change language",
     "aiProvider": "AI provider", "aiProviderAuto": "Auto", "aiProviderChangeFailed": "Could not change AI provider",
     "version": "Version",
