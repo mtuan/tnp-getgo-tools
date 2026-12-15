@@ -19,7 +19,6 @@ function valuesFromPolicy(policy: GetGoAccessPolicy, tier: GetGoConfigurablePack
   const current = policy.packages[tier];
   return {
     studentLimit: current.studentLimit,
-    topicLimitPerStudent: current.topicLimitPerStudent,
     ...current.features,
     ...current.experimental,
   };
@@ -34,7 +33,6 @@ function policyFromValues(policy: GetGoAccessPolicy, tier: GetGoConfigurablePack
       ...policy.packages,
       [tier]: {
         studentLimit: Number(values.studentLimit),
-        topicLimitPerStudent: Number(values.topicLimitPerStudent),
         features,
         experimental,
       },
@@ -78,7 +76,6 @@ export function AccessPolicyManager({ locale }: { locale: AppSettings["locale"] 
       description: copy.limitsDescription,
       fields: [[
         { type: "number", name: "studentLimit", label: copy.studentLimit, helper: copy.studentLimitHelper, min: -1, step: 1, presentation: "row", rules: { validate: value => Number.isInteger(value) && (Number(value) === -1 || Number(value) > 0) ? null : copy.quotaValidation } },
-        { type: "number", name: "topicLimitPerStudent", label: copy.topicLimit, helper: copy.topicLimitHelper, min: -1, step: 1, presentation: "row", rules: { validate: value => Number.isInteger(value) && (Number(value) === -1 || Number(value) > 0) ? null : copy.quotaValidation } },
       ]],
     },
     {

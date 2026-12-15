@@ -1,5 +1,4 @@
 import type { ContentV2Quiz, ContentV2Topic } from "./content-v2.js";
-import { marketplaceAccessPlan } from "./marketplace-access-plan.js";
 
 export const marketplaceTopicDefaults = {
   preview: true,
@@ -44,5 +43,5 @@ export function guestPreviewQuizId(
 }
 
 export function guestPreviewQuizIds(candidates: readonly GuestPreviewCandidate[]): string[] {
-  return marketplaceAccessPlan(candidates).previewIds;
+  return candidates.filter(quiz => quiz.preview).map(quiz => quiz.id);
 }

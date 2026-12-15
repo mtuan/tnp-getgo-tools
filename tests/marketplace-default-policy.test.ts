@@ -3,7 +3,7 @@ import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { guestPreviewQuizId } from "../src/features/topics/domain/marketplace-default-policy.js";
+import { guestPreviewQuizId, guestPreviewQuizIds } from "../src/features/topics/domain/marketplace-default-policy.js";
 import {
   loadContentV2Quiz,
   patchContentV2TopicMarketplacePolicy,
@@ -24,7 +24,13 @@ test("guest preview keeps a manual selection or chooses the newest quiz", () => 
   assert.equal(guestPreviewQuizId([{ ...candidates[0], questionCount: 0, reviewedQuestionCount: 0 }]), "b");
 });
 
-test("new records receive marketplace defaults and reconciliation selects the newest quiz", async () => {
+test("preview selections have no limit and may all be disabled", () => {
+  const candidates = Array.from({ length: 12 }, (_, order) => ({ id: `quiz-${order}`, order, preview: true, questionCount: 1, reviewedQuestionCount: 0 }));
+  assert.equal(guestPreviewQuizIds(candidates).length, 12);
+  assert.deepEqual(guestPreviewQuizIds(candidates.map(quiz => ({ ...quiz, preview: false }))), []);
+});
+
+test("new records receive marketplace defaults and reconciliation preserves preview choices", async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "getgo-marketplace-policy-"));
   const topic = await saveContentV2Topic(root, {
     schemaVersion: 2,
@@ -73,8 +79,8 @@ test("new records receive marketplace defaults and reconciliation selects the ne
     answer: { type: "input", correct: 2 },
   });
   const result = await reconcileContentV2GuestPreview(root, topic.id);
-  assert.equal(result.selectedQuizId, "quiz-a");
-  assert.equal((await loadContentV2Quiz(root, topic.id, quiz.id)).marketplace?.preview, true);
+  assert.equal(result.selectedQuizId, undefined);
+  assert.equal((await loadContentV2Quiz(root, topic.id, quiz.id)).marketplace?.preview, false);
 });
 
 test("marketplace policy patch preserves unrelated topic fields exactly", async () => {

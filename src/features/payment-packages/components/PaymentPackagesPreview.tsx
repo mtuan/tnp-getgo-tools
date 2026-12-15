@@ -38,7 +38,6 @@ export function accessPolicyBenefits(policy: GetGoAccessPolicy, tier: GetGoConfi
   const config = policy.packages[tier];
   const benefits = [
     config.studentLimit === -1 ? copy.unlimitedStudentsBenefit : interpolate(copy.studentLimitBenefit, config.studentLimit),
-    config.topicLimitPerStudent === -1 ? copy.unlimitedTopicsBenefit : interpolate(copy.topicLimitBenefit, config.topicLimitPerStudent),
   ];
   for (const feature of getGoConfigurableFeatures) {
     if (config.features[feature]) benefits.push(copy[feature]);
@@ -58,10 +57,6 @@ export function packageBenefits(policy: GetGoAccessPolicy, items: PaymentPackage
   const differs = <T,>(value: (config: typeof configs[number]) => T) => configs.some(config => value(config) !== value(configs[0]));
   if (items.length < 2 || differs(config => config.studentLimit)) rows.push(config => ({
     label: config.studentLimit === -1 ? copy.unlimitedStudentsBenefit : interpolate(copy.studentLimitBenefit, config.studentLimit),
-    supported: true,
-  }));
-  if (items.length < 2 || differs(config => config.topicLimitPerStudent)) rows.push(config => ({
-    label: config.topicLimitPerStudent === -1 ? copy.unlimitedTopicsBenefit : interpolate(copy.topicLimitBenefit, config.topicLimitPerStudent),
     supported: true,
   }));
   for (const feature of getGoConfigurableFeatures) {

@@ -34,16 +34,13 @@ export async function applyMarketplaceAccessManagement(root: string): Promise<Ma
     }
     const quizzes = before.quizzes.filter(quiz => quiz.topicId === summary.id);
     const plan = marketplaceAccessPlan(quizzes);
-    const preview = new Set(plan.previewIds);
     const free = new Set(plan.freeIds);
     for (const quiz of quizzes) {
-      const shouldPreview = preview.has(quiz.id);
       const shouldBeFree = free.has(quiz.id);
       const isFree = quiz.marketplace?.pricing?.type === "free";
       const inherits = quiz.marketplace?.pricing === undefined;
-      if ((quiz.marketplace?.preview === true) === shouldPreview && (shouldBeFree ? isFree : inherits)) continue;
+      if (shouldBeFree ? isFree : inherits) continue;
       await patchContentV2QuizMarketplacePolicy(root, summary.id, quiz.id, {
-        preview: shouldPreview,
         ...(shouldBeFree
           ? { pricing: { type: "free" as const, currency: "VND" as const } }
           : { inheritPricing: true }),

@@ -1094,7 +1094,7 @@ export async function reconcileContentV2GuestPreview(
   })));
   if (preferredQuizId && !selectedQuizIds.includes(preferredQuizId)) {
     const preferred = records.find(({ quiz }) => quiz.id === preferredQuizId);
-    if (preferred) selectedQuizIds.splice(0, 1, preferredQuizId);
+    if (preferred) selectedQuizIds.push(preferredQuizId);
   }
   const selected = new Set(selectedQuizIds);
   const changedQuizIds: string[] = [];

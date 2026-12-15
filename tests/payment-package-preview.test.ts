@@ -39,10 +39,8 @@ test("payment packages default legacy records to Web and accept native platforms
 test("preview benefits follow the free access-policy configuration", () => {
   const benefits = accessPolicyBenefits(defaultGetGoAccessPolicy, "free", "en");
 
-  assert.deepEqual(benefits.slice(0, 2), [
-    "Up to 2 student profiles",
-    "Up to 5 active topics per student",
-  ]);
+  assert.equal(benefits[0], "Up to 1 student profiles");
+  assert.ok(!benefits.some(label => label.includes("topics per student")));
   assert.ok(benefits.includes("Question feedback"));
   assert.ok(!benefits.includes("All Premium content"));
   assert.ok(!benefits.includes("Question notes"));
@@ -64,7 +62,7 @@ test("card benefits exclude capabilities shared by every card", () => {
   ], "en");
 
   assert.deepEqual(benefits.get("free"), [
-    { label: "Up to 2 student profiles", supported: true },
+    { label: "Up to 1 student profiles", supported: true },
     { label: "All Premium content", supported: false },
     { label: "Question notes", supported: false },
   ]);

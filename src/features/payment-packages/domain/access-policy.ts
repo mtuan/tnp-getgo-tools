@@ -26,7 +26,6 @@ const quotaSchema = z.preprocess(
 
 const packagePolicySchema = z.object({
   studentLimit: quotaSchema,
-  topicLimitPerStudent: quotaSchema,
   features: featureSchema,
   experimental: experimentalFeatureSchema,
 });
@@ -42,8 +41,7 @@ export const defaultGetGoAccessPolicy: GetGoAccessPolicy = {
   version: 1,
   packages: {
     free: {
-      studentLimit: 2,
-      topicLimitPerStudent: 5,
+      studentLimit: 1,
       features: {
         feedback: true,
         printing: true,
@@ -56,7 +54,6 @@ export const defaultGetGoAccessPolicy: GetGoAccessPolicy = {
     },
     premium: {
       studentLimit: -1,
-      topicLimitPerStudent: 5,
       features: {
         feedback: true,
         printing: true,
@@ -69,7 +66,6 @@ export const defaultGetGoAccessPolicy: GetGoAccessPolicy = {
     },
     admin: {
       studentLimit: -1,
-      topicLimitPerStudent: -1,
       features: {
         feedback: true,
         printing: true,
