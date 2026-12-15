@@ -42,6 +42,7 @@ Read these instructions when changing pages, components, layouts, styling, respo
 - Tabs always go in the page body, right below the header, never in the route/breadcrumb header (no `ui.Tabs` in `PageHeader`'s `navigation` or `actions`). The selected tab is the `?tab=` query param (e.g. `/v2/environments/development?tab=quizzes`), never a path segment.
 - A page's actions (deploy, verify, sign in, add) go in its `PageHeader` `actions`, in the route header.
 - Page status (not signed in, never checked, items needing attention) is a `ui.Banner` (info / warning / error / success) below the tabs, never plain status text. Put the fix inside the banner only when it is a one-time action (Sign in, Remove); repeatable actions (Verify, Deploy) stay in the header. Show no banner when all is well.
+- When a blocker makes a page's actions impossible (not signed in, missing setup), hide those actions, in the header and in rows, and show the blocker's status in their place, with its fix in a banner. Actions come back once it is resolved; never show buttons that can only fail.
 - Never wrap a page's only content in a single `ui.Panel`: put the table or list directly in the page. Use panels only to separate several sections.
 - Pages must not pass their own ancestors in `breadcrumbs`. When adding a route or nesting a page, extend `v2RouteAncestors` and its test instead. Only the Quizzes (V3) and V2 topic pages add crumbs below their page, because those labels come from loaded content, and they follow the same shape.
 

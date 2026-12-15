@@ -104,7 +104,7 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, rootRou
     } },
     { key: "deploy", title: "", width: 150, align: "right", render: (row) => {
       const item = deployRow(row);
-      if (!item) return null;
+      if (!item || !state.signedInAs) return null;
       const count = item.kind === "folder" ? item.pending : 1;
       if (item.kind === "folder" ? count === 0 : item.status === "in-sync") return null;
       const key = `${item.kind}:${item.id}`;
@@ -116,7 +116,10 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, rootRou
   ];
   const checked = state.verifiedAt ? copy.contentV3VerifiedAt.replace("{time}", relativeTime(state.verifiedAt, locale)) : copy.contentV3NeverVerified;
   const drifted = [...state.folders, ...state.quizzes].filter((item) => item.drift).length;
-  const header = <ui.PageHeader title={folderPath ? folder?.title ?? folderPath.split("/").at(-1) : title} actions={<ui.ControlGroup>
+  const header = <ui.PageHeader title={folderPath ? folder?.title ?? folderPath.split("/").at(-1) : title} actions={!state.signedInAs
+    // Nothing on Firebase can be checked or deployed until sign-in is resolved (banner below), so only its status shows.
+    ? <ui.StatusBadge tone="warning">{copy.contentV3NotSignedInStatus}</ui.StatusBadge>
+    : <ui.ControlGroup>
     <ui.Button icon={<RefreshCw />} loading={verifying} title={state.signedInAs ? `${checked} · ${state.signedInAs}` : checked} onClick={() => auth.requireEnvironmentAuth(authTarget, verify)}>{copy.verifyFirebase}</ui.Button>
     <ui.Button variant="solid" color="primary" icon={<Rocket />} loading={starting === "all" || Boolean(deployJob)} disabled={busy || pending === 0}
       onClick={() => deploy("all", folder ? { kind: "folder", folderId: folder.id } : { kind: "all-changes" }, pending)}>
@@ -136,7 +139,7 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, rootRou
     {error && <ui.ErrorFrame message={error} />}
     {state.verifyError && <ui.ErrorFrame message={copy.contentV3VerifyFailed.replace("{error}", state.verifyError)} />}
     {!folderPath && state.problems.length > 0 && <ui.ErrorFrame message={`${copy.contentV3Problems}: ${state.problems.join(" · ")}`} />}
-    {remoteOnly.length > 0 && <ui.Banner tone="warning" action={<ui.Button icon={<Trash2 />} loading={starting === "remote-only"} disabled={busy} onClick={() => deploy("remote-only", {
+    {remoteOnly.length > 0 && <ui.Banner tone="warning" action={state.signedInAs && <ui.Button icon={<Trash2 />} loading={starting === "remote-only"} disabled={busy} onClick={() => deploy("remote-only", {
         kind: "items",
         folderIds: remoteOnly.filter((item) => item.kind === "folder").map((item) => item.id),
         quizIds: remoteOnly.filter((item) => item.kind === "quiz").map((item) => item.id),
