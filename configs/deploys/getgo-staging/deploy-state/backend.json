@@ -1,0 +1,11 @@
+{
+  "firebase:inputs": "0d57f9f5aeacb1258bd1ede93eae0b479130cb3ce2610cec4b3ec83e56ad97b5",
+  "firestore:indexes": "a397113d25676a50135d3d2c9ba4e6cbf68e8fb10a3cf09f43e62a7ebae00526",
+  "firestore:rules": "f597c4d19301eb3d5dddcf20bca68fd9c89a5663b389e824027541da3977bac8",
+  "functions:getgo-account": "8a59c6344a4b01ac882896848f3b9f8c609eeb7c8d316b86e25b47abb836cc52",
+  "functions:getgo-marketplace": "0926c3cce7c49d5028d9dddbd469abc690316c9f6685b6b2a6477fa7b05c8d59",
+  "hosting": "3c7302e3d6b2e63fa1e6051b1af20a3b90d0049fedbaf467d02d8f0f0f0f310a",
+  "hosting:config": "371307a2a84a86951f0224aed5916259898f00a471fa38ff9dc3a571f84cefdf",
+  "hosting:inputs": "ef3bbbbb5aa600d95f9bbd452e22b9c8d030a55b29f7397a43dea96aab54bc27",
+  "storage": "77946dbb914592787508098b3616deb058ff17e7960e6bdf6886472dea40c815"
+}

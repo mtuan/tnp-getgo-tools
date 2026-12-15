@@ -1,12 +1,10 @@
-import { execFile } from "node:child_process";
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { promisify } from "node:util";
 import type { ContentV3DeployTarget } from "../domain/content-v3-deploy.js";
+import { commitTrackedFiles, deployStateDirectory, gitIn } from "../../deployment/main/git-tracked-state.js";
 import { mergeStateFiles, stateFileName, type DeployStateEntry, type DeployStateFile } from "../domain/deploy-state-file.js";
 
-const run = promisify(execFile);
 
 /** The deploy folder of each target under configs/deploys (the same names the backend deploy uses). */
 const targetDirectory: Record<ContentV3DeployTarget, string> = { development: "getgo-dev", production: "getgo" };
@@ -18,15 +16,16 @@ const targetDirectory: Record<ContentV3DeployTarget, string> = { development: "g
  * After a deploy, Tools commits only these files and pushes them.
  */
 export class GitDeployState {
-  constructor(private readonly repository: string) {}
+  private readonly git: ReturnType<typeof gitIn>;
+
+  constructor(private readonly repository: string) {
+    this.git = gitIn(repository);
+  }
 
   private relativeDirectory(target: ContentV3DeployTarget) {
-    return path.posix.join("configs", "deploys", targetDirectory[target], "deploy-state", "content-v3");
+    return path.posix.join(deployStateDirectory(targetDirectory[target]), "content-v3");
   }
 
-  private git(args: string[], timeout = 30_000) {
-    return run("git", args, { cwd: this.repository, timeout, maxBuffer: 32 * 1024 * 1024 });
-  }
 
   private async upstream(): Promise<string | null> {
     return this.git(["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]).then(({ stdout }) => stdout.trim() || null, () => null);
@@ -92,35 +91,7 @@ export class GitDeployState {
       else await fs.rm(file, { force: true });
       paths.push(path.posix.join(directory, name));
     }
-    return this.commitAndPush(paths, message);
-  }
-
-  private async commitAndPush(paths: string[], message: string): Promise<string | null> {
-    try {
-      await this.git(["add", "--all", "--", ...paths]);
-      const staged = await this.git(["diff", "--cached", "--quiet", "--", ...paths]).then(() => false, () => true);
-      if (!staged) return null;
-      // --only commits these paths alone, whatever else is staged in the working copy.
-      await this.git(["commit", "--only", "--no-verify", "-m", message, "--", ...paths]);
-    } catch (cause) {
-      return `Deploy state was saved but not committed: ${errorText(cause)}`;
-    }
-    if (!await this.upstream()) return "Deploy state was committed, but this branch has no upstream to push to.";
-    // Never publish someone's other unpushed commits along with the deploy state.
-    const ahead = Number((await this.git(["rev-list", "--count", "@{u}..HEAD"]).catch(() => ({ stdout: "0" }))).stdout.trim());
-    if (ahead > 1) return "Deploy state was committed but not pushed, because this branch has other unpushed commits. Push the Tools repository to share it.";
-    try { await this.git(["push", "--quiet"], 60_000); return null; }
-    catch {
-      // The other computer pushed first: replay this commit on top of it and try once more.
-      try {
-        await this.git(["pull", "--rebase", "--autostash", "--quiet"], 120_000);
-        await this.git(["push", "--quiet"], 60_000);
-        return null;
-      } catch (cause) {
-        await this.git(["rebase", "--abort"]).catch(() => undefined);
-        return `Deploy state was committed but not pushed: ${errorText(cause)}. Push the Tools repository to share it.`;
-      }
-    }
+    return commitTrackedFiles(this.repository, paths, message);
   }
 }
 
@@ -132,7 +103,3 @@ function sorted(file: DeployStateFile): DeployStateFile {
   return Object.fromEntries(Object.keys(file).sort().map((key) => [key, file[key]]));
 }
 
-function errorText(cause: unknown) {
-  const error = cause as { stderr?: string; message?: string };
-  return (error.stderr || error.message || String(cause)).trim().split("\n")[0];
-}

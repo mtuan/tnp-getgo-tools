@@ -238,7 +238,8 @@ function guardRestore(before) {
 // Instead of comparing git SHAs (which misses uncommitted changes), we hash
 // the actual build artifacts / assembled files for each resource type and
 // compare against hashes stored from the last successful deploy.
-// Stored as Tools-owned runtime state under .state/deployments (gitignored).
+// Tracked in git under configs/deploys/<target>/deploy-state/backend.json, so
+// every computer sees what any computer deployed (Tools commits and pushes it).
 
 /**
  * Recursively hash all files under a directory.
@@ -359,18 +360,23 @@ function hashFirebaseInputs() {
   return digest.digest('hex')
 }
 
+function deployStatePath(targetName) {
+  return join(toolsRoot, 'configs', 'deploys', targetName, 'deploy-state', 'backend.json')
+}
+
 function getStoredHashes(targetName) {
-  const stateRoot = join(toolsRoot, '.state')
-  const p = join(stateRoot, 'deployments', `${targetName}.json`)
-  return existsSync(p) ? JSON.parse(readFileSync(p, 'utf-8')) : {}
+  const p = deployStatePath(targetName)
+  // Before deploy state moved into git it lived in .state/deployments (gitignored); read it once to carry it over.
+  const legacy = join(toolsRoot, '.state', 'deployments', `${targetName}.json`)
+  const source = existsSync(p) ? p : legacy
+  return existsSync(source) ? JSON.parse(readFileSync(source, 'utf-8')) : {}
 }
 
 function saveHashes(targetName, hashes) {
-  const stateRoot = join(toolsRoot, '.state')
-  const directory = join(stateRoot, 'deployments')
-  mkdirSync(directory, { recursive: true })
-  const p = join(directory, `${targetName}.json`)
-  writeFileSync(p, JSON.stringify(hashes, null, 2) + '\n', 'utf-8')
+  const p = deployStatePath(targetName)
+  mkdirSync(dirname(p), { recursive: true })
+  const sorted = Object.fromEntries(Object.keys(hashes).sort().map(key => [key, hashes[key]]))
+  writeFileSync(p, JSON.stringify(sorted, null, 2) + '\n', 'utf-8')
   console.log(`\n  💾  Saved deploy hashes for: ${Object.keys(hashes).join(', ')}`)
 }
 

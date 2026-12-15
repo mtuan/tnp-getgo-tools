@@ -9,6 +9,7 @@ import { spawnCommand } from "../../../shared/main/spawn-command.js";
 import { FirestoreIndexWaitCancelledError, waitForFirestoreIndexes } from "./firestore-index-readiness.js";
 import { parseDeployResult } from "./full-release-jobs.js";
 import { createJobTask, finishJobTask, finishPendingJobTasks, startJobTask } from "../../jobs/main/job-task-tracker.js";
+import { commitTrackedFiles, deployStateDirectory } from "./git-tracked-state.js";
 
 type DeploymentJob = BackgroundJob & {
   kind: "deploy";
@@ -200,10 +201,15 @@ export class WebDeploymentJobManager {
     return path.join(this.toolsAppPath, "configs", "deploys");
   }
 
+  /** What the last deploys of a target left, tracked in git (configs/deploys/<target>/deploy-state/backend.json). */
   private async deploymentHashes(targetName: string): Promise<Record<string, string>> {
-    const filePath = path.join(this.toolsAppPath, ".state", "deployments", `${targetName}.json`);
-    try { return JSON.parse(await fs.readFile(filePath, "utf8")) as Record<string, string>; }
-    catch { return {}; }
+    const tracked = path.join(this.toolsAppPath, deployStateDirectory(targetName), "backend.json");
+    const legacy = path.join(this.toolsAppPath, ".state", "deployments", `${targetName}.json`);
+    for (const filePath of [tracked, legacy]) {
+      try { return JSON.parse(await fs.readFile(filePath, "utf8")) as Record<string, string>; }
+      catch { /* try the next location */ }
+    }
+    return {};
   }
 
   private async hashFile(filePath: string) {
@@ -660,6 +666,12 @@ export class WebDeploymentJobManager {
                 await this.recordBuild(job.component, job.target);
                 if (job.operation === "deploy" && runtime.deployOutcome === "deployed") await this.recordDeployment(job.component, job.target);
               }
+            }
+            if (job.operation === "deploy" && job.target && runtime.deployOutcome !== "up-to-date") {
+              const targetName = job.target === "development" ? "getgo-dev" : job.target === "staging" ? "getgo-staging" : "getgo";
+              const note = await commitTrackedFiles(this.toolsAppPath, [path.posix.join(deployStateDirectory(targetName), "backend.json")],
+                `Deploy ${job.component} to ${job.target}`);
+              if (note) job.logs?.push({ timestamp: new Date().toISOString(), stream: "stderr", message: note });
             }
             await this.finalizeReport(job, "completed", job.component !== "firebase");
           }
