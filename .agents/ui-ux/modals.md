@@ -10,6 +10,8 @@
 - Close a CRUD modal/drawer only after persistence succeeds and its caller has reconciled the returned canonical data in place. On failure, keep it open and preserve the form state.
 - Render overlays and dropdown menus through a document-level portal so transformed ancestors and scroll containers cannot clip them or alter layout.
 - Position portaled menus from their trigger and update placement on scroll/resize. Opening a menu must not change form height or scroll range.
+- Place every floating element (popover, dropdown menu, picker, tooltip) before its first paint: measure and set its position in `useLayoutEffect`, never `useEffect`, or render it hidden until it is placed. Otherwise it shows for one frame at its default spot (usually the top-left corner) and visibly jumps. Prefer the shared `Popover` and `useSelectDropdown`, which already do this; a new floating component that positions itself must follow the same rule.
+- A floating element that opens another portaled menu (for example a dropdown inside a popover) must treat clicks in that menu as inside, so the outer one does not close, and must stack the inner menu above itself.
 - Avoid arbitrary z-index escalation and nested dialogs. Verify focus order, Escape behavior, overlay interaction, and stacking.
 - Respect reduced motion and verify long translations, window resizing, and small displays.
 
