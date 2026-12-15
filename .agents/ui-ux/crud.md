@@ -16,3 +16,5 @@
 - Cancel, close, backdrop, and Escape must share one cleanup path and must not mutate or rescan data.
 - Treat the persistence result as canonical. The caller update must use that returned snapshot/record (or returned deletion identity), not the stale submitted draft.
 - Keep heavy table props referentially stable when editor state changes.
+- Row and header actions use the shared `ui.ActionMenu`. Every actionable item (not `label` or `separator` rows) must set a lucide `icon` that matches the same action elsewhere in Tools (e.g. `RefreshCw` rescan, `Pencil` edit, `ExternalLink` open externally, `Trash2` delete). The menu draws an empty icon slot when one is missing, never a placeholder glyph.
+- A `role: "actions"` column is sized to its controls, not padded: 52–56px for one icon button or an icon-only `ActionMenu`, wider only for visible text buttons. Give numeric columns enough width for the header plus its sort icon so neighbouring headers never touch.

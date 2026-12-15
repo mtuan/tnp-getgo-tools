@@ -28,6 +28,22 @@ Read these instructions when changing pages, components, layouts, styling, respo
 - Keep layout stable while content loads or changes state.
 - Respect `prefers-reduced-motion` and avoid transformed ancestors around fixed or portaled overlays.
 
+## Page headers and breadcrumbs
+
+- Every page renders one shared `ui.PageHeader`. Its `title` is the page itself: the entity's name on a detail page, the current folder on a folder page.
+- In the v2 shell the breadcrumb trail is built from the route by `v2RouteAncestors` (`src/app/renderer/v2-route-breadcrumbs.ts`), which follows the sidebar hierarchy: `GetGo Tools › <group> › <section> › … › <title>`. Parent crumbs with a page are clickable; sidebar groups without a page (Web, Firebase) are plain text.
+- The header's small section label (eyebrow) defaults to the route's sidebar group (Topics, Web, Firebase), and "Application" for top-level pages. Pass `eyebrow` only for a deliberate sub-section label.
+- Pages must not pass their own ancestors in `breadcrumbs`. When adding a route or nesting a page, extend `v2RouteAncestors` and its test instead. Only topic content pages (V2/V3 quiz manager) add crumbs below "Topics", because those labels come from loaded content.
+
+## Navigation and Back
+
+- The shell's Back button always returns to the previous route in Tools history. It falls back to the page's own back action, then to the parent route, only when there is no history.
+- Navigate only through the shell's `goToRoute`/`onNavigate`/`onRouteChange`; never keep a private history or call `setCurrentRoute` to move between pages.
+- A route change with no click or key press since the last one (a page adding or normalising its tab or query, an old route forwarding to a new one) is a redirect and replaces the current history entry (`isRouteRedirect` in `src/app/renderer/route-history.ts`). Links should still point at the canonical route (e.g. `?tab=static`, not a legacy tab name) so no redirect is needed.
+
+
+- Text of unbounded length in a table cell (notes, reasons, messages, URLs, paths) uses `ui.CellText`: it wraps inside its column, stops at 2 lines with an ellipsis (`lines` for 1 or 3), and shows the full text on hover. Never let cell text spill into the next column or under a badge, and never use `white-space: nowrap` on inline text without a block-level ellipsis.
+
 ## Required related guidance
 
 - Forms or validation: read `forms.md` and `localization.md`.
