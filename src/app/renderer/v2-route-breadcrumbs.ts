@@ -59,11 +59,15 @@ export function v2RouteAncestors(route: string, labels: V2RouteLabels): V2RouteB
   if (under(pathname, "/v2/jobs")) return page("/v2/jobs", labels.jobs);
   const environment = environmentRoot(pathname);
   if (environment) {
-    // Tabs (?tab=) are the page itself; Content V3 folders of the Quizzes tab follow in the path.
+    // Tabs (?tab=) are the page itself; Content V3 folders of the Quizzes tab, or a configuration's editor
+    // (?tab=configurations), follow in the path.
     const folders = segments(pathname, environment);
     if (!folders.length) return section;
+    const environmentLabel = environment.endsWith("production") ? labels.prod : labels.dev;
+    if (new URL(route, "app://getgo").searchParams.get("tab") === "configurations")
+      return [...section, { label: environmentLabel, route: `${environment}?tab=configurations` }];
     const quizzesTab = (crumb: { label: string; route: string }) => ({ ...crumb, route: `${crumb.route}?tab=quizzes` });
-    return [...section, quizzesTab({ label: environment.endsWith("production") ? labels.prod : labels.dev, route: environment }),
+    return [...section, quizzesTab({ label: environmentLabel, route: environment }),
       ...folderCrumbs(environment, folders.slice(0, -1)).map(quizzesTab)];
   }
   return section;

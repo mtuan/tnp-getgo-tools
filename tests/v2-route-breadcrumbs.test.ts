@@ -45,6 +45,10 @@ test("every route follows one rule: sidebar section, sidebar page, sub-pages", (
     { label: "IKMC", route: "/v2/environments/development/IKMC?tab=quizzes" },
   ]);
   assert.deepEqual(v2RouteBreadcrumbs("/v2/environments/production/IKMC?tab=quizzes", "Prod", labels).map(item => item.label), ["Firebase", "Prod", "IKMC"]);
+  assert.deepEqual(v2RouteAncestors("/v2/environments/development/sale-events?tab=configurations", labels), [
+    { label: "Firebase" },
+    { label: "Dev", route: "/v2/environments/development?tab=configurations" },
+  ]);
   // A tab is the page itself.
   assert.deepEqual(v2RouteBreadcrumbs("/v2/environments/production?tab=configurations", "Prod", labels).map(item => item.label), ["Firebase", "Prod"]);
   // Pages kept off the sidebar follow the same shape.

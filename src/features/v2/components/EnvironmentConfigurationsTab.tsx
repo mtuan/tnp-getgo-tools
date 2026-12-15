@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { BadgePercent, ExternalLink, Package, ShieldCheck, UploadCloud } from "lucide-react";
+import { BadgePercent, Package, Pencil, ShieldCheck, UploadCloud } from "lucide-react";
 import type { AppSettings, ConfigDeployItemId, ConfigDeployStateSnapshot } from "../../../shared/domain/models";
 import { relativeTime } from "../../../shared/domain/relative-time";
 import * as ui from "../../../shared/ui";
@@ -38,8 +38,8 @@ export function EnvironmentConfigurationsTab({ locale, target, onNavigate }: {
     })());
   };
   const meta: Record<ConfigDeployItemId, { icon: ReactNode; title: string; description: string; route: string }> = {
-    paymentPackages: { icon: <Package />, title: copy.configPaymentPackages, description: copy.configPaymentPackagesDescription, route: "/payments" },
-    paymentEvents: { icon: <BadgePercent />, title: copy.configSaleEvents, description: copy.configSaleEventsDescription, route: "/payments?tab=events" },
+    paymentPackages: { icon: <Package />, title: copy.configPaymentPackages, description: copy.configPaymentPackagesDescription, route: `/v2/environments/${target}/payment-packages?tab=configurations` },
+    paymentEvents: { icon: <BadgePercent />, title: copy.configSaleEvents, description: copy.configSaleEventsDescription, route: `/v2/environments/${target}/sale-events?tab=configurations` },
   };
   return <>
     {error && <ui.ErrorFrame message={error} />}
@@ -58,13 +58,13 @@ export function EnvironmentConfigurationsTab({ locale, target, onNavigate }: {
               : copy.configNeverSynced },
           ]}
           actions={<ui.ControlGroup>
-            <ui.Button icon={<ExternalLink />} onClick={() => onNavigate(route)}>{copy.configEdit}</ui.Button>
+            <ui.Button icon={<Pencil />} onClick={() => onNavigate(route)}>{copy.configEdit}</ui.Button>
             <ui.Button variant="solid" color="primary" icon={<UploadCloud />} loading={syncing === item.id} disabled={syncing !== null}
               onClick={() => sync(item.id, title)}>{copy.configSync}</ui.Button>
           </ui.ControlGroup>} />;
       })}
       <V2ActionRow icon={<ShieldCheck />} title={copy.configAccessPolicy} description={copy.configAccessPolicyDescription} tone="neutral"
-        actions={<ui.Button icon={<ExternalLink />} onClick={() => onNavigate("/access")}>{copy.configEdit}</ui.Button>} />
+        actions={<ui.Button icon={<Pencil />} onClick={() => onNavigate(`/v2/environments/${target}/access-policy?tab=configurations`)}>{copy.configEdit}</ui.Button>} />
     </V2ActionList>
   </>;
 }

@@ -8,6 +8,7 @@ import { useAuth } from "../../authentication/components/AuthContext";
 import { V2ActionList, V2ActionRow } from "../components/V2ActionList";
 import { ContentV3DeployPanel } from "../components/ContentV3DeployPanel";
 import { EnvironmentConfigurationsTab } from "../components/EnvironmentConfigurationsTab";
+import { EnvironmentConfigurationPage, environmentConfigurationIds, type EnvironmentConfigurationId } from "../components/EnvironmentConfigurationPage";
 
 type EnvironmentTab = "firebase" | "quizzes" | "configurations";
 /** Last backend status per environment, so coming back to the page shows it at once while it refreshes. */
@@ -77,6 +78,10 @@ export function V2EnvironmentPage({ locale, target, route, onNavigate }: {
     <ContentV3DeployPanel locale={locale} target={target} jobs={jobs ?? emptyJobs} folderPath={folders.join("/")} rootRoute={root}
       onNavigate={onNavigate} title={title} tabs={tabs} />
   </section>;
+  // A configuration's editor is a page below the Configurations tab: /v2/environments/<env>/<id>?tab=configurations.
+  const configId = tab === "configurations" && folders.length === 1 && (environmentConfigurationIds as readonly string[]).includes(folders[0])
+    ? folders[0] as EnvironmentConfigurationId : null;
+  if (configId) return <EnvironmentConfigurationPage key={configId} locale={locale} target={target} configId={configId} />;
   if (tab === "configurations") return <section className="v2-job-page">
     <ui.PageHeader title={title} />
     {tabs}
