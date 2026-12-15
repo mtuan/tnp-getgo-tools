@@ -50,7 +50,7 @@ export function V2TopicsPage({ locale, environment, onNavigate }: { locale: AppS
     finally { setAccessBusy(false); }
   };
   return <section className="v2-job-page v2-topics-page">
-    <ui.PageHeader title={copy.topics} description={copy.topicsDescription} actions={<ui.ControlGroup>
+    <ui.PageHeader title={copy.topics} actions={<ui.ControlGroup>
       <ui.Button icon={<LockKeyhole />} onClick={() => setAccessOpen(true)}>{copy.manageAccess}</ui.Button>
       <ui.Button variant="solid" color="primary" icon={<Library />} onClick={() => onNavigate("/v2/topics/content")}>{copy.manageTopics}</ui.Button>
     </ui.ControlGroup>} />

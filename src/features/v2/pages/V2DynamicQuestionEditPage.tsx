@@ -294,7 +294,6 @@ export function V2DynamicQuestionEditPage({
       eyebrow={contentCopy.questionDetail}
       breadcrumbs={loaded.breadcrumbs}
       title={copy.dynamicEditPageTitle}
-      description={copy.dynamicEditPageDescription.replace("{number}", String(loaded.questionNumber))}
       actions={verifyAction}
       navigation={questionNavigation}
     />}

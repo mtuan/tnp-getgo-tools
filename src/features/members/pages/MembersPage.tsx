@@ -148,7 +148,7 @@ export function MembersPage({ locale, environment }: { locale: AppSettings["loca
 
   if (result === null && loading && !error) return <ui.PageLoading label={copy.loading} />;
   return <section className="manager members-page">
-    <ui.PageHeader eyebrow={copy.eyebrow} title={copy.title} description={copy.description} actions={<>
+    <ui.PageHeader eyebrow={copy.eyebrow} title={copy.title} actions={<>
       <ui.ControlGroup className="manager-topic-header-controls">
         <ui.SearchField className="members-header-search ui-page-header-control" value={search} placeholder={copy.search} ariaLabel={copy.search} clearLabel={copy.clear} onValueChange={setSearch} />
         <ui.Select

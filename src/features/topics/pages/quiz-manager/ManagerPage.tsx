@@ -47,7 +47,6 @@ export function renderManagerPage(context: ManagerPageContext) {
     contestDialog,
     contestTab,
     contestRoute,
-    contests,
     locale,
     managerApi,
     moveTopicDialogOpen,
@@ -162,12 +161,6 @@ export function renderManagerPage(context: ManagerPageContext) {
             : topicMode
               ? context.version === "v2" ? "V2" : "Topics"
               : "Contests"
-        }
-        description={
-          isV3 ? folderCopy.itemCount.replace("{count}", String(v3FolderRows(snapshot, currentV3Path).length))
-          : isContest
-            ? `${selectedContest?.quizzes.length ?? 0} quizzes in this ${topicMode ? "topic" : "contest"}`
-            : `${contests.length} ${topicMode ? "topics" : "contests"} across the local repository`
         }
         titleAction={isV3 ? (<>
           {currentV3Path && <Button className="ui-page-header-folder" icon={<Pencil />} variant="icon"

@@ -85,7 +85,7 @@ export function V2EnvironmentPage({ locale, target }: {
     { key: "action", title: "", width: 150, align: "right", render: (topic) => <ui.Button variant="solid" color="primary" icon={<UploadCloud />} loading={publishing.has(topic.id)} disabled={publishing.size > 0} onClick={() => publishTopic(topic.id)}>{copy.deployTopic}</ui.Button> },
   ];
   return <section className="v2-job-page">
-    <ui.PageHeader title={copy.environmentTitle.replace("{environment}", target)} description={copy.environmentDescription} />
+    <ui.PageHeader title={copy.environmentTitle.replace("{environment}", target)} />
     {error && <ui.ErrorFrame message={error} />}
     {deployPanel()}
     <ui.Panel title={copy.topicDeployment} description={copy.topicDeploymentDescription.replace("{environment}", target)}>

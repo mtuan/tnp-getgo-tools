@@ -54,7 +54,6 @@ export function AvatarSetsPage({ locale }: { locale: "en" | "vi" }) {
     <ui.PageHeader
       eyebrow={copy.eyebrow}
       title={copy.title}
-      description={copy.description}
       actions={<ui.ControlGroup>
         <ui.Button icon={<FolderOpen />} onClick={() => void chooseFolder()}>{copy.choose}</ui.Button>
         <ui.Button icon={<RefreshCw />} disabled={!library} onClick={() => void load(library?.sourcePath)}>{copy.reload}</ui.Button>

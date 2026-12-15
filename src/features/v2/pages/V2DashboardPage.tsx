@@ -22,7 +22,6 @@ export function V2DashboardPage({
     <ui.PageHeader
       eyebrow={copy.eyebrow}
       title={copy.title}
-      description={copy.description}
     />
     <div className="v2-dashboard-grid">
       <ui.Panel title={<><Code2 size={19} />{copy.development}</>} description={copy.developmentDescription}>

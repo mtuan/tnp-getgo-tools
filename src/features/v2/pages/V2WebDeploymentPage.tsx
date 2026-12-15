@@ -47,7 +47,7 @@ export function V2WebDeploymentPage({ locale }: { locale: AppSettings["locale"] 
   };
   if (!jobs || targets.some((target) => !states[target])) return error ? <ui.ErrorFrame message={error} /> : <ui.PageLoading label={copy.loadingEnvironment} />;
   return <section className="v2-job-page">
-    <ui.PageHeader title={copy.webDeploymentTitle} description={copy.webDeploymentDescription} />
+    <ui.PageHeader title={copy.webDeploymentTitle} />
     {error && <ui.ErrorFrame message={error} />}
     <V2ActionList>
       {targets.map((target) => {

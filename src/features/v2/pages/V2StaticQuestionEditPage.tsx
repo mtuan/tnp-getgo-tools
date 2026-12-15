@@ -284,7 +284,6 @@ export function V2StaticQuestionEditPage({ locale, route, onNavigate, onBackActi
       eyebrow={contentCopy.questionDetail}
       breadcrumbs={loaded.breadcrumbs}
       title={copy.staticEditPageTitle}
-      description={copy.staticEditPageDescription.replace("{number}", String(loaded.questionNumber))}
       actions={<ui.Button
           variant="outline"
           color="neutral"

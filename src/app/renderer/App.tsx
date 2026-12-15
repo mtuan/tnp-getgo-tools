@@ -740,6 +740,7 @@ export function App() {
       enabled={isV2Route}
       target={routeHeaderTarget}
       rootLabel="GetGo Tools"
+      defaultEyebrow={settings.locale === "vi" ? "Ứng dụng" : "Application"}
       onRootClick={() => goToRoute("/v2")}
       ancestors={v2TopicsWorkspace ? [{ label: v2NavigationCopy.topics, onClick: () => goToRoute("/v2/topics") }] : undefined}
     >

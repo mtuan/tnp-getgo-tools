@@ -432,13 +432,6 @@ export function renderActiveQuestion(context: ActiveQuestionContext) {
                   ? `Pronunciation ${activeQuestion.number}`
                 : `Question ${activeQuestion.number}`
             }
-            description={
-              isAlphabetQuestion
-                ? `${quiz.language === "vi" ? "Vietnamese" : "English"} alphabet · questions/`
-                : isPronunciationQuestion
-                  ? "Vietnamese pronunciation · questions/"
-                : `${activeQuestion.category} · questions/`
-            }
             titleAction={
               <>
                 {activeQuestion.aiGenerated && <AiGeneratedIndicator locale={locale} />}

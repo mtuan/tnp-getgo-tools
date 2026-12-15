@@ -147,7 +147,6 @@ export function ImagePdfPage({ locale }: { locale: "en" | "vi" }) {
     <PageHeader
       eyebrow={copy.eyebrow}
       title={copy.title}
-      description={copy.description}
       actions={<>
         <Button variant="outline" color="primary" icon={<RotateCw />} loading={detectingOrientation} disabled={!images.length || generating || browsing} onClick={() => void autoRotate()}>{copy.autoRotate}</Button>
         <Button variant="solid" icon={<FileText />} loading={generating} disabled={!images.length || detectingOrientation} onClick={() => void generate()}>{copy.generate}</Button>

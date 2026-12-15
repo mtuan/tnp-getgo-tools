@@ -63,7 +63,7 @@ export function SourcePdfsPage({ locale, route, onNavigate }: {
   const details = (entry: SourcePdfEntry) => [entry.level, entry.site, entry.year].filter(Boolean).join(" · ") || "—";
 
   return <section className="v2-job-page source-pdfs-page">
-    <ui.PageHeader title={copy.title} description={copy.description}
+    <ui.PageHeader title={copy.title}
       actions={<ui.Button variant="solid" icon={<FileInput />} disabled={!listing?.entries.length} onClick={() => setImporting(true)}>{copy.importToV3}</ui.Button>} />
     {error ? <ui.ErrorFrame message={error} />
       : !listing ? <ui.PageLoading label={copy.loading} />

@@ -154,7 +154,6 @@ export function QuestionFeedbackPage({
     <PageHeader
       eyebrow="Content quality"
       title="Feedbacks"
-      description="Review learner reports, prioritize repeated issues, and open the affected question directly."
       actions={<Button variant="primary" icon={<Download />} loading={syncing || auth.loading} onClick={requestSync}>Sync feedbacks</Button>}
     />
     <section className="metrics question-feedback-metrics">

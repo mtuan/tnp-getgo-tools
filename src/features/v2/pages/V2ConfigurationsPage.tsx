@@ -60,7 +60,7 @@ export function V2ConfigurationsPage({ locale, settings, readiness, user, choosi
       action: user ? <AccountSignOutButton label={copy.signOut} onSignOut={onSignOut} /> : <ui.Button icon={<LogIn />} disabled={authLoading || !readiness?.projectId} onClick={onSignIn}>{copy.signIn}</ui.Button> }],
   }];
   return <section className="v2-job-page v2-configurations-page">
-    <ui.PageHeader title={copy.configurationsTitle} description={copy.configurationsDescription} />
+    <ui.PageHeader title={copy.configurationsTitle} />
     <ui.ConfigurationSections sections={sections} ariaLabel={copy.configurationsTitle} />
   </section>;
 }

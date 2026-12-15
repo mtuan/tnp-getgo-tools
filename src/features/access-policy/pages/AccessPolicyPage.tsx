@@ -7,7 +7,7 @@ import { AccessPolicyManager } from "../../payment-packages/components/AccessPol
 export function AccessPolicyPage({ locale }: { locale: AppSettings["locale"] }) {
   const copy = (locale === "vi" ? vi : en).accessPolicy;
   return <section>
-    <ui.PageHeader title={copy.title} description={copy.description} />
+    <ui.PageHeader title={copy.title} />
     <AccessPolicyManager locale={locale} />
   </section>;
 }

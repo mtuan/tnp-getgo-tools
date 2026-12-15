@@ -291,14 +291,14 @@ export function ScreenshotProjectsPage({ locale, initialRoute, onRouteChange }: 
 
   return <div className="screenshot-manager-page">
     {!project ? <>
-      <ui.PageHeader eyebrow={copy.eyebrow} title={copy.title} description={copy.pageDescription} actions={<ui.Button icon={<Plus />} variant="primary" onClick={() => setCreating(true)}>{copy.newProject}</ui.Button>} />
+      <ui.PageHeader eyebrow={copy.eyebrow} title={copy.title} actions={<ui.Button icon={<Plus />} variant="primary" onClick={() => setCreating(true)}>{copy.newProject}</ui.Button>} />
       {error && <ui.ErrorFrame message={error} />}
       <ui.Panel title={copy.projects} description={copy.projectsDescription}><ui.DataTable rows={projects} columns={columns} rowKey={item => item.id} ariaLabel={copy.projects} emptyText={copy.noProjects} defaultSort={{ key: "updated", direction: "desc" }} onRowClick={item => onRouteChange(detailRoute(item.id))} /></ui.Panel>
     </> : route.pageRoute ? <>
-      <ui.PageHeader eyebrow={copy.eyebrow} title={project.pages.find(item => item.route === route.pageRoute)?.name ?? route.pageRoute} description={route.pageRoute} leading={<ui.Button icon={<ArrowLeft />} variant="icon" aria-label={copy.backToProjects} title={locale === "vi" ? "Quay lại ảnh chụp" : "Back to captures"} onClick={() => onRouteChange(detailRoute(project.id))} />} actions={<ui.ActionMenu label={copy.actions} variant="primary" disabled={busy} items={pageActions} />} />
+      <ui.PageHeader eyebrow={copy.eyebrow} title={project.pages.find(item => item.route === route.pageRoute)?.name ?? route.pageRoute} leading={<ui.Button icon={<ArrowLeft />} variant="icon" aria-label={copy.backToProjects} title={locale === "vi" ? "Quay lại ảnh chụp" : "Back to captures"} onClick={() => onRouteChange(detailRoute(project.id))} />} actions={<ui.ActionMenu label={copy.actions} variant="primary" disabled={busy} items={pageActions} />} />
       <ScreenshotPageDetail locale={locale} project={project} route={route.pageRoute} deleteScreenshotLabel={copy.deleteScreenshot} deleting={busy} deletingScreenshotId={deletingScreenshotId} onDeleteScreenshot={screenshot => void deleteScreenshot(screenshot)} />
     </> : <>
-      <ui.PageHeader eyebrow={copy.eyebrow} title={project.name} description={project.description || copy.noDescription} leading={<ui.Button icon={<ArrowLeft />} variant="icon" aria-label={copy.backToProjects} title={copy.backToProjects} onClick={() => onRouteChange("/screenshots")} />} actions={<ui.ActionMenu label={copy.actions} variant="primary" disabled={busy} items={projectActions} />} />
+      <ui.PageHeader eyebrow={copy.eyebrow} title={project.name} leading={<ui.Button icon={<ArrowLeft />} variant="icon" aria-label={copy.backToProjects} title={copy.backToProjects} onClick={() => onRouteChange("/screenshots")} />} actions={<ui.ActionMenu label={copy.actions} variant="primary" disabled={busy} items={projectActions} />} />
       {error && <ui.ErrorFrame message={error} />}
       <ProjectCaptureWorkspace ref={captureWorkspaceRef} locale={locale} project={project} resetKey={previewResetKey} onViewPage={pageRoute => onRouteChange(pageDetailRoute(project.id, pageRoute))} onProjectChange={next => { setProject(next); void window.getgo.listScreenshotProjects().then(setProjects); }} onOrientationChange={setCaptureOrientation} />
     </>}

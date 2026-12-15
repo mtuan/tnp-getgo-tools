@@ -219,9 +219,6 @@ export function renderQuizOverview(context: QuizOverviewContext) {
           title={standaloneReview
             ? compareCopy.questionLabel.replace("{number}", questions[compareQuestionIndex]?.number ?? String(compareQuestionIndex + 1))
             : quiz.title}
-          description={standaloneReview
-            ? quiz.title
-            : `${quiz.id} · ${[quiz.grade && `Grade ${quiz.grade}`, quiz.round, quiz.year].filter(Boolean).join(" · ")}`}
           titleAction={
             <>
               {aiGeneratedCount > 0 && <AiGeneratedIndicator locale={locale} kind="quiz" />}

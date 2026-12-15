@@ -267,7 +267,6 @@ export function DevelopmentDeploymentPage({
       <ui.PageHeader
         eyebrow={copy.eyebrow}
         title={copy.title}
-        description={copy.description}
         actions={<ui.Button icon={<BriefcaseBusiness />} onClick={onOpenJobs}>{copy.openJobs}</ui.Button>}
       />
       <ui.Tabs<DeploymentProduct>

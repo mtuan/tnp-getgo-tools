@@ -131,7 +131,6 @@ export function FullReleasePage({ locale, target, onOpenJobs }: {
       <ui.PageHeader
         eyebrow={releaseCopy.eyebrow}
         title={releaseCopy.title.replace("{target}", target)}
-        description={releaseCopy.description}
         actions={<ui.Button icon={<BriefcaseBusiness />} onClick={onOpenJobs}>{copy.openJobs}</ui.Button>}
       />
     </div>

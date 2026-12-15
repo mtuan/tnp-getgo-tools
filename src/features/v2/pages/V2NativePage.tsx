@@ -61,7 +61,7 @@ export function V2NativePage({ locale, platform }: {
     </div>;
   };
   return <section className="v2-job-page">
-    <ui.PageHeader title={title} description={copy.nativeDescription} actions={<ui.Button icon={<ExternalLink />} loading={busy === "open"} disabled={Boolean(active)} onClick={() => void openProject()}>{copy.openNativeProject}</ui.Button>} />
+    <ui.PageHeader title={title} actions={<ui.Button icon={<ExternalLink />} loading={busy === "open"} disabled={Boolean(active)} onClick={() => void openProject()}>{copy.openNativeProject}</ui.Button>} />
     {error && <ui.ErrorFrame message={error} />}
     <V2ActionList>
       <V2ActionRow icon={<Play />} title={copy.simulator} description={platform === "ios" ? copy.iosSimulatorDescription : copy.androidSimulatorDescription} details={[{ label: copy.status, value: copy.fastLocalTest }]} active={activeOnPage?.operation === "run"} extra={progress("run")} actions={<ui.Button variant="solid" color="primary" icon={<Play />} loading={busy === "run" || activeOnPage?.operation === "run"} disabled={Boolean(active)} onClick={() => run("run", "development")}>{copy.runSimulator}</ui.Button>} />

@@ -79,7 +79,7 @@ export function ContentSafetyPage({ locale }: { locale: AppSettings["locale"] })
   ui.useSaveShortcut({ enabled: dirty && !saving, onSave: () => void save() });
   if (!draft) return <ui.PageLoading label={isVi ? "Đang tải trang" : "Loading page"} />;
   return <section>
-    <ui.PageHeader eyebrow={copy.eyebrow} title={copy.title} description={copy.description} actions={<ui.ControlGroup>
+    <ui.PageHeader eyebrow={copy.eyebrow} title={copy.title} actions={<ui.ControlGroup>
       <ui.Button variant="outline" icon={<RotateCcw />} disabled={!dirty || saving} onClick={() => persisted && setDraft(structuredClone(persisted))}>{copy.discard}</ui.Button>
       <ui.Button variant="solid" color="primary" icon={<Save />} loading={saving} disabled={!dirty} onClick={save}>{copy.save}</ui.Button>
       <ui.Button variant="solid" icon={<RefreshCw />} loading={syncing} disabled={dirty || syncStatus?.status !== "needs-sync"} onClick={sync}>{syncStatus?.status === "needs-sync" ? copy.resync : copy.current}</ui.Button>

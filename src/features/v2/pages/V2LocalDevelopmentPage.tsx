@@ -43,7 +43,7 @@ export function V2LocalDevelopmentPage({ locale }: { locale: AppSettings["locale
   if (!runtime && !error) return <ui.PageLoading label={copy.loadingLocal} />;
   const online = runtime?.status === "online";
   return <section className="v2-job-page">
-    <ui.PageHeader title={copy.localTitle} description={copy.localDescription} />
+    <ui.PageHeader title={copy.localTitle} />
     {error && <ui.ErrorFrame message={error} />}
     <div className="v2-workflow-steps" aria-label={copy.localWorkflow}>
       {[copy.localStepStart, copy.localStepTest, copy.localStepChange, copy.localStepRetest].map((step, index) => <span key={step}><b>{index + 1}</b>{step}</span>)}
