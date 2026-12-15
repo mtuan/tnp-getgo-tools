@@ -12,11 +12,16 @@ export type V2RouteLabels = {
   sourcePdfs: string;
   sourceSites: string;
   jobs: string;
+  /** The Firebase Dev and Prod pages. */
+  dev: string;
+  prod: string;
 };
 
 const sitesRoot = "/v2/topics/source-sites";
 const sourcesRoot = "/v2/topics/source-pdfs";
 const contentV3Root = "/v2/topics/content-v3";
+/** Firebase Dev and Prod: the page itself, then its Content V3 folders by content path. */
+const environmentRoot = (pathname: string) => pathname.match(/^\/v2\/environments\/(development|production)(?=\/|$)/)?.[0];
 
 const under = (pathname: string, root: string) => pathname === root || pathname.startsWith(`${root}/`);
 const segments = (pathname: string, root: string) => pathname.slice(root.length).split("/").filter(Boolean).map(decodeURIComponent);
@@ -52,6 +57,8 @@ export function v2RouteAncestors(route: string, labels: V2RouteLabels): V2RouteB
   if (pathname.startsWith("/v2/topics/") && !under(pathname, contentV3Root) && pathname !== "/v2/topics/access")
     return [...section, { label: labels.topics, route: "/v2/topics/content" }];
   if (under(pathname, "/v2/jobs")) return page("/v2/jobs", labels.jobs);
+  const environment = environmentRoot(pathname);
+  if (environment) return page(environment, environment.endsWith("production") ? labels.prod : labels.dev, segments(pathname, environment).slice(0, -1));
   return section;
 }
 
@@ -68,5 +75,7 @@ export function v2RouteBreadcrumbs(route: string, currentLabel: string, labels: 
   const ancestors = v2RouteAncestors(route, labels);
   if (under(pathname, sitesRoot) && segments(pathname, sitesRoot).length) return [...ancestors, { label: segments(pathname, sitesRoot)[0] }];
   if (under(pathname, sourcesRoot) && segments(pathname, sourcesRoot).length) return [...ancestors, { label: segments(pathname, sourcesRoot).at(-1)! }];
+  const environment = environmentRoot(pathname);
+  if (environment && segments(pathname, environment).length) return [...ancestors, { label: segments(pathname, environment).at(-1)! }];
   return [...ancestors, { label: currentLabel }];
 }

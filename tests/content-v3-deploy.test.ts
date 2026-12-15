@@ -91,3 +91,19 @@ test("deploy state is tracked in git, one file per top-level folder, newest entr
   await state.record("development", new Map([["IKMC/cadet/quizzes/c2005", null]]), "Remove");
   assert.deepEqual([...(await state.read("development")).keys()], ["SEAMO/paper-a/quizzes/s1"]);
 });
+
+test("the deploy view shows one folder level at a time, with counts rolled up from below", async () => {
+  const { deployTree, deployLevel } = await import("../src/features/content-v3-deploy/domain/deploy-tree.js");
+  const folder = (id: string, parentId: string | null, path: string, status = "in-sync") => ({ kind: "folder" as const, id, parentId, path, title: id, status: status as "in-sync", drift: false });
+  const quiz = (id: string, folderId: string, path: string, status = "in-sync") => ({ kind: "quiz" as const, id, folderId, path, title: id, questionCount: 1, contentBytes: 1, missingAssets: [], status: status as "in-sync", drift: false });
+  const tree = deployTree({
+    folders: [folder("ikmc", null, "IKMC"), folder("cadet", "ikmc", "IKMC/cadet"), folder("seamo", null, "SEAMO")],
+    quizzes: [quiz("c1", "cadet", "IKMC/cadet/quizzes/c1", "changed"), quiz("c2", "cadet", "IKMC/cadet/quizzes/c2")],
+  });
+  const top = deployLevel(tree, "")!;
+  assert.deepEqual(top.rows.map((row) => row.id), ["ikmc", "seamo"]);
+  assert.deepEqual(top.rows.map((row) => row.kind === "folder" ? [row.pending, row.quizCount] : null), [[1, 2], [0, 0]]);
+  assert.deepEqual(deployLevel(tree, "IKMC")!.rows.map((row) => row.id), ["cadet"]);
+  assert.deepEqual(deployLevel(tree, "IKMC/cadet")!.rows.map((row) => row.id), ["c1", "c2"]);
+  assert.equal(deployLevel(tree, "IKMC/missing"), null);
+});

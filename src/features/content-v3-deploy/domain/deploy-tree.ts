@@ -33,3 +33,21 @@ export function deployTree(state: Pick<ContentV3DeployState, "folders" | "quizze
 export function pendingCount(state: Pick<ContentV3DeployState, "folders" | "quizzes">) {
   return [...state.folders, ...state.quizzes].filter((item) => item.status !== "in-sync").length;
 }
+
+/**
+ * One level of the tree, for the folder-by-folder view: the folder at a content path ("" is the top) and the
+ * rows directly inside it. Returns null when no local folder has that path (it was renamed or deleted).
+ */
+export function deployLevel(tree: DeployTreeNode[], folderPath: string): { folder: DeployTreeNode | null; rows: DeployTreeRow[] } | null {
+  if (!folderPath) return { folder: null, rows: tree.map((node) => node.row) };
+  const find = (nodes: DeployTreeNode[]): DeployTreeNode | null => {
+    for (const node of nodes) {
+      if (node.row.kind !== "folder") continue;
+      if (node.row.path === folderPath) return node;
+      if (folderPath.startsWith(`${node.row.path}/`) && node.children) { const found = find(node.children); if (found) return found; }
+    }
+    return null;
+  };
+  const folder = find(tree);
+  return folder ? { folder, rows: (folder.children ?? []).map((node) => node.row) } : null;
+}

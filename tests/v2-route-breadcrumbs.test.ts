@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { v2RouteAncestors, v2RouteBreadcrumbs } from "../src/app/renderer/v2-route-breadcrumbs";
 
-const labels = { development: "Development", content: "Content", firebase: "Firebase", system: "System", topics: "Topics", quizzes: "Quizzes", sourcePdfs: "Source PDFs", sourceSites: "Source sites", jobs: "Jobs" };
+const labels = { development: "Development", content: "Content", firebase: "Firebase", system: "System", topics: "Topics", quizzes: "Quizzes", sourcePdfs: "Source PDFs", sourceSites: "Source sites", jobs: "Jobs", dev: "Dev", prod: "Prod" };
 
 test("V3 fallback breadcrumbs match the complete content folder route", () => {
   assert.deepEqual(v2RouteBreadcrumbs("/v2/topics/content-v3/IKMC/ikmc-main-ecolier", "Topics", labels), [
@@ -38,6 +38,13 @@ test("every route follows one rule: sidebar section, sidebar page, sub-pages", (
     { label: "Source sites", route: "/v2/topics/source-sites" },
   ]);
   assert.deepEqual(names("/v2/jobs/abc"), ["System", "Jobs"]);
+  // Content V3 folders on the Dev and Prod pages follow their content path.
+  assert.deepEqual(v2RouteAncestors("/v2/environments/development/IKMC/cadet", labels), [
+    { label: "Firebase" },
+    { label: "Dev", route: "/v2/environments/development" },
+    { label: "IKMC", route: "/v2/environments/development/IKMC" },
+  ]);
+  assert.deepEqual(v2RouteBreadcrumbs("/v2/environments/production/IKMC", "Prod", labels).map(item => item.label), ["Firebase", "Prod", "IKMC"]);
   // Pages kept off the sidebar follow the same shape.
   assert.deepEqual(names("/v2/topics/source-pdfs"), ["Content"]);
   assert.deepEqual(names("/v2/topics/source-pdfs/ikmc/2014"), ["Content", "Source PDFs", "ikmc"]);

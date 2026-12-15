@@ -133,7 +133,7 @@ function viewFromRoute(route: string): View {
   if (pathname === "/v2/topics/source-pdfs" || pathname.startsWith("/v2/topics/source-pdfs/")) return "v2-source-pdfs";
   if (pathname === "/v2/topics/source-sites" || pathname.startsWith("/v2/topics/source-sites/")) return "v2-source-sites";
   if (pathname === "/v2/topics" || pathname.startsWith("/v2/topics/")) return "v2-topics";
-  if (/^\/v2\/environments\/(development|production)\/?$/.test(pathname)) return "v2-environment";
+  if (/^\/v2\/environments\/(development|production)(?:\/|$)/.test(pathname)) return "v2-environment";
   if (pathname === "/v2/ios") return "v2-ios";
   if (pathname === "/v2/android") return "v2-android";
   if (pathname.startsWith("/v2/")) pathname = pathname.slice(3);
@@ -677,6 +677,7 @@ export function App() {
   const v2RouteLabels = useMemo(() => ({
     development: v2NavigationCopy.developmentSection, content: v2NavigationCopy.contentSection, firebase: v2NavigationCopy.firebase, system: v2NavigationCopy.systemSection, topics: v2NavigationCopy.topics, quizzes: v2NavigationCopy.contentV3,
     sourcePdfs: sourcePdfsCopy.title, sourceSites: sourceSitesCopy.title, jobs: v2NavigationCopy.jobs,
+    dev: v2NavigationCopy.development, prod: v2NavigationCopy.production,
   }), [sourcePdfsCopy.title, sourceSitesCopy.title, v2NavigationCopy]);
   const v2RouteTitle = view === "v2-web" ? v2NavigationCopy.web
       : view === "v2-ios" ? v2NavigationCopy.ios
@@ -1070,7 +1071,7 @@ export function App() {
             )}
             {settings.repositoryPath && view === "v2-environment" && !checkingEnvironment && settings.environment === deploymentTarget && (
               <Suspense fallback={<PageLoading label={settings.locale === "vi" ? "Đang tải trang" : "Loading page"} />}>
-                <V2EnvironmentPage locale={settings.locale} target={deploymentTarget === "production" ? "production" : "development"} />
+                <V2EnvironmentPage locale={settings.locale} target={deploymentTarget === "production" ? "production" : "development"} route={currentRoute} onNavigate={goToRoute} />
               </Suspense>
             )}
             {view === "v2-ios" && (

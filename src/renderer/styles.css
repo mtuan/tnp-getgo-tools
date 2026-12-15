@@ -14549,13 +14549,15 @@ body {
   white-space: nowrap;
 }
 
-/* Content V3 deploy tree on the Dev and Prod pages. */
+/* Content V3 folders on the Dev and Prod pages, one level at a time. */
 .content-v3-identity {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
-  padding-inline-start: calc(var(--content-v3-depth, 0) * 22px);
+}
+.content-v3-identity > .content-v3-open {
+  margin-inline-start: auto;
 }
 .content-v3-identity > svg {
   width: 16px;

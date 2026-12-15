@@ -16,6 +16,7 @@ test("v1 sidebar exposes Development and Deploy as separate root pages", () => {
   assert.equal(deploymentTargetFromRoute("/v2/deploy/production/"), "production");
   assert.equal(deploymentTargetFromRoute("/v2/environments/development"), "development");
   assert.equal(deploymentTargetFromRoute("/v2/environments/production"), "production");
+  assert.equal(deploymentTargetFromRoute("/v2/environments/production/IKMC/cadet"), "production");
   assert.equal(deploymentTargetFromRoute("/deploy"), null);
   assert.equal(deploymentTargetFromRoute("/deploy/unknown"), null);
 });
