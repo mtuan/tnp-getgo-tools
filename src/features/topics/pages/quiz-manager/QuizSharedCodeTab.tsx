@@ -8,6 +8,11 @@ import { Panel } from "../../../../shared/ui/Panel";
 import { DialogFrame } from "../../../../shared/ui/DialogFrame";
 import type { QuizManagerApi } from "./shared";
 
+/**
+ * Quiz "Code" tab: edits a content-v2 contest quiz's shared code.
+ * @deprecated Hidden from the quiz page (see `deprecatedQuizTabs` in quiz-tab-preference.ts). The code is
+ * kept so the tab can be restored, but nothing links to it and `?tab=code` falls back to the default tab.
+ */
 export function QuizSharedCodeTab({
   quiz,
   api,

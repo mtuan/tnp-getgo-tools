@@ -30,9 +30,15 @@ test("V3 quizzes share the last tab while explicit and question links keep their
   assert.equal(open(`${route}/q1`).quizTab, "review");
   assert.equal(open(`${route}/q1`).standaloneReview, true);
   assert.equal(open("/topics/maths/quizzes/quiz-2").quizTab, "dynamic");
-  assert.equal(open(`${route}?tab=mismatches`).quizTab, "mismatches");
+  // Deprecated hidden tabs fall back to the default (remembered) tab.
+  assert.equal(open(`${route}?tab=mismatches`).quizTab, "dynamic");
+  assert.equal(open(`${route}?tab=code`).quizTab, "dynamic");
+  assert.equal(open(`${route}?tab=code`, "v2").quizTab, "questions");
   writePreference("quiz-tab:v3", "mismatches");
-  assert.equal(open("/topics/maths/quizzes/quiz-2").quizTab, "mismatches");
+  assert.equal(open("/topics/maths/quizzes/quiz-2").quizTab, "review");
+  assert.equal(open(`${route}?tab=mismatches`).quizTab, "review");
+  writePreference("quiz-tab:v3", "code");
+  assert.equal(open(route).quizTab, "review");
   assert.equal(open(route, "v2").quizTab, "questions");
   writePreference("quiz-tab:v3", "review");
   assert.equal(open(route).quizTab, "review");

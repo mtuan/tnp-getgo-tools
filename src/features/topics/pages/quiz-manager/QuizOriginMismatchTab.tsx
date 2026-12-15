@@ -25,7 +25,10 @@ const subscribeHeaderTarget = (listener: () => void) => {
   return () => { headerListeners.delete(listener); };
 };
 
-/** App-header slot that the mismatches tab fills with its refresh button and question navigator. */
+/**
+ * App-header slot that the mismatches tab fills with its refresh button and question navigator.
+ * @deprecated The quiz Mismatches tab is hidden (see `deprecatedQuizTabs`); kept for a possible restore.
+ */
 export function OriginMismatchHeaderSlot() {
   return <div className="quiz-question-navigation-actions" ref={setHeaderTarget} />;
 }
@@ -54,6 +57,11 @@ type Props = {
   notify(title: string, description: string, error?: boolean): void;
 };
 
+/**
+ * Quiz "Mismatches" tab: compares Static questions against Dynamic ones rendered with original parameters.
+ * @deprecated Hidden from the quiz page (see `deprecatedQuizTabs` in quiz-tab-preference.ts). The code is
+ * kept so the tab can be restored, but nothing links to it and `?tab=mismatches` falls back to the default tab.
+ */
 export function QuizOriginMismatchTab({ locale, manifestPath, supportedLanguages, questions, sharedCode, copy, aiContext,
   dynamicRoute, onSave, onSaveMany, onOpenQuestion, notify }: Props) {
   const text = (locale === "vi" ? vi : en).originMismatch;

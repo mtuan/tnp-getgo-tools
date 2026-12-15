@@ -13,7 +13,7 @@ import { Button } from "../../../../shared/ui/Button";
 import { useSaveShortcut } from "../../../../shared/ui/useSaveShortcut";
 import type { QuestionEditorTab } from "../../../quiz-editor/components/QuestionEditorTabs";
 import type { AlphabetEditorTab } from "../../../quiz-editor/components/AlphabetLetterEditor";
-import { rememberedQuizTab } from "./quiz-tab-preference";
+import { deprecatedQuizTabs, rememberedQuizTab } from "./quiz-tab-preference";
 import { v3TopicRelativePath } from "../../domain/content-v3-folders";
 
 export function openStaticQuestionEditor(
@@ -403,9 +403,12 @@ export function restoredPage(
       : url.searchParams.get("tab") === "resources"
         ? "resources"
         : "info";
-  const requestedQuizTab = isStandaloneReview
+  const rawRequestedQuizTab = isStandaloneReview
     ? "review"
     : isQuestionRoute ? null : url.searchParams.get("tab");
+  // Hidden deprecated tabs resolve to the quiz's default tab, as if no tab were requested.
+  const requestedQuizTab = rawRequestedQuizTab !== null && deprecatedQuizTabs.has(rawRequestedQuizTab)
+    ? null : rawRequestedQuizTab;
   let quizTab: QuizDetailTab =
     (requestedQuizTab === "compare" || (dataset === "v3" && requestedQuizTab === "static"))
       ? "review"
@@ -451,7 +454,8 @@ export function restoredPage(
       reviewQuestionNo: null,
       standaloneReview: false,
     };
-  if (dataset === "v3" && quiz.type === "contest" && !isQuestionRoute && !url.searchParams.has("tab"))
+  if (dataset === "v3" && quiz.type === "contest" && !isQuestionRoute
+    && (!url.searchParams.has("tab") || rawRequestedQuizTab !== requestedQuizTab))
     quizTab = rememberedQuizTab() ?? quizTab;
   if (quizTab !== "info" && quizTab !== "code" && quizTab !== "review" && quizTab !== "dynamic" && quizTab !== "mismatches")
     quizTab = quiz.type === "alphabet" ? "alphabets" : "questions";

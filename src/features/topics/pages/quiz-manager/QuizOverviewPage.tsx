@@ -34,6 +34,12 @@ import { DynamicBulkReviewRevision, QuizDynamicBulkReview, reloadDynamicReviewEd
 import { QuizNormalizationScope, QuizNormalizeQuestions } from "./QuizNormalizeQuestions";
 import { QuestionSearchReplace, QuizSearchReplace } from "./QuizSearchReplace";
 
+/**
+ * Deprecated quiz tabs switch. The Mismatches and Code tabs are hidden (see `deprecatedQuizTabs` in
+ * quiz-tab-preference.ts). Their components and panels are kept; set this to true to show them again.
+ */
+const DEPRECATED_TABS_VISIBLE = false;
+
 const DynamicQuestionEditor = lazy(() => import("../../../v2/pages/V2DynamicQuestionEditPage")
   .then(module => ({ default: module.V2DynamicQuestionEditPage })));
 
@@ -583,9 +589,11 @@ export function renderQuizOverview(context: QuizOverviewContext) {
               ? { id: "review" as const, label: isV3 ? compareCopy.staticPanel : compareCopy.tab }
               : null,
             isV3 && quiz.type === "contest" ? { id: "dynamic" as const, label: compareCopy.dynamicPanel } : null,
-            isV3 && quiz.type === "contest" ? { id: "mismatches" as const, label: (locale === "vi" ? vi : en).originMismatch.tab } : null,
+            // Deprecated: the Mismatches tab is hidden; its panel below is kept (see deprecatedQuizTabs).
+            DEPRECATED_TABS_VISIBLE && isV3 && quiz.type === "contest" ? { id: "mismatches" as const, label: (locale === "vi" ? vi : en).originMismatch.tab } : null,
             !isV3 ? { id: "info" as const, label: "Info" } : null,
-            quiz.relativePath.startsWith("content-v2/") &&
+            // Deprecated: the Code tab is hidden; its panel below is kept (see deprecatedQuizTabs).
+            DEPRECATED_TABS_VISIBLE && quiz.relativePath.startsWith("content-v2/") &&
             quiz.type === "contest"
               ? { id: "code" as const, label: "Code" }
               : null,
