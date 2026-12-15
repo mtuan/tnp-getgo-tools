@@ -40,4 +40,12 @@ test("a retry redoes only flagged and failed questions in finished quizzes, and 
   const retry = dynamicConversionRetryRequest(job);
   assert.deepEqual(retry.quizzes.map(quiz => quiz.quizId), ["y2025", "y2011"]);
   assert.deepEqual(retry.questions, ["ikmc/y2025/q2", "ikmc/y2025/q5"]);
+  assert.equal(retry.skip, undefined);
+  // Questions already handled, also in an unfinished quiz, are never redone; flagged and failed ones are.
+  job.context.convertDone = ["ikmc/y2025/q2", "ikmc/y2025/q4", "ikmc/y2025/q5", "ikmc/y2011/q1"];
+  job.context.convertRedo = ["ikmc/y2025/q2"];
+  const again = dynamicConversionRetryRequest(job);
+  assert.deepEqual(again.skip, ["ikmc/y2025/q4", "ikmc/y2011/q1"]);
+  const parsed = parseDynamicConversionRequest(JSON.parse(JSON.stringify(again)));
+  assert.deepEqual(parsed.skip, again.skip);
 });

@@ -32,6 +32,8 @@ export interface DynamicConversionRequest {
   quizzes: DynamicConversionTarget[]
   /** When set, only these questions (topicId/quizId/questionId) are converted: a retry of the flagged and failed ones. */
   questions?: string[]
+  /** Questions an earlier run of this job already handled (converted, kept or skipped); a retry never touches them. */
+  skip?: string[]
 }
 
 export interface DynamicConversionCounts {
@@ -72,11 +74,13 @@ export function parseDynamicConversionRequest(value: unknown): DynamicConversion
   const unique = new Map<string, DynamicConversionTarget>()
   for (const quiz of quizzes as DynamicConversionTarget[])
     unique.set(`${quiz.topicId}/${quiz.quizId}`, { topicId: quiz.topicId, quizId: quiz.quizId, title: quiz.title.trim() || quiz.quizId })
-  const questions = Array.isArray(input.questions)
-    ? input.questions.filter((key): key is string => typeof key === "string" && /^[a-z][a-z0-9_-]*\/[a-z][a-z0-9_-]*\/q\d+$/.test(key))
+  const questionKeys = (value: unknown) => Array.isArray(value)
+    ? value.filter((key): key is string => typeof key === "string" && /^[a-z][a-z0-9_-]*\/[a-z][a-z0-9_-]*\/q\d+$/.test(key))
     : undefined
+  const questions = questionKeys(input.questions)
+  const skip = questionKeys(input.skip)
   return { title: input.title.trim(), route: input.route, provider: input.provider, quizzes: [...unique.values()],
-    ...(questions?.length ? { questions } : {}) }
+    ...(questions?.length ? { questions } : {}), ...(skip?.length ? { skip } : {}) }
 }
 
 export function dynamicConversionTaskId(target: Pick<DynamicConversionTarget, "topicId" | "quizId">) {
@@ -85,7 +89,7 @@ export function dynamicConversionTaskId(target: Pick<DynamicConversionTarget, "t
 
 export function dynamicConversionContext(request: DynamicConversionRequest): Record<string, unknown> {
   return {
-    convertDynamic: { title: request.title, route: request.route, provider: request.provider, ...(request.questions ? { questions: request.questions } : {}) },
+    convertDynamic: { title: request.title, route: request.route, provider: request.provider, ...(request.questions ? { questions: request.questions } : {}), ...(request.skip ? { skip: request.skip } : {}) },
     convertTargets: request.quizzes,
     convertCounts: { converted: 0, alreadyDynamic: 0, notPossible: 0, failed: 0, notReviewed: 0 } satisfies DynamicConversionCounts,
     convertDone: [],
@@ -114,9 +118,13 @@ export function dynamicConversionRetryRequest(job: AiMigrationJob): DynamicConve
     .flatMap(detail => /^(q\d+) (?:flagged|failed): /.exec(detail)?.[1] ?? []).map(id => `${prefix(quiz)}${id}`))
   const redo = [...new Set([...(Array.isArray(job.context.convertRedo) ? job.context.convertRedo.map(String) : []), ...fromDetails])]
     .filter(key => request.quizzes.some(quiz => finished(quiz) && key.startsWith(prefix(quiz))))
+  // Everything this run or an earlier run of it already handled is skipped, except what it flagged or failed. That keeps
+  // converted questions that are still waiting for review exactly as they are, also in quizzes the run did not finish.
+  const done = Array.isArray(job.context.convertDone) ? job.context.convertDone.map(String) : []
+  const skip = [...new Set([...(request.skip ?? []), ...done])].filter(key => !redo.includes(key))
   const quizzes = request.quizzes.filter(quiz => !finished(quiz) || redo.some(key => key.startsWith(prefix(quiz))))
   return { title: request.title, route: request.route, provider: request.provider, quizzes: quizzes.length ? quizzes : request.quizzes,
-    ...(redo.length ? { questions: redo } : {}) }
+    ...(redo.length ? { questions: redo } : {}), ...(skip.length ? { skip } : {}) }
 }
 
 /** True when a finished run left flagged or failed questions that a retry would redo. */
@@ -385,10 +393,13 @@ export async function runDynamicConversion(
   const persistSerially = () => (persistQueue = persistQueue.catch(() => undefined).then(persist))
   // Quizzes named in request.questions convert only those questions; the others convert every reviewed question.
   const only = new Set(request.questions ?? [])
+  const skipped = new Set(request.skip ?? [])
   const limited = (target: DynamicConversionTarget) => [...only].some(key => key.startsWith(`${target.topicId}/${target.quizId}/`))
   const redo = new Set(Array.isArray(job.context.convertRedo) ? job.context.convertRedo.map(String) : [])
-  const selectable = (target: DynamicConversionTarget, questions: ContentV2Question[]) => questions.filter((question): question is CompetitionQuestionV2 =>
-    isCompetitionStatic(question) && isReviewedStatic(question) && (!limited(target) || only.has(`${target.topicId}/${target.quizId}/${question.id}`)))
+  const selectable = (target: DynamicConversionTarget, questions: ContentV2Question[]) => questions.filter((question): question is CompetitionQuestionV2 => {
+    const key = `${target.topicId}/${target.quizId}/${question.id}`
+    return isCompetitionStatic(question) && isReviewedStatic(question) && !skipped.has(key) && (!limited(target) || only.has(key))
+  })
   await refreshDynamicConversionRoutes(job, root)
   for (const target of request.quizzes) {
     const task = tasks.find(item => item.id === dynamicConversionTaskId(target))
