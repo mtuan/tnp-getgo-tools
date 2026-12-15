@@ -31,7 +31,7 @@ Read these instructions when changing pages, components, layouts, styling, respo
 ## Page headers and breadcrumbs
 
 - Every page renders one shared `ui.PageHeader`. Its `title` is the page itself: the entity's name on a detail page, the current folder on a folder page.
-- In the v2 shell the breadcrumb trail is built from the route by `v2RouteAncestors` (`src/app/renderer/v2-route-breadcrumbs.ts`), which follows the sidebar hierarchy: `GetGo Tools › <group> › <section> › … › <title>`. Parent crumbs with a page are clickable; sidebar groups without a page (Web, Firebase) are plain text.
+- In the v2 shell the breadcrumb trail is built from the route by `v2RouteAncestors` (`src/app/renderer/v2-route-breadcrumbs.ts`), which follows the sidebar hierarchy: `GetGo Tools › <group> › <section> › … › <title>`. Parent crumbs with a page are clickable and always render as links in the accent color (hover: darker shade and underline); sidebar groups without a page (Web, Firebase) and the current page (last crumb) are plain text in the heading color. Never style a clickable crumb like plain text.
 - The header's small section label (eyebrow) defaults to the route's sidebar group (Topics, Web, Firebase), and "Application" for top-level pages. Pass `eyebrow` only for a deliberate sub-section label.
 - Pages must not pass their own ancestors in `breadcrumbs`. When adding a route or nesting a page, extend `v2RouteAncestors` and its test instead. Only topic content pages (V2/V3 quiz manager) add crumbs below "Topics", because those labels come from loaded content.
 

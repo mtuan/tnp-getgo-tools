@@ -29,17 +29,18 @@ const folderCrumbs = (root: string, folders: string[]) => folders.map((label, in
  */
 export function v2RouteAncestors(route: string, labels: V2RouteLabels): V2RouteBreadcrumb[] {
   const pathname = new URL(route, "app://getgo").pathname.replace(/\/+$/, "") || "/";
-  const topics = { label: labels.topics, route: "/v2/topics" };
+  // Source PDFs, Source sites and Access sit beside Topics in the sidebar's Content section, not under it.
   if (under(pathname, sitesRoot)) {
-    return segments(pathname, sitesRoot).length ? [topics, { label: labels.sourceSites, route: sitesRoot }] : [topics];
+    return segments(pathname, sitesRoot).length ? [{ label: labels.sourceSites, route: sitesRoot }] : [];
   }
   if (under(pathname, sourcesRoot)) {
     const folders = segments(pathname, sourcesRoot);
     return folders.length
-      ? [topics, { label: labels.sourcePdfs, route: sourcesRoot }, ...folderCrumbs(sourcesRoot, folders.slice(0, -1))]
-      : [topics];
+      ? [{ label: labels.sourcePdfs, route: sourcesRoot }, ...folderCrumbs(sourcesRoot, folders.slice(0, -1))]
+      : [];
   }
-  if (pathname.startsWith("/v2/topics/")) return [topics];
+  if (pathname === "/v2/topics/access") return [];
+  if (pathname.startsWith("/v2/topics/")) return [{ label: labels.topics, route: "/v2/topics" }];
   if (pathname === "/v2/local" || pathname === "/v2/web/deployment") return [{ label: labels.web }];
   if (pathname.startsWith("/v2/environments/")) return [{ label: labels.firebase }];
   if (pathname.startsWith("/v2/jobs/")) return [{ label: labels.jobs, route: "/v2/jobs" }];
@@ -56,7 +57,7 @@ export function v2RouteBreadcrumbs(route: string, currentLabel: string, labels: 
     return [{ label: labels.topics, route: "/v2/topics" }, { label: "V3", route: contentV3Root }, ...folderCrumbs(contentV3Root, folders)];
   }
   const ancestors = v2RouteAncestors(route, labels);
-  if (under(pathname, sitesRoot) && ancestors.length > 1) return [...ancestors, { label: segments(pathname, sitesRoot)[0] }];
-  if (under(pathname, sourcesRoot) && ancestors.length > 1) return [...ancestors, { label: segments(pathname, sourcesRoot).at(-1)! }];
+  if (under(pathname, sitesRoot) && ancestors.length) return [...ancestors, { label: segments(pathname, sitesRoot)[0] }];
+  if (under(pathname, sourcesRoot) && ancestors.length) return [...ancestors, { label: segments(pathname, sourcesRoot).at(-1)! }];
   return [...ancestors, { label: currentLabel }];
 }

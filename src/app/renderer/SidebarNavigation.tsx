@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
-import { Apple, BriefcaseBusiness, ChevronDown, Code2, Flame, Gauge, FileText, Globe2, Library, LockKeyhole, Rocket, Settings, Smartphone, Wrench } from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
+import { Apple, BriefcaseBusiness, Check, ChevronDown, Code2, Flame, Gauge, FileText, Globe2, Library, LockKeyhole, Rocket, Settings, Smartphone, Wrench } from "lucide-react";
 import type { AppSettings } from "../../shared/domain/models";
 import en from "../../shared/localization/en.json";
 import vi from "../../shared/localization/vi.json";
+import { ActionMenu } from "../../shared/ui/ActionMenu";
 import { readPreference, writePreference } from "../../shared/ui/preferences";
 import { otherToolsNavigation, primaryNavigation, settingsNavigation, type NavigableView, type View } from "./navigation";
 
@@ -27,7 +28,7 @@ export function SidebarNavigation({ locale, view, collapsed, version = "v1", cur
 }) {
   const copy = locale === "vi" ? vi : en;
   const [expanded, setExpanded] = useState(() => readExpanded(view));
-  const [expandedV2Groups, setExpandedV2Groups] = useState(() => new Set(readPreference("v2-sidebar-groups", ["web", "topics", "firebase"])));
+  const [expandedV2Groups, setExpandedV2Groups] = useState(() => new Set(readPreference("v2-sidebar-groups", ["web", "topics"])));
   const otherToolsLabel = locale === "vi" ? "Công cụ khác" : "Other Tools";
   const itemLabel = (item: (typeof primaryNavigation)[number]) => item.id === "topics"
     ? copy.contentV2.nav
@@ -77,8 +78,10 @@ export function SidebarNavigation({ locale, view, collapsed, version = "v1", cur
       try { return new URL(currentRoute, "app://getgo").pathname; }
       catch { return currentRoute.split("?")[0]; }
     })();
+    const routeActive = (item: { route: string; exact?: boolean }) =>
+      pathname === item.route || (!item.exact && pathname.startsWith(`${item.route}/`));
     const renderRouteItem = (item: { route: string; label: string; icon: typeof Gauge; exact?: boolean }, nested = false) => {
-      const active = pathname === item.route || (!item.exact && pathname.startsWith(`${item.route}/`));
+      const active = routeActive(item);
       const Icon = item.icon;
       return <button
         key={item.route}
@@ -92,21 +95,45 @@ export function SidebarNavigation({ locale, view, collapsed, version = "v1", cur
         <span>{item.label}</span>
       </button>;
     };
-    const renderGroup = (id: "web" | "topics" | "firebase", label: string, Icon: typeof Globe2, routes: Array<{ route: string; label: string; icon: typeof Gauge }>) => {
+    const renderGroup = (id: "web" | "topics", label: string, Icon: typeof Globe2, routes: Array<{ route: string; label: string; icon: typeof Gauge }>) => {
       const open = expandedV2Groups.has(id);
+      // The group is highlighted while one of its pages is open and its children are not visible.
+      const childActive = routes.some(routeActive);
+      if (collapsed) {
+        // Collapsed: the group icon opens a flyout beside it (hover, click, Enter or Arrow keys) listing its pages.
+        return <div className="sidebar-platform-group sidebar-expandable-group" key={id}>
+          <ActionMenu
+            label={label}
+            placement="right"
+            openOnHover
+            menuClassName="sidebar-flyout-menu"
+            items={[
+              { id: `${id}-label`, type: "label", label },
+              ...routes.map(item => ({
+                id: item.route,
+                label: item.label,
+                icon: item.icon,
+                trailingIcon: routeActive(item) ? Check : undefined,
+                onSelect: () => onNavigateRoute?.(item.route),
+              })),
+            ]}
+            renderTrigger={props => <button type="button" {...props} className={`sidebar-submenu-trigger ${childActive ? "active" : ""}`.trim()}>
+              <i><Icon size={18} strokeWidth={1.8} /></i>
+            </button>}
+          />
+        </div>;
+      }
       return <div className="sidebar-platform-group sidebar-expandable-group" key={id}>
         <button
           type="button"
-          className="sidebar-submenu-trigger"
-          aria-expanded={open && !collapsed}
+          className={`sidebar-submenu-trigger ${childActive && !open ? "active" : ""}`.trim()}
+          aria-expanded={open}
           aria-controls={`sidebar-v2-${id}`}
           aria-label={label}
-          title={collapsed ? label : undefined}
           onClick={() => {
-            if (collapsed) onExpandSidebar();
             setExpandedV2Groups((current) => {
               const next = new Set(current);
-              if (next.has(id) && !collapsed) next.delete(id); else next.add(id);
+              if (next.has(id)) next.delete(id); else next.add(id);
               writePreference("v2-sidebar-groups", [...next]);
               return next;
             });
@@ -114,36 +141,51 @@ export function SidebarNavigation({ locale, view, collapsed, version = "v1", cur
         >
           <i><Icon size={18} strokeWidth={1.8} /></i>
           <span>{label}</span>
-          {!collapsed && <ChevronDown className={`sidebar-submenu-chevron ${open ? "expanded" : ""}`} size={15} aria-hidden="true" />}
+          <ChevronDown className={`sidebar-submenu-chevron ${open ? "expanded" : ""}`} size={15} aria-hidden="true" />
         </button>
-        {open && !collapsed && <div id={`sidebar-v2-${id}`} className="sidebar-submenu-items">
+        {open && <div id={`sidebar-v2-${id}`} className="sidebar-submenu-items">
           {routes.map((item) => renderRouteItem(item, true))}
         </div>}
       </div>;
     };
+    const sourceCopy = locale === "vi" ? vi : en;
+    // Sections are titled with a small label instead of divider lines; the route breadcrumbs follow the same hierarchy.
+    const renderSection = (id: string, label: string | null, children: ReactNode) => <div
+      key={id}
+      className={`sidebar-navigation-group sidebar-navigation-section sidebar-navigation-section-${id}`}
+      role={label ? "group" : undefined}
+      aria-label={label ?? undefined}
+    >
+      {label && !collapsed && <div className="sidebar-section-label" aria-hidden="true">{label}</div>}
+      {children}
+    </div>;
     return <nav className="sidebar-navigation" aria-label={v2Copy.navigation}>
-      <div className="sidebar-navigation-group sidebar-navigation-group-0">
-        {renderRouteItem({ route: "/v2", label: v2Copy.dashboard, icon: Gauge, exact: true })}
+      {renderSection("home", null, renderRouteItem({ route: "/v2", label: v2Copy.dashboard, icon: Gauge, exact: true }))}
+      {renderSection("apps", v2Copy.appsSection, <>
         {renderGroup("web", v2Copy.web, Globe2, [
           { route: "/v2/local", label: v2Copy.localWeb, icon: Code2 },
           { route: "/v2/web/deployment", label: v2Copy.deployment, icon: Rocket },
         ])}
         {renderRouteItem({ route: "/v2/ios", label: v2Copy.ios, icon: Apple })}
         {renderRouteItem({ route: "/v2/android", label: v2Copy.android, icon: Smartphone })}
+      </>)}
+      {renderSection("content", v2Copy.contentSection, <>
         {renderGroup("topics", v2Copy.topics, Library, [
           { route: "/v2/topics/content", label: "V2", icon: Library },
           { route: "/v2/topics/content-v3", label: "V3", icon: Library },
-          { route: "/v2/topics/source-pdfs", label: (locale === "vi" ? vi : en).sourcePdfs.navigation, icon: FileText },
-          { route: "/v2/topics/source-sites", label: (locale === "vi" ? vi : en).sourceSites.navigation, icon: Globe2 },
-          { route: "/v2/topics/access", label: v2Copy.manageTopicAccess, icon: LockKeyhole },
         ])}
-        {renderGroup("firebase", v2Copy.firebase, Flame, [
-          { route: "/v2/environments/development", label: v2Copy.development, icon: Flame },
-          { route: "/v2/environments/production", label: v2Copy.production, icon: Flame },
-        ])}
+        {renderRouteItem({ route: "/v2/topics/source-pdfs", label: sourceCopy.sourcePdfs.navigation, icon: FileText })}
+        {renderRouteItem({ route: "/v2/topics/source-sites", label: sourceCopy.sourceSites.navigation, icon: Globe2 })}
+        {renderRouteItem({ route: "/v2/topics/access", label: v2Copy.manageTopicAccess, icon: LockKeyhole })}
+      </>)}
+      {renderSection("firebase", v2Copy.firebase, <>
+        {renderRouteItem({ route: "/v2/environments/development", label: v2Copy.development, icon: Flame })}
+        {renderRouteItem({ route: "/v2/environments/production", label: v2Copy.production, icon: Flame })}
+      </>)}
+      {renderSection("system", v2Copy.systemSection, <>
         {renderRouteItem({ route: "/v2/jobs", label: v2Copy.jobs, icon: BriefcaseBusiness })}
         {renderRouteItem({ route: "/v2/configs", label: v2Copy.configurations, icon: Settings })}
-      </div>
+      </>)}
     </nav>;
   }
 

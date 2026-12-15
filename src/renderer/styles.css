@@ -1573,8 +1573,9 @@ main {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ui-page-header .manager-breadcrumbs > :first-child {
+.ui-page-header .manager-breadcrumbs button {
   color: var(--accent-600);
+  cursor: pointer;
 }
 .ui-page-header .manager-breadcrumbs > :last-child {
   flex: 1 1 auto;
@@ -1593,7 +1594,7 @@ main {
   .ui-page-header .manager-breadcrumbs {
     color: #f8fafc;
   }
-  .ui-page-header .manager-breadcrumbs > :first-child {
+  .ui-page-header .manager-breadcrumbs button {
     color: var(--accent-300);
   }
   .ui-page-header .manager-breadcrumbs button:hover {
@@ -3380,12 +3381,18 @@ nav i {
   min-width: 0;
   flex: 1 1 auto;
 }
-.v2-sidebar {
-  padding-top: 16px;
-  padding-bottom: 12px;
+/* The menu's scroll area fills the whole sidebar column: its padding lives inside the scroller, so the
+   scrollbar sits on the right edge and items scroll to the column's top and bottom edges. */
+.v2-sidebar,
+.sidebar-collapsed .v2-sidebar {
+  padding: 0;
 }
 .v2-sidebar .sidebar-navigation {
+  padding: 16px 12px 12px;
   scrollbar-gutter: stable;
+}
+.sidebar-collapsed .v2-sidebar .sidebar-navigation {
+  padding-inline: 9px;
 }
 .v2-sidebar .sidebar-navigation-group {
   gap: 2px;
@@ -3395,8 +3402,54 @@ nav i {
   padding-top: 3px;
 }
 .v2-sidebar .sidebar-expandable-group {
-  margin-bottom: 3px;
-  padding-bottom: 3px;
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+/* Titled sections instead of divider lines (HayHay Tools sidebar style). */
+.v2-sidebar .sidebar-navigation-section + .sidebar-navigation-section {
+  margin-top: 14px;
+  padding-top: 0;
+}
+.v2-sidebar .sidebar-section-label {
+  padding: 0 11px 5px;
+  color: #64748b;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: calc(11px + var(--interface-font-size-increase));
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.sidebar-collapsed .v2-sidebar .sidebar-navigation-section + .sidebar-navigation-section {
+  margin-top: 4px;
+}
+/* Collapsed: every entry (page, group trigger) is the same 40px square, evenly spaced, with the label and
+   chevron removed from layout so long labels cannot stretch a tile. */
+.sidebar-collapsed .v2-sidebar .sidebar-navigation-group,
+.sidebar-collapsed .v2-sidebar .sidebar-platform-group {
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+}
+.sidebar-collapsed .v2-sidebar nav button {
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+  margin: 0;
+  padding: 0;
+  justify-content: center;
+}
+.sidebar-collapsed .v2-sidebar nav button > span,
+.sidebar-collapsed .v2-sidebar .sidebar-submenu-chevron {
+  display: none;
+}
+/* No movement on hover or selection (UI guide: restrained color/background changes only). */
+.v2-sidebar nav button:hover,
+.v2-sidebar nav button.active,
+.v2-sidebar nav button:hover i {
+  transform: none;
 }
 .v2-sidebar nav button {
   gap: 11px;
@@ -3412,11 +3465,12 @@ nav i {
 }
 .v2-sidebar .sidebar-footer {
   justify-content: flex-end;
-  margin-top: 6px;
-  padding: 8px 4px 0;
+  margin: 0 12px;
+  padding: 8px 4px 12px;
 }
 .sidebar-collapsed .v2-sidebar .sidebar-footer {
   justify-content: center;
+  margin-inline: 9px;
 }
 .status-dot {
   background: #34d399;

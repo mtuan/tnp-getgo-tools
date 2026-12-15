@@ -134,7 +134,7 @@
   "v2Dashboard": {
     "eyebrow": "GetGo Tools v2", "title": "Không gian nội dung và phát hành",
     "description": "Phát triển, duyệt, quản lý quyền truy cập và phát hành nội dung GetGo trong một nơi.",
-    "navigation": "Không gian GetGo Tools v2", "dashboard": "Bảng điều khiển", "web": "Web", "localWeb": "Cục bộ", "deployment": "Triển khai", "firebase": "Firebase", "development": "Dev", "topics": "Chủ đề", "access": "Quyền truy cập", "staging": "Staging", "production": "Prod", "ios": "iOS", "android": "Android", "environments": "Môi trường",
+    "navigation": "Không gian GetGo Tools v2", "dashboard": "Bảng điều khiển", "web": "Web", "localWeb": "Cục bộ", "deployment": "Triển khai", "firebase": "Firebase", "development": "Dev", "topics": "Chủ đề", "access": "Quyền truy cập", "staging": "Staging", "production": "Prod", "ios": "iOS", "android": "Android", "appsSection": "Ứng dụng", "contentSection": "Nội dung", "systemSection": "Hệ thống", "environments": "Môi trường",
     "jobs": "Công việc", "configurations": "Cấu hình", "pdfImport": "Nhập PDF", "imageImport": "Ảnh sang PDF",
     "switchToV1": "Chuyển sang v1", "switchToV2": "Chuyển sang v2",
     "interfaceSize": "Cỡ chữ", "interfaceSizeDefault": "Mặc định", "interfaceSizeLarge": "Lớn (+2 px)", "interfaceSizeLarger": "Lớn hơn (+4 px)",

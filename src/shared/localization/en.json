@@ -134,7 +134,7 @@
   "v2Dashboard": {
     "eyebrow": "GetGo Tools v2", "title": "Content and release workspace",
     "description": "Develop, review, control access, and release GetGo content from one workspace.",
-    "navigation": "GetGo Tools v2 workspace", "dashboard": "Dashboard", "web": "Web", "localWeb": "Local", "deployment": "Deployment", "firebase": "Firebase", "development": "Dev", "topics": "Topics", "access": "Access", "staging": "Staging", "production": "Prod", "ios": "iOS", "android": "Android", "environments": "Environments",
+    "navigation": "GetGo Tools v2 workspace", "dashboard": "Dashboard", "web": "Web", "localWeb": "Local", "deployment": "Deployment", "firebase": "Firebase", "development": "Dev", "topics": "Topics", "access": "Access", "staging": "Staging", "production": "Prod", "ios": "iOS", "android": "Android", "appsSection": "Apps", "contentSection": "Content", "systemSection": "System", "environments": "Environments",
     "jobs": "Jobs", "configurations": "Configurations", "pdfImport": "Import PDF", "imageImport": "Images to PDF",
     "switchToV1": "Switch to v1", "switchToV2": "Switch to v2",
     "interfaceSize": "Text size", "interfaceSizeDefault": "Default", "interfaceSizeLarge": "Large (+2 px)", "interfaceSizeLarger": "Larger (+4 px)",

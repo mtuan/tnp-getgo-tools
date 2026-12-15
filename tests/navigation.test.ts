@@ -454,7 +454,7 @@ test("v2 adopts the reference shell without replacing the v1 header path", () =>
   const filesystemManager = readFileSync(new URL("../src/features/topics/pages/FilesystemContentV2Manager.tsx", import.meta.url), "utf8");
   assert.match(app, /isV2Route \? "v2-app-shell"/);
   assert.match(app, /isV2Route \? "v2-app-header" : settings\.environment === "production" \? "production-header"/);
-  assert.match(styles, /\.v2-app-shell\s*\{[^}]*--topbar-height:\s*112px[^}]*grid-template-rows:\s*var\(--routebar-height\) var\(--topbar-height\) minmax\(0, 1fr\)/s);
+  assert.match(styles, /\.v2-app-shell\s*\{[^}]*--topbar-height:\s*68px[^}]*grid-template-rows:\s*var\(--routebar-height\) var\(--topbar-height\) minmax\(0, 1fr\)/s);
   assert.match(styles, /\.v2-app-shell \.v2-app-header\s*\{[^}]*grid-column:\s*1 \/ -1/s);
   assert.match(app, /<div className="v2-route-header-slot" ref=\{setRouteHeaderTarget\} \/>/);
   assert.match(styles, /\.topbar\.production-header\s*\{/);
@@ -472,7 +472,7 @@ test("v2 adopts the reference shell without replacing the v1 header path", () =>
   assert.match(app, /\{!isV2Route && <div className="sidebar-footer-info">/);
   assert.match(styles, /\.sidebar-navigation\s*\{[^}]*min-height:\s*0[^}]*overflow-x:\s*hidden[^}]*overflow-y:\s*auto[^}]*overscroll-behavior:\s*contain/s);
   assert.match(styles, /\.sidebar-footer\s*\{[^}]*flex:\s*0 0 auto/s);
-  assert.match(styles, /\.v2-sidebar \.sidebar-footer\s*\{[^}]*justify-content:\s*flex-end[^}]*margin-top:\s*6px[^}]*padding:\s*8px 4px 0/s);
+  assert.match(styles, /\.v2-sidebar \.sidebar-footer\s*\{[^}]*justify-content:\s*flex-end[^}]*margin:\s*0 12px[^}]*padding:\s*8px 4px 12px/s);
   assert.doesNotMatch(scalePreference, /style\.setProperty\("zoom"/);
   assert.match(scalePreference, /style\.removeProperty\("zoom"\)/);
   assert.match(scalePreference, /--interface-font-size-increase/);

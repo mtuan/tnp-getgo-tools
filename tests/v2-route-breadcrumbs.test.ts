@@ -21,14 +21,14 @@ test("V3 fallback breadcrumbs stop folder hierarchy before quiz details", () => 
 test("route ancestors follow the sidebar hierarchy", () => {
   const names = (route: string) => v2RouteAncestors(route, labels).map(item => item.label);
   assert.deepEqual(names("/v2"), []);
-  assert.deepEqual(names("/v2/topics/source-sites"), ["Topics"]);
+  assert.deepEqual(names("/v2/topics/source-sites"), []);
   assert.deepEqual(v2RouteAncestors("/v2/topics/source-sites/kangaroo-pakistan", labels), [
-    { label: "Topics", route: "/v2/topics" }, { label: "Source sites", route: "/v2/topics/source-sites" },
+    { label: "Source sites", route: "/v2/topics/source-sites" },
   ]);
-  assert.deepEqual(names("/v2/topics/source-pdfs"), ["Topics"]);
-  assert.deepEqual(names("/v2/topics/source-pdfs/ikmc/2014"), ["Topics", "Source PDFs", "ikmc"]);
+  assert.deepEqual(names("/v2/topics/source-pdfs"), []);
+  assert.deepEqual(names("/v2/topics/source-pdfs/ikmc/2014"), ["Source PDFs", "ikmc"]);
   assert.deepEqual(names("/v2/topics/content-v3/IKMC"), ["Topics"]);
-  assert.deepEqual(names("/v2/topics/access"), ["Topics"]);
+  assert.deepEqual(names("/v2/topics/access"), []);
   assert.deepEqual(names("/v2/local"), ["Web"]);
   assert.deepEqual(names("/v2/web/deployment"), ["Web"]);
   assert.deepEqual(names("/v2/environments/production"), ["Firebase"]);
@@ -39,6 +39,6 @@ test("route ancestors follow the sidebar hierarchy", () => {
 
 test("fallback trail ends with the current page", () => {
   assert.deepEqual(v2RouteBreadcrumbs("/v2/topics/source-sites/kangaroo-pakistan", "Source sites", labels).map(item => item.label),
-    ["Topics", "Source sites", "kangaroo-pakistan"]);
+    ["Source sites", "kangaroo-pakistan"]);
   assert.deepEqual(v2RouteBreadcrumbs("/v2/local", "Local", labels).map(item => item.label), ["Web", "Local"]);
 });
