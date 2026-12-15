@@ -19,6 +19,7 @@ const copies = {
     quizCount: "{count} quizzes",
     noQuizzes: "No quizzes",
     provider: "AI provider",
+    parallel: "Quizzes at once",
     auto: "Auto",
     submit: "Start job",
     cancel: "Cancel",
@@ -39,6 +40,7 @@ const copies = {
     quizCount: "{count} bài",
     noQuizzes: "Không có bài",
     provider: "Nhà cung cấp AI",
+    parallel: "Số bài chạy cùng lúc",
     auto: "Tự động",
     submit: "Bắt đầu",
     cancel: "Hủy",
@@ -69,6 +71,7 @@ export function V3ConvertDynamic({ locale, snapshot, currentPath, folderTitle, r
     : [], [open, snapshot, currentPath]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [provider, setProvider] = useState<AiCliProviderPreference>("auto");
+  const [quizConcurrency, setQuizConcurrency] = useState("2");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Select every item with quizzes each time the dialog opens, not when the snapshot refreshes while open.
@@ -95,7 +98,7 @@ export function V3ConvertDynamic({ locale, snapshot, currentPath, folderTitle, r
     setBusy(true);
     setError(null);
     try {
-      const job = await window.getgo.startDynamicConversionJob({ title: folderTitle, route, provider, quizzes: targets });
+      const job = await window.getgo.startDynamicConversionJob({ title: folderTitle, route, provider, quizConcurrency: Number(quizConcurrency), quizzes: targets });
       setOpen(false);
       toast.show({
         title: copy.queued,
@@ -148,6 +151,12 @@ export function V3ConvertDynamic({ locale, snapshot, currentPath, folderTitle, r
           <strong>{copy.provider}</strong>
           <ui.SegmentedControl value={provider} options={providerOptions} ariaLabel={copy.provider}
             onValueChange={value => { if (isAiCliProviderPreference(value)) setProvider(value); }} />
+        </section>
+        <section>
+          <strong>{copy.parallel}</strong>
+          <ui.SegmentedControl value={quizConcurrency} ariaLabel={copy.parallel}
+            options={["1", "2", "3", "4"].map(value => ({ value, label: value }))}
+            onValueChange={setQuizConcurrency} />
         </section>
       </div>
     </ui.DialogFrame>}

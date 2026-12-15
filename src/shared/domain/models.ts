@@ -1332,6 +1332,8 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
     title: string;
     route: string;
     provider: "auto" | "codex" | "claude-code";
+    /** Quizzes converted at the same time, 1 to 4. */
+    quizConcurrency?: number;
     quizzes: Array<{ topicId: string; quizId: string; title: string }>;
   }): Promise<AiMigrationJob>;
   getAiMigrationJobs(): Promise<AiMigrationJobsSnapshot>;

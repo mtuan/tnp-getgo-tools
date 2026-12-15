@@ -34,6 +34,8 @@ export interface DynamicConversionRequest {
   questions?: string[]
   /** Questions an earlier run of this job already handled (converted, kept or skipped); a retry never touches them. */
   skip?: string[]
+  /** Quizzes converted at the same time, 1 to 4. Each quiz writes only its own folder, so they never share files. */
+  quizConcurrency?: number
 }
 
 export interface DynamicConversionCounts {
@@ -47,6 +49,9 @@ const notePrefix = "Convert to dynamic:"
 const maxAttempts = 3
 /** Questions of one quiz converted at the same time. */
 const questionConcurrency = 2
+/** Quizzes converted at the same time when a request does not say. */
+export const defaultQuizConcurrency = 2
+const maxQuizConcurrency = 4
 
 const generateCommand = dynamicConversationCommands.find(command => command.name === "/generate")!
 
@@ -80,7 +85,9 @@ export function parseDynamicConversionRequest(value: unknown): DynamicConversion
   const questions = questionKeys(input.questions)
   const skip = questionKeys(input.skip)
   return { title: input.title.trim(), route: input.route, provider: input.provider, quizzes: [...unique.values()],
-    ...(questions?.length ? { questions } : {}), ...(skip?.length ? { skip } : {}) }
+    ...(questions?.length ? { questions } : {}), ...(skip?.length ? { skip } : {}),
+    ...(typeof input.quizConcurrency === "number" && Number.isFinite(input.quizConcurrency)
+      ? { quizConcurrency: Math.max(1, Math.min(maxQuizConcurrency, Math.trunc(input.quizConcurrency))) } : {}) }
 }
 
 export function dynamicConversionTaskId(target: Pick<DynamicConversionTarget, "topicId" | "quizId">) {
@@ -89,7 +96,8 @@ export function dynamicConversionTaskId(target: Pick<DynamicConversionTarget, "t
 
 export function dynamicConversionContext(request: DynamicConversionRequest): Record<string, unknown> {
   return {
-    convertDynamic: { title: request.title, route: request.route, provider: request.provider, ...(request.questions ? { questions: request.questions } : {}), ...(request.skip ? { skip: request.skip } : {}) },
+    convertDynamic: { title: request.title, route: request.route, provider: request.provider, ...(request.questions ? { questions: request.questions } : {}), ...(request.skip ? { skip: request.skip } : {}),
+      ...(request.quizConcurrency ? { quizConcurrency: request.quizConcurrency } : {}) },
     convertTargets: request.quizzes,
     convertCounts: { converted: 0, alreadyDynamic: 0, notPossible: 0, failed: 0, notReviewed: 0 } satisfies DynamicConversionCounts,
     convertDone: [],
@@ -124,6 +132,7 @@ export function dynamicConversionRetryRequest(job: AiMigrationJob): DynamicConve
   const skip = [...new Set([...(request.skip ?? []), ...done])].filter(key => !redo.includes(key))
   const quizzes = request.quizzes.filter(quiz => !finished(quiz) || redo.some(key => key.startsWith(prefix(quiz))))
   return { title: request.title, route: request.route, provider: request.provider, quizzes: quizzes.length ? quizzes : request.quizzes,
+    ...(request.quizConcurrency ? { quizConcurrency: request.quizConcurrency } : {}),
     ...(redo.length ? { questions: redo } : {}), ...(skip.length ? { skip } : {}) }
 }
 
@@ -408,14 +417,25 @@ export async function runDynamicConversion(
     if (questions) task.total = selectable(target, questions).length
   }
   await persistSerially()
-  for (const target of request.quizzes) {
-    await waitWhilePaused(runtime)
-    if (runtime.cancelled) return
+  // Several quizzes run at once, each with its own question workers. A quiz only writes inside its own folder (under
+  // its quiz write lock), so parallel quizzes never touch the same file.
+  const activeQuestions = new Map<string, { title: string; ids: Set<string> }>()
+  const showActive = () => {
+    job.currentQuestion = [...activeQuestions.values()]
+      .map(({ title, ids }) => ids.size ? `${title} · ${[...ids].join(", ")}` : title).join(" | ") || undefined
+  }
+  let jobStopped = false
+  const quizQueue = request.quizzes.filter(target =>
+    tasks.find(item => item.id === dynamicConversionTaskId(target))?.status === "pending")
+  const convertQuiz = async (target: DynamicConversionTarget) => {
     const task = tasks.find(item => item.id === dynamicConversionTaskId(target))
-    if (!task || task.status !== "pending") continue
+    if (!task || task.status !== "pending") return
     startJobTask(task)
-    job.currentQuestion = target.title
-    await persist()
+    const active = new Set<string>()
+    activeQuestions.set(dynamicConversionTaskId(target), { title: target.title, ids: active })
+    showActive()
+    await persistSerially()
+    try {
     let questions: ContentV2Question[]
     try {
       questions = await withGroupedContentV3(root, () => quizQuestions(root, target))
@@ -423,8 +443,8 @@ export async function runDynamicConversion(
       const message = cause instanceof Error ? cause.message : String(cause)
       job.errors.push({ questionNo: target.title, message })
       finishJobTask(task, "failed", [message])
-      await persist()
-      continue
+      await persistSerially()
+      return
     }
     const selected = selectable(target, questions)
     const unreviewed = limited(target) ? 0 : questions.filter(question => isCompetitionStatic(question) && !isReviewedStatic(question)).length
@@ -434,16 +454,15 @@ export async function runDynamicConversion(
     const details = task.details.filter(detail => !/^\d+ converted · /.test(detail))
     const tally = { converted: 0, alreadyDynamic: 0, notPossible: 0, failed: 0 }
     const pending = selected.filter(question => !done.has(keyOf(question.id)))
-    const active = new Set<string>()
     let next = 0
     let stopped = false
     const worker = async (workerIndex: number) => {
-      while (!stopped && next < pending.length) {
+      while (!stopped && !jobStopped && next < pending.length) {
         await waitWhilePaused(runtime)
         if (runtime.cancelled) { stopped = true; return }
         const question = pending[next++]
         active.add(question.id)
-        job.currentQuestion = `${target.title} · ${[...active].join(", ")}`
+        showActive()
         await persistSerially()
         const outcome = await convertQuestion(root, target, question.id, runtime, validatePreview, workerIndex)
           .catch(cause => {
@@ -452,6 +471,7 @@ export async function runDynamicConversion(
             return { status: "failed" as const, message: cause instanceof Error ? cause.message : String(cause) }
           })
         active.delete(question.id)
+        showActive()
         if (outcome.status === "cancelled") { stopped = true; return }
         if (outcome.status === "converted") {
           counts.converted += 1; tally.converted += 1
@@ -484,7 +504,7 @@ export async function runDynamicConversion(
     await persistQueue
     const rejected = results.find((result): result is PromiseRejectedResult => result.status === "rejected")
     if (rejected) throw rejected.reason
-    if (stopped || runtime.cancelled) return
+    if (stopped || jobStopped || runtime.cancelled) return
     counts.notReviewed += unreviewed
     const failed = details.some(detail => / failed: /.test(detail))
     task.resultRoute = await answerVerificationQuizRoute(root, target).catch(() => undefined)
@@ -494,6 +514,24 @@ export async function runDynamicConversion(
         : unreviewed ? `No reviewed static questions (${unreviewed} not reviewed).` : "No questions to convert.",
       ...details,
     ])
-    await persist()
+    await persistSerially()
+    } finally {
+      activeQuestions.delete(dynamicConversionTaskId(target))
+      showActive()
+    }
   }
+  const quizWorker = async () => {
+    while (!jobStopped && quizQueue.length) {
+      await waitWhilePaused(runtime)
+      if (runtime.cancelled) { jobStopped = true; return }
+      await convertQuiz(quizQueue.shift()!)
+    }
+  }
+  const concurrency = Math.min(request.quizConcurrency ?? defaultQuizConcurrency, Math.max(1, quizQueue.length))
+  // An unavailable AI service in one quiz stops the others from starting new questions; the job then pauses as before.
+  const results = await Promise.allSettled(Array.from({ length: concurrency },
+    () => quizWorker().catch(cause => { jobStopped = true; throw cause })))
+  await persistQueue
+  const rejected = results.find((result): result is PromiseRejectedResult => result.status === "rejected")
+  if (rejected) throw rejected.reason
 }
