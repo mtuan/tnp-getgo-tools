@@ -5,20 +5,25 @@ import { DialogFrame } from "../../../shared/ui/DialogFrame"
 import { Button } from "../../../shared/ui/Button"
 import { Form, validateSchema, type FormErrors, type FormSchema, type FormValues } from "../../../shared/ui/Form"
 
-export function AuthDialog({ onClose, onSignedIn }: { onClose(): void; onSignedIn(state: AuthState): void }) {
+export type AuthDialogTarget = { environment: "development" | "staging" | "production"; projectId: string | null }
+
+/** Signs in to the environment Tools is set to, or to `target` when a page works on a named environment (Dev, Prod). */
+export function AuthDialog({ onClose, onSignedIn, target: fixedTarget }: { onClose(): void; onSignedIn(state: AuthState): void; target?: AuthDialogTarget }) {
   const [values, setValues] = useState<FormValues>({ email: "", password: "" })
   const [fieldErrors, setFieldErrors] = useState<FormErrors>({})
   const [busyAction, setBusyAction] = useState<"email" | "google" | "facebook" | "apple" | null>(null)
   const busy = busyAction !== null
   const [error, setError] = useState<string | null>(null)
-  const [target, setTarget] = useState<{ environment: "development" | "staging" | "production"; projectId: string | null } | null>(null)
+  const [target, setTarget] = useState<AuthDialogTarget | null>(fixedTarget ?? null)
   useEffect(() => {
+    if (fixedTarget) return
     let active = true
     void Promise.all([window.getgo.getSettings(), window.getgo.checkEnvironmentReadiness()])
       .then(([settings, readiness]) => { if (active) setTarget({ environment: settings.environment, projectId: readiness.projectId }) })
       .catch((cause) => { if (active) setError(cause instanceof Error ? cause.message : String(cause)) })
     return () => { active = false }
-  }, [])
+  }, [fixedTarget])
+  const environment = fixedTarget?.environment
   const environmentLabel = target?.environment === "production" ? "Production" : target?.environment === "staging" ? "Staging" : target ? "Development" : "Loading"
   const fields = useMemo<FormSchema[]>(() => [
     { type: "email", name: "email", label: "Email", required: true, autoComplete: "username", rules: { pattern: { value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/, message: "Enter a valid email address." } } },
@@ -29,12 +34,12 @@ export function AuthDialog({ onClose, onSignedIn }: { onClose(): void; onSignedI
     event.preventDefault(); setError(null)
     const nextErrors = validateSchema(fields, values); setFieldErrors(nextErrors); if (Object.keys(nextErrors).length) return
     setBusyAction("email")
-    try { onSignedIn(await window.getgo.signIn(String(values.email).trim(), String(values.password))) }
+    try { onSignedIn(await window.getgo.signIn(String(values.email).trim(), String(values.password), environment)) }
     catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); setBusyAction(null) }
   }
   async function signInWithProvider(provider: "google" | "facebook" | "apple") {
     setBusyAction(provider); setError(null)
-    try { onSignedIn(await window.getgo.signInWithProvider(provider)) }
+    try { onSignedIn(await window.getgo.signInWithProvider(provider, environment)) }
     catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); setBusyAction(null) }
   }
   return <DialogFrame presentation="modal" className="auth-dialog" hideFooter title={`Sign in · ${environmentLabel} Firebase`} busy={busy} error={error} onClose={onClose} onSubmit={submit}>

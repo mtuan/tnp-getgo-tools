@@ -1,0 +1,101 @@
+import { fetchWithRetry } from "./firebase-auth-http.js";
+import type { FirebaseAuthService, GetGoEnvironment, Session } from "./firebase-auth.js";
+
+export interface StorageObjectOptions {
+  cacheControl?: string;
+  /** "gzip" when `data` is already gzip-compressed; browsers then decompress it transparently. */
+  contentEncoding?: "gzip";
+  metadata?: Record<string, string>;
+}
+
+/**
+ * Firestore and Storage requests for one named environment, with that environment's own signed-in session.
+ * The Dev and Prod pages use it so a page reads and writes only its own project, whichever environment Tools
+ * is switched to.
+ */
+export class FirebaseEnvironmentClient {
+  constructor(private readonly auth: FirebaseAuthService, readonly environment: GetGoEnvironment) {}
+
+  async target() {
+    const { firebase } = await this.auth.config(this.environment);
+    return { projectId: firebase.projectId, bucket: firebase.storageBucket };
+  }
+
+  async signedInUser() {
+    return (await this.auth.activeSession(false, this.environment))?.user ?? null;
+  }
+
+  private async session(forceRefresh = false): Promise<Session> {
+    const session = await this.auth.activeSession(forceRefresh, this.environment);
+    if (!session) throw new Error(`Sign in to ${this.environment} before changing its Firebase data.`);
+    return session;
+  }
+
+  /** Sends a request with this environment's ID token, refreshing it once when Firebase refuses a stale one. */
+  private async send(url: string | URL, init: RequestInit, label: string, timeoutMs: number) {
+    const request = (session: Session) => fetchWithRetry(url, {
+      ...init,
+      headers: { authorization: `Bearer ${session.idToken}`, ...init.headers },
+    }, label, timeoutMs);
+    let response = await request(await this.session());
+    if (response.status === 401 || response.status === 403) {
+      await response.body?.cancel().catch(() => undefined);
+      response = await request(await this.session(true));
+    }
+    return response;
+  }
+
+  async firestore(relativePath: string, init: RequestInit = {}): Promise<Response> {
+    const { projectId } = await this.target();
+    return this.send(
+      `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/(default)/documents${relativePath}`,
+      { ...init, headers: { "content-type": "application/json", ...init.headers } },
+      `Firestore request ${relativePath}`,
+      30_000,
+    );
+  }
+
+  /** Uploads one object with its content type, cache policy and custom metadata in a single multipart request. */
+  async upload(objectPath: string, data: Uint8Array, contentType: string, options: StorageObjectOptions = {}) {
+    const { bucket, projectId } = await this.target();
+    const boundary = `getgo-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+    const metadata = JSON.stringify({
+      name: objectPath,
+      contentType,
+      ...(options.cacheControl ? { cacheControl: options.cacheControl } : {}),
+      ...(options.contentEncoding ? { contentEncoding: options.contentEncoding } : {}),
+      ...(options.metadata ? { metadata: options.metadata } : {}),
+    });
+    const body = Buffer.concat([
+      Buffer.from(`--${boundary}\r\nContent-Type: application/json; charset=utf-8\r\n\r\n${metadata}\r\n--${boundary}\r\nContent-Type: ${contentType}\r\n\r\n`),
+      Buffer.from(data),
+      Buffer.from(`\r\n--${boundary}--`),
+    ]);
+    const url = new URL(`https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(bucket)}/o`);
+    url.searchParams.set("name", objectPath);
+    const response = await this.send(url, {
+      method: "POST",
+      headers: { "content-type": `multipart/related; boundary=${boundary}`, "x-goog-upload-protocol": "multipart" },
+      body,
+    }, `Storage upload ${objectPath}`, 120_000);
+    if (!response.ok) {
+      const payload = await response.json().catch(() => ({})) as { error?: { message?: string } };
+      throw new Error(`Firebase Storage upload failed for “${objectPath}” in ${projectId} (HTTP ${response.status}): ${payload.error?.message ?? response.statusText}`);
+    }
+  }
+
+  /** Whether an object exists. Content-addressed files never change, so existence is enough to skip an upload. */
+  async exists(objectPath: string): Promise<boolean> {
+    const { bucket } = await this.target();
+    const response = await this.send(
+      `https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(bucket)}/o/${encodeURIComponent(objectPath)}`,
+      { method: "GET" },
+      `Storage lookup ${objectPath}`,
+      30_000,
+    );
+    await response.body?.cancel().catch(() => undefined);
+    if (response.status === 404) return false;
+    if (!response.ok) throw new Error(`Firebase Storage lookup failed for “${objectPath}” (HTTP ${response.status}).`);
+    return true;
+  }
+}

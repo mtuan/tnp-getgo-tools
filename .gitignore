@@ -20,3 +20,6 @@ configs/deploys/*/storage.rules
 configs/deploys/*/functions/
 configs/deploys/*/functions-*/
 tnp-getgo-7a1f66e6430c.json
+
+# Content V3 build output (what deploys upload), per environment.
+build/

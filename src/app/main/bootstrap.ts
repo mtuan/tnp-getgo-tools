@@ -38,6 +38,8 @@ import { registerBillingOrdersIpc } from "../../features/payment-orders/main/bil
 import { registerMemberManagementIpc } from "../../features/members/main/member-management-ipc.js";
 import { registerContentSafetyIpc } from "../../features/content-safety/main/content-safety-ipc.js";
 import { registerAvatarSetIpc } from "../../features/avatar-sets/main/avatar-set-ipc.js";
+import { ContentV3DeployService } from "../../features/content-v3-deploy/main/v3-deploy-service.js";
+import { registerContentV3DeployIpc } from "../../features/content-v3-deploy/main/v3-deploy-ipc.js";
 import { registerScreenshotProjectIpc } from "../../features/screenshot-manager/main/screenshot-project-ipc.js";
 import { registerDesignProjectIpc } from "../../features/design-projects/main/design-project-ipc.js";
 import { registerAmcImportIpc } from "../../features/amc-import/main/amc-import-ipc.js";
@@ -608,6 +610,7 @@ app.whenReady().then(async () => {
   registerMemberManagementIpc(ipcMain, firebaseAuth);
   registerContentSafetyIpc(ipcMain, repositoryRoot);
   registerAvatarSetIpc(ipcMain, { mainWindow: mainWindow!, appPath: app.getAppPath(), firebase: firebaseAuth });
+  registerContentV3DeployIpc(ipcMain, new ContentV3DeployService({ auth: firebaseAuth, jobs: publishJobs, repositoryRoot, toolsRoot: app.getAppPath(), userDataPath: app.getPath("userData") }));
   registerScreenshotProjectIpc(ipcMain, app.getAppPath());
   registerDesignProjectIpc(ipcMain, app.getAppPath(), { apiKey: process.env.GETGO_AI_OPENAI_API_KEY ?? process.env.OPENAI_API_KEY, model: process.env.GETGO_AI_OPENAI_MODEL, imageModel: process.env.GETGO_AI_OPENAI_IMAGE_MODEL });
   setContentSafetyWarningHandler((warning) => mainWindow?.webContents.send("content-safety:warning", warning));

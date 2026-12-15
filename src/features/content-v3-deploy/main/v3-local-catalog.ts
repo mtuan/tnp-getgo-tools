@@ -1,0 +1,172 @@
+import { createHash } from "node:crypto";
+import { promises as fs } from "node:fs";
+import path from "node:path";
+import { contentV3FolderManifestSchema } from "../../topics/domain/content-v3-folder-manifest.js";
+import { assetContentType, assetReferences, compareQuestionFiles, hashedAssetName, playerQuestion, type QuizPlayerContent } from "../domain/player-payload.js";
+import { contentV3InlineAssetBytes, contentV3Paths } from "../domain/content-v3-deploy.js";
+
+type JsonRecord = Record<string, unknown>;
+
+export interface LocalFolder {
+  id: string;
+  parentId: string | null;
+  path: string;
+  title: string;
+  /** The Firestore document fields, without deployHash. */
+  document: JsonRecord;
+  deployHash: string;
+}
+
+/** An asset the quiz uses. `objectPath` is set for files uploaded separately, unset for images embedded in the JSON. */
+export interface LocalQuizAsset { name: string; file: string; sha256: string; extension: string; bytes: number; objectPath?: string }
+
+export interface LocalQuiz {
+  id: string;
+  folderId: string | null;
+  path: string;
+  directory: string;
+  title: string;
+  questionCount: number;
+  contentBytes: number;
+  contentHash: string;
+  missingAssets: string[];
+  document: JsonRecord;
+  deployHash: string;
+}
+
+export interface LocalCatalog { folders: LocalFolder[]; quizzes: LocalQuiz[]; problems: string[] }
+
+export interface BuiltQuiz { content: Buffer; contentHash: string; assets: LocalQuizAsset[]; questionCount: number; missingAssets: string[] }
+
+/** Folders that hold a quiz's or topic's own files, never child folders. */
+const ownFiles = new Set(["assets", "questions", "resources", "source-extract", "source-bundles", "icons", "node_modules"]);
+const hash = (value: string | Buffer, length = 24) => createHash("sha256").update(value).digest("hex").slice(0, length);
+const exists = (file: string) => fs.access(file).then(() => true, () => false);
+const readJson = async (file: string) => JSON.parse(await fs.readFile(file, "utf8")) as JsonRecord;
+const slug = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "folder";
+
+export function localizedTitle(fields: JsonRecord, fallback: string): string {
+  const title = fields.title;
+  if (typeof title === "string" && title.trim()) return title.trim();
+  if (title && typeof title === "object") {
+    const value = (title as JsonRecord).en ?? (title as JsonRecord).vi;
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return fallback;
+}
+
+type Node = { type: "topic" | "quiz"; fields: JsonRecord; configuration: JsonRecord } | null;
+
+async function folderNode(directory: string): Promise<Node> {
+  const manifest = path.join(directory, "manifest.json");
+  if (await exists(manifest)) {
+    const parsed = contentV3FolderManifestSchema.parse(await readJson(manifest));
+    return { type: parsed.type, fields: parsed.fields, configuration: parsed.configuration };
+  }
+  if (await exists(path.join(directory, "topic.json"))) return { type: "topic", fields: await readJson(path.join(directory, "topic.json")), configuration: {} };
+  if (await exists(path.join(directory, "quiz.json"))) return { type: "quiz", fields: await readJson(path.join(directory, "quiz.json")), configuration: {} };
+  return null;
+}
+
+/**
+ * Reads the folder tree under content-v3. A folder with a topic manifest keeps its manifest ID and metadata; a plain
+ * folder (such as a contest family without a manifest yet) becomes a folder named after its path. `quizzes/`
+ * containers are transparent. Quiz content is not read here; see `QuizContentCache`.
+ */
+export async function scanContentV3Tree(root: string, quizContent: (directory: string, quizId: string) => Promise<BuiltQuizSummary>): Promise<LocalCatalog> {
+  const catalog: LocalCatalog = { folders: [], quizzes: [], problems: [] };
+  const folderIds = new Set<string>();
+  const quizIds = new Map<string, string>();
+  async function walk(directory: string, parentId: string | null): Promise<void> {
+    const relative = path.relative(root, directory).split(path.sep).join("/");
+    const name = path.basename(directory);
+    let node: Node = null;
+    try { node = relative ? await folderNode(directory) : null; }
+    catch (cause) { catalog.problems.push(`${relative}: ${cause instanceof Error ? cause.message : String(cause)}`); return; }
+    let childParent = parentId;
+    if (node?.type === "quiz") {
+      const id = String(node.fields.id ?? "");
+      if (!/^[a-z0-9][a-z0-9_-]*$/.test(id)) { catalog.problems.push(`${relative}: the quiz has no valid ID.`); return; }
+      if (quizIds.has(id)) { catalog.problems.push(`${relative}: quiz ID “${id}” is also used by ${quizIds.get(id)}.`); return; }
+      quizIds.set(id, relative);
+      const summary = await quizContent(directory, id);
+      const document: JsonRecord = {
+        id, folderId: parentId, path: relative, access: "public",
+        fields: node.fields, configuration: node.configuration,
+        questionCount: summary.questionCount, contentHash: summary.contentHash, contentBytes: summary.contentBytes,
+        contentPath: contentV3Paths.quizContent(id, summary.contentHash),
+      };
+      catalog.quizzes.push({
+        id, folderId: parentId, path: relative, directory, title: localizedTitle(node.fields, name),
+        questionCount: summary.questionCount, contentBytes: summary.contentBytes, contentHash: summary.contentHash,
+        missingAssets: summary.missingAssets, document, deployHash: hash(JSON.stringify(document)),
+      });
+      return;
+    }
+    if (relative && name !== "quizzes") {
+      const id = node ? String(node.fields.id ?? "") : slug(relative);
+      if (!/^[a-z0-9][a-z0-9_-]*$/.test(id) || folderIds.has(id)) {
+        catalog.problems.push(`${relative}: folder ID “${id}” is missing or used twice.`);
+        return;
+      }
+      folderIds.add(id);
+      const document: JsonRecord = {
+        id, parentId, path: relative, access: "public",
+        fields: node?.fields ?? { title: name }, configuration: node?.configuration ?? {},
+      };
+      catalog.folders.push({ id, parentId, path: relative, title: localizedTitle(node?.fields ?? {}, name), document, deployHash: hash(JSON.stringify(document)) });
+      childParent = id;
+    }
+    const entries = await fs.readdir(directory, { withFileTypes: true }).catch(() => []);
+    const children = entries.filter((entry) => entry.isDirectory() && !entry.name.startsWith(".") && !ownFiles.has(entry.name))
+      .map((entry) => entry.name).sort((left, right) => left.localeCompare(right, "en", { numeric: true }));
+    for (const child of children) await walk(path.join(directory, child), childParent);
+  }
+  await walk(root, null);
+  return catalog;
+}
+
+export type BuiltQuizSummary = Pick<BuiltQuiz, "contentHash" | "questionCount" | "missingAssets"> & { contentBytes: number };
+
+/** Builds the player JSON of a quiz and finds its asset files. Reads every question file of the quiz. */
+export async function buildQuizContent(directory: string, quizId: string): Promise<BuiltQuiz> {
+  const questionDirectory = path.join(directory, "questions");
+  const files = (await fs.readdir(questionDirectory).catch(() => [])).filter((file) => file.endsWith(".json"));
+  const loaded = await Promise.all(files.map(async (file) => {
+    const question = await readJson(path.join(questionDirectory, file));
+    return { file, order: Number(question.order ?? 0), question: playerQuestion(question) };
+  }));
+  loaded.sort(compareQuestionFiles);
+  const questions = loaded.map((item) => item.question);
+  const assets: LocalQuizAsset[] = [];
+  const missingAssets: string[] = [];
+  const inlined = new Map<string, string>();
+  const assetDirectories = [path.join(directory, "assets"), path.join(path.dirname(directory), "assets"), path.join(path.dirname(path.dirname(directory)), "assets")];
+  for (const name of assetReferences(questions)) {
+    const file = await firstExisting(assetDirectories.map((folder) => path.join(folder, name)));
+    if (!file) { missingAssets.push(name); continue; }
+    const data = await fs.readFile(file);
+    const sha256 = hash(data, 32);
+    const inline = data.byteLength <= contentV3InlineAssetBytes;
+    assets.push({
+      name, file, sha256, extension: path.extname(name).toLowerCase(), bytes: data.byteLength,
+      ...(inline ? {} : { objectPath: contentV3Paths.asset(quizId, hashedAssetName(name, sha256)) }),
+    });
+    if (inline) inlined.set(name, `data:${assetContentType(path.extname(name))};base64,${data.toString("base64")}`);
+  }
+  const payload: QuizPlayerContent = {
+    schemaVersion: 1,
+    quizId,
+    questions,
+    assets: Object.fromEntries(assets.map((asset) => [asset.name, asset.objectPath
+      ? { path: asset.objectPath, contentType: assetContentType(asset.extension), bytes: asset.bytes }
+      : { dataUri: inlined.get(asset.name)!, contentType: assetContentType(asset.extension), bytes: asset.bytes }])),
+  };
+  const content = Buffer.from(JSON.stringify(payload));
+  return { content, contentHash: hash(content, 20), assets, questionCount: questions.length, missingAssets };
+}
+
+async function firstExisting(files: string[]) {
+  for (const file of files) if (await exists(file)) return file;
+  return null;
+}

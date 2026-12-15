@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import type { AuthState } from "../../../shared/domain/models"
-import { AuthDialog } from "./AuthDialog"
+import { AuthDialog, type AuthDialogTarget } from "./AuthDialog"
 import { useToast } from "../../../shared/ui/Toast"
 
 interface AuthApi {
@@ -10,6 +10,8 @@ interface AuthApi {
   refresh(): Promise<void>
   signOut(): Promise<void>
   requireAuth(action: () => void | Promise<void>): void
+  /** Like requireAuth, for a page that works on a named environment (Dev, Prod) instead of the one Tools is set to. */
+  requireEnvironmentAuth(target: AuthDialogTarget, action: () => void | Promise<void>): void
 }
 
 const AuthContext = createContext<AuthApi | null>(null)
@@ -20,6 +22,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true)
   const [loginOpen, setLoginOpen] = useState(false)
   const pendingAction = useRef<(() => void | Promise<void>) | null>(null)
+  const [environmentLogin, setEnvironmentLogin] = useState<{ target: AuthDialogTarget; action: () => void | Promise<void> } | null>(null)
   const stateRef = useRef(state)
   const loadingRef = useRef(loading)
   stateRef.current = state
@@ -37,6 +40,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     pendingAction.current = action
     if (!loadingRef.current) setLoginOpen(true)
   }, [])
+  const requireEnvironmentAuth = useCallback((target: AuthDialogTarget, action: () => void | Promise<void>) => {
+    void window.getgo.getAuthState(target.environment).then((current) => {
+      if (current.user) void action()
+      else setEnvironmentLogin({ target, action })
+    }, () => setEnvironmentLogin({ target, action }))
+  }, [])
   useEffect(() => {
     if (loading) return
     if (state.user) {
@@ -52,13 +61,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setState(await window.getgo.signOut())
     toast.show({ title: "Signed out", description: "The Firebase session was removed from this device.", variant: "info" })
   }, [toast])
-  const value = useMemo(() => ({ state, loading, requestLogin, refresh, signOut, requireAuth }), [state, loading, requestLogin, refresh, signOut, requireAuth])
+  const value = useMemo(() => ({ state, loading, requestLogin, refresh, signOut, requireAuth, requireEnvironmentAuth }), [state, loading, requestLogin, refresh, signOut, requireAuth, requireEnvironmentAuth])
 
   return <AuthContext.Provider value={value}>{children}{loginOpen && <AuthDialog onClose={() => { pendingAction.current = null; setLoginOpen(false) }} onSignedIn={next => {
     setState(next); setLoginOpen(false)
     toast.show({ title: "Signed in", description: `Connected as ${next.user?.email}.` })
     const action = pendingAction.current; pendingAction.current = null
     if (action) void action()
+  }} />}{environmentLogin && <AuthDialog target={environmentLogin.target} onClose={() => setEnvironmentLogin(null)} onSignedIn={next => {
+    const { action } = environmentLogin
+    setEnvironmentLogin(null)
+    toast.show({ title: "Signed in", description: `Connected as ${next.user?.email}.` })
+    void action()
+    // Signing in to the environment Tools is set to also signs in the rest of Tools.
+    void refresh()
   }} />}</AuthContext.Provider>
 }
 

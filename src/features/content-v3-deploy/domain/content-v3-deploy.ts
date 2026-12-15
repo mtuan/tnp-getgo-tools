@@ -1,0 +1,89 @@
+import type { BackgroundJob, WebDeploymentTarget } from "../../../shared/domain/models.js";
+
+/** The environments the Dev and Prod pages deploy Content V3 to. */
+export type ContentV3DeployTarget = Extract<WebDeploymentTarget, "development" | "production">;
+
+/**
+ * Where one item stands on a target, comparing the local repository with the last known Firebase state:
+ * - in-sync: Firebase has exactly the local version.
+ * - changed: Firebase has an older version (the local item changed since it was deployed).
+ * - new: the item exists only locally.
+ * - remote-only: the item exists only in Firebase (it was deleted, moved or renamed locally).
+ */
+export type ContentV3ItemStatus = "in-sync" | "changed" | "new" | "remote-only";
+
+export interface ContentV3FolderRow {
+  kind: "folder";
+  id: string;
+  parentId: string | null;
+  /** Path below content-v3, e.g. "IKMC/ikmc-main-cadet". Empty for a folder that exists only in Firebase. */
+  path: string;
+  title: string;
+  status: ContentV3ItemStatus;
+  /** Firebase changed after the last deploy or verify from this computer (someone deployed from elsewhere). */
+  drift: boolean;
+}
+
+export interface ContentV3QuizRow {
+  kind: "quiz";
+  id: string;
+  folderId: string | null;
+  path: string;
+  title: string;
+  questionCount: number;
+  /** Size of the player JSON that deploy uploads, in bytes. */
+  contentBytes: number;
+  /** Asset references the quiz uses that have no file in its assets folder. */
+  missingAssets: string[];
+  status: ContentV3ItemStatus;
+  drift: boolean;
+}
+
+export interface ContentV3DeployState {
+  target: ContentV3DeployTarget;
+  projectId: string;
+  /** The account signed in to this target, or null when this target has no session yet. */
+  signedInAs: string | null;
+  folders: ContentV3FolderRow[];
+  quizzes: ContentV3QuizRow[];
+  /** When Firebase was last read for this target from this computer; null when it never was. */
+  verifiedAt: string | null;
+  /** Why the last Firebase read failed, if it did. Status then comes from the local record. */
+  verifyError: string | null;
+  /** Local folders or quizzes that cannot be deployed (invalid or duplicate IDs, unreadable manifests). */
+  problems: string[];
+  scannedAt: string;
+}
+
+/** What one deploy covers: everything that differs, one folder (with what is under it), or listed items. */
+export type ContentV3DeployScope =
+  | { kind: "all-changes" }
+  | { kind: "folder"; folderId: string }
+  | { kind: "items"; folderIds: string[]; quizIds: string[] };
+
+export interface ContentV3DeployDesktopApi {
+  /** Local scan plus the last known Firebase state. Never reads Firebase, so it returns at once. */
+  getContentV3DeployState(target: ContentV3DeployTarget): Promise<ContentV3DeployState>;
+  /** Reads the deploy hashes of every V3 catalog document on the target, records them, and returns the new state. */
+  verifyContentV3Deploy(target: ContentV3DeployTarget): Promise<ContentV3DeployState>;
+  /** Starts a deploy job, or returns the one already running for the target. */
+  deployContentV3(target: ContentV3DeployTarget, scope: ContentV3DeployScope): Promise<BackgroundJob>;
+}
+
+/**
+ * Firestore and Storage locations of Content V3. Nothing here is shared with V2 (`getgo-content-v2`).
+ * Storage is grouped by quiz ID, not by the local folder path, so moving or renaming a folder only rewrites catalog
+ * documents. File names carry a content hash, so a changed file gets a new name and every file can be cached forever.
+ */
+export const contentV3Paths = {
+  folders: "getgo-content-v3/catalog/folders",
+  quizzes: "getgo-content-v3/catalog/quizzes",
+  quizContent: (quizId: string, contentHash: string) => `getgo-content-v3/quizzes/${quizId}/${contentHash}.json`,
+  asset: (quizId: string, fileName: string) => `getgo-content-v3/quizzes/${quizId}/assets/${fileName}`,
+};
+
+/** Images up to this size are embedded in the quiz JSON instead of being separate downloads. */
+export const contentV3InlineAssetBytes = 8 * 1024;
+
+/** Content-addressed files never change under their name, so clients and the CDN may keep them for a year. */
+export const contentV3ImmutableCacheControl = "public, max-age=31536000, immutable";

@@ -1,0 +1,93 @@
+import assert from "node:assert/strict";
+import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { itemStatus, planDeploy } from "../src/features/content-v3-deploy/domain/deploy-plan.js";
+import { assetReferences, playerQuestion } from "../src/features/content-v3-deploy/domain/player-payload.js";
+import { buildQuizContent, scanContentV3Tree } from "../src/features/content-v3-deploy/main/v3-local-catalog.js";
+
+test("player questions keep only what the app needs", () => {
+  const question = playerQuestion({
+    id: "q1", order: 1, status: "reviewed", type: "competition-question", text: { en: "Hi" }, answer: { correct: "A" },
+    sourceContent: { rawText: "x".repeat(1000) }, staticReviewHistory: [{}], aiFixHistory: [{}], feedback: {},
+    dynamic: { compiledJs: "export default 1", quizBuilderApiVersion: 1, questionGeneratorTs: "() => 1" },
+  });
+  assert.deepEqual(Object.keys(question).sort(), ["answer", "dynamic", "id", "order", "status", "text", "type"]);
+  assert.deepEqual(question.dynamic, { compiledJs: "export default 1", quizBuilderApiVersion: 1 });
+  assert.deepEqual(assetReferences({ assets: ["asset:a.png?size=custom"], text: "see asset:b-1.svg." }), ["a.png", "b-1.svg"]);
+});
+
+test("item status compares the local hash with the last known Firebase hash", () => {
+  assert.equal(itemStatus("a", "a"), "in-sync");
+  assert.equal(itemStatus("a", "b"), "changed");
+  assert.equal(itemStatus("a", undefined), "new");
+  assert.equal(itemStatus(undefined, "b"), "remote-only");
+});
+
+test("a deploy writes only what differs, with missing parent folders", () => {
+  const folders = [{ id: "ikmc", parentId: null, deployHash: "f1" }, { id: "cadet", parentId: "ikmc", deployHash: "f2" }, { id: "seamo", parentId: null, deployHash: "f3" }];
+  const quizzes = [{ id: "c2005", folderId: "cadet", deployHash: "q1" }, { id: "c2006", folderId: "cadet", deployHash: "q2" }, { id: "s1", folderId: "seamo", deployHash: "q3" }];
+  const record = { folders: { cadet: "f2", seamo: "f3", gone: "x" }, quizzes: { c2005: "q1", s1: "old", lost: "y" } };
+  assert.deepEqual(planDeploy(folders, quizzes, record, { kind: "items", folderIds: [], quizIds: ["c2006"] }),
+    { writeFolders: ["ikmc"], writeQuizzes: ["c2006"], removeFolders: [], removeQuizzes: [] });
+  assert.deepEqual(planDeploy(folders, quizzes, record, { kind: "folder", folderId: "seamo" }),
+    { writeFolders: [], writeQuizzes: ["s1"], removeFolders: [], removeQuizzes: [] });
+  assert.deepEqual(planDeploy(folders, quizzes, record, { kind: "all-changes" }),
+    { writeFolders: ["ikmc"], writeQuizzes: ["c2006", "s1"], removeFolders: ["gone"], removeQuizzes: ["lost"] });
+});
+
+test("the local scan reads folders, metadata and quiz content", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "content-v3-"));
+  const topic = path.join(root, "IKMC", "ikmc-main-cadet");
+  const quiz = path.join(topic, "quizzes", "ikmc-cadet-2005");
+  await mkdir(path.join(quiz, "questions"), { recursive: true });
+  await mkdir(path.join(quiz, "assets"), { recursive: true });
+  await writeFile(path.join(topic, "manifest.json"), JSON.stringify({ schemaVersion: 1, type: "topic", fields: { id: "ikmc-main-cadet", title: { en: "Cadet" } }, configuration: { rounds: ["main"] } }));
+  await writeFile(path.join(quiz, "manifest.json"), JSON.stringify({ schemaVersion: 1, type: "quiz", fields: { id: "ikmc-cadet-2005", title: "Cadet 2005" }, configuration: {} }));
+  await writeFile(path.join(quiz, "questions", "q10.json"), JSON.stringify({ id: "q10", order: 0, text: "B", assets: ["asset:fig.png"], sourceContent: {} }));
+  await writeFile(path.join(quiz, "questions", "q2.json"), JSON.stringify({ id: "q2", order: 0, text: "A asset:none.png" }));
+  await writeFile(path.join(quiz, "assets", "fig.png"), "png");
+  const catalog = await scanContentV3Tree(root, async (directory, id) => {
+    const built = await buildQuizContent(directory, id);
+    return { contentHash: built.contentHash, contentBytes: built.content.byteLength, questionCount: built.questionCount, missingAssets: built.missingAssets };
+  });
+  assert.deepEqual(catalog.folders.map((folder) => [folder.id, folder.parentId, folder.title]), [["ikmc", null, "IKMC"], ["ikmc-main-cadet", "ikmc", "Cadet"]]);
+  assert.deepEqual(catalog.quizzes.map((item) => [item.id, item.folderId, item.questionCount, item.missingAssets]), [["ikmc-cadet-2005", "ikmc-main-cadet", 2, ["none.png"]]]);
+  const built = await buildQuizContent(quiz, "ikmc-cadet-2005");
+  const content = JSON.parse(built.content.toString("utf8"));
+  assert.deepEqual(content.questions.map((question: { id: string }) => question.id), ["q2", "q10"]);
+  // Small images are embedded in the JSON; larger ones are separate files under the quiz's own Storage folder.
+  assert.match(content.assets["fig.png"].dataUri, /^data:image\/png;base64,/);
+  await writeFile(path.join(quiz, "assets", "fig.png"), Buffer.alloc(9000));
+  const large = JSON.parse((await buildQuizContent(quiz, "ikmc-cadet-2005")).content.toString("utf8"));
+  assert.match(large.assets["fig.png"].path, /^getgo-content-v3\/quizzes\/ikmc-cadet-2005\/assets\/fig-[0-9a-f]{8}\.png$/);
+});
+
+test("deploy state is tracked in git, one file per top-level folder, newest entry winning", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const { readFile } = await import("node:fs/promises");
+  const { GitDeployState } = await import("../src/features/content-v3-deploy/main/v3-deploy-state-git.js");
+  const repository = await mkdtemp(path.join(os.tmpdir(), "deploy-state-"));
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: repository, encoding: "utf8" });
+  git("init", "--quiet"); git("config", "user.email", "test@example.com"); git("config", "user.name", "Test");
+  await writeFile(path.join(repository, "unrelated.txt"), "staged");
+  git("add", "unrelated.txt");
+  const state = new GitDeployState(repository);
+  const entry = (id: string, hash: string, deployedAt: string) => ({ kind: "quiz" as const, id, hash, deployedAt, deployedFrom: "test" });
+  const note = await state.record("development", new Map([
+    ["IKMC/cadet/quizzes/c2005", entry("c2005", "a", "2026-12-15T10:00:00Z")],
+    ["SEAMO/paper-a/quizzes/s1", entry("s1", "b", "2026-12-15T10:00:00Z")],
+  ]), "Deploy Content V3 to Dev");
+  assert.equal(note, "Deploy state was committed, but this branch has no upstream to push to.");
+  const ikmc = JSON.parse(await readFile(path.join(repository, "configs/deploys/getgo-dev/deploy-state/content-v3/IKMC.json"), "utf8"));
+  assert.deepEqual(Object.keys(ikmc), ["IKMC/cadet/quizzes/c2005"]);
+  // Only the deploy state was committed; the other staged file stays staged.
+  assert.deepEqual(git("show", "--name-only", "--format=", "HEAD").trim().split("\n").sort(), [
+    "configs/deploys/getgo-dev/deploy-state/content-v3/IKMC.json",
+    "configs/deploys/getgo-dev/deploy-state/content-v3/SEAMO.json",
+  ]);
+  assert.match(git("status", "--porcelain"), /^A  unrelated\.txt/m);
+  await state.record("development", new Map([["IKMC/cadet/quizzes/c2005", null]]), "Remove");
+  assert.deepEqual([...(await state.read("development")).keys()], ["SEAMO/paper-a/quizzes/s1"]);
+});

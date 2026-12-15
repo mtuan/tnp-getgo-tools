@@ -14619,3 +14619,35 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Content V3 deploy tree on the Dev and Prod pages. */
+.content-v3-identity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding-inline-start: calc(var(--content-v3-depth, 0) * 22px);
+}
+.content-v3-identity > svg {
+  width: 16px;
+  flex: 0 0 16px;
+  color: var(--muted);
+}
+.content-v3-identity > span {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+.content-v3-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.content-v3-deploy-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  color: var(--muted);
+  font-size: calc(13px + var(--interface-font-size-increase));
+}

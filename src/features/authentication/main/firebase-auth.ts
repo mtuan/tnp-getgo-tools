@@ -3,6 +3,13 @@ import { promises as fs } from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import http from "node:http";
 import path from "node:path";
+import {
+  fetchWithRetry,
+  isFirebaseIdToken,
+  postJson,
+  requireFirebaseIdToken,
+  tokenClaims,
+} from "./firebase-auth-http.js";
 import type {
   AuthState,
   AuthUser,
@@ -10,138 +17,33 @@ import type {
   EnvironmentReadinessCheck,
 } from "../../../shared/domain/models.js";
 
-type GetGoEnvironment = "development" | "staging" | "production";
-type FirebaseEnvironmentConfig = {
+export type GetGoEnvironment = "development" | "staging" | "production";
+export type FirebaseEnvironmentConfig = {
   apiKey: string;
   projectId: string;
   projectNumber?: string;
   storageBucket: string;
 };
-type Session = {
+export type Session = {
   refreshToken: string;
   idToken: string;
   expiresAt: number;
   user: AuthUser;
 };
 
-function tokenClaims(idToken: string): Record<string, unknown> {
-  try {
-    return JSON.parse(Buffer.from(idToken.split('.')[1] ?? '', 'base64url').toString('utf8')) as Record<string, unknown>;
-  } catch {
-    return {};
-  }
-}
-
-function isFirebaseIdToken(value: string): boolean {
-  const parts = value.split(".");
-  if (parts.length !== 3 || !parts.every(Boolean)) return false;
-  try {
-    const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8")) as {
-      aud?: unknown;
-      iss?: unknown;
-      sub?: unknown;
-      exp?: unknown;
-    };
-    return typeof payload.aud === "string" &&
-      typeof payload.iss === "string" &&
-      payload.iss.startsWith("https://securetoken.google.com/") &&
-      typeof payload.sub === "string" && Boolean(payload.sub) &&
-      typeof payload.exp === "number";
-  } catch {
-    return false;
-  }
-}
-
-function requireFirebaseIdToken(value: unknown): string {
-  const token = typeof value === "string" ? value : "";
-  if (!isFirebaseIdToken(token))
-    throw new Error("Firebase returned an invalid user ID token. Sign in again before publishing.");
-  return token;
-}
-
-function firebaseError(payload: unknown): Error {
-  const code =
-    (payload as { error?: { message?: string } })?.error?.message ??
-    "Firebase request failed";
-  const messages: Record<string, string> = {
-    INVALID_LOGIN_CREDENTIALS: "The email or password is incorrect.",
-    EMAIL_NOT_FOUND: "The email or password is incorrect.",
-    INVALID_PASSWORD: "The email or password is incorrect.",
-    USER_DISABLED: "This account has been disabled.",
-    TOO_MANY_ATTEMPTS_TRY_LATER: "Too many attempts. Please try again later.",
-  };
-  return new Error(messages[code] ?? code.replaceAll("_", " ").toLowerCase());
-}
-
-async function postJson(
-  url: string,
-  body: unknown,
-  headers: Record<string, string> = {},
-) {
-  const response = await fetchWithRetry(
-    url,
-    {
-      method: "POST",
-      headers: { "content-type": "application/json", ...headers },
-      body: JSON.stringify(body),
-    },
-    "Firebase authentication request",
-    30_000,
-  );
-  const payload = await response.json().catch(() => ({}));
-  if (
-    !response.ok ||
-    (payload && typeof payload === "object" && "error" in payload)
-  )
-    throw firebaseError(payload);
-  return payload;
-}
-
-const retryableHttpStatuses = new Set([408, 429, 500, 502, 503, 504]);
-
-async function fetchWithRetry(
-  url: string | URL,
-  init: RequestInit,
-  label: string,
-  timeoutMs: number,
-): Promise<Response> {
-  const delays = [0, 350, 900];
-  let lastCause: unknown;
-  for (let attempt = 0; attempt < delays.length; attempt += 1) {
-    if (delays[attempt]) await new Promise((resolve) => setTimeout(resolve, delays[attempt]));
-    const timeoutSignal = AbortSignal.timeout(timeoutMs);
-    const signal = init.signal
-      ? AbortSignal.any([init.signal, timeoutSignal])
-      : timeoutSignal;
-    try {
-      const response = await fetch(url, { ...init, signal });
-      if (!retryableHttpStatuses.has(response.status) || attempt === delays.length - 1)
-        return response;
-      await response.body?.cancel().catch(() => undefined);
-      lastCause = new Error(`HTTP ${response.status}`);
-    } catch (cause) {
-      if (init.signal?.aborted) throw cause;
-      lastCause = cause;
-      if (attempt === delays.length - 1) break;
-    }
-  }
-  const detail = lastCause instanceof Error ? lastCause.message : String(lastCause);
-  throw new Error(`${label} failed after ${delays.length} attempts: ${detail}`, { cause: lastCause });
-}
-
 export class FirebaseAuthService {
-  private session: Session | null = null;
-  private sessionEnvironment: GetGoEnvironment | null = null;
+  /** One Firebase session per environment, so the Dev and Prod pages can each use their own project. */
+  private sessions = new Map<GetGoEnvironment, Session>();
   constructor(
     private readonly userDataPath: string,
     private readonly getEnvironment: () => Promise<GetGoEnvironment>,
   ) {}
 
-  private async config(): Promise<{
+  async config(requested?: GetGoEnvironment): Promise<{
     environment: GetGoEnvironment;
     firebase: FirebaseEnvironmentConfig;
   }> {
-    const environment = await this.getEnvironment();
+    const environment = requested ?? await this.getEnvironment();
     const prefix = `GETGO_FIREBASE_${environment.toUpperCase()}`;
     const apiKey = process.env[`${prefix}_API_KEY`]?.trim();
     const projectId = process.env[`${prefix}_PROJECT_ID`]?.trim();
@@ -302,40 +204,41 @@ export class FirebaseAuthService {
     const idToken = requireFirebaseIdToken(result.id_token);
     const nextRefreshToken = String(result.refresh_token);
     const user = await this.lookup(apiKey, idToken);
-    this.session = {
+    const session = {
       idToken,
       refreshToken: nextRefreshToken,
       expiresAt: Date.now() + Number(result.expires_in ?? 3600) * 1000,
       user,
     };
-    this.sessionEnvironment = environment;
+    this.sessions.set(environment, session);
     await this.persist(environment, nextRefreshToken);
-    return this.session;
+    return session;
   }
-  private async activeSession(forceRefresh = false) {
-    const { environment, firebase } = await this.config();
-    if (this.sessionEnvironment !== environment) this.session = null;
+  /** The signed-in session of an environment (the one Tools is set to when none is given), refreshed when needed. */
+  async activeSession(forceRefresh = false, requested?: GetGoEnvironment) {
+    const { environment, firebase } = await this.config(requested);
+    const cached = this.sessions.get(environment);
     if (
       !forceRefresh &&
-      this.session &&
-      isFirebaseIdToken(this.session.idToken) &&
-      this.session.expiresAt > Date.now() + 60_000
+      cached &&
+      isFirebaseIdToken(cached.idToken) &&
+      cached.expiresAt > Date.now() + 60_000
     )
-      return this.session;
+      return cached;
     const refreshToken =
-      this.session?.refreshToken ?? (await this.savedRefreshToken(environment));
+      cached?.refreshToken ?? (await this.savedRefreshToken(environment));
     if (!refreshToken) return null;
     try {
       return await this.refresh(environment, firebase.apiKey, refreshToken);
     } catch {
-      this.session = null;
+      this.sessions.delete(environment);
       await this.persist(environment, null);
       return null;
     }
   }
-  async state(): Promise<AuthState> {
+  async state(environment?: GetGoEnvironment): Promise<AuthState> {
     try {
-      return { user: (await this.activeSession())?.user ?? null };
+      return { user: (await this.activeSession(false, environment))?.user ?? null };
     } catch {
       return { user: null };
     }
@@ -505,33 +408,36 @@ export class FirebaseAuthService {
       );
     }
   }
-  async signIn(email: string, password: string): Promise<AuthState> {
+  async signIn(email: string, password: string, requested?: GetGoEnvironment): Promise<AuthState> {
     const {
       environment,
       firebase: { apiKey },
-    } = await this.config();
+    } = await this.config(requested);
     const result = (await postJson(
       `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${apiKey}`,
       { email, password, returnSecureToken: true },
     )) as Record<string, unknown>;
     const user = this.userFromResponse(result);
-    this.session = {
+    await this.adopt(environment, {
       user,
       idToken: requireFirebaseIdToken(result.idToken),
       refreshToken: String(result.refreshToken),
       expiresAt: Date.now() + Number(result.expiresIn ?? 3600) * 1000,
-    };
-    this.sessionEnvironment = environment;
-    await this.persist(environment, this.session.refreshToken);
+    });
     return { user };
+  }
+  private async adopt(environment: GetGoEnvironment, session: Session) {
+    this.sessions.set(environment, session);
+    await this.persist(environment, session.refreshToken);
   }
   async signInWithProvider(
     provider: "google" | "facebook" | "apple",
+    requested?: GetGoEnvironment,
   ): Promise<AuthState> {
     const {
       environment,
       firebase: { apiKey },
-    } = await this.config();
+    } = await this.config(requested);
     if (provider === "apple")
       throw new Error(
         "Apple ID requires a signed macOS build with the Sign in with Apple entitlement. Configure the Apple Service ID in Settings, then package and sign the app.",
@@ -695,14 +601,12 @@ export class FirebaseAuthService {
         },
       )) as Record<string, unknown>;
       const user = this.userFromResponse(result);
-      this.session = {
+      await this.adopt(environment, {
         user,
         idToken: requireFirebaseIdToken(result.idToken),
         refreshToken: String(result.refreshToken),
         expiresAt: Date.now() + Number(result.expiresIn ?? 3600) * 1000,
-      };
-      this.sessionEnvironment = environment;
-      await this.persist(environment, this.session.refreshToken);
+      });
       return { user };
     } finally {
       clearTimeout(timeout);
@@ -711,8 +615,7 @@ export class FirebaseAuthService {
   }
   async signOut(): Promise<AuthState> {
     const { environment } = await this.config();
-    this.session = null;
-    this.sessionEnvironment = null;
+    this.sessions.delete(environment);
     await this.persist(environment, null);
     return { user: null };
   }
@@ -729,13 +632,12 @@ export class FirebaseAuthService {
       { idToken: session.idToken, password, returnSecureToken: true },
     )) as Record<string, unknown>;
     if (result.idToken && result.refreshToken) {
-      this.session = {
+      await this.adopt(environment, {
         ...session,
         idToken: requireFirebaseIdToken(result.idToken),
         refreshToken: String(result.refreshToken),
         expiresAt: Date.now() + Number(result.expiresIn ?? 3600) * 1000,
-      };
-      await this.persist(environment, this.session.refreshToken);
+      });
     }
   }
 }

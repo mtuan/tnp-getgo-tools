@@ -114,6 +114,9 @@ const api: DesktopApi = {
   inspectContentSafety: (value) => ipcRenderer.invoke("content-safety:inspect", value),
   chooseAvatarSetsFolder: () => ipcRenderer.invoke("avatar-sets:choose"),
   loadAvatarSets: (sourcePath) => ipcRenderer.invoke("avatar-sets:load", sourcePath),
+  getContentV3DeployState: (target) => ipcRenderer.invoke("content-v3-deploy:state", target),
+  verifyContentV3Deploy: (target) => ipcRenderer.invoke("content-v3-deploy:verify", target),
+  deployContentV3: (target, scope) => ipcRenderer.invoke("content-v3-deploy:deploy", target, scope),
   syncAvatarSets: (sourcePath) => ipcRenderer.invoke("avatar-sets:sync", sourcePath),
   onContentSafetyWarning: (listener) => {
     const handler = (_event: Electron.IpcRendererEvent, warning: Parameters<typeof listener>[0]) => listener(warning);
@@ -327,11 +330,11 @@ const api: DesktopApi = {
       "crud:quiz:delete",
       manifestPath,
     ) as Promise<RepositoryViewData>,
-  getAuthState: () => ipcRenderer.invoke("auth:state"),
-  signIn: (email, password) =>
-    ipcRenderer.invoke("auth:sign-in", email, password),
-  signInWithProvider: (provider) =>
-    ipcRenderer.invoke("auth:provider", provider),
+  getAuthState: (environment) => ipcRenderer.invoke("auth:state", environment),
+  signIn: (email, password, environment) =>
+    ipcRenderer.invoke("auth:sign-in", email, password, environment),
+  signInWithProvider: (provider, environment) =>
+    ipcRenderer.invoke("auth:provider", provider, environment),
   signOut: () => ipcRenderer.invoke("auth:sign-out"),
   changePassword: (password) =>
     ipcRenderer.invoke("auth:change-password", password),

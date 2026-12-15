@@ -1,5 +1,6 @@
 import type { ContentIcon } from "./content-icon.js";
 import type { StartupEnvironmentDesktopApi } from "../../features/settings/domain/startup-environment.js"; import type { AvatarSetDesktopApi } from "../../features/avatar-sets/domain/avatar-set.js";
+import type { ContentV3DeployDesktopApi } from "../../features/content-v3-deploy/domain/content-v3-deploy.js";
 import type { ScreenshotManagerDesktopApi } from "../../features/screenshot-manager/domain/screenshot-project.js"; import type { DesignProjectsDesktopApi } from "../../features/design-projects/domain/design-project.js";
 import type { AmcImportDesktopApi } from "../../features/amc-import/domain/amc-import.js";
 import type { PdfSourceBundleDesktopApi } from "../../features/topics/domain/pdf-source-bundle.js";
@@ -1086,7 +1087,7 @@ export interface FirebaseCliAccessSnapshot {
   projects: FirebaseCliProjectAccess[];
 }
 
-export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDesktopApi, ScreenshotManagerDesktopApi, DesignProjectsDesktopApi, AmcImportDesktopApi, PdfSourceBundleDesktopApi {
+export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDesktopApi, ContentV3DeployDesktopApi, ScreenshotManagerDesktopApi, DesignProjectsDesktopApi, AmcImportDesktopApi, PdfSourceBundleDesktopApi {
   listContentV3FolderChildren(relativePath: string): Promise<Array<{ path: string; label: string; hasChildren: boolean; acceptsQuizzes: boolean }>>;
   createContentV3Folder(parentPath: string, name: string): Promise<{ path: string; label: string; hasChildren: boolean; acceptsQuizzes: boolean }>;
   createContentV3Topic(parentPath: string, topic: ContentV2Topic): Promise<void>;
@@ -1290,10 +1291,12 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
     input: Omit<QuizCrudInput, "id">,
   ): Promise<RepositoryViewData>;
   deleteQuiz(manifestPath: string): Promise<RepositoryViewData>;
-  getAuthState(): Promise<AuthState>;
-  signIn(email: string, password: string): Promise<AuthState>;
+  /** An environment, when given, is used instead of the one Tools is set to (the Dev and Prod pages pass theirs). */
+  getAuthState(environment?: WebDeploymentTarget): Promise<AuthState>;
+  signIn(email: string, password: string, environment?: WebDeploymentTarget): Promise<AuthState>;
   signInWithProvider(
     provider: "google" | "facebook" | "apple",
+    environment?: WebDeploymentTarget,
   ): Promise<AuthState>;
   signOut(): Promise<AuthState>;
   changePassword(password: string): Promise<void>;

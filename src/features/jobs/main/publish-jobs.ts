@@ -1,7 +1,7 @@
 import { promises as fs } from "node:fs";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import type { BackgroundJob } from "../../../shared/domain/models.js";
+import type { BackgroundJob, DeploymentJobReportStep } from "../../../shared/domain/models.js";
 
 type PublishJob = BackgroundJob & { kind: "publish" };
 export interface PublishJobControl {
@@ -10,6 +10,9 @@ export interface PublishJobControl {
   addTotal(amount: number, label: string): Promise<void>;
   advance(label: string, amount?: number): Promise<void>;
   report(label: string): Promise<void>;
+  /** Shows one task per item on the job page. Change the tasks in place, then call `saveTasks`. */
+  setTasks(tasks: DeploymentJobReportStep[]): Promise<void>;
+  saveTasks(): Promise<void>;
 }
 
 export function publishJobDetailControl(control: PublishJobControl): PublishJobControl {
@@ -19,11 +22,13 @@ export function publishJobDetailControl(control: PublishJobControl): PublishJobC
     addTotal: (_amount, label) => control.report(label),
     advance: (label) => control.report(label),
     report: (label) => control.report(label),
+    setTasks: (tasks) => control.setTasks(tasks),
+    saveTasks: () => control.saveTasks(),
   };
 }
 interface Runtime { paused: boolean; cancelled: boolean; resume?: () => void }
 type PublishTask = (control: PublishJobControl) => Promise<unknown>;
-type PublishInput = Pick<PublishJob, "name" | "description" | "route"> & {
+type PublishInput = Pick<PublishJob, "name" | "description" | "route" | "target"> & {
   initialTotal?: number;
   initialProgressLabel?: string;
 };
@@ -103,6 +108,7 @@ export class PublishJobManager {
       name: input.name,
       description: input.description,
       route: input.route,
+      ...(input.target ? { target: input.target } : {}),
       status: "queued",
       completed: 0,
       total: Math.max(1, Math.floor(input.initialTotal ?? 1)),
@@ -217,13 +223,18 @@ export class PublishJobManager {
       await this.persist();
       await checkpoint();
     };
+    const setTasks = async (tasks: DeploymentJobReportStep[]) => {
+      job.report = { operation: "deploy", component: "publish", target: job.target, startedAt: job.startedAt ?? new Date().toISOString(), items: [], steps: tasks };
+      await this.persist();
+    };
+    const saveTasks = () => this.persist();
     job.status = "running";
     job.startedAt = new Date().toISOString();
     job.logs?.push({ timestamp: job.startedAt, stream: "system", message: "Publish job started." });
     if (job.progressLabel === "Waiting") job.progressLabel = "Publishing";
     await this.persist();
     try {
-      const result = await task({ checkpoint, setTotal, addTotal, advance, report });
+      const result = await task({ checkpoint, setTotal, addTotal, advance, report, setTasks, saveTasks });
       await checkpoint();
       job.status = "completed";
       job.completed = job.total;
@@ -241,6 +252,7 @@ export class PublishJobManager {
       throw cause;
     } finally {
       job.finishedAt ??= new Date().toISOString();
+      if (job.report) job.report.finishedAt = job.finishedAt;
       job.cancellable = false;
       this.runtimes.delete(job.id);
       await this.persist();
