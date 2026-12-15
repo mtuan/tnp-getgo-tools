@@ -1,27 +1,62 @@
 export type V2RouteBreadcrumb = { label: string; route?: string };
 
-export function v2RouteBreadcrumbs(route: string, defaultLabel: string, topicsLabel: string, sourcePdfsLabel = "Source PDFs"): V2RouteBreadcrumb[] {
-  const pathname = new URL(route, "app://getgo").pathname;
-  const sources = "/v2/topics/source-pdfs";
-  if (pathname === sources || pathname.startsWith(`${sources}/`)) {
-    const folders = pathname.slice(sources.length).split("/").filter(Boolean).map(decodeURIComponent);
-    return [
-      { label: topicsLabel, route: "/v2/topics" },
-      { label: sourcePdfsLabel, route: sources },
-      ...folders.map((label, index) => ({ label, route: `${sources}/${folders.slice(0, index + 1).map(encodeURIComponent).join("/")}` })),
-    ];
+/** Sidebar labels the route hierarchy is named with. */
+export type V2RouteLabels = {
+  web: string;
+  firebase: string;
+  topics: string;
+  sourcePdfs: string;
+  sourceSites: string;
+  jobs: string;
+};
+
+const sitesRoot = "/v2/topics/source-sites";
+const sourcesRoot = "/v2/topics/source-pdfs";
+const contentV3Root = "/v2/topics/content-v3";
+
+const under = (pathname: string, root: string) => pathname === root || pathname.startsWith(`${root}/`);
+const segments = (pathname: string, root: string) => pathname.slice(root.length).split("/").filter(Boolean).map(decodeURIComponent);
+const folderCrumbs = (root: string, folders: string[]) => folders.map((label, index) => ({
+  label,
+  route: `${root}/${folders.slice(0, index + 1).map(encodeURIComponent).join("/")}`,
+}));
+
+/**
+ * The parent crumbs of a v2 route, following the sidebar hierarchy. The route header puts them between
+ * "GetGo Tools" and the page's own title, so a page never names its own ancestors. Topic content pages
+ * (V2/V3 quiz manager) only get "Topics": they add their folder and quiz crumbs themselves, because those
+ * labels come from the loaded content.
+ */
+export function v2RouteAncestors(route: string, labels: V2RouteLabels): V2RouteBreadcrumb[] {
+  const pathname = new URL(route, "app://getgo").pathname.replace(/\/+$/, "") || "/";
+  const topics = { label: labels.topics, route: "/v2/topics" };
+  if (under(pathname, sitesRoot)) {
+    return segments(pathname, sitesRoot).length ? [topics, { label: labels.sourceSites, route: sitesRoot }] : [topics];
   }
-  const prefix = "/v2/topics/content-v3";
-  if (pathname !== prefix && !pathname.startsWith(`${prefix}/`)) return [{ label: defaultLabel }];
-  const raw = pathname.slice(prefix.length).split("/").filter(Boolean);
-  const marker = raw.indexOf("quizzes");
-  const folders = raw.slice(0, marker >= 0 ? marker : raw.length).map(decodeURIComponent);
-  return [
-    { label: topicsLabel, route: "/v2/topics" },
-    { label: "V3", route: prefix },
-    ...folders.map((label, index) => ({
-      label,
-      route: `${prefix}/${folders.slice(0, index + 1).map(encodeURIComponent).join("/")}`,
-    })),
-  ];
+  if (under(pathname, sourcesRoot)) {
+    const folders = segments(pathname, sourcesRoot);
+    return folders.length
+      ? [topics, { label: labels.sourcePdfs, route: sourcesRoot }, ...folderCrumbs(sourcesRoot, folders.slice(0, -1))]
+      : [topics];
+  }
+  if (pathname.startsWith("/v2/topics/")) return [topics];
+  if (pathname === "/v2/local" || pathname === "/v2/web/deployment") return [{ label: labels.web }];
+  if (pathname.startsWith("/v2/environments/")) return [{ label: labels.firebase }];
+  if (pathname.startsWith("/v2/jobs/")) return [{ label: labels.jobs, route: "/v2/jobs" }];
+  return [];
+}
+
+/** The whole trail shown in the shell header while a page has not registered its own header yet. */
+export function v2RouteBreadcrumbs(route: string, currentLabel: string, labels: V2RouteLabels): V2RouteBreadcrumb[] {
+  const pathname = new URL(route, "app://getgo").pathname;
+  if (under(pathname, contentV3Root)) {
+    const raw = pathname.slice(contentV3Root.length).split("/").filter(Boolean);
+    const marker = raw.indexOf("quizzes");
+    const folders = raw.slice(0, marker >= 0 ? marker : raw.length).map(decodeURIComponent);
+    return [{ label: labels.topics, route: "/v2/topics" }, { label: "V3", route: contentV3Root }, ...folderCrumbs(contentV3Root, folders)];
+  }
+  const ancestors = v2RouteAncestors(route, labels);
+  if (under(pathname, sitesRoot) && ancestors.length > 1) return [...ancestors, { label: segments(pathname, sitesRoot)[0] }];
+  if (under(pathname, sourcesRoot) && ancestors.length > 1) return [...ancestors, { label: segments(pathname, sourcesRoot).at(-1)! }];
+  return [...ancestors, { label: currentLabel }];
 }
