@@ -1,3 +1,5 @@
+import euBadgeUrl from "./eu-text-badge.svg?url"
+
 /**
  * Country flags for text icons, bundled from the flag-icons package (MIT).
  * Each flag becomes its own small SVG asset; only the URL map is in the bundle.
@@ -33,6 +35,9 @@ const roundFlagUrls = new Map(Object.entries(roundFlagModules).map(([file, url])
   file.slice(file.lastIndexOf("/") + 1, -".svg".length).toUpperCase(),
   url,
 ]))
+
+// The official EU flag's small stars vanish at badge size, so badges show a yellow "EU" on blue.
+roundFlagUrls.set("EU", euBadgeUrl)
 
 /** The square (1:1) version of a flag, for round badges. */
 export function contentIconRoundFlagUrl(code: string): string | undefined {
