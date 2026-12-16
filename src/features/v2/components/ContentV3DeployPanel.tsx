@@ -14,6 +14,9 @@ import vi from "../../../shared/localization/vi.json";
 import { useAuth } from "../../authentication/components/AuthContext";
 
 const activeStatuses = ["queued", "running", "paused"];
+type SyncFilter = "needs-sync" | "synced" | "hidden" | "all";
+/** The row filter, kept while moving between folders and tabs. It starts on what can be synced. */
+let lastFilter: SyncFilter = "needs-sync";
 /** Last loaded status and content per environment, so revisiting the tab or a folder shows at once and refreshes quietly. */
 const cache = new Map<ContentV3DeployTarget, { state: ContentV3DeployState | null; content: RepositoryViewData | null }>();
 
@@ -41,6 +44,8 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, rootRou
   const [error, setError] = useState<string | null>(null);
   const [verifying, setVerifying] = useState(false);
   const [starting, setStarting] = useState<string | null>(null);
+  const [filter, setFilterState] = useState<SyncFilter>(lastFilter);
+  const setFilter = (next: SyncFilter) => { lastFilter = next; setFilterState(next); };
   const fail = (cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause));
   const verify = useCallback(async () => {
     setVerifying(true);
@@ -185,7 +190,19 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, rootRou
         quizIds: remoteOnly.filter((item) => item.kind === "quiz").map((item) => item.id),
       }, remoteOnly.length)}>{copy.removeFromFirebase}</ui.Button>}>
       {copy.contentV3RemoteOnlySummary.replace("{count}", String(remoteOnly.length))}</ui.Banner>}
+    <ui.SegmentedControl ariaLabel={copy.contentV3Filter} value={filter} onValueChange={(value) => setFilter(value as SyncFilter)} options={[
+      { value: "needs-sync", label: copy.contentV3FilterNeedsSync }, { value: "synced", label: copy.contentV3FilterSynced },
+      { value: "hidden", label: copy.contentV3FilterHidden }, { value: "all", label: copy.contentV3FilterAll },
+    ]} />
     <V3FolderContentsTable locale={locale} snapshot={content} currentPath={folderPath} rootRoute={rootRoute}
-      onRouteChange={(next) => onNavigate(`${next}?tab=quizzes`)} extraColumns={columns} />
+      onRouteChange={(next) => onNavigate(`${next}?tab=quizzes`)} extraColumns={columns}
+      rowFilter={filter === "all" ? undefined : (row) => {
+        const item = deployRow(row);
+        const status = item && rowStatus(item);
+        if (!item || !status) return false;
+        if (filter === "hidden") return item.hidden;
+        return (status[0] === "success") === (filter === "synced");
+      }}
+      emptyText={filter === "needs-sync" ? copy.contentV3FilterNothingToSync : copy.contentV3FilterEmpty} />
   </>;
 }
