@@ -1,3 +1,4 @@
+import { PageErrorBoundary } from "../../shared/ui/PageErrorBoundary";
 import {
   lazy,
   Suspense,
@@ -967,6 +968,7 @@ export function App() {
             key={routeRequest.key}
             trigger={[view, settings.repositoryPath]}
           >
+            <PageErrorBoundary resetKey={currentRoute} title={settings.locale === "vi" ? "Trang này gặp lỗi và không hiển thị được." : undefined}>
             {error && (
               <div className="error-banner" role="alert">
                 <strong>Application error</strong>
@@ -1228,6 +1230,7 @@ export function App() {
             {settings.repositoryPath && view === "settings" && (
               <SettingsPage settings={settings} initialRoute={routeRequest.route} loading={loading} choosingRepository={choosingRepository} checkingEnvironment={checkingEnvironment} savingAiProfile={savingAiProfile} restartingApp={restartingApp} onRouteChange={setCurrentRoute} onChooseRepository={() => void choose()} onChangeEnvironment={value => void changeEnvironment(value)} onChangeLocale={value => void changeLocale(value)} onChangeAiProfile={value => void changeAiProfile(value)} onSettingsChange={setSettings} onRestart={() => void restartApp()} />
             )}
+            </PageErrorBoundary>
           </PageTransition>
         </div>
       </main>

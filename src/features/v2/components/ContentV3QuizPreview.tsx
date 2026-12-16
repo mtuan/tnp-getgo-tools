@@ -59,9 +59,17 @@ export function ContentV3QuizPreview({ locale, target, projectId, quizId, tabs, 
     {preview && <>
       <ui.Banner tone="info">{copy.contentV3PreviewFrom.replace("{project}", preview.projectId).replace("{count}", String(preview.questions.length))}</ui.Banner>
       {preview.questions.map((question, index) => {
-        const record = toManagerQuestion(question as unknown as ContentV2Question) as ContestQuizQuestionRecord;
-        return <ui.QuestionPreview key={String(question.id ?? index)} heading={copy.contentV3PreviewQuestion.replace("{number}", String(index + 1))}
-          question={questionService.loadStatic(record).question} manifestPath="" supportedLanguages={preview.supportedLanguages} locale={locale} density="compact" />;
+        const heading = copy.contentV3PreviewQuestion.replace("{number}", String(index + 1));
+        // The player JSON carries a dynamic question's compiled code only, not its source, so the preview shows the
+        // static version. One question that cannot be shown is reported in its place; the rest still render.
+        try {
+          const { dynamic: _compiled, ...staticOnly } = question;
+          const record = toManagerQuestion(staticOnly as unknown as ContentV2Question) as ContestQuizQuestionRecord;
+          return <ui.QuestionPreview key={String(question.id ?? index)} heading={heading}
+            question={questionService.loadStatic(record).question} manifestPath="" supportedLanguages={preview.supportedLanguages} locale={locale} density="compact" />;
+        } catch (cause) {
+          return <ui.ErrorFrame key={String(question.id ?? index)} message={`${heading}: ${cause instanceof Error ? cause.message : String(cause)}`} />;
+        }
       })}
     </>}
   </>;
