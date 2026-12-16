@@ -1270,6 +1270,7 @@
     "noSources": "Không có PDF nguồn để nhập"
   },
   "jobs": {
+    "backToSource": "Về trang đã chạy",
     "aiProvider": "Nhà cung cấp AI",
     "questionProgress": "{done}/{total} câu hỏi",
     "retryFailed": "Không thể thử lại công việc",

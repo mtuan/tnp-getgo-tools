@@ -376,6 +376,8 @@ const api: DesktopApi = {
   resolveDynamicQuestionAiJobDraft: (jobId, resolution) =>
     ipcRenderer.invoke("ai:question-job:resolve-draft", jobId, resolution),
   getBackgroundJobs: () => ipcRenderer.invoke("jobs:list"),
+  getJobSourceRoute: (id) => ipcRenderer.invoke("jobs:source-route", id),
+  reportRoute: (route) => ipcRenderer.send("app:route", route),
   startDeployment: (operation, component, target, product) =>
     ipcRenderer.invoke("deployment:start", operation, component, target, product),
   getDeploymentState: (target) => ipcRenderer.invoke("deployment:state", target),

@@ -504,6 +504,8 @@ export function App() {
       });
   }, []);
   useEffect(() => {
+    // Jobs started from this page remember it, so their job page can link back here.
+    window.getgo.reportRoute?.(currentRoute);
     try {
       localStorage.setItem(lastRouteKey, currentRoute);
     } catch {

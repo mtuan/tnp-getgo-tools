@@ -22,6 +22,7 @@ import { firebaseCliAccess, openFirebaseCliLogin } from "../../features/deployme
 import { getGoAppRuntimeConfig, getGoDesignRuntimeConfig, LocalWebRuntimeManager } from "../../features/deployment/main/local-web-runtime.js";
 import { getGoAppNativeConfig, NativeDeploymentJobManager } from "../../features/deployment/main/native-deployment-jobs.js";
 import { registerBackgroundJobsIpc } from "../../features/jobs/main/background-jobs-ipc.js";
+import { JobSourceRoutes } from "../../features/jobs/main/job-source-routes.js";
 import { registerAiIpc } from "../../features/ai/main/ai-ipc.js";
 import { registerImagePdfIpc } from "../../features/image-pdf/main/image-pdf-ipc.js";
 import { registerAuthIpc } from "../../features/authentication/main/auth-ipc.js";
@@ -380,6 +381,8 @@ app.whenReady().then(async () => {
   startupLog("Electron ready");
   if (process.platform === "darwin") app.dock?.setIcon(appIconPath);
   const settings = new SettingsStore(app.getPath("userData"), app.getAppPath());
+  // Before any handler is registered: every job remembers the page that started it.
+  new JobSourceRoutes(path.join(app.getPath("userData"), "job-source-routes.json")).install(ipcMain);
   const startupEnvironment = new StartupEnvironmentService(
     app.getAppPath(),
     privateEnvironmentPath,

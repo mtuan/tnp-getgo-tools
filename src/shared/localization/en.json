@@ -1271,6 +1271,7 @@
     "noSources": "No importable source PDFs"
   },
   "jobs": {
+    "backToSource": "Back to source page",
     "aiProvider": "AI provider",
     "questionProgress": "{done}/{total} questions",
     "retryFailed": "Could not retry the job",

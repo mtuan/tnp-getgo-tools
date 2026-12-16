@@ -1362,6 +1362,10 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   getDynamicQuestionAiJob(jobId: string): Promise<DynamicQuestionAiJob | null>;
   resolveDynamicQuestionAiJobDraft(jobId: string, resolution: "saved" | "discarded"): Promise<DynamicQuestionAiJob | null>;
   getBackgroundJobs(): Promise<BackgroundJobsSnapshot>;
+  /** The page that started a job, or null when unknown (jobs from before this was recorded). */
+  getJobSourceRoute(id: string): Promise<string | null>;
+  /** Tells the main process which page is open, so jobs started from it can link back. */
+  reportRoute(route: string): void;
   startDeployment(operation: DeploymentOperation, component: DeploymentComponent, target: WebDeploymentTarget, product?: DeploymentProduct): Promise<BackgroundJobsSnapshot>; getDeploymentState(target: WebDeploymentTarget): Promise<DeploymentStateSnapshot>;
   runReleaseDoctor(target: Exclude<WebDeploymentTarget, "development">): Promise<ReleaseDoctorSnapshot>; startRelease(target: Exclude<WebDeploymentTarget, "development">, scope: ReleaseScope): Promise<BackgroundJobsSnapshot>; getWebBuildReadiness(): Promise<WebBuildReadiness>; startWebBuild(note?: string): Promise<BackgroundJobsSnapshot>; clearFailedWebBuilds(): Promise<BackgroundJobsSnapshot>; listWebReleases(): Promise<WebReleaseSummary[]>; getWebReleaseReadiness(target: Exclude<WebDeploymentTarget, "development">, releaseId: string): Promise<WebReleaseReadiness>; configureAppleIapSecret(target: Exclude<WebDeploymentTarget, "development">): Promise<void>; configureGooglePlayIapSecret(target: Exclude<WebDeploymentTarget, "development">): Promise<void>; activateWebRelease(target: Exclude<WebDeploymentTarget, "development">, releaseId: string, bypassChecklist?: boolean): Promise<BackgroundJobsSnapshot>; promoteWebRelease(releaseId: string): Promise<BackgroundJobsSnapshot>; deleteWebRelease(releaseId: string): Promise<WebReleaseSummary[]>; rollbackWebRelease(target: Exclude<WebDeploymentTarget, "development">, releaseId: string): Promise<BackgroundJobsSnapshot>;
   updateNativeVersion(increment: "patch" | "minor" | "major"): Promise<NativeVersionState>;
