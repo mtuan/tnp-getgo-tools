@@ -50,6 +50,8 @@ export interface QuizPlayerContent {
   schemaVersion: 1;
   quizId: string;
   questions: JsonRecord[];
+  /** The quiz's shared TypeScript helpers, compiled with each dynamic question's module; absent when it has none. */
+  sharedCode?: string;
   /** Asset file name (as questions refer to it) → its content-addressed Storage object. */
   assets: Record<string, PlayerAsset>;
 }

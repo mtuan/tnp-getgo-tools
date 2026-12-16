@@ -14586,3 +14586,10 @@ body {
 
 .content-v3-status-badges { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .content-v3-row-actions { justify-content: flex-end; flex-wrap: nowrap; }
+
+/* Dev/Prod Firebase quiz preview: one editor-style preview panel per question. */
+.content-v3-preview-questions {
+  display: grid;
+  gap: 16px;
+  max-width: 960px;
+}

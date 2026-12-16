@@ -149,7 +149,7 @@ export class ContentV3DeployService {
       (reference, name: string) => images.get(name) ?? reference)) as Array<Record<string, unknown>>;
     const quizFields = (fields.fields ?? {}) as Record<string, unknown>;
     return {
-      quizId, projectId, contentPath, questions,
+      quizId, projectId, contentPath, questions, sharedCode: content.sharedCode ?? "",
       title: typeof quizFields.title === "string" ? quizFields.title : (quizFields.title as { en?: string } | undefined)?.en ?? quizId,
       supportedLanguages: Array.isArray(quizFields.supportedLanguages) ? quizFields.supportedLanguages as Array<"en" | "vi"> : ["en", "vi"],
       hidden: fields.hidden === true,

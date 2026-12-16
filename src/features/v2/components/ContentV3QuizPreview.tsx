@@ -1,10 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Eye, EyeOff } from "lucide-react";
-import type { AppSettings, ContestQuizQuestionRecord } from "../../../shared/domain/models";
 import type { ContentV3DeployTarget, ContentV3QuizPreview as Preview } from "../../content-v3-deploy/domain/content-v3-deploy";
-import type { ContentV2Question } from "../../topics/domain/content-v2";
-import { toManagerQuestion } from "../../topics/pages/ContentV2QuizManager";
-import { questionService } from "../../quiz-editor/components/question-service";
+import type { AppSettings } from "../../../shared/domain/models";
+import { ContentV3PreviewQuestion } from "./ContentV3PreviewQuestion";
 import * as ui from "../../../shared/ui";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
@@ -58,19 +56,10 @@ export function ContentV3QuizPreview({ locale, target, projectId, quizId, tabs, 
     {!preview && !error && <ui.PageLoading label={copy.contentV3PreviewLoading} />}
     {preview && <>
       <ui.Banner tone="info">{copy.contentV3PreviewFrom.replace("{project}", preview.projectId).replace("{count}", String(preview.questions.length))}</ui.Banner>
-      {preview.questions.map((question, index) => {
-        const heading = copy.contentV3PreviewQuestion.replace("{number}", String(index + 1));
-        // The player JSON carries a dynamic question's compiled code only, not its source, so the preview shows the
-        // static version. One question that cannot be shown is reported in its place; the rest still render.
-        try {
-          const { dynamic: _compiled, ...staticOnly } = question;
-          const record = toManagerQuestion(staticOnly as unknown as ContentV2Question) as ContestQuizQuestionRecord;
-          return <ui.QuestionPreview key={String(question.id ?? index)} heading={heading}
-            question={questionService.loadStatic(record).question} manifestPath="" supportedLanguages={preview.supportedLanguages} locale={locale} density="compact" />;
-        } catch (cause) {
-          return <ui.ErrorFrame key={String(question.id ?? index)} message={`${heading}: ${cause instanceof Error ? cause.message : String(cause)}`} />;
-        }
-      })}
+      <div className="content-v3-preview-questions">
+        {preview.questions.map((question, index) => <ContentV3PreviewQuestion key={String(question.id ?? index)} question={question}
+          number={index + 1} sharedCode={preview.sharedCode} locale={locale} supportedLanguages={preview.supportedLanguages} />)}
+      </div>
     </>}
   </>;
 }

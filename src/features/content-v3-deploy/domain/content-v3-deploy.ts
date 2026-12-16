@@ -78,6 +78,8 @@ export interface ContentV3QuizPreview {
   hidden: boolean;
   deployedAt: string | null;
   contentPath: string;
+  /** The quiz's shared code for its dynamic questions ("" when none). */
+  sharedCode: string;
   /** Player questions, with every image as a data URI. */
   questions: Array<Record<string, unknown>>;
 }

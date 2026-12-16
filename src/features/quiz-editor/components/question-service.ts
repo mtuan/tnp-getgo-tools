@@ -617,6 +617,18 @@ class QuestionService {
     return normalizeGeneratedOtherChoice(await dynamicGenerationWorkerClient.generate({ record, original, quizSharedCode }));
   }
 
+  /**
+   * Runs a dynamic question's compiled module as the app does (the Firebase preview has no TypeScript source).
+   * `original` uses the question's original parameters.
+   */
+  generateFromCompiled(compiledJs: string, original = false, quizSharedCode = ""): GeneratedQuestion {
+    const generated = original
+      ? dynamicBuilder.generateOriginalCompiled(compiledJs, quizSharedCode)
+      : dynamicBuilder.generateCompiled(compiledJs, quizSharedCode);
+    if (!generated) throw new Error("Question generation returned no result.");
+    return normalizeGeneratedOtherChoice(generated as GeneratedQuestion);
+  }
+
   async generateDynamicInProcess(
     record: ContestQuizQuestionRecord,
     original = false,

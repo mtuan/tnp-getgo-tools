@@ -183,10 +183,12 @@ export async function buildQuizContent(directory: string, quizId: string): Promi
     });
     if (inline) inlined.set(name, `data:${assetContentType(path.extname(name))};base64,${data.toString("base64")}`);
   }
+  const sharedCode = String((await folderNode(directory))?.fields.sharedCode ?? "");
   const payload: QuizPlayerContent = {
     schemaVersion: 1,
     quizId,
     questions,
+    ...(sharedCode.trim() ? { sharedCode } : {}),
     assets: Object.fromEntries(assets.map((asset) => [asset.name, asset.objectPath
       ? { path: asset.objectPath, contentType: assetContentType(asset.extension), bytes: asset.bytes }
       : { dataUri: inlined.get(asset.name)!, contentType: assetContentType(asset.extension), bytes: asset.bytes }])),
