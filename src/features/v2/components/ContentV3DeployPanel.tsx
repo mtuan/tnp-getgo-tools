@@ -128,7 +128,7 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, rootRou
    */
   const rowStatus = (item: DeployTreeRow): [ui.StatusBadgeTone, string, string?] | null => {
     if (item.kind === "folder") return item.pending > 0
-      ? ["warning", copy.contentV3NeedsSyncCount.replace("{count}", describe({ folders: item.pendingFolders, quizzes: item.pendingQuizzes }))]
+      ? ["warning", copy.contentV3NeedsSync]
       : ["success", copy.contentV3Synced];
     if (item.status === "remote-only") return ["warning", copy.contentV3NeedsSync, copy.contentV3RemoteOnlyHint];
     if (item.status === "in-sync") return ["success", copy.contentV3Synced];
@@ -141,10 +141,15 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, rootRou
       const status = item && rowStatus(item);
       if (!item || !status) return "—";
       const [tone, label, hint] = status;
-      return <span className="content-v3-status-badges">
-        <ui.StatusBadge tone={tone} title={hint}>{label}</ui.StatusBadge>
-        {item.hidden && <ui.StatusBadge tone="neutral" title={copy.contentV3HiddenHint}>{copy.contentV3StatusHidden}</ui.StatusBadge>}
-        {item.drift && <ui.StatusBadge tone="danger" title={copy.contentV3DriftHint}>{copy.contentV3Drift}</ui.StatusBadge>}
+      // A short badge, then what a folder would sync on a plain line below it.
+      const detail = item.kind === "folder" && item.pending > 0 ? describe({ folders: item.pendingFolders, quizzes: item.pendingQuizzes }) : "";
+      return <span className="content-v3-status">
+        <span className="content-v3-status-badges">
+          <ui.StatusBadge tone={tone} title={hint}>{label}</ui.StatusBadge>
+          {item.hidden && <ui.StatusBadge tone="neutral" title={copy.contentV3HiddenHint}>{copy.contentV3StatusHidden}</ui.StatusBadge>}
+          {item.drift && <ui.StatusBadge tone="danger" title={copy.contentV3DriftHint}>{copy.contentV3Drift}</ui.StatusBadge>}
+        </span>
+        {detail && <small className="ui-table-secondary">{detail}</small>}
       </span>;
     } },
     { key: "deploy", title: "", width: 96, align: "right", render: (row) => {
