@@ -14592,13 +14592,11 @@ body {
   display: grid;
   gap: 16px;
 }
-/* The editor's preview panel fills a fixed-height sidebar; in this list each panel takes its content's height. */
-.content-v3-preview-questions > .question-preview-panel {
-  height: auto;
-  max-height: none;
-  overflow: visible;
+.question-preview-language-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
 }
-.content-v3-preview-questions > .question-preview-panel > .question-preview {
-  flex: 0 0 auto;
-  overflow: visible;
+.question-preview-language-columns > .question-preview-translation {
+  margin-top: 0;
 }

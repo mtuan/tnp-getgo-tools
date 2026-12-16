@@ -1,4 +1,6 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { QuestionAssetSourceContext } from "../../../shared/ui/QuestionPreview";
+import { imageAssetPath } from "../../../shared/domain/image-asset-reference";
 import { Eye, EyeOff } from "lucide-react";
 import type { ContentV3DeployTarget, ContentV3QuizPreview as Preview } from "../../content-v3-deploy/domain/content-v3-deploy";
 import type { AppSettings } from "../../../shared/domain/models";
@@ -31,6 +33,8 @@ export function ContentV3QuizPreview({ locale, target, projectId, quizId, tabs, 
     });
     return () => { active = false; };
   }, [target, projectId, quizId]);
+  const images = preview?.images;
+  const assetSource = useCallback(async (reference: string) => images?.[imageAssetPath(reference)] ?? null, [images]);
   const toggle = () => {
     if (!preview) return;
     const hidden = !preview.hidden;
@@ -56,10 +60,10 @@ export function ContentV3QuizPreview({ locale, target, projectId, quizId, tabs, 
     {!preview && !error && <ui.PageLoading label={copy.contentV3PreviewLoading} />}
     {preview && <>
       <ui.Banner tone="info">{copy.contentV3PreviewFrom.replace("{project}", preview.projectId).replace("{count}", String(preview.questions.length))}</ui.Banner>
-      <div className="content-v3-preview-questions">
+      <QuestionAssetSourceContext.Provider value={assetSource}><div className="content-v3-preview-questions">
         {preview.questions.map((question, index) => <ContentV3PreviewQuestion key={String(question.id ?? index)} question={question}
           number={index + 1} sharedCode={preview.sharedCode} locale={locale} supportedLanguages={preview.supportedLanguages} />)}
-      </div>
+      </div></QuestionAssetSourceContext.Provider>
     </>}
   </>;
 }

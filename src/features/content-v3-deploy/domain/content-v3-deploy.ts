@@ -80,7 +80,9 @@ export interface ContentV3QuizPreview {
   contentPath: string;
   /** The quiz's shared code for its dynamic questions ("" when none). */
   sharedCode: string;
-  /** Player questions, with every image as a data URI. */
+  /** Every image the quiz refers to, by asset name, as a data URI. */
+  images: Record<string, string>;
+  /** Player questions, exactly as deployed (images as `asset:<name>` references with their size hints). */
   questions: Array<Record<string, unknown>>;
 }
 

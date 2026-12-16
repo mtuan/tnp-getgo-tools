@@ -1,5 +1,5 @@
 import { inlineImageAssetReferences } from "../domain/inline-image-asset";
-import { Component, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
+import { Component, createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Asterisk, Check, CheckCircle2, ImageMinus, ImagePlus, Images, SlidersHorizontal, Tag, Type } from "lucide-react";
 import {
@@ -338,6 +338,12 @@ function LocalizedPreviewText({
   );
 }
 
+/**
+ * Where `asset:` images come from when they are not files of a local quiz (the Firebase preview downloads them).
+ * Returns a data URI, or null when the image is unknown. Without a provider, images are read from the quiz folder.
+ */
+export const QuestionAssetSourceContext = createContext<((reference: string) => Promise<string | null>) | null>(null);
+
 export function PreviewAsset({
   manifestPath,
   value,
@@ -364,6 +370,7 @@ export function PreviewAsset({
   const [sourceRevision, setSourceRevision] = useState(0);
   const [renderedSize, setRenderedSize] = useState<{ width: number; height: number } | null>(null);
   const metadata = parseImageAssetReference(value);
+  const assetSource = useContext(QuestionAssetSourceContext);
   useEffect(() => {
     let active = true;
     const assetUpdated = (event: Event) => {
@@ -402,8 +409,7 @@ export function PreviewAsset({
     setSource("");
     if (import.meta.env.DEV && inline)
       console.info(`[GetGo Tools][Question review] loading inline asset ${JSON.stringify({ quiz: manifestPath, asset: value })}`);
-    void window.getgo
-      .readQuizAsset(manifestPath, value)
+    void (assetSource ? assetSource(value) : window.getgo.readQuizAsset(manifestPath, value))
       .then((result) => {
         if (!active) return;
         if (!result) {
@@ -422,7 +428,7 @@ export function PreviewAsset({
       active = false;
       window.removeEventListener("getgo:quiz-asset-updated", assetUpdated);
     };
-  }, [inline, manifestPath, value]);
+  }, [inline, manifestPath, value, assetSource]);
   if (failed)
     return (
       <span className="question-preview-asset-error">
@@ -632,6 +638,8 @@ type QuestionPreviewProps = {
   imageActionLabel?: string;
   editor?: QuestionPreviewEditor;
   explanationPreferenceKey?: string;
+  /** English and Vietnamese side by side (question text and explanation); the answer area stays shared. */
+  languageColumns?: boolean;
 };
 
 class QuestionPreviewErrorBoundary extends Component<{
@@ -681,7 +689,9 @@ function QuestionPreviewContent({
   imageActionLabel,
   editor,
   explanationPreferenceKey,
+  languageColumns = false,
 }: QuestionPreviewProps) {
+  const columns = (content: ReactNode) => languageColumns ? <div className="question-preview-language-columns">{content}</div> : content;
   const questionCaret = useRef<QuestionTextCaret | null>(null);
   const [hasQuestionCaret, setHasQuestionCaret] = useState(false);
   const rememberQuestionCaret = (caret: QuestionTextCaret) => {
@@ -777,7 +787,7 @@ function QuestionPreviewContent({
     showVietnameseExplanation ||
     explanationImages.length > 0;
   const explanationContent = hasExplanation ? <>
-    {showEnglish && englishExplanation.trim() && (editor
+    {columns(<>{showEnglish && englishExplanation.trim() && (editor
       ? <InlineEditableText className="question-preview-explanation-text" value={englishExplanation} label={editor.labels.englishExplanation} onChange={(value) => editor.onExplanationChange("en", value)} onCaret={explanationCaretHandler ? (element, range) => explanationCaretHandler({ language: "en", element, range }) : undefined} renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} renderInlineImage={(reference, alt, update) => <InlineImageChipContent manifestPath={manifestPath} reference={reference} alt={alt} editor={editor} update={update} />} />
       : <div className="question-preview-explanation-text"><MathText value={englishExplanation} markdown renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} /></div>
     )}
@@ -790,7 +800,7 @@ function QuestionPreviewContent({
       >
         <MathText value={vietnameseExplanation} markdown renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} />
       </div>
-      ))}
+      ))}</>)}
     {editor && explanationImageEditing ? <EditableImageGallery
       items={[
         ...explanationImageEntries.map(({ image, index }) => ({ image, index, inline: false })),
@@ -821,14 +831,14 @@ function QuestionPreviewContent({
     <div className={`question-preview is-choice-layout-${choiceLayout} is-density-${density}${editor ? " is-editing" : ""}`}>
       <div className="question-preview-content">
         {heading && <div className="question-preview-heading">{heading}</div>}
-        <LocalizedPreviewText
+        {columns(<LocalizedPreviewText
           manifestPath={manifestPath}
           textEn={question.text_en}
           textVn={question.text_vn}
           supportedLanguages={supportedLanguages}
           editor={editor}
           onQuestionCaret={editor?.labels.insertInlineImage ? rememberQuestionCaret : undefined}
-        />
+        />)}
         {(Boolean(questionImages.length) || editor) && <EditableImageGallery
           items={[
             ...questionImages.map((image, index) => ({ image, index, inline: false })),

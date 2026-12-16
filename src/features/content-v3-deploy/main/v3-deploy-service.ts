@@ -144,12 +144,11 @@ export class ContentV3DeployService {
     const images = new Map<string, string>();
     for (const [name, asset] of Object.entries(content.assets ?? {}))
       images.set(name, "dataUri" in asset ? asset.dataUri : `data:${asset.contentType};base64,${(await client.download(asset.path)).toString("base64")}`);
-    // asset:<name> references become the image itself.
-    const questions = JSON.parse(JSON.stringify(content.questions).replace(/asset:([A-Za-z0-9][A-Za-z0-9._-]*\.[A-Za-z0-9]+)/g,
-      (reference, name: string) => images.get(name) ?? reference)) as Array<Record<string, unknown>>;
+    // References keep their size hints (asset:<name>?width=…); the preview looks each name up in `images`.
+    const questions = content.questions as Array<Record<string, unknown>>;
     const quizFields = (fields.fields ?? {}) as Record<string, unknown>;
     return {
-      quizId, projectId, contentPath, questions, sharedCode: content.sharedCode ?? "",
+      quizId, projectId, contentPath, questions, images: Object.fromEntries(images), sharedCode: content.sharedCode ?? "",
       title: typeof quizFields.title === "string" ? quizFields.title : (quizFields.title as { en?: string } | undefined)?.en ?? quizId,
       supportedLanguages: Array.isArray(quizFields.supportedLanguages) ? quizFields.supportedLanguages as Array<"en" | "vi"> : ["en", "vi"],
       hidden: fields.hidden === true,

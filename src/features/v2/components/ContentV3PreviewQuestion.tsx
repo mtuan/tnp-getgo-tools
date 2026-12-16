@@ -9,8 +9,8 @@ import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
 
 /**
- * One question of a quiz loaded from Firebase, shown like the question editor's preview panel (same review layout:
- * choices side by side, compact). A dynamic question
+ * One question of a quiz loaded from Firebase, shown like the question editor's preview panel (same review layout,
+ * with English and Vietnamese side by side for the question and explanation; the answer area is shared). A dynamic question
  * runs its deployed compiled module: Generate makes another variant, Original uses the question's original parameters.
  */
 export function ContentV3PreviewQuestion({ question, number, sharedCode, locale, supportedLanguages }: {
@@ -38,15 +38,21 @@ export function ContentV3PreviewQuestion({ question, number, sharedCode, locale,
     }
   };
   useEffect(() => show(true), [question]);
-  const label = copy.v2Workflow.contentV3PreviewQuestion.replace("{number}", String(number));
-  return <ui.Panel className="question-preview-panel"
-    title={<span>{label}{dynamic && <> <ui.StatusBadge tone="info">{mode === "original" ? copy.v2Workflow.contentV3PreviewOriginal : copy.v2Workflow.contentV3PreviewGenerated}</ui.StatusBadge></>}</span>}
-    meta={dynamic && <span className="question-preview-actions">
-      <ui.Button variant="icon" title={copy.quizCompare.generateQuestion} aria-label={copy.quizCompare.generateQuestion} icon={<Zap size={16} />} onClick={() => show(false)} />
-      <ui.Button variant="icon" title={copy.v2Workflow.contentV3PreviewShowOriginal} aria-label={copy.v2Workflow.contentV3PreviewShowOriginal} icon={<History size={16} />} onClick={() => show(true)} />
-    </span>}>
-    {error && <ui.ErrorFrame message={error} />}
-    {preview && <ui.QuestionReviewPreview question={preview.question} params={dynamic ? preview.params : undefined}
-      manifestPath="" supportedLanguages={supportedLanguages} locale={locale} />}
-  </ui.Panel>;
+  const label = copy.quizCompare.questionLabel.replace("{number}", String(number));
+  // Same markup as the quiz page's question cards (QuizStaticReviewPanel in list mode).
+  return <section className="quiz-review-panel">
+    <header>
+      <h2>{label}{dynamic && <> <ui.StatusBadge tone="info">{mode === "original" ? copy.v2Workflow.contentV3PreviewOriginal : copy.v2Workflow.contentV3PreviewGenerated}</ui.StatusBadge></>}</h2>
+      {dynamic && <span className="question-preview-actions">
+        <ui.Button variant="icon" title={copy.quizCompare.generateQuestion} aria-label={copy.quizCompare.generateQuestion} icon={<Zap size={16} />} onClick={() => show(false)} />
+        <ui.Button variant="icon" title={copy.v2Workflow.contentV3PreviewShowOriginal} aria-label={copy.v2Workflow.contentV3PreviewShowOriginal} icon={<History size={16} />} onClick={() => show(true)} />
+      </span>}
+    </header>
+    <div className="quiz-review-panel-content">
+      {error && <ui.ErrorFrame message={error} />}
+      {preview && <ui.QuestionReviewPreview question={preview.question} params={dynamic ? preview.params : undefined}
+        explanationPreferenceKey="content-v3-preview-explanation" manifestPath="" supportedLanguages={supportedLanguages} locale={locale}
+        languageColumns={supportedLanguages.length > 1} />}
+    </div>
+  </section>;
 }
