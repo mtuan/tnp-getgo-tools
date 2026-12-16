@@ -12,7 +12,7 @@ import vi from "../../../../shared/localization/vi.json";
  * One level of the Content V3 folder tree. The Quizzes page and the Firebase Dev and Prod pages show the same
  * table; Dev and Prod add their deploy columns with `extraColumns`.
  */
-export function V3FolderContentsTable({ locale, snapshot, currentPath, query, recentActivity, rootRoute, onRouteChange, openQuiz, setPage, extraColumns = [], rowFilter, emptyText }: {
+export function V3FolderContentsTable({ locale, snapshot, currentPath, query, recentActivity, rootRoute, onRouteChange, openQuiz, setPage, extraColumns = [], hiddenColumns = [], rowFilter, emptyText }: {
   locale: AppSettings["locale"];
   snapshot: RepositoryViewData;
   currentPath: string;
@@ -23,6 +23,8 @@ export function V3FolderContentsTable({ locale, snapshot, currentPath, query, re
   openQuiz?(quiz: QuizSummary): void;
   setPage?(page: { kind: "contests" } | { kind: "contest"; contest: string }): void;
   extraColumns?: ui.DataColumn<V3FolderRow>[];
+  /** Keys of this table's own columns to leave out (the Dev and Prod pages drop "review"). */
+  hiddenColumns?: string[];
   /** Narrows the rows further (the Dev and Prod pages' sync filter). */
   rowFilter?(row: V3FolderRow): boolean;
   /** Shown when the folder has rows but none pass the query or filter. */
@@ -54,7 +56,7 @@ export function V3FolderContentsTable({ locale, snapshot, currentPath, query, re
   if (!allRows.length) return <ui.EmptyState icon={<FolderOpen />} title={copy.emptyFolder}
     description={copy.emptyFolderDescription} />;
   return <ui.DataTable rows={rows} rowKey={row => `${row.kind}:${row.path}`} ariaLabel={copy.folderContents}
-    emptyText={emptyText ?? copy.emptyFolder} onRowClick={open} columns={[
+    emptyText={emptyText ?? copy.emptyFolder} onRowClick={open} columns={([
       { key: "name", title: copy.name, render: row => <div className="v3-folder-entry">
         {row.kind === "folder"
           ? <span className="manager-list-icon manager-list-icon-default" aria-hidden="true"><Folder /></span>
@@ -82,5 +84,5 @@ export function V3FolderContentsTable({ locale, snapshot, currentPath, query, re
         </span>;
       } },
       ...extraColumns,
-    ]} />;
+    ] satisfies ui.DataColumn<V3FolderRow>[]).filter(column => !hiddenColumns.includes(column.key))} />;
 }

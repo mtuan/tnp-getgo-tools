@@ -24,22 +24,26 @@ export interface DeployPlan {
  * The catalog changes one deploy makes. Only items that differ from the target are written. A folder or quiz is
  * deployed with any parent folder the target does not have yet, so the app never sees a quiz in a missing folder.
  * Items that exist only in Firebase are removed by "all changes" (Sync) or when listed. Only fully reviewed quizzes
- * are ever written; one that is being reviewed again keeps its last deployed version in Firebase.
+ * are ever written; one that is being reviewed again keeps its last deployed version in Firebase. A folder is
+ * created only once a fully reviewed quiz sits somewhere below it; a folder already deployed is updated when it
+ * changes.
  */
 export function planDeploy(folders: PlanFolder[], quizzes: PlanQuiz[], record: PlanRecord, scope: ContentV3DeployScope): DeployPlan {
   const folderById = new Map(folders.map((folder) => [folder.id, folder]));
   const differs = (kind: "folders" | "quizzes", item: PlanFolder | PlanQuiz) => itemStatus(item.deployHash, record[kind][item.id]) !== "in-sync";
+  const withReady = foldersWithReadyQuizzes(folders, quizzes);
+  const folderWanted = (folder: PlanFolder) => differs("folders", folder) && (folder.id in record.folders || withReady.has(folder.id));
   const writeFolders = new Set<string>();
   const writeQuizzes = new Set<string>();
   const withAncestors = (folderId: string | null) => {
     for (let current = folderId ? folderById.get(folderId) : undefined; current; current = current.parentId ? folderById.get(current.parentId) : undefined)
-      if (differs("folders", current)) writeFolders.add(current.id);
+      if (folderWanted(current)) writeFolders.add(current.id);
   };
   const remoteFolders = Object.keys(record.folders).filter((id) => !folderById.has(id));
   const localQuizIds = new Set(quizzes.map((quiz) => quiz.id));
   const remoteQuizzes = Object.keys(record.quizzes).filter((id) => !localQuizIds.has(id));
   if (scope.kind === "all-changes") {
-    folders.filter((folder) => differs("folders", folder)).forEach((folder) => writeFolders.add(folder.id));
+    folders.filter(folderWanted).forEach((folder) => writeFolders.add(folder.id));
     quizzes.filter((quiz) => quizReady(quiz) && differs("quizzes", quiz)).forEach((quiz) => writeQuizzes.add(quiz.id));
     return { writeFolders: [...writeFolders], writeQuizzes: [...writeQuizzes], removeFolders: remoteFolders, removeQuizzes: remoteQuizzes };
   }
@@ -57,6 +61,17 @@ export function planDeploy(folders: PlanFolder[], quizzes: PlanQuiz[], record: P
     removeFolders: remoteFolders.filter((id) => folderIds.has(id)),
     removeQuizzes: remoteQuizzes.filter((id) => quizIds.has(id)),
   };
+}
+
+/** IDs of the folders with at least one fully reviewed quiz somewhere below them. */
+export function foldersWithReadyQuizzes(folders: Array<{ id: string; parentId: string | null }>, quizzes: Array<{ folderId: string | null } & Parameters<typeof quizReady>[0]>) {
+  const parentOf = new Map(folders.map((folder) => [folder.id, folder.parentId]));
+  const result = new Set<string>();
+  for (const quiz of quizzes) {
+    if (!quizReady(quiz)) continue;
+    for (let id = quiz.folderId; id && !result.has(id); id = parentOf.get(id) ?? null) result.add(id);
+  }
+  return result;
 }
 
 function descendants(folders: PlanFolder[], rootId: string): string[] {

@@ -39,6 +39,10 @@ test("a deploy writes only what differs, with missing parent folders", () => {
     { writeFolders: ["ikmc"], writeQuizzes: ["c2006", "s1"], removeFolders: ["gone"], removeQuizzes: ["lost"] });
   // A quiz that is not fully reviewed is never written, not even when listed by itself.
   assert.deepEqual(planDeploy(folders, quizzes, record, { kind: "items", folderIds: [], quizIds: ["s2"] }).writeQuizzes, []);
+  // A new folder with no fully reviewed quiz below is not created; one with a reviewed quiz is, with its parents.
+  const empty = planDeploy([...folders, { id: "junior", parentId: "ikmc", deployHash: "f9" }], [...quizzes, { id: "j1", folderId: "junior", deployHash: "q9", questionCount: 3, reviewedCount: 0 }],
+    record, { kind: "all-changes" });
+  assert.equal(empty.writeFolders.includes("junior"), false);
 });
 
 test("the local scan reads folders, metadata and quiz content", async () => {

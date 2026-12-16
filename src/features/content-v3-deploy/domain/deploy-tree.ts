@@ -1,10 +1,15 @@
 import type { ContentV3DeployState, ContentV3FolderRow, ContentV3QuizRow } from "./content-v3-deploy.js";
-import { quizReady } from "./deploy-plan.js";
+import { foldersWithReadyQuizzes, quizReady } from "./deploy-plan.js";
 
 /** What Sync would write or remove: folders that differ, fully reviewed quizzes that differ, and items gone locally. */
 const pendingQuiz = (quiz: ContentV3QuizRow) => quiz.status !== "in-sync" && (quiz.status === "remote-only" || quizReady(quiz));
 
-export type DeployFolderNode = ContentV3FolderRow & { pending: number; quizCount: number };
+export type DeployFolderNode = ContentV3FolderRow & {
+  pending: number;
+  quizCount: number;
+  /** Sync manages it: it holds a fully reviewed quiz somewhere below, or it is already in Firebase. */
+  managed: boolean;
+};
 export type DeployTreeRow = DeployFolderNode | ContentV3QuizRow;
 export interface DeployTreeNode { row: DeployTreeRow; children?: DeployTreeNode[] }
 
@@ -18,16 +23,18 @@ export function deployTree(state: Pick<ContentV3DeployState, "folders" | "quizze
   for (const folder of state.folders) childFolders.set(folder.parentId, [...childFolders.get(folder.parentId) ?? [], folder]);
   const childQuizzes = new Map<string | null, ContentV3QuizRow[]>();
   for (const quiz of state.quizzes) childQuizzes.set(quiz.folderId, [...childQuizzes.get(quiz.folderId) ?? [], quiz]);
+  const withReady = foldersWithReadyQuizzes(state.folders, state.quizzes);
   const build = (folder: ContentV3FolderRow): DeployTreeNode => {
     const folders = (childFolders.get(folder.id) ?? []).map(build);
     const quizzes = (childQuizzes.get(folder.id) ?? []).map((quiz) => ({ row: quiz }));
     const below = folders.map((node) => node.row as DeployFolderNode);
-    const pending = (folder.status === "in-sync" ? 0 : 1)
+    const managed = withReady.has(folder.id) || folder.status !== "new";
+    const pending = (folder.status === "in-sync" || !managed ? 0 : 1)
       + below.reduce((sum, row) => sum + row.pending, 0)
       + quizzes.filter((node) => pendingQuiz(node.row as ContentV3QuizRow)).length;
     const quizCount = quizzes.length + below.reduce((sum, row) => sum + row.quizCount, 0);
     const children = [...folders, ...quizzes];
-    return { row: { ...folder, pending, quizCount }, ...(children.length ? { children } : {}) };
+    return { row: { ...folder, pending, quizCount, managed }, ...(children.length ? { children } : {}) };
   };
   const known = new Set(state.folders.map((folder) => folder.id));
   const roots = state.folders.filter((folder) => folder.parentId === null || !known.has(folder.parentId)).map(build);
@@ -36,7 +43,8 @@ export function deployTree(state: Pick<ContentV3DeployState, "folders" | "quizze
 }
 
 export function pendingCount(state: Pick<ContentV3DeployState, "folders" | "quizzes">) {
-  return state.folders.filter((item) => item.status !== "in-sync").length + state.quizzes.filter(pendingQuiz).length;
+  const withReady = foldersWithReadyQuizzes(state.folders, state.quizzes);
+  return state.folders.filter((item) => item.status !== "in-sync" && (item.status !== "new" || withReady.has(item.id))).length + state.quizzes.filter(pendingQuiz).length;
 }
 
 /** Content paths as the Quizzes page names them: relative to content-v3, without the legacy "topics/" level. */

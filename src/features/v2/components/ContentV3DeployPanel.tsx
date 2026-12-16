@@ -196,10 +196,13 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, rootRou
     ]} />
     <V3FolderContentsTable locale={locale} snapshot={content} currentPath={folderPath} rootRoute={rootRoute}
       onRouteChange={(next) => onNavigate(`${next}?tab=quizzes`)} extraColumns={columns}
-      rowFilter={filter === "all" ? undefined : (row) => {
+      hiddenColumns={["review"]}
+      rowFilter={(row) => {
+        // Only what Sync manages: fully reviewed (or already deployed) quizzes, and folders holding some.
         const item = deployRow(row);
         const status = item && rowStatus(item);
-        if (!item || !status) return false;
+        if (!item || !status || (item.kind === "folder" && !item.managed)) return false;
+        if (filter === "all") return true;
         if (filter === "hidden") return item.hidden;
         return (status[0] === "success") === (filter === "synced");
       }}
