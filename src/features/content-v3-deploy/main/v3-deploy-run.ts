@@ -60,61 +60,78 @@ export async function runContentV3Deploy(run: DeployRun) {
     return run.git.record(run.target, new Map(items), "", { commit: false }).catch(() => undefined);
   };
 
-  const buildTasks = plan.writeQuizzes.map((id) => createJobTask(`build:${id}`, `Build ${quizzes.get(id)?.path ?? id}`));
-  const uploadTasks = plan.writeQuizzes.map((id) => createJobTask(`upload:${id}`, `Upload ${quizzes.get(id)?.path ?? id}`));
+  // One task per phase, each with its percentage in the label; failed quizzes are listed in the task's details.
+  const total = plan.writeQuizzes.length;
+  const buildTask = createJobTask("build", `Build ${total} quizzes`);
+  const uploadTask = createJobTask("upload", "Upload built quizzes");
+  const percent = (done: number, all: number) => `${all ? Math.floor((done / all) * 100) : 100}%`;
+  const failures = { build: [] as string[], upload: [] as string[] };
+  const warnings: string[] = [];
   const catalogTask = createJobTask("catalog", `Catalog: ${plan.writeFolders.length} folders, quizzes uploaded above`);
   const removeCount = plan.removeQuizzes.length + plan.removeFolders.length;
   const removeTask = createJobTask("remove", `Remove ${removeCount} items that no longer exist locally`);
   const cleanupTask = createJobTask("cleanup", "Clean up old files in Storage");
   const stateTask = createJobTask("deploy-state", "Commit the deploy state to git");
-  const tasks = [...buildTasks, ...uploadTasks, catalogTask, ...(removeCount ? [removeTask] : []), cleanupTask, stateTask];
+  const tasks = [buildTask, uploadTask, catalogTask, ...(removeCount ? [removeTask] : []), cleanupTask, stateTask];
   await control.setTasks(tasks);
-  await control.setTotal(tasks.length, "Building");
+  await control.setTotal(total * 2 + tasks.length - 2, "Building");
   try {
-    // 1. Build.
+    // 1. Build: quick, so one task for all of them.
     const record = await run.records.read(run.projectId);
     const built = new Map<string, BuiltForUpload | "uploaded">();
-    await parallel(plan.writeQuizzes, async (id, index) => {
-      const task = buildTasks[index];
+    let builtCount = 0;
+    startJobTask(buildTask); await control.saveTasks();
+    await parallel(plan.writeQuizzes, async (id) => {
       const quiz = quizzes.get(id)!;
-      startJobTask(task); await control.saveTasks();
       try {
         const contentPath = contentV3Paths.quizContent(quiz.id, quiz.contentHash);
-        if (record.objects[contentPath] || await client.exists(contentPath)) {
-          built.set(id, "uploaded");
-          finishJobTask(task, "skipped", ["Content unchanged and already in Storage: only the catalog entry is written."]);
-        } else {
+        // Content already in Storage (only the quiz info changed): nothing to build or upload.
+        if (record.objects[contentPath] || await client.exists(contentPath)) built.set(id, "uploaded");
+        else {
           const result = await buildQuiz(run, quiz);
           built.set(id, result);
-          finishJobTask(task, "completed", result.details);
+          if (result.missingAssets.length) warnings.push(`${quiz.path}: missing image files ${result.missingAssets.join(", ")}`);
         }
       } catch (cause) {
-        finishJobTask(task, "failed", [cause instanceof Error ? cause.message : String(cause)]);
+        failures.build.push(`${quiz.path}: ${cause instanceof Error ? cause.message : String(cause)}`);
       }
-      await control.advance(`Built ${quiz.path}`);
+      builtCount += 1;
+      buildTask.label = `Build ${total} quizzes · ${percent(builtCount, total)}`;
+      await control.advance(`Building ${percent(builtCount, total)}`);
     });
-    const failedBuilds = buildTasks.filter((task) => task.status === "failed").length;
-    if (failedBuilds) {
-      for (const [index, id] of plan.writeQuizzes.entries()) if (!built.has(id)) finishJobTask(uploadTasks[index], "skipped", ["Not built."]);
-      await control.saveTasks();
-      await control.waitForDecision(`${failedBuilds} of ${plan.writeQuizzes.length} quizzes failed to build. Continue to sync the ${built.size} built quizzes, or cancel.`);
+    const reused = [...built.values()].filter((item) => item === "uploaded").length;
+    finishJobTask(buildTask, failures.build.length ? "failed" : "completed", [
+      `${built.size - reused} built, ${reused} unchanged (already in Storage), ${failures.build.length} failed`, ...failures.build, ...warnings,
+    ]);
+    await control.saveTasks();
+    if (failures.build.length) {
+      if (!built.size) throw new Error("No quiz could be built.");
+      await control.waitForDecision(`${failures.build.length} of ${total} quizzes failed to build. Continue to sync the ${built.size} built quizzes, or cancel.`);
     }
 
-    // 2. Upload.
-    await parallel(plan.writeQuizzes, async (id, index) => {
-      const item = built.get(id);
-      if (!item) return;
-      const task = uploadTasks[index];
-      if (item === "uploaded") { finishJobTask(task, "skipped", ["Already in Storage."]); await control.advance(`Skipped ${quizzes.get(id)!.path}`); return; }
-      startJobTask(task); await control.saveTasks();
-      try {
-        finishJobTask(task, "completed", await uploadQuiz(run, item));
-      } catch (cause) {
-        built.delete(id);
-        finishJobTask(task, "failed", [cause instanceof Error ? cause.message : String(cause)]);
+    // 2. Upload, by bytes: images first, the player JSON last, files already in Storage skipped.
+    const toUpload = [...built.values()].filter((item): item is BuiltForUpload => item !== "uploaded");
+    const bytesFor = (item: BuiltForUpload) => item.assets.reduce((sum, asset) => sum + asset.bytes, 0) + item.gzipped.byteLength;
+    const totalBytes = toUpload.reduce((sum, item) => sum + bytesFor(item), 0);
+    let sentBytes = 0;
+    startJobTask(uploadTask); await control.saveTasks();
+    const progress = async (bytes: number) => {
+      sentBytes += bytes;
+      uploadTask.label = `Upload ${toUpload.length} quizzes · ${percent(sentBytes, totalBytes)} of ${Math.ceil(totalBytes / 1024 / 1024)} MB`;
+      await control.saveTasks();
+    };
+    await parallel(toUpload, async (item) => {
+      try { await uploadQuiz(run, item, progress); }
+      catch (cause) {
+        built.delete(item.quiz.id);
+        failures.upload.push(`${item.quiz.path}: ${cause instanceof Error ? cause.message : String(cause)}`);
       }
-      await control.advance(`Uploaded ${quizzes.get(id)!.path}`);
+      await control.advance(`Uploading ${percent(sentBytes, totalBytes)}`);
     });
+    finishJobTask(uploadTask, failures.upload.length ? "failed" : "completed", [
+      `${toUpload.length - failures.upload.length} quizzes uploaded, ${failures.upload.length} failed`, ...failures.upload,
+    ]);
+    await control.advance("Uploaded", total - toUpload.length);
 
     // 3. Catalog: folder logos, folders, then every uploaded quiz, in commits of at most 500 writes.
     startJobTask(catalogTask); await control.saveTasks();
@@ -181,23 +198,23 @@ export async function runContentV3Deploy(run: DeployRun) {
     finishJobTask(stateTask, note ? "failed" : "completed", [note ?? `${changes.size} entries committed and pushed`]);
     await control.saveTasks();
   }
-  const failed = [...buildTasks, ...uploadTasks].filter((task) => task.status === "failed").length;
-  if (failed) throw new Error(`${failed} quiz steps failed. Open each failed task for its error; those quizzes stay Needs sync.`);
+  const failed = failures.build.length + failures.upload.length;
+  if (failed) throw new Error(`${failed} quizzes failed to build or upload. Their tasks list why; they stay Needs sync.`);
 }
 
 /** Runs `work` for each item, a few at a time; on a cancel every worker finishes its current item before it throws. */
-async function parallel<T>(items: T[], work: (item: T, index: number) => Promise<void>) {
+async function parallel<T>(items: T[], work: (item: T) => Promise<void>) {
   let next = 0;
-  const worker = async () => { while (next < items.length) { const index = next++; await work(items[index], index); } };
+  const worker = async () => { while (next < items.length) { const index = next++; await work(items[index]); } };
   const settled = await Promise.allSettled(Array.from({ length: Math.min(quizConcurrency, items.length) }, worker));
   const stopped = settled.find((result): result is PromiseRejectedResult => result.status === "rejected");
   if (stopped) throw stopped.reason;
 }
 
-interface BuiltForUpload { quiz: LocalQuiz; content: Buffer; contentPath: string; assets: LocalQuizAsset[] }
+interface BuiltForUpload { quiz: LocalQuiz; gzipped: Buffer; contentPath: string; assets: LocalQuizAsset[] }
 
 /** Builds the quiz's player JSON and copies it and its separate images into the build folder. */
-async function buildQuiz(run: DeployRun, quiz: LocalQuiz): Promise<BuiltForUpload & { details: string[] }> {
+async function buildQuiz(run: DeployRun, quiz: LocalQuiz): Promise<BuiltForUpload & { missingAssets: string[] }> {
   const built = await buildQuizContent(quiz.directory, quiz.id);
   if (built.contentHash !== quiz.contentHash) throw new Error("The quiz changed while it was syncing. Sync it again.");
   const contentPath = contentV3Paths.quizContent(quiz.id, built.contentHash);
@@ -210,31 +227,28 @@ async function buildQuiz(run: DeployRun, quiz: LocalQuiz): Promise<BuiltForUploa
     await fs.mkdir(path.dirname(buildFile(asset.objectPath!)), { recursive: true });
     await fs.copyFile(asset.file, buildFile(asset.objectPath!));
   }
-  return {
-    quiz, content: built.content, contentPath, assets: separate,
-    details: [
-      `${built.questionCount} questions, ${Math.ceil(built.content.byteLength / 1024)} KB player JSON`,
-      `${built.assets.length - separate.length} small images inside the JSON, ${separate.length} separate`,
-      ...(built.missingAssets.length ? [`Missing image files: ${built.missingAssets.join(", ")}`] : []),
-    ],
-  };
+  // Stored gzip-compressed (about a fifth of the size); browsers and the app's fetch decompress it on download.
+  return { quiz, gzipped: gzipSync(built.content), contentPath, assets: separate, missingAssets: built.missingAssets };
 }
 
+
 /** Uploads a built quiz's new images, then its player JSON. Files already in Storage are skipped. */
-async function uploadQuiz(run: DeployRun, item: BuiltForUpload) {
+async function uploadQuiz(run: DeployRun, item: BuiltForUpload, progress: (bytes: number) => Promise<void>) {
   const { client, projectId } = run;
   const record = await run.records.read(projectId);
   let uploaded = 0;
   for (const asset of item.assets) {
     const objectPath = asset.objectPath!;
-    if (record.objects[objectPath] || await client.exists(objectPath)) continue;
-    await client.upload(objectPath, await fs.readFile(asset.file), assetContentType(asset.extension), { cacheControl: contentV3ImmutableCacheControl });
-    uploaded += 1;
+    if (!record.objects[objectPath] && !await client.exists(objectPath)) {
+      await client.upload(objectPath, await fs.readFile(asset.file), assetContentType(asset.extension), { cacheControl: contentV3ImmutableCacheControl });
+      uploaded += 1;
+    }
+    await progress(asset.bytes);
     await run.records.update(projectId, (next) => { next.objects[objectPath] = true; });
   }
   if (!record.objects[item.contentPath] && !await client.exists(item.contentPath))
-    // Stored gzip-compressed (about a fifth of the size); browsers and the app's fetch decompress it on download.
-    await client.upload(item.contentPath, gzipSync(item.content), "application/json", { cacheControl: contentV3ImmutableCacheControl, contentEncoding: "gzip", metadata: { quizId: item.quiz.id } });
+    await client.upload(item.contentPath, item.gzipped, "application/json", { cacheControl: contentV3ImmutableCacheControl, contentEncoding: "gzip", metadata: { quizId: item.quiz.id } });
+  await progress(item.gzipped.byteLength);
   await run.records.update(projectId, (next) => { next.objects[item.contentPath] = true; });
   return [`${uploaded} of ${item.assets.length} separate images uploaded, player JSON uploaded`];
 }
