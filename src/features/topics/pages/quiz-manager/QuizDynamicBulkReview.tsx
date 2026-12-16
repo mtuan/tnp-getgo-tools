@@ -5,7 +5,7 @@ import * as ui from "../../../../shared/ui";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
 import { formatAuthoringChoice, questionService } from "../../../quiz-editor/components/question-service";
-import { originStaticDifferences } from "../../../quiz-editor/domain/static-dynamic-origin";
+import { questionContentDifferences } from "../../../quiz-editor/domain/question-comparison";
 import { questionReviewStageIsVerified, withQuestionStatus } from "../../../quiz-editor/domain/question-status";
 import { resetDynamicReviewDraft } from "../../../v2/pages/dynamic-review-draft";
 import { missingStaticReviewFields, staticReviewAnswerIssues } from "../../domain/static-review-missing-content";
@@ -57,6 +57,17 @@ function withReviewStages(record: ContestQuizQuestionRecord, staticReviewed: boo
   }, staticReviewed && dynamicReviewed ? "verified" : "pending");
 }
 
+/** Readable name for a question-comparison difference path, e.g. "answer.choices.B" -> "Choice B". */
+function differenceLabel(path: string, labels: Copy["quizSearchReplace"]["fields"]) {
+  const [head, first, second] = path.split(".");
+  if (head === "text_en") return labels.textEn;
+  if (head === "text_vn") return labels.textVi;
+  if (head === "answer") return first === "choices" && second ? labels.choice.replace("{key}", second) : labels.answer;
+  if (head === "explanation" && first === "en") return labels.explanationEn;
+  if (head === "explanation" && first === "vi") return labels.explanationVi;
+  return path;
+}
+
 async function planBulkReview(questions: ContestQuizQuestionRecord[], sharedCode: string, languages: readonly QuizSupportedLanguage[], copy: Copy): Promise<Plan> {
   const text = copy.dynamicBulkReview;
   const labels = copy.quizSearchReplace.fields;
@@ -90,7 +101,9 @@ async function planBulkReview(questions: ContestQuizQuestionRecord[], sharedCode
       }
       const candidate = record.advancedDynamic && !fixedCopy ? record : await resetDynamicReviewDraft(record);
       const origin = (await questionService.generateDynamic(candidate, true, sharedCode)).question;
-      const differences = originStaticDifferences(origin,
+      // Same rule as the dynamic panel's match check, so "matches" here means the green check there. Category is a
+      // section label, not question content, and the panel ignores it too.
+      const differences = questionContentDifferences(origin,
         questionService.loadStatic(candidate).question, formatAuthoringChoice);
       if (!differences.length) {
         if (staticReviewed && dynamicReviewed) return;
@@ -100,7 +113,8 @@ async function planBulkReview(questions: ContestQuizQuestionRecord[], sharedCode
         return;
       }
       // Static is never overwritten from Dynamic: a mismatching dynamic version stays unreviewed for a person.
-      plan.skipped.push({ record, reason: `${text.differences} ${differences.slice(0, 3).map(({ path }) => path).join(", ")}` });
+      const parts = [...new Set(differences.map(({ path }) => differenceLabel(path, labels)))];
+      plan.skipped.push({ record, reason: `${text.differences.replace(/[.。]\s*$/, "")}: ${parts.slice(0, 4).join(", ")}${parts.length > 4 ? ", …" : ""}` });
       return markStaticOnly(record.advancedDynamic ? false : dynamicReviewed);
     } catch (cause) {
       plan.skipped.push({ record, reason: errorMessage(cause) });
