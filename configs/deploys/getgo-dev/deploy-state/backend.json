@@ -1,7 +1,7 @@
 {
   "firebase:inputs": "cbb08d5cf9766457e1e78ae8d43ac1b31a20ca4f6a627c03415f79eaf2deb4e6",
   "firestore:indexes": "7f97dde638ebe23a349107af62c5af69b41204afa0b341cb5f2cd479b458211f",
-  "firestore:rules": "99daac2987e69fc716f293736571b64ea60e5c441c1bc739ea7b6a14f466ba5f",
+  "firestore:rules": "a3869d08d634d0a801418bbc8c7284c69b4e5de4f469c35507b110e8f54ee835",
   "functions:getgo-account:adminBackfillGetGoStarLeaderboard": "46439b22cc879fe014cf223185c8adfdaeabf3af74b35a30b3a8dc934adc090f",
   "functions:getgo-account:adminDeleteGetGoMember": "9128a7f2aea2e89dd8274b3ae65093705ddfb121db5422cf4abbe4c8d6ef3043",
   "functions:getgo-account:adminManageGetGoUpgradeTestAccount": "1a3a6f445edd050b000fd4f2ea046a9ede148468aecb289a3a43ccfb4063254c",
@@ -32,5 +32,5 @@
   "hosting": "971e68a4b48fe3d0c5fae3f0c052d80b5afe8f051fb9391b82f9d740a3aa60de",
   "hosting:config": "12927b95084d0f8fa9b1ab6c80f86a418cfa740bd5bbd49e639ef1951b2abbb4",
   "hosting:inputs": "113e8ad6bd6a5c9f387088d6a5ccf4085824b9e32c999f04c8c049bf52101a0f",
-  "storage": "da482163d64aef3a134bdd353ab3917d033ab4ff4567e04f4a82aba9cf220c96"
+  "storage": "170dcf22130acc65220901e1871627ee3f8670920ffc43a3771f90fdf6917669"
 }
