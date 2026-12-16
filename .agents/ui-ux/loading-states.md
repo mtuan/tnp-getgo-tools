@@ -16,3 +16,7 @@
 - One missing icon, image, resource, or malformed optional record must not replace the whole page with an error state.
 - Resolve independent rows/cards with settled results, preserve successful items, and show/log a localized item-level fallback for failures.
 - Use the shared image component so loading and broken-asset states stay inside the image boundary.
+
+## Job task progress
+
+Job task progress: a running task with measurable progress sets `completed` and `total` on its step, so its progress bar is determinate. Any percentage shown in the task label must come from the same `completed / total`; without them the bar is indeterminate and must not look like a percentage.

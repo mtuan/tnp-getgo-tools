@@ -80,7 +80,9 @@ export async function runContentV3Deploy(run: DeployRun) {
     const record = await run.records.read(run.projectId);
     const built = new Map<string, BuiltForUpload | "uploaded">();
     let builtCount = 0;
-    startJobTask(buildTask); await control.saveTasks();
+    startJobTask(buildTask);
+    buildTask.completed = 0; buildTask.total = total;
+    await control.saveTasks();
     await parallel(plan.writeQuizzes, async (id) => {
       const quiz = quizzes.get(id)!;
       try {
@@ -97,6 +99,8 @@ export async function runContentV3Deploy(run: DeployRun) {
       }
       builtCount += 1;
       buildTask.label = `Build ${total} quizzes · ${percent(builtCount, total)}`;
+      // The task's progress bar uses completed / total, the same numbers as the percentage in its label.
+      buildTask.completed = builtCount; buildTask.total = total;
       await control.advance(`Building ${percent(builtCount, total)}`);
     });
     const reused = [...built.values()].filter((item) => item === "uploaded").length;
@@ -114,10 +118,13 @@ export async function runContentV3Deploy(run: DeployRun) {
     const bytesFor = (item: BuiltForUpload) => item.assets.reduce((sum, asset) => sum + asset.bytes, 0) + item.gzipped.byteLength;
     const totalBytes = toUpload.reduce((sum, item) => sum + bytesFor(item), 0);
     let sentBytes = 0;
-    startJobTask(uploadTask); await control.saveTasks();
+    startJobTask(uploadTask);
+    uploadTask.completed = 0; uploadTask.total = totalBytes;
+    await control.saveTasks();
     const progress = async (bytes: number) => {
       sentBytes += bytes;
       uploadTask.label = `Upload ${toUpload.length} quizzes · ${percent(sentBytes, totalBytes)} of ${Math.ceil(totalBytes / 1024 / 1024)} MB`;
+      uploadTask.completed = sentBytes; uploadTask.total = totalBytes;
       await control.saveTasks();
     };
     await parallel(toUpload, async (item) => {
