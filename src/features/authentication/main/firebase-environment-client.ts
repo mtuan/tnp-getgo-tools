@@ -95,6 +95,8 @@ export class FirebaseEnvironmentClient {
     );
     await response.body?.cancel().catch(() => undefined);
     if (response.status === 404) return false;
+    // Storage answers 403 instead of 404 for a missing object the rules do not let this account read.
+    if (response.status === 403) throw new Error(`Firebase Storage refused to read “${objectPath}” (HTTP 403). The Storage rules deployed on ${bucket} do not allow this path yet: deploy the Firebase rules (Firebase tab), then sync again.`);
     if (!response.ok) throw new Error(`Firebase Storage lookup failed for “${objectPath}” (HTTP ${response.status}).`);
     return true;
   }
