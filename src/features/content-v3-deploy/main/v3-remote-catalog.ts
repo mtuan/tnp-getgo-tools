@@ -22,8 +22,10 @@ export function firestoreFields(record: Record<string, unknown>): Record<string,
 
 export type CatalogCollection = "folders" | "quizzes";
 export type CatalogWrite =
-  | { collection: CatalogCollection; id: string; document: Record<string, unknown>; deployHash: string }
-  | { collection: CatalogCollection; id: string; remove: true };
+  | { collection: CatalogCollection; id: string; document: Record<string, unknown>; deployHash: string; hidden?: boolean }
+  | { collection: CatalogCollection; id: string; remove: true }
+  /** Sets only the `hidden` field of a document that exists. */
+  | { collection: CatalogCollection; id: string; setHidden: boolean };
 
 async function failure(response: Response, action: string) {
   const payload = await response.json().catch(() => ({})) as { error?: { message?: string } };
@@ -58,7 +60,9 @@ export async function commitCatalog(client: FirebaseEnvironmentClient, writes: C
     writes: writes.map((write) => {
       const name = `${base}/${contentV3Paths[write.collection]}/${write.id}`;
       if ("remove" in write) return { delete: name };
-      return { update: { name, fields: { ...firestoreFields(write.document), deployHash: { stringValue: write.deployHash }, deployedAt: { timestampValue: deployedAt } } } };
+      if ("setHidden" in write) return { update: { name, fields: { hidden: { booleanValue: write.setHidden } } }, updateMask: { fieldPaths: ["hidden"] }, currentDocument: { exists: true } };
+      // `hidden` is per environment, so it is not part of the document's deploy hash.
+      return { update: { name, fields: { ...firestoreFields(write.document), hidden: { booleanValue: write.hidden === true }, deployHash: { stringValue: write.deployHash }, deployedAt: { timestampValue: deployedAt } } } };
     }),
   };
   const response = await client.firestore(":commit", { method: "POST", body: JSON.stringify(body) });

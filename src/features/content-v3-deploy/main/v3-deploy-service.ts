@@ -3,14 +3,14 @@ import type { BackgroundJob } from "../../../shared/domain/models.js";
 import type { FirebaseAuthService } from "../../authentication/main/firebase-auth.js";
 import { FirebaseEnvironmentClient } from "../../authentication/main/firebase-environment-client.js";
 import type { PublishJobManager } from "../../jobs/main/publish-jobs.js";
-import type { ContentV3DeployScope, ContentV3DeployState, ContentV3DeployTarget, ContentV3FolderRow, ContentV3QuizRow } from "../domain/content-v3-deploy.js";
+import { contentV3Paths, type ContentV3DeployScope, type ContentV3DeployState, type ContentV3DeployTarget, type ContentV3FolderRow, type ContentV3ItemRef, type ContentV3QuizRow } from "../domain/content-v3-deploy.js";
 import { itemStatus, planDeploy } from "../domain/deploy-plan.js";
 import { hashesById, type DeployStateEntry } from "../domain/deploy-state-file.js";
 import { scanContentV3Tree, type LocalCatalog } from "./v3-local-catalog.js";
 import { QuizContentCache } from "./v3-quiz-content-cache.js";
 import { DeployRecordStore, type DeployRecord } from "./v3-deploy-record.js";
-import { GitDeployState } from "./v3-deploy-state-git.js";
-import { readCatalogHashes } from "./v3-remote-catalog.js";
+import { deployedFrom, GitDeployState } from "./v3-deploy-state-git.js";
+import { commitCatalog, readCatalogHashes } from "./v3-remote-catalog.js";
 import { runContentV3Deploy } from "./v3-deploy-run.js";
 
 interface Dependencies {
@@ -59,6 +59,8 @@ export class ContentV3DeployService {
 
   private view(target: ContentV3DeployTarget, projectId: string, signedInAs: string | null, catalog: LocalCatalog, known: Known, record: DeployRecord): ContentV3DeployState {
     const hashes = hashesById(known);
+    const entryOf = new Map([...known.values()].map((entry) => [`${entry.kind}:${entry.id}`, entry]));
+    const hidden = (kind: "folder" | "quiz", id: string) => entryOf.get(`${kind}:${id}`)?.hidden === true;
     const driftFolders = new Set(record.drift.folders);
     const driftQuizzes = new Set(record.drift.quizzes);
     const localFolders = new Set(catalog.folders.map((folder) => folder.id));
@@ -68,24 +70,54 @@ export class ContentV3DeployService {
     const remoteFolders: ContentV3FolderRow[] = [
       ...tracked.filter(([, entry]) => entry.kind === "folder").map(([key, entry]) => ({ id: entry.id, path: key })),
       ...record.firebaseOnly.folders.filter((id) => !localFolders.has(id) && !(id in hashes.folders)).map((id) => ({ id, path: "" })),
-    ].map(({ id, path: itemPath }) => ({ kind: "folder", id, parentId: null, path: itemPath, title: itemPath || id, status: "remote-only", drift: driftFolders.has(id) }));
+    ].map(({ id, path: itemPath }) => ({ kind: "folder", id, parentId: null, path: itemPath, title: itemPath || id, status: "remote-only", drift: driftFolders.has(id), hidden: hidden("folder", id) }));
     const remoteQuizzes: ContentV3QuizRow[] = [
       ...tracked.filter(([, entry]) => entry.kind === "quiz").map(([key, entry]) => ({ id: entry.id, path: key })),
       ...record.firebaseOnly.quizzes.filter((id) => !localQuizzes.has(id) && !(id in hashes.quizzes)).map((id) => ({ id, path: "" })),
-    ].map(({ id, path: itemPath }) => ({ kind: "quiz", id, folderId: null, path: itemPath, title: itemPath || id, questionCount: 0, reviewedCount: 0, contentBytes: 0, missingAssets: [], status: "remote-only", drift: driftQuizzes.has(id) }));
+    ].map(({ id, path: itemPath }) => ({ kind: "quiz", id, folderId: null, path: itemPath, title: itemPath || id, questionCount: 0, reviewedCount: 0, contentBytes: 0, missingAssets: [], status: "remote-only", drift: driftQuizzes.has(id), hidden: hidden("quiz", id) }));
     return {
       target, projectId, signedInAs, verifiedAt: record.verifiedAt, verifyError: record.verifyError, scannedAt: new Date().toISOString(),
       problems: catalog.problems,
       folders: [...catalog.folders.map((folder): ContentV3FolderRow => ({
         kind: "folder", id: folder.id, parentId: folder.parentId, path: folder.path, title: folder.title,
-        status: itemStatus(folder.deployHash, hashes.folders[folder.id]), drift: driftFolders.has(folder.id),
+        status: itemStatus(folder.deployHash, hashes.folders[folder.id]), drift: driftFolders.has(folder.id), hidden: hidden("folder", folder.id),
       })), ...remoteFolders],
       quizzes: [...catalog.quizzes.map((quiz): ContentV3QuizRow => ({
         kind: "quiz", id: quiz.id, folderId: quiz.folderId, path: quiz.path, title: quiz.title,
         questionCount: quiz.questionCount, reviewedCount: quiz.reviewedCount, contentBytes: quiz.contentBytes, missingAssets: quiz.missingAssets,
-        status: itemStatus(quiz.deployHash, hashes.quizzes[quiz.id]), drift: driftQuizzes.has(quiz.id),
+        ...this.quizStatus(quiz.deployHash, contentV3Paths.quizContent(quiz.id, quiz.contentHash), entryOf.get(`quiz:${quiz.id}`)),
+        drift: driftQuizzes.has(quiz.id), hidden: hidden("quiz", quiz.id),
       })), ...remoteQuizzes],
     };
+  }
+
+  private quizStatus(deployHash: string, contentPath: string, entry: DeployStateEntry | undefined) {
+    const status = itemStatus(deployHash, entry?.hash);
+    if (status !== "changed") return { status };
+    // The deployed player JSON is named by its content hash, so the same path means only the catalog entry changed.
+    return { status, change: entry?.content === contentPath ? "info" as const : "content" as const };
+  }
+
+  /**
+   * Hides deployed items from players (or shows them again) by setting only `hidden` on their catalog documents,
+   * then records it in the deploy state in git. Their content stays in Storage, so showing them again is instant.
+   */
+  async setHidden(target: ContentV3DeployTarget, items: ContentV3ItemRef[], hidden: boolean): Promise<ContentV3DeployState> {
+    const client = this.client(target);
+    if (!await client.signedInUser()) throw new Error(`Sign in to ${target} first.`);
+    await this.git.fetch(true);
+    const known = await this.git.read(target);
+    const wanted = new Set(items.map((item) => `${item.kind}:${item.id}`));
+    const deployed = [...known].filter(([, entry]) => wanted.has(`${entry.kind}:${entry.id}`));
+    if (!deployed.length) throw new Error("Only deployed items can be hidden.");
+    await commitCatalog(client, deployed.map(([, entry]) => ({ collection: entry.kind === "folder" ? "folders" as const : "quizzes" as const, id: entry.id, setHidden: hidden })));
+    const changes = new Map(deployed.map(([key, entry]) => {
+      const { hidden: _previous, ...rest } = entry;
+      return [key, { ...rest, ...(hidden ? { hidden: true } : {}), deployedAt: new Date().toISOString(), deployedFrom: deployedFrom() }] as const;
+    }));
+    const environment = target === "production" ? "Prod" : "Dev";
+    await this.git.record(target, changes, `${hidden ? "Hide" : "Show"} ${deployed.length} Content V3 items on ${environment}`);
+    return this.state(target);
   }
 
   /**

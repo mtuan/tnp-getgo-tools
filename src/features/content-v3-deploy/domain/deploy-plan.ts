@@ -23,9 +23,8 @@ export interface DeployPlan {
 /**
  * The catalog changes one deploy makes. Only items that differ from the target are written. A folder or quiz is
  * deployed with any parent folder the target does not have yet, so the app never sees a quiz in a missing folder.
- * Items that exist only in Firebase are removed by "all changes" or when listed. Folder and all-changes deploys
- * write the whole folder structure but only fully reviewed quizzes; a quiz that is not ready goes out only when
- * it is listed by itself.
+ * Items that exist only in Firebase are removed by "all changes" (Sync) or when listed. Only fully reviewed quizzes
+ * are ever written; one that is being reviewed again keeps its last deployed version in Firebase.
  */
 export function planDeploy(folders: PlanFolder[], quizzes: PlanQuiz[], record: PlanRecord, scope: ContentV3DeployScope): DeployPlan {
   const folderById = new Map(folders.map((folder) => [folder.id, folder]));
@@ -48,8 +47,7 @@ export function planDeploy(folders: PlanFolder[], quizzes: PlanQuiz[], record: P
   const quizIds = new Set(scope.kind === "items" ? scope.quizIds : []);
   for (const folder of folders) if (folderIds.has(folder.id)) withAncestors(folder.id);
   for (const quiz of quizzes) {
-    const listed = quizIds.has(quiz.id);
-    if (!listed && !(quiz.folderId && folderIds.has(quiz.folderId) && quizReady(quiz))) continue;
+    if (!quizReady(quiz) || (!quizIds.has(quiz.id) && !(quiz.folderId && folderIds.has(quiz.folderId)))) continue;
     if (differs("quizzes", quiz)) writeQuizzes.add(quiz.id);
     withAncestors(quiz.folderId);
   }

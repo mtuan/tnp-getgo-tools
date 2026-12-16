@@ -7,6 +7,8 @@ export interface DeployStateEntry {
   /** Quiz only: the Storage object of the player JSON. */
   content?: string;
   questions?: number;
+  /** Hidden from players on this environment: the catalog document has `hidden: true`. Kept when the item is synced again. */
+  hidden?: boolean;
   deployedAt: string;
   deployedFrom: string;
 }

@@ -37,9 +37,12 @@ export async function runContentV3Deploy(run: DeployRun) {
   const quizzes = new Map(catalog.quizzes.map((quiz) => [quiz.id, quiz]));
   const folders = new Map(catalog.folders.map((folder) => [folder.id, folder]));
   const keyOf = (kind: "folder" | "quiz", id: string) => [...known].find(([, entry]) => entry.kind === kind && entry.id === id)?.[0];
+  // Hidden items stay hidden when they are written again.
+  const hiddenIds = new Set([...known.values()].filter((item) => item.hidden).map((item) => `${item.kind}:${item.id}`));
+  const hidden = (kind: "folder" | "quiz", id: string) => hiddenIds.has(`${kind}:${id}`) ? { hidden: true } : {};
   const changes = new Map<string, DeployStateEntry | null>();
   const entry = (kind: "folder" | "quiz", id: string, hash: string, extra: Partial<DeployStateEntry> = {}): DeployStateEntry =>
-    ({ kind, id, hash, ...extra, deployedAt: new Date().toISOString(), deployedFrom: deployedFrom() });
+    ({ kind, id, hash, ...hidden(kind, id), ...extra, deployedAt: new Date().toISOString(), deployedFrom: deployedFrom() });
 
   const folderTask = createJobTask("folders", `Folders: ${plan.writeFolders.length} to write`);
   const quizTasks = plan.writeQuizzes.map((id) => createJobTask(`quiz:${id}`, quizzes.get(id)?.path ?? id));
@@ -51,7 +54,7 @@ export async function runContentV3Deploy(run: DeployRun) {
   await control.setTotal(tasks.length, "Deploying");
   try {
     startJobTask(folderTask); await control.saveTasks();
-    await commitCatalog(client, plan.writeFolders.map((id) => ({ collection: "folders" as const, id, document: folders.get(id)!.document, deployHash: folders.get(id)!.deployHash })));
+    await commitCatalog(client, plan.writeFolders.map((id) => ({ collection: "folders" as const, id, document: folders.get(id)!.document, deployHash: folders.get(id)!.deployHash, ...hidden("folder", id) })));
     for (const id of plan.writeFolders) changes.set(folders.get(id)!.path, entry("folder", id, folders.get(id)!.deployHash));
     finishJobTask(folderTask, "completed", plan.writeFolders.map((id) => folders.get(id)!.path));
     await control.advance("Folders deployed");
@@ -61,7 +64,7 @@ export async function runContentV3Deploy(run: DeployRun) {
       const quiz = quizzes.get(id)!;
       startJobTask(task); await control.saveTasks();
       try {
-        const { details, contentPath, questions } = await deployQuiz(run, quiz);
+        const { details, contentPath, questions } = await deployQuiz(run, quiz, hiddenIds.has(`quiz:${id}`));
         changes.set(quiz.path, entry("quiz", id, quiz.deployHash, { content: contentPath, questions }));
         finishJobTask(task, "completed", details);
       } catch (cause) {
@@ -103,7 +106,7 @@ export async function runContentV3Deploy(run: DeployRun) {
 }
 
 /** Writes the quiz's build folder, uploads its separate assets and its player JSON, then updates its catalog document. */
-async function deployQuiz(run: DeployRun, quiz: LocalQuiz) {
+async function deployQuiz(run: DeployRun, quiz: LocalQuiz, hidden: boolean) {
   const { client, projectId } = run;
   const built = await buildQuizContent(quiz.directory, quiz.id);
   if (built.contentHash !== quiz.contentHash) throw new Error("The quiz changed while it was deploying. Deploy it again.");
@@ -128,7 +131,7 @@ async function deployQuiz(run: DeployRun, quiz: LocalQuiz) {
   if (!record.objects[contentPath] && !await client.exists(contentPath))
     // Stored gzip-compressed (about a fifth of the size); browsers and the app's fetch decompress it on download.
     await client.upload(contentPath, gzipSync(built.content), "application/json", { cacheControl: contentV3ImmutableCacheControl, contentEncoding: "gzip", metadata: { quizId: quiz.id } });
-  await commitCatalog(client, [{ collection: "quizzes", id: quiz.id, document: quiz.document, deployHash: quiz.deployHash }]);
+  await commitCatalog(client, [{ collection: "quizzes", id: quiz.id, document: quiz.document, deployHash: quiz.deployHash, hidden }]);
   await run.records.update(projectId, (next) => { next.objects[contentPath] = true; });
   return {
     contentPath,

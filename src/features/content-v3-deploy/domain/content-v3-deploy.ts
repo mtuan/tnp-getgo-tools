@@ -22,6 +22,8 @@ export interface ContentV3FolderRow {
   status: ContentV3ItemStatus;
   /** Firebase changed after the last deploy or verify from this computer (someone deployed from elsewhere). */
   drift: boolean;
+  /** Hidden from players on this environment. */
+  hidden: boolean;
 }
 
 export interface ContentV3QuizRow {
@@ -39,6 +41,9 @@ export interface ContentV3QuizRow {
   missingAssets: string[];
   status: ContentV3ItemStatus;
   drift: boolean;
+  hidden: boolean;
+  /** For a changed quiz: "info" when only its catalog entry (title, icon, order, folder) changed, "content" when its questions or images did. */
+  change?: "content" | "info";
 }
 
 export interface ContentV3DeployState {
@@ -63,6 +68,8 @@ export type ContentV3DeployScope =
   | { kind: "folder"; folderId: string }
   | { kind: "items"; folderIds: string[]; quizIds: string[] };
 
+export interface ContentV3ItemRef { kind: "folder" | "quiz"; id: string }
+
 export interface ContentV3DeployDesktopApi {
   /** Local scan plus the last known Firebase state. Never reads Firebase, so it returns at once. */
   getContentV3DeployState(target: ContentV3DeployTarget): Promise<ContentV3DeployState>;
@@ -70,6 +77,8 @@ export interface ContentV3DeployDesktopApi {
   verifyContentV3Deploy(target: ContentV3DeployTarget): Promise<ContentV3DeployState>;
   /** Starts a deploy job, or returns the one already running for the target. */
   deployContentV3(target: ContentV3DeployTarget, scope: ContentV3DeployScope): Promise<BackgroundJob>;
+  /** Hides deployed folders or quizzes from players on the target, or shows them again, and records it in git. */
+  setContentV3Hidden(target: ContentV3DeployTarget, items: ContentV3ItemRef[], hidden: boolean): Promise<ContentV3DeployState>;
 }
 
 /**

@@ -14550,11 +14550,12 @@ body {
 }
 
 /* Firebase status and deploy columns the Dev and Prod pages add to the Content V3 folder table. */
+/* Firebase status column: badges on one line, the folder's roll-up ("5 new · 2 changed") below them. */
 .content-v3-status {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
 }
 
 /* Shared page banner (ui.Banner): a status to know or fix, with its one-time fix on the right. */
@@ -14582,3 +14583,6 @@ body {
   .ui-banner-error { color: #fda4af; border-color: #e11d4866; background: #88133738; }
   .ui-banner-success { color: #86efac; border-color: #22c55e66; background: #14532d38; }
 }
+
+.content-v3-status-badges { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.content-v3-row-actions { justify-content: flex-end; flex-wrap: nowrap; }

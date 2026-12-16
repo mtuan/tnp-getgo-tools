@@ -1,5 +1,5 @@
 import type { IpcMain } from "electron";
-import type { ContentV3DeployScope, ContentV3DeployTarget } from "../domain/content-v3-deploy.js";
+import type { ContentV3DeployScope, ContentV3DeployTarget, ContentV3ItemRef } from "../domain/content-v3-deploy.js";
 import type { ContentV3DeployService } from "./v3-deploy-service.js";
 
 const idPattern = /^[a-z0-9][a-z0-9_-]*$/;
@@ -26,4 +26,10 @@ export function registerContentV3DeployIpc(ipcMain: IpcMain, service: ContentV3D
   ipcMain.handle("content-v3-deploy:state", (_event, value: unknown) => service.state(target(value)));
   ipcMain.handle("content-v3-deploy:verify", (_event, value: unknown) => service.verify(target(value)));
   ipcMain.handle("content-v3-deploy:deploy", (_event, value: unknown, scopeValue: unknown) => service.deploy(target(value), scope(scopeValue)));
+  ipcMain.handle("content-v3-deploy:hidden", (_event, value: unknown, itemsValue: unknown, hidden: unknown) => {
+    const items = Array.isArray(itemsValue) ? itemsValue as ContentV3ItemRef[] : [];
+    if (!items.length || !items.every((item) => (item?.kind === "folder" || item?.kind === "quiz") && typeof item.id === "string" && idPattern.test(item.id)) || typeof hidden !== "boolean")
+      throw new Error("Invalid hide request.");
+    return service.setHidden(target(value), items.map(({ kind, id }) => ({ kind, id })), hidden);
+  });
 }
