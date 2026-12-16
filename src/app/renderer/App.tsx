@@ -48,7 +48,7 @@ import vi from "../../shared/localization/vi.json";
 import { JobsNotificationCenter } from "../../features/jobs/components/JobsNotificationCenter";
 import { InterfaceScaleMenu } from "../../features/settings/components/InterfaceScaleMenu";
 import type { AiCliProviderPreference } from "../../shared/domain/ai-cli-provider";
-import { v2RouteAncestors, v2RouteBreadcrumbs } from "./v2-route-breadcrumbs";
+import { v2RouteTrail } from "../../shared/domain/v2-route-breadcrumbs";
 import { isRouteRedirect } from "./route-history";
 
 const rendererStartedAt = performance.now();
@@ -679,7 +679,7 @@ export function App() {
   const sourceSitesCopy = settings.locale === "vi" ? vi.sourceSites : en.sourceSites;
   const v2RouteLabels = useMemo(() => ({
     development: v2NavigationCopy.developmentSection, content: v2NavigationCopy.contentSection, firebase: v2NavigationCopy.firebase, system: v2NavigationCopy.systemSection, topics: v2NavigationCopy.topics, quizzes: v2NavigationCopy.contentV3,
-    sourcePdfs: sourcePdfsCopy.title, sourceSites: sourceSitesCopy.title, jobs: v2NavigationCopy.jobs,
+    sourcePdfs: sourcePdfsCopy.title, sourceSites: sourceSitesCopy.title, jobs: v2NavigationCopy.jobs, configurations: v2NavigationCopy.configurations,
     dev: v2NavigationCopy.development, prod: v2NavigationCopy.production,
   }), [sourcePdfsCopy.title, sourceSitesCopy.title, v2NavigationCopy]);
   const v2RouteTitle = view === "v2-web" ? v2NavigationCopy.web
@@ -692,20 +692,7 @@ export function App() {
               : view === "v2-source-sites" ? sourceSitesCopy.title
             : view === "jobs" ? v2NavigationCopy.jobs
               : v2NavigationCopy.dashboard;
-  const v2HeaderItems = v2RouteBreadcrumbs(currentRoute, v2RouteTitle, v2RouteLabels)
-    .filter((item, index, items) => index === 0 || item.label !== items[index - 1].label);
-  // The route header shows this trail from the moment the route changes. A crumb whose name the page still has
-  // to load (a quiz name) is a skeleton until the page hands over its own header.
-  const v2Crumbs = v2HeaderItems.map((item, index, items) => ({
-    label: item.loading
-      ? <i className="v2-app-breadcrumb-skeleton" role="status" aria-label={settings.locale === "vi" ? "Đang tải" : "Loading"} />
-      : item.label,
-    onClick: item.route && index !== items.length - 1 ? () => goToRoute(item.route!) : undefined,
-  }));
-  const v2RouteHeader = { fullTrail: true, breadcrumbs: v2Crumbs.slice(0, -1), title: v2Crumbs.at(-1)?.label ?? v2RouteTitle };
-  const v2Ancestors = useMemo(() => v2RouteAncestors(currentRoute, v2RouteLabels)
-    .map(item => ({ label: item.label, onClick: item.route ? () => goToRoute(item.route!) : undefined })),
-  [currentRoute, goToRoute, v2RouteLabels]);
+  const v2Trail = useMemo(() => v2RouteTrail(currentRoute, v2RouteTitle, v2RouteLabels), [currentRoute, v2RouteTitle, v2RouteLabels]);
 
   useEffect(() => {
     const target = deploymentTargetFromRoute(currentRoute);
@@ -793,10 +780,11 @@ export function App() {
       enabled={isV2Route}
       target={routeHeaderTarget}
       rootLabel="GetGo Tools"
-      defaultEyebrow={v2Ancestors[0]?.label ?? (settings.locale === "vi" ? "Ứng dụng" : "Application")}
+      defaultEyebrow={v2Trail[0]?.key.startsWith("section:") ? v2Trail[0].label : (settings.locale === "vi" ? "Ứng dụng" : "Application")}
       onRootClick={() => goToRoute("/v2")}
-      ancestors={v2Ancestors}
-      routeHeader={v2RouteHeader}
+      trail={v2Trail}
+      onNavigate={goToRoute}
+      loadingLabel={settings.locale === "vi" ? "Đang tải" : "Loading"}
     >
     <div
       className={`app-shell ${isV2Route ? "v2-app-shell" : ""} ${sidebarCollapsed ? "sidebar-collapsed" : ""}`.trim()}

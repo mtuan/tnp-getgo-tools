@@ -1,6 +1,5 @@
-import { v3ContentRoute, v3FolderLabel, v3TopicFolder, v3TopicRelativePath } from "../../topics/domain/content-v3-folders";
+import { v3ContentRoute, v3FolderCrumbLabels, v3TopicRelativePath } from "../../topics/domain/content-v3-folders";
 import type { AppSettings, ContestQuizQuestionRecord } from "../../../shared/domain/models";
-import type { BreadcrumbItem } from "../../../shared/ui";
 import type { ContentV2Question, ContentV2Quiz } from "../../topics/domain/content-v2";
 import { toManagerQuestion } from "../../topics/pages/ContentV2QuizManager";
 import { localizedText } from "../../../shared/domain/localized-text";
@@ -18,7 +17,7 @@ export type LoadedV2QuestionEdit = {
     topicGrades: number[];
     recommendedAgeRange?: { minimum: number; maximum: number };
   };
-  breadcrumbs: BreadcrumbItem[];
+  crumbLabels: Record<string, string>;
   navigationItems: Array<{ value: string; label: string; description?: string; reviewed: boolean }>;
 };
 
@@ -27,7 +26,6 @@ export async function loadV2QuestionEdit({
   locale,
   stage,
   includeNavigation = true,
-  onNavigate,
   loadFailed,
   questionLabel,
 }: {
@@ -35,7 +33,6 @@ export async function loadV2QuestionEdit({
   locale: AppSettings["locale"];
   stage: "static" | "dynamic";
   includeNavigation?: boolean;
-  onNavigate(route: string): void;
   loadFailed: string;
   questionLabel: string;
 }): Promise<LoadedV2QuestionEdit> {
@@ -64,8 +61,6 @@ export async function loadV2QuestionEdit({
   if (!stored || stored.type !== "competition-question") throw new Error(loadFailed);
   const record = toManagerQuestion(stored) as ContestQuizQuestionRecord;
   const translations = locale === "vi" ? vi : en;
-  const copy = translations.v2Dashboard;
-  const folder = routeInfo.dataset === "v3" && topicSummary ? v3TopicFolder(topicSummary.filePath) : undefined;
   const base = routeInfo.dataset === "v3" ? "/v2/topics/content-v3" : "/v2/topics/content";
   const topicRoute = routeInfo.dataset === "v3" && topicSummary
     ? v3ContentRoute(base, v3TopicRelativePath(topicSummary.filePath))
@@ -84,21 +79,14 @@ export async function loadV2QuestionEdit({
         ? { recommendedAgeRange: topicSummary.recommendedAgeRange }
         : {}),
     },
-    breadcrumbs: [
-      { label: routeInfo.dataset === "v3" ? copy.contentV3 : copy.topics, onClick: () => onNavigate(base) },
-      ...(folder ? [{
-        label: v3FolderLabel(folder, translations.contentV3Folders.other),
-        onClick: () => onNavigate(v3ContentRoute(base, folder)),
-      }] : []),
-      {
-        label: topicSummary
-          ? localizedText(topicSummary.localizedTitle ?? topicSummary.title, locale)
-          : routeInfo.topicId,
-        onClick: () => onNavigate(topicRoute),
-      },
-      { label: quiz.title, onClick: () => onNavigate(`${quizRoute}?tab=questions`) },
-      { label: questionLabel.replace("{number}", String(record.question_no)), onClick: () => onNavigate(detailRoute) },
-    ],
+    // The header's crumbs come from the route; these name its folders, topic, quiz and question.
+    crumbLabels: {
+      ...(routeInfo.dataset === "v3" ? v3FolderCrumbLabels(base, data.content.topics, locale, translations.contentV3Folders.other) : {}),
+      [topicRoute]: topicSummary ? localizedText(topicSummary.localizedTitle ?? topicSummary.title, locale) : routeInfo.topicId,
+      [quizRoute]: quiz.title,
+      [detailRoute]: questionLabel.replace("{number}", String(record.question_no)),
+      [`${quizRoute}/${encodeURIComponent(routeInfo.question)}`]: questionLabel.replace("{number}", String(record.question_no)),
+    },
     navigationItems: includeNavigation ? summaries.map((item, index) => {
       const navigationQuestion = storedQuestions[index];
       return {

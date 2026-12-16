@@ -14,8 +14,12 @@ import { useAuth } from "../../authentication/components/AuthContext";
  * A synced quiz as the app loads it from Firebase (catalog entry, player JSON, images from Storage), with its
  * hidden status and Hide / Show in the header. Opened from a synced quiz row of the Dev and Prod Quizzes tab.
  */
-export function ContentV3QuizPreview({ locale, target, projectId, quizId, tabs, onHiddenChange }: {
+export function ContentV3QuizPreview({ locale, target, projectId, quizId, tabs, crumbLabels, knownTitle, onHiddenChange }: {
   locale: AppSettings["locale"]; target: ContentV3DeployTarget; projectId: string; quizId: string; tabs: ReactNode;
+  /** Names of the folder crumbs above the quiz (the crumbs come from the route). */
+  crumbLabels: Record<string, string>;
+  /** The quiz's title from the deploy state, shown until the preview has loaded. */
+  knownTitle?: string;
   /** Tells the Quizzes tab the new hidden status, so it needs no reload. */
   onHiddenChange(hidden: boolean): void;
 }) {
@@ -49,7 +53,7 @@ export function ContentV3QuizPreview({ locale, target, projectId, quizId, tabs, 
       finally { setSaving(false); }
     });
   };
-  const header = <ui.PageHeader title={preview?.title ?? quizId} actions={preview && <ui.ControlGroup>
+  const header = <ui.PageHeader title={preview?.title ?? knownTitle ?? quizId} crumbLabels={crumbLabels} actions={preview && <ui.ControlGroup>
     <ui.StatusBadge tone={preview.hidden ? "neutral" : "success"}>{preview.hidden ? copy.contentV3StatusHidden : copy.contentV3Visible}</ui.StatusBadge>
     <ui.Button variant="solid" color="primary" icon={preview.hidden ? <Eye /> : <EyeOff />} loading={saving} onClick={toggle}>{preview.hidden ? copy.contentV3Show : copy.contentV3Hide}</ui.Button>
   </ui.ControlGroup>} />;

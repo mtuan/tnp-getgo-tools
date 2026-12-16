@@ -90,7 +90,6 @@ export function V2DynamicQuestionEditPage({
       locale,
       stage: "dynamic",
       includeNavigation: !embedded,
-      onNavigate,
       loadFailed: copy.dynamicPageLoadFailed,
       questionLabel: copy.questionLabel,
     }).then(async (result) => {
@@ -292,7 +291,7 @@ export function V2DynamicQuestionEditPage({
     {!embedded && <ui.PageHeader
       className="quiz-compare-page-header"
       eyebrow={contentCopy.questionDetail}
-      breadcrumbs={loaded.breadcrumbs}
+      crumbLabels={loaded.crumbLabels}
       title={copy.dynamicEditPageTitle}
       actions={verifyAction}
       navigation={questionNavigation}

@@ -1,4 +1,4 @@
-import { v3FolderLabel, v3TopicRelativePath } from "../../domain/content-v3-folders";
+import { contentCrumbLabels, v3FolderLabel, v3TopicRelativePath } from "../../domain/content-v3-folders";
 import { FileUp, FolderInput, FolderOpen, FolderPlus, Pencil, Trash2 } from "lucide-react";
 import type { QuizCrudInput, RepositoryViewData } from "../../../../shared/domain/models";
 import type { ContentV2Topic } from "../../domain/content-v2";
@@ -123,6 +123,7 @@ export function renderManagerPage(context: ManagerPageContext) {
     <section className="manager">
       <PageHeader
         eyebrow="Quiz manager"
+        crumbLabels={contentCrumbLabels({ dataset: isV3 ? "v3" : "v2", topics: snapshot.contentV2.topics, locale, otherLabel: folderCopy.other })}
         breadcrumbs={isV3
           ? (v3Segments.length ? [
               { label: v3RootLabel, onClick: () => { onRouteChange(rootRoute); setPage({ kind: "contests" }); } },

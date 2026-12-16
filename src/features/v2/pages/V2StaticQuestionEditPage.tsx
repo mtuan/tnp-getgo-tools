@@ -70,7 +70,6 @@ export function V2StaticQuestionEditPage({ locale, route, onNavigate, onBackActi
       routeInfo,
       locale,
       stage: "static",
-      onNavigate,
       loadFailed: copy.staticPageLoadFailed,
       questionLabel: copy.questionLabel,
     }).then(async (result) => {
@@ -282,7 +281,7 @@ export function V2StaticQuestionEditPage({ locale, route, onNavigate, onBackActi
     <ui.PageHeader
       className="quiz-compare-page-header"
       eyebrow={contentCopy.questionDetail}
-      breadcrumbs={loaded.breadcrumbs}
+      crumbLabels={loaded.crumbLabels}
       title={copy.staticEditPageTitle}
       actions={<ui.Button
           variant="outline"

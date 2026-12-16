@@ -1,17 +1,14 @@
-import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { BreadcrumbItem } from "./Breadcrumbs";
+import { crumbKey, type V2RouteBreadcrumb } from "../domain/v2-route-breadcrumbs";
 import { PageHeaderView, type PageHeaderProps } from "./PageHeaderView";
 
 /**
- * The header a route shows in the shell's top bar. The shell always renders exactly one header here, built from
- * the route the moment navigation happens (`routeHeader`). Once the page mounts, its PageHeader hands over its
- * own title, crumbs and actions, and the same header shows those instead. Nothing is swapped or duplicated.
+ * The header a route shows in the shell's top bar. Its crumbs always come from the route (`v2RouteTrail`), the
+ * same way on every page; a page only hands over its title, the labels of the crumbs it has loaded content for,
+ * and its actions. Labels a page gave are remembered, so a level keeps its name on the pages below it.
  */
-export type RouteHeaderData = Omit<PageHeaderProps, "className"> & {
-  /** The crumbs already hold the full trail (the route's own), so the ancestors are not added again. */
-  fullTrail?: boolean;
-};
+export type RouteHeaderData = Omit<PageHeaderProps, "className" | "breadcrumbs">;
 
 type RouteHeaderPortalValue = {
   enabled: boolean;
@@ -23,7 +20,7 @@ const RouteHeaderPortalContext = createContext<RouteHeaderPortalValue>({
   registerHeader: () => undefined,
 });
 
-export function RouteHeaderPortalProvider({ children, enabled, target, rootLabel = "GetGo Tools", defaultEyebrow, onRootClick, ancestors, routeHeader }: {
+export function RouteHeaderPortalProvider({ children, enabled, target, rootLabel = "GetGo Tools", defaultEyebrow, onRootClick, trail, onNavigate, loadingLabel }: {
   children: ReactNode;
   enabled: boolean;
   target: HTMLElement | null;
@@ -31,15 +28,31 @@ export function RouteHeaderPortalProvider({ children, enabled, target, rootLabel
   /** First-line label of the route header: the route's sidebar section ("Application" on the dashboard). */
   defaultEyebrow?: string;
   onRootClick: () => void;
-  ancestors?: BreadcrumbItem[];
-  /** What the header shows from the route alone, before the page has handed over its own header. */
-  routeHeader: RouteHeaderData;
+  /** The route's whole trail, its last crumb being the page. */
+  trail: V2RouteBreadcrumb[];
+  onNavigate(route: string): void;
+  loadingLabel: string;
 }) {
   const [pageHeader, setPageHeader] = useState<RouteHeaderData | null>(null);
   const registerHeader = useCallback((next: RouteHeaderData | null) => setPageHeader(next), []);
   const value = useMemo(() => ({ enabled, registerHeader }), [enabled, registerHeader]);
-  const { fullTrail, ...header } = pageHeader ?? routeHeader;
-  const root = { label: rootLabel, onClick: onRootClick };
+  const known = useRef(new Map<string, string>());
+  const named = new Map<string, ReactNode>();
+  for (const [route, label] of Object.entries(pageHeader?.crumbLabels ?? {})) {
+    if (label === undefined || label === null || label === "") continue;
+    named.set(crumbKey(route), label);
+    if (typeof label === "string") known.current.set(crumbKey(route), label);
+  }
+  const last = trail.at(-1);
+  if (pageHeader && last && !last.fixed && typeof pageHeader.title === "string") known.current.set(last.key, pageHeader.title);
+  const crumbs = trail.map((crumb, index) => {
+    const isLast = index === trail.length - 1;
+    const label = crumb.fixed ? crumb.label
+      : (isLast && pageHeader ? pageHeader.title : undefined) ?? named.get(crumb.key) ?? known.current.get(crumb.key)
+        ?? (crumb.loading && !pageHeader ? <i className="v2-app-breadcrumb-skeleton" role="status" aria-label={loadingLabel} /> : crumb.label);
+    return { label, onClick: crumb.route && !isLast ? () => onNavigate(crumb.route!) : undefined };
+  });
+  const { crumbLabels: _labels, title, ...header } = pageHeader ?? { title: last?.label ?? rootLabel };
   return <RouteHeaderPortalContext.Provider value={value}>
     {children}
     {enabled && target ? createPortal(<PageHeaderView
@@ -47,7 +60,8 @@ export function RouteHeaderPortalProvider({ children, enabled, target, rootLabel
       className="ui-route-header"
       // The eyebrow is always the route's sidebar section, so every page reads the same way.
       eyebrow={defaultEyebrow}
-      breadcrumbs={[root, ...(fullTrail ? [] : ancestors ?? []), ...(header.breadcrumbs ?? [])]}
+      breadcrumbs={[{ label: rootLabel, onClick: onRootClick }, ...crumbs.slice(0, -1)]}
+      title={crumbs.at(-1)?.label ?? title}
     />, target) : null}
   </RouteHeaderPortalContext.Provider>;
 }

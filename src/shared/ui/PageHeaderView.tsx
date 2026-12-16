@@ -4,7 +4,10 @@ import { Breadcrumbs, type BreadcrumbItem } from "./Breadcrumbs"
 export interface PageHeaderProps {
   eyebrow?: ReactNode
   title: ReactNode
+  /** Pages outside v2 only. On v2 routes the crumbs come from the route; a page names them with `crumbLabels`. */
   breadcrumbs?: BreadcrumbItem[]
+  /** v2: labels for the route's crumbs this page has loaded content for, keyed by the crumb's route (any form). */
+  crumbLabels?: Record<string, ReactNode>
   leading?: ReactNode
   titleAction?: ReactNode
   navigation?: ReactNode
@@ -13,7 +16,7 @@ export interface PageHeaderProps {
 }
 
 /** The page header markup, used in place by PageHeader and in the shell's top bar by the route header. */
-export function PageHeaderView({ eyebrow, title, breadcrumbs, leading, titleAction, navigation, actions, className = "" }: PageHeaderProps) {
+export function PageHeaderView({ eyebrow, title, breadcrumbs, crumbLabels: _crumbLabels, leading, titleAction, navigation, actions, className = "" }: PageHeaderProps) {
   return <header className={`ui-page-header ${className}`.trim()}>
     <div className="ui-page-header-main">
       {leading}

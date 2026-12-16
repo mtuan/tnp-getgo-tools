@@ -15,6 +15,9 @@ import { PronunciationQuestionEditor } from "../../../quiz-editor/components/Pro
 import { QuestionEditorKeyboardShortcuts, comparableQuestion, questionDiff, type QuestionListItem } from "./shared";
 import { QuizSharedCodeTab } from "./QuizSharedCodeTab";
 import { AiGeneratedIndicator } from "../../components/AiGeneratedIndicator";
+import { contentCrumbLabels } from "../../domain/content-v3-folders";
+import en from "../../../../shared/localization/en.json";
+import vi from "../../../../shared/localization/vi.json";
 
 type ActiveQuestionContext = Record<string, any> & {
   questionRecords: QuizQuestionRecord[];
@@ -414,6 +417,11 @@ export function renderActiveQuestion(context: ActiveQuestionContext) {
                   ? "Pronunciation editor"
                   : "Question editor"
             }
+            crumbLabels={contentCrumbLabels({
+              dataset: snapshot.contentV2.topics.some((topic) => topic.filePath.replaceAll("\\", "/").includes("/content-v3/")) ? "v3" : "v2",
+              topics: snapshot.contentV2.topics, locale, otherLabel: (locale === "vi" ? vi : en).contentV3Folders.other,
+              quiz: { topicId: quiz.contest, id: quiz.id, title: quiz.title },
+            })}
             breadcrumbs={[
               {
                 label: routeMode === "topics" ? "Topics" : "Contests",

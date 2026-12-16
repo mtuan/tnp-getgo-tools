@@ -1,4 +1,4 @@
-import { v3FolderLabel, v3TopicRelativePath } from "../../domain/content-v3-folders";
+import { contentCrumbLabels, v3FolderLabel, v3TopicRelativePath } from "../../domain/content-v3-folders";
 import { lazy, Suspense, type Dispatch, type SetStateAction } from "react";
 import { CheckCheck, ExternalLink, FolderInput, FolderOpen, ListOrdered, Pencil, Plus, RefreshCw, Sparkles, Trash2 } from "lucide-react";
 import type { ContestQuizQuestionRecord, QuizSummary } from "../../../../shared/domain/models";
@@ -197,6 +197,8 @@ export function renderQuizOverview(context: QuizOverviewContext) {
         <PageHeader
           className={quizTab === "review" ? "quiz-compare-page-header" : ""}
           eyebrow={standaloneReview ? contentCopy.questionDetail : "Quiz detail"}
+          crumbLabels={contentCrumbLabels({ dataset: isV3 ? "v3" : "v2", topics: snapshot.contentV2.topics, locale, otherLabel: folderCopy.other,
+            quiz: { topicId: quiz.contest, id: quiz.id, title: quiz.title } })}
           breadcrumbs={[
             {
               label: isV3 ? (locale === "vi" ? vi : en).v2Dashboard.contentV3 : routeMode === "topics" ? "Topics" : "Contests",

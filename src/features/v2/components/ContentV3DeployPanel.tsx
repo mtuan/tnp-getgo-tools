@@ -83,8 +83,15 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, quizId,
     {error ? <ui.ErrorFrame message={error} /> : <ui.PageLoading label={copy.contentV3Loading} />}
   </>;
 
+  // The crumbs come from the route; this names its folders by their titles.
+  const folderSegments = folderPath.split("/").filter(Boolean);
+  const crumbLabels = Object.fromEntries(folderSegments.map((_, index) => {
+    const path = folderSegments.slice(0, index + 1).join("/");
+    return [`${rootRoute}/${path}`, deployed.get(`folder:${path}`)?.title ?? ""];
+  }));
   const folderRoute = `${rootRoute}${folderPath ? `/${folderPath.split("/").map(encodeURIComponent).join("/")}` : ""}?tab=quizzes`;
-  if (quizId) return <ContentV3QuizPreview locale={locale} target={target} projectId={state.projectId} quizId={quizId} tabs={tabs}
+  if (quizId) return <ContentV3QuizPreview locale={locale} target={target} projectId={state.projectId} quizId={quizId} tabs={tabs} crumbLabels={crumbLabels}
+    knownTitle={state.quizzes.find((quiz) => quiz.id === quizId)?.title}
     onHiddenChange={(hidden) => setState((current) => current && { ...current, quizzes: current.quizzes.map((quiz) => quiz.id === quizId ? { ...quiz, hidden } : quiz) })} />;
   const deployRow = (row: V3FolderRow) => deployed.get(`${row.kind === "quiz" ? "quiz" : "folder"}:${row.path}`);
   const folder = folderPath ? deployed.get(`folder:${folderPath}`) : undefined;
@@ -167,7 +174,7 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, quizId,
   ];
   const checked = state.verifiedAt ? copy.contentV3VerifiedAt.replace("{time}", relativeTime(state.verifiedAt, locale)) : copy.contentV3NeverVerified;
   const drifted = [...state.folders, ...state.quizzes].filter((item) => item.drift).length;
-  const header = <ui.PageHeader title={folderPath ? folder?.title ?? folderPath.split("/").at(-1) : title} actions={!state.signedInAs
+  const header = <ui.PageHeader title={folderPath ? folder?.title ?? folderPath.split("/").at(-1) : title} crumbLabels={crumbLabels} actions={!state.signedInAs
     // Nothing on Firebase can be checked or deployed until sign-in is resolved (banner below), so only its status shows.
     ? <ui.StatusBadge tone="warning">{copy.contentV3NotSignedInStatus}</ui.StatusBadge>
     : <ui.ControlGroup>
