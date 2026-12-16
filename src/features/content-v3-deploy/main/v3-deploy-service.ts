@@ -1,3 +1,4 @@
+import { promises as fs } from "node:fs";
 import path from "node:path";
 import type { BackgroundJob } from "../../../shared/domain/models.js";
 import type { FirebaseAuthService } from "../../authentication/main/firebase-auth.js";
@@ -126,6 +127,23 @@ export class ContentV3DeployService {
   }
 
   /**
+   * A Storage file by its content-hashed path: from this computer's sync build folder, then the preview cache, and
+   * only then downloaded (and cached). The path changes whenever the content does, so a cached copy is always current.
+   */
+  private async storageFile(target: ContentV3DeployTarget, client: FirebaseEnvironmentClient, objectPath: string): Promise<Buffer> {
+    const relative = objectPath.replace(/^getgo-content-v3\//, "");
+    const cached = path.join(this.dependencies.userDataPath, "content-v3-preview-cache", target, relative);
+    for (const file of [path.join(this.dependencies.toolsRoot, "build", "content-v3", target, relative), cached]) {
+      const data = await fs.readFile(file).catch(() => null);
+      if (data) return data;
+    }
+    const data = await client.download(objectPath);
+    await fs.mkdir(path.dirname(cached), { recursive: true });
+    await fs.writeFile(cached, data);
+    return data;
+  }
+
+  /**
    * A synced quiz as the app would load it: its catalog document from Firestore and its player JSON from Storage.
    * Images are returned as data URIs (downloaded from Storage when they are separate files) so the preview needs
    * nothing local.
@@ -140,10 +158,10 @@ export class ContentV3DeployService {
     const fields = Object.fromEntries(Object.entries(document.fields ?? {}).map(([key, value]) => [key, decodeFirestoreValue(value)])) as Record<string, unknown>;
     const contentPath = String(fields.contentPath ?? "");
     if (!contentPath) throw new Error("The catalog entry has no content path.");
-    const content = JSON.parse((await client.download(contentPath)).toString("utf8")) as QuizPlayerContent;
-    const images = new Map<string, string>();
-    for (const [name, asset] of Object.entries(content.assets ?? {}))
-      images.set(name, "dataUri" in asset ? asset.dataUri : `data:${asset.contentType};base64,${(await client.download(asset.path)).toString("base64")}`);
+    const content = JSON.parse((await this.storageFile(target, client, contentPath)).toString("utf8")) as QuizPlayerContent;
+    // Separate images download in parallel; each is content-addressed, so the cache never goes stale.
+    const images = new Map(await Promise.all(Object.entries(content.assets ?? {}).map(async ([name, asset]) =>
+      [name, "dataUri" in asset ? asset.dataUri : `data:${asset.contentType};base64,${(await this.storageFile(target, client, asset.path)).toString("base64")}`] as const)));
     // References keep their size hints (asset:<name>?width=…); the preview looks each name up in `images`.
     const questions = content.questions as Array<Record<string, unknown>>;
     const quizFields = (fields.fields ?? {}) as Record<string, unknown>;
