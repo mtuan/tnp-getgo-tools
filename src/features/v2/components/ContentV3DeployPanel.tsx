@@ -89,7 +89,13 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, rootRou
     for (let current = byId.get(byId.get(folderId)?.parentId ?? ""); current; current = byId.get(current.parentId ?? "")) if (current.status !== "in-sync") count += 1;
     return count;
   };
-  const pending = folder?.kind === "folder" ? folder.pending + parentsToSync(folder.id) : pendingCount(state);
+  const pendingParts = folder?.kind === "folder" ? { folders: folder.pendingFolders + parentsToSync(folder.id), quizzes: folder.pendingQuizzes } : pendingCount(state);
+  const pending = pendingParts.folders + pendingParts.quizzes;
+  /** "1 folder + 42 quizzes", leaving out a kind with none. */
+  const describe = ({ folders, quizzes }: { folders: number; quizzes: number }) => [
+    folders ? (folders === 1 ? copy.contentV3OneFolder : copy.contentV3Folders).replace("{count}", String(folders)) : "",
+    quizzes ? (quizzes === 1 ? copy.contentV3OneQuiz : copy.contentV3Quizzes).replace("{count}", String(quizzes)) : "",
+  ].filter(Boolean).join(" + ");
   const remoteOnly = folderPath ? [] : [...state.folders, ...state.quizzes].filter((item) => item.status === "remote-only");
   const busy = Boolean(deployJob) || starting !== null;
   const authTarget = { environment: target, projectId: state.projectId };
@@ -122,7 +128,7 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, rootRou
    */
   const rowStatus = (item: DeployTreeRow): [ui.StatusBadgeTone, string, string?] | null => {
     if (item.kind === "folder") return item.pending > 0
-      ? ["warning", copy.contentV3NeedsSyncCount.replace("{count}", String(item.pending))]
+      ? ["warning", copy.contentV3NeedsSyncCount.replace("{count}", describe({ folders: item.pendingFolders, quizzes: item.pendingQuizzes }))]
       : ["success", copy.contentV3Synced];
     if (item.status === "remote-only") return ["warning", copy.contentV3NeedsSync, copy.contentV3RemoteOnlyHint];
     if (item.status === "in-sync") return ["success", copy.contentV3Synced];
@@ -148,7 +154,9 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, rootRou
       const canSync = item.kind === "folder" ? item.pending > 0 : item.status !== "in-sync" && quizReady(item);
       const key = `${item.kind}:${item.id}`;
       const scope: ContentV3DeployScope = item.kind === "folder" ? { kind: "folder", folderId: item.id } : { kind: "items", folderIds: [], quizIds: [item.id] };
-      const label = (item.kind === "folder" ? copy.contentV3SyncFolderCount : copy.contentV3SyncQuiz).replace("{count}", String(count));
+      const label = item.kind === "folder"
+        ? copy.contentV3SyncFolderCount.replace("{count}", describe({ folders: item.pendingFolders + parentsToSync(item.id), quizzes: item.pendingQuizzes }))
+        : copy.contentV3SyncQuiz;
       const hideLabel = item.hidden ? copy.contentV3Show : copy.contentV3Hide;
       // Small icon buttons with tooltips, so the column stays narrow and nothing is clipped.
       return <ui.ControlGroup className="content-v3-row-actions">
@@ -168,7 +176,7 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, rootRou
     <ui.Button icon={<RefreshCw />} loading={verifying} title={state.signedInAs ? `${checked} · ${state.signedInAs}` : checked} onClick={() => auth.requireEnvironmentAuth(authTarget, verify)}>{copy.verifyFirebase}</ui.Button>
     <ui.Button variant="solid" color="primary" icon={<RefreshCcw />} loading={starting === "all" || Boolean(deployJob)} disabled={busy || pending === 0}
       onClick={() => deploy("all", folder ? { kind: "folder", folderId: folder.id } : { kind: "all-changes" }, pending)}>
-      {(folder ? copy.contentV3SyncFolderCount : copy.contentV3SyncCount).replace("{count}", String(pending))}
+      {pending ? (folder ? copy.contentV3SyncFolderCount : copy.contentV3SyncCount).replace("{count}", describe(pendingParts)) : copy.contentV3SyncNothing}
     </ui.Button>
   </ui.ControlGroup>} />;
   // The folder table is the page: header actions above, tabs, banners only for what needs attention (with their
