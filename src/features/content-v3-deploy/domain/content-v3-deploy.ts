@@ -70,6 +70,18 @@ export type ContentV3DeployScope =
 
 export interface ContentV3ItemRef { kind: "folder" | "quiz"; id: string }
 
+export interface ContentV3QuizPreview {
+  quizId: string;
+  projectId: string;
+  title: string;
+  supportedLanguages: Array<"en" | "vi">;
+  hidden: boolean;
+  deployedAt: string | null;
+  contentPath: string;
+  /** Player questions, with every image as a data URI. */
+  questions: Array<Record<string, unknown>>;
+}
+
 export interface ContentV3DeployDesktopApi {
   /** Local scan plus the last known Firebase state. Never reads Firebase, so it returns at once. */
   getContentV3DeployState(target: ContentV3DeployTarget): Promise<ContentV3DeployState>;
@@ -77,8 +89,10 @@ export interface ContentV3DeployDesktopApi {
   verifyContentV3Deploy(target: ContentV3DeployTarget): Promise<ContentV3DeployState>;
   /** Starts a deploy job, or returns the one already running for the target. */
   deployContentV3(target: ContentV3DeployTarget, scope: ContentV3DeployScope): Promise<BackgroundJob>;
-  /** Hides deployed folders or quizzes from players on the target, or shows them again, and records it in git. */
-  setContentV3Hidden(target: ContentV3DeployTarget, items: ContentV3ItemRef[], hidden: boolean): Promise<ContentV3DeployState>;
+  /** Hides synced folders or quizzes from players on the target, or shows them again, and records it in git. */
+  setContentV3Hidden(target: ContentV3DeployTarget, items: ContentV3ItemRef[], hidden: boolean): Promise<void>;
+  /** A synced quiz loaded from Firebase (catalog + player JSON + images), as the app would see it. */
+  previewContentV3Quiz(target: ContentV3DeployTarget, quizId: string): Promise<ContentV3QuizPreview>;
 }
 
 /**

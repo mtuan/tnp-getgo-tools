@@ -75,7 +75,7 @@ export function V2EnvironmentPage({ locale, target, route, onNavigate }: {
   // Only the Firebase tab waits for the backend status; the other tabs load their own data.
   if (tab === "quizzes") return <section className="v2-job-page">
     {error && <ui.ErrorFrame message={error} />}
-    <ContentV3DeployPanel locale={locale} target={target} jobs={jobs ?? emptyJobs} folderPath={folders.join("/")} rootRoute={root}
+    <ContentV3DeployPanel locale={locale} target={target} jobs={jobs ?? emptyJobs} folderPath={folders.join("/")} quizId={url.searchParams.get("quiz")} rootRoute={root}
       onNavigate={onNavigate} title={title} tabs={tabs} />
   </section>;
   // A configuration's editor is a page below the Configurations tab: /v2/environments/<env>/<id>?tab=configurations.

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { Eye, EyeOff, LogIn, RefreshCw, RefreshCcw, Trash2, UploadCloud } from "lucide-react";
+import { LogIn, RefreshCw, RefreshCcw, Trash2, UploadCloud } from "lucide-react";
 import type { AppSettings, BackgroundJobsSnapshot, RepositoryViewData } from "../../../shared/domain/models";
 import type { ContentV3DeployScope, ContentV3DeployState, ContentV3DeployTarget } from "../../content-v3-deploy/domain/content-v3-deploy";
 import { deployRowsByPath, deployTree, pendingCount, type DeployTreeRow } from "../../content-v3-deploy/domain/deploy-tree";
 import { quizReady } from "../../content-v3-deploy/domain/deploy-plan";
+import { ContentV3QuizPreview } from "./ContentV3QuizPreview";
 import { V3FolderContentsTable } from "../../topics/pages/quiz-manager/V3FolderContentsTable";
 import type { V3FolderRow } from "../../topics/domain/v3-folder-rows";
 import { relativeTime } from "../../../shared/domain/relative-time";
@@ -25,10 +26,12 @@ const cache = new Map<ContentV3DeployTarget, { state: ContentV3DeployState | nul
  * Firebase status column (rolled up from everything below a folder) and a deploy action added to it. Status
  * comes from the deploy state in git; Verify reads Firebase's deploy hashes.
  */
-export function ContentV3DeployPanel({ locale, target, jobs, folderPath, rootRoute, onNavigate, title, tabs }: {
+export function ContentV3DeployPanel({ locale, target, jobs, folderPath, quizId, rootRoute, onNavigate, title, tabs }: {
   locale: AppSettings["locale"]; target: ContentV3DeployTarget; jobs: BackgroundJobsSnapshot;
   /** Content path of the folder shown ("" for the top), as the Quizzes page names it; folders open at <rootRoute>/<path>?tab=quizzes. */
   folderPath: string;
+  /** A synced quiz of this folder to preview from Firebase (`&quiz=<id>`), or null for the folder table. */
+  quizId: string | null;
   rootRoute: string;
   onNavigate(route: string): void;
   /** The page's title (the header names the folder inside one) and its tabs, shown in the page body above the panel. */
@@ -80,6 +83,9 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, rootRou
     {error ? <ui.ErrorFrame message={error} /> : <ui.PageLoading label={copy.contentV3Loading} />}
   </>;
 
+  const folderRoute = `${rootRoute}${folderPath ? `/${folderPath.split("/").map(encodeURIComponent).join("/")}` : ""}?tab=quizzes`;
+  if (quizId) return <ContentV3QuizPreview locale={locale} target={target} projectId={state.projectId} quizId={quizId} tabs={tabs}
+    onHiddenChange={(hidden) => setState((current) => current && { ...current, quizzes: current.quizzes.map((quiz) => quiz.id === quizId ? { ...quiz, hidden } : quiz) })} />;
   const deployRow = (row: V3FolderRow) => deployed.get(`${row.kind === "quiz" ? "quiz" : "folder"}:${row.path}`);
   const folder = folderPath ? deployed.get(`folder:${folderPath}`) : undefined;
   // Syncing a folder also writes its parent folders that differ, so they count too.
@@ -108,16 +114,6 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, rootRou
         const job = await window.getgo.deployContentV3(target, scope);
         toast.show({ title: copy.contentV3DeployStarted, description: copy.contentV3DeployStartedDescription, job: job.id });
       } catch (cause) { fail(cause); }
-      finally { setStarting(null); }
-    });
-  };
-  const hide = (item: DeployTreeRow, hidden: boolean) => {
-    if (target === "production" && !window.confirm((hidden ? copy.contentV3HideProductionConfirm : copy.contentV3ShowProductionConfirm).replace("{name}", item.title))) return;
-    auth.requireEnvironmentAuth(authTarget, async () => {
-      const key = `hide:${item.kind}:${item.id}`;
-      setStarting(key); setError(null);
-      try { setState(await window.getgo.setContentV3Hidden(target, [{ kind: item.kind, id: item.id }], hidden)); }
-      catch (cause) { fail(cause); }
       finally { setStarting(null); }
     });
   };
@@ -162,13 +158,10 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, rootRou
       const label = item.kind === "folder"
         ? copy.contentV3SyncFolderCount.replace("{count}", describe({ folders: item.pendingFolders + parentsToSync(item.id), quizzes: item.pendingQuizzes }))
         : copy.contentV3SyncQuiz;
-      const hideLabel = item.hidden ? copy.contentV3Show : copy.contentV3Hide;
       // Small icon buttons with tooltips, so the column stays narrow and nothing is clipped.
       return <ui.ControlGroup className="content-v3-row-actions">
         {canSync && <ui.Button icon={<UploadCloud />} aria-label={label} title={label} loading={starting === key} disabled={busy}
           onClick={(event) => { event.stopPropagation(); deploy(key, scope, count); }} />}
-        {item.status !== "new" && <ui.Button icon={item.hidden ? <Eye /> : <EyeOff />} aria-label={hideLabel} title={hideLabel} loading={starting === `hide:${key}`} disabled={busy}
-          onClick={(event) => { event.stopPropagation(); hide(item, !item.hidden); }} />}
       </ui.ControlGroup>;
     } },
   ];
@@ -215,6 +208,11 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, rootRou
     <V3FolderContentsTable locale={locale} snapshot={content} currentPath={folderPath} rootRoute={rootRoute}
       onRouteChange={(next) => onNavigate(`${next}?tab=quizzes`)} extraColumns={columns}
       hiddenColumns={["review"]}
+      onOpenQuizRow={(row) => {
+        // A synced quiz opens its preview from Firebase; one never synced has nothing there to show.
+        const item = deployRow(row);
+        if (item?.kind === "quiz" && item.status !== "new" && item.status !== "remote-only") onNavigate(`${folderRoute}&quiz=${encodeURIComponent(item.id)}`);
+      }}
       rowFilter={(row) => {
         // Only what Sync manages: fully reviewed (or already deployed) quizzes, and folders holding some.
         const item = deployRow(row);

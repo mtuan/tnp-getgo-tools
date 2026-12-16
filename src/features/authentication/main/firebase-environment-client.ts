@@ -1,3 +1,4 @@
+import { gunzipSync } from "node:zlib";
 import { fetchWithRetry } from "./firebase-auth-http.js";
 import type { FirebaseAuthService, GetGoEnvironment, Session } from "./firebase-auth.js";
 
@@ -125,6 +126,17 @@ export class FirebaseEnvironmentClient {
     const response = await this.send(`https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(bucket)}/o/${encodeURIComponent(objectPath)}`, { method: "DELETE" }, `Storage delete ${objectPath}`, 30_000);
     await response.body?.cancel().catch(() => undefined);
     if (!response.ok && response.status !== 404) throw new Error(`Firebase Storage delete failed for “${objectPath}” (HTTP ${response.status}).`);
+  }
+
+
+  /** Downloads a Storage object (decompressed when it was stored gzip-encoded). */
+  async download(objectPath: string): Promise<Buffer> {
+    const { bucket } = await this.target();
+    const response = await this.send(`https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(bucket)}/o/${encodeURIComponent(objectPath)}?alt=media`, { method: "GET" }, `Storage download ${objectPath}`, 60_000);
+    if (!response.ok) throw new Error(`Firebase Storage download failed for “${objectPath}” (HTTP ${response.status}).`);
+    const data = Buffer.from(await response.arrayBuffer());
+    // fetch decompresses when Storage sends Content-Encoding: gzip; a raw gzip body starts with 1f 8b.
+    return data[0] === 0x1f && data[1] === 0x8b ? gunzipSync(data) : data;
   }
 
 }

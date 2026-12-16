@@ -3,7 +3,9 @@ import type { BackgroundJob } from "../../../shared/domain/models.js";
 import type { FirebaseAuthService } from "../../authentication/main/firebase-auth.js";
 import { FirebaseEnvironmentClient } from "../../authentication/main/firebase-environment-client.js";
 import type { PublishJobManager } from "../../jobs/main/publish-jobs.js";
-import { contentV3Paths, type ContentV3DeployScope, type ContentV3DeployState, type ContentV3DeployTarget, type ContentV3FolderRow, type ContentV3ItemRef, type ContentV3QuizRow } from "../domain/content-v3-deploy.js";
+import { contentV3Paths, type ContentV3DeployScope, type ContentV3DeployState, type ContentV3DeployTarget, type ContentV3FolderRow, type ContentV3ItemRef, type ContentV3QuizPreview, type ContentV3QuizRow } from "../domain/content-v3-deploy.js";
+
+type FirestoreValue = Parameters<typeof decodeFirestoreValue>[0];
 import { itemStatus, planDeploy } from "../domain/deploy-plan.js";
 import { hashesById, type DeployStateEntry } from "../domain/deploy-state-file.js";
 import { scanContentV3Tree, type LocalCatalog } from "./v3-local-catalog.js";
@@ -11,6 +13,8 @@ import { QuizContentCache } from "./v3-quiz-content-cache.js";
 import { DeployRecordStore, type DeployRecord } from "./v3-deploy-record.js";
 import { deployedFrom, GitDeployState } from "./v3-deploy-state-git.js";
 import { commitCatalog, readCatalogHashes } from "./v3-remote-catalog.js";
+import { decodeFirestoreValue } from "../../payment-orders/main/billing-order-read-service.js";
+import type { QuizPlayerContent } from "../domain/player-payload.js";
 import { runContentV3Deploy } from "./v3-deploy-run.js";
 
 interface Dependencies {
@@ -102,22 +106,55 @@ export class ContentV3DeployService {
    * Hides deployed items from players (or shows them again) by setting only `hidden` on their catalog documents,
    * then records it in the deploy state in git. Their content stays in Storage, so showing them again is instant.
    */
-  async setHidden(target: ContentV3DeployTarget, items: ContentV3ItemRef[], hidden: boolean): Promise<ContentV3DeployState> {
+  async setHidden(target: ContentV3DeployTarget, items: ContentV3ItemRef[], hidden: boolean): Promise<void> {
+    // Only the Firebase write is awaited: the deploy state file is written locally and committed and pushed in the
+    // background, and nothing is rescanned, so the toggle answers in about a second.
     const client = this.client(target);
     if (!await client.signedInUser()) throw new Error(`Sign in to ${target} first.`);
-    await this.git.fetch(true);
     const known = await this.git.read(target);
     const wanted = new Set(items.map((item) => `${item.kind}:${item.id}`));
     const deployed = [...known].filter(([, entry]) => wanted.has(`${entry.kind}:${entry.id}`));
-    if (!deployed.length) throw new Error("Only deployed items can be hidden.");
+    if (!deployed.length) throw new Error("Only synced items can be hidden.");
     await commitCatalog(client, deployed.map(([, entry]) => ({ collection: entry.kind === "folder" ? "folders" as const : "quizzes" as const, id: entry.id, setHidden: hidden })));
     const changes = new Map(deployed.map(([key, entry]) => {
       const { hidden: _previous, ...rest } = entry;
       return [key, { ...rest, ...(hidden ? { hidden: true } : {}), deployedAt: new Date().toISOString(), deployedFrom: deployedFrom() }] as const;
     }));
+    await this.git.record(target, changes, "", { commit: false });
     const environment = target === "production" ? "Prod" : "Dev";
-    await this.git.record(target, changes, `${hidden ? "Hide" : "Show"} ${deployed.length} Content V3 items on ${environment}`);
-    return this.state(target);
+    void this.git.record(target, new Map(), `${hidden ? "Hide" : "Show"} ${deployed.length} Content V3 items on ${environment}`).catch(() => undefined);
+  }
+
+  /**
+   * A synced quiz as the app would load it: its catalog document from Firestore and its player JSON from Storage.
+   * Images are returned as data URIs (downloaded from Storage when they are separate files) so the preview needs
+   * nothing local.
+   */
+  async preview(target: ContentV3DeployTarget, quizId: string): Promise<ContentV3QuizPreview> {
+    const client = this.client(target);
+    const { projectId } = await client.target();
+    const response = await client.firestore(`/${contentV3Paths.quizzes}/${encodeURIComponent(quizId)}`);
+    if (response.status === 404) throw new Error(`“${quizId}” is not in the ${projectId} catalog.`);
+    if (!response.ok) throw new Error(`Reading the catalog entry failed (HTTP ${response.status}).`);
+    const document = await response.json() as { fields?: Record<string, FirestoreValue> };
+    const fields = Object.fromEntries(Object.entries(document.fields ?? {}).map(([key, value]) => [key, decodeFirestoreValue(value)])) as Record<string, unknown>;
+    const contentPath = String(fields.contentPath ?? "");
+    if (!contentPath) throw new Error("The catalog entry has no content path.");
+    const content = JSON.parse((await client.download(contentPath)).toString("utf8")) as QuizPlayerContent;
+    const images = new Map<string, string>();
+    for (const [name, asset] of Object.entries(content.assets ?? {}))
+      images.set(name, "dataUri" in asset ? asset.dataUri : `data:${asset.contentType};base64,${(await client.download(asset.path)).toString("base64")}`);
+    // asset:<name> references become the image itself.
+    const questions = JSON.parse(JSON.stringify(content.questions).replace(/asset:([A-Za-z0-9][A-Za-z0-9._-]*\.[A-Za-z0-9]+)/g,
+      (reference, name: string) => images.get(name) ?? reference)) as Array<Record<string, unknown>>;
+    const quizFields = (fields.fields ?? {}) as Record<string, unknown>;
+    return {
+      quizId, projectId, contentPath, questions,
+      title: typeof quizFields.title === "string" ? quizFields.title : (quizFields.title as { en?: string } | undefined)?.en ?? quizId,
+      supportedLanguages: Array.isArray(quizFields.supportedLanguages) ? quizFields.supportedLanguages as Array<"en" | "vi"> : ["en", "vi"],
+      hidden: fields.hidden === true,
+      deployedAt: typeof fields.deployedAt === "string" ? fields.deployedAt : null,
+    };
   }
 
   /**

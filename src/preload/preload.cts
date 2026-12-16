@@ -120,6 +120,7 @@ const api: DesktopApi = {
   verifyContentV3Deploy: (target) => ipcRenderer.invoke("content-v3-deploy:verify", target),
   deployContentV3: (target, scope) => ipcRenderer.invoke("content-v3-deploy:deploy", target, scope),
   setContentV3Hidden: (target, items, hidden) => ipcRenderer.invoke("content-v3-deploy:hidden", target, items, hidden),
+  previewContentV3Quiz: (target, quizId) => ipcRenderer.invoke("content-v3-deploy:preview", target, quizId),
   syncAvatarSets: (sourcePath) => ipcRenderer.invoke("avatar-sets:sync", sourcePath),
   onContentSafetyWarning: (listener) => {
     const handler = (_event: Electron.IpcRendererEvent, warning: Parameters<typeof listener>[0]) => listener(warning);

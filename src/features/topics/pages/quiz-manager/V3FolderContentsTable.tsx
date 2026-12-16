@@ -12,7 +12,7 @@ import vi from "../../../../shared/localization/vi.json";
  * One level of the Content V3 folder tree. The Quizzes page and the Firebase Dev and Prod pages show the same
  * table; Dev and Prod add their deploy columns with `extraColumns`.
  */
-export function V3FolderContentsTable({ locale, snapshot, currentPath, query, recentActivity, rootRoute, onRouteChange, openQuiz, setPage, extraColumns = [], hiddenColumns = [], rowFilter, emptyText }: {
+export function V3FolderContentsTable({ locale, snapshot, currentPath, query, recentActivity, rootRoute, onRouteChange, openQuiz, setPage, extraColumns = [], hiddenColumns = [], rowFilter, emptyText, onOpenQuizRow }: {
   locale: AppSettings["locale"];
   snapshot: RepositoryViewData;
   currentPath: string;
@@ -25,6 +25,8 @@ export function V3FolderContentsTable({ locale, snapshot, currentPath, query, re
   extraColumns?: ui.DataColumn<V3FolderRow>[];
   /** Keys of this table's own columns to leave out (the Dev and Prod pages drop "review"). */
   hiddenColumns?: string[];
+  /** Opens a quiz row instead of `openQuiz` (the Dev and Prod pages open their Firebase preview). */
+  onOpenQuizRow?(row: V3FolderRow): void;
   /** Narrows the rows further (the Dev and Prod pages' sync filter). */
   rowFilter?(row: V3FolderRow): boolean;
   /** Shown when the folder has rows but none pass the query or filter. */
@@ -37,7 +39,7 @@ export function V3FolderContentsTable({ locale, snapshot, currentPath, query, re
   const rows = allRows.filter(row =>
     (!normalizedQuery || `${row.title} ${row.description} ${row.kind}`.toLocaleLowerCase().includes(normalizedQuery)) && (!rowFilter || rowFilter(row)));
   const open = (row: V3FolderRow) => {
-    if (row.kind === "quiz") return row.quiz ? openQuiz?.(row.quiz) : undefined;
+    if (row.kind === "quiz") return onOpenQuizRow ? onOpenQuizRow(row) : row.quiz ? openQuiz?.(row.quiz) : undefined;
     onRouteChange(v3ContentRoute(rootRoute, row.path));
     setPage?.(row.topic ? { kind: "contest", contest: row.topic.id } : { kind: "contests" });
   };
