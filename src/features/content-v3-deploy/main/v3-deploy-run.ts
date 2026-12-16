@@ -13,6 +13,9 @@ import type { DeployRecordStore } from "./v3-deploy-record.js";
 import { deployedFrom, type GitDeployState } from "./v3-deploy-state-git.js";
 import { commitCatalog } from "./v3-remote-catalog.js";
 
+/** Quizzes deployed at the same time. Each upload is small, so a few in parallel cut the time without straining Firebase. */
+const quizConcurrency = 4;
+
 export interface DeployRun {
   client: FirebaseEnvironmentClient;
   projectId: string;
@@ -67,19 +70,26 @@ export async function runContentV3Deploy(run: DeployRun) {
     finishJobTask(folderTask, "completed", plan.writeFolders.map((id) => folders.get(id)!.path));
     await control.advance("Folders deployed");
 
-    for (const [index, id] of plan.writeQuizzes.entries()) {
-      const task = quizTasks[index];
-      const quiz = quizzes.get(id)!;
-      startJobTask(task); await control.saveTasks();
-      try {
-        const { details, contentPath, questions } = await deployQuiz(run, quiz, hiddenIds.has(`quiz:${id}`));
-        changes.set(quiz.path, entry("quiz", id, quiz.deployHash, { content: contentPath, questions }));
-        finishJobTask(task, "completed", details);
-      } catch (cause) {
-        finishJobTask(task, "failed", [cause instanceof Error ? cause.message : String(cause)]);
+    // Several quizzes at once: each is its own files and catalog document, and the shared records are serialized.
+    let next = 0;
+    const worker = async () => {
+      while (next < plan.writeQuizzes.length) {
+        const index = next++;
+        const id = plan.writeQuizzes[index];
+        const task = quizTasks[index];
+        const quiz = quizzes.get(id)!;
+        startJobTask(task); await control.saveTasks();
+        try {
+          const { details, contentPath, questions } = await deployQuiz(run, quiz, hiddenIds.has(`quiz:${id}`));
+          changes.set(quiz.path, entry("quiz", id, quiz.deployHash, { content: contentPath, questions }));
+          finishJobTask(task, "completed", details);
+        } catch (cause) {
+          finishJobTask(task, "failed", [cause instanceof Error ? cause.message : String(cause)]);
+        }
+        await control.advance(`Deployed ${quiz.path}`);
       }
-      await control.advance(`Deployed ${quiz.path}`);
-    }
+    };
+    await Promise.all(Array.from({ length: Math.min(quizConcurrency, plan.writeQuizzes.length) }, worker));
 
     if (removeCount) {
       startJobTask(removeTask); await control.saveTasks();
