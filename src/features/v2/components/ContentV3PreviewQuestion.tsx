@@ -9,7 +9,8 @@ import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
 
 /**
- * One question of a quiz loaded from Firebase, shown like the question editor's preview panel. A dynamic question
+ * One question of a quiz loaded from Firebase, shown like the question editor's preview panel (same review layout:
+ * choices side by side, compact). A dynamic question
  * runs its deployed compiled module: Generate makes another variant, Original uses the question's original parameters.
  */
 export function ContentV3PreviewQuestion({ question, number, sharedCode, locale, supportedLanguages }: {
@@ -45,7 +46,7 @@ export function ContentV3PreviewQuestion({ question, number, sharedCode, locale,
       <ui.Button variant="icon" title={copy.v2Workflow.contentV3PreviewShowOriginal} aria-label={copy.v2Workflow.contentV3PreviewShowOriginal} icon={<History size={16} />} onClick={() => show(true)} />
     </span>}>
     {error && <ui.ErrorFrame message={error} />}
-    {preview && <ui.QuestionPreview question={preview.question} params={dynamic ? preview.params : undefined}
+    {preview && <ui.QuestionReviewPreview question={preview.question} params={dynamic ? preview.params : undefined}
       manifestPath="" supportedLanguages={supportedLanguages} locale={locale} />}
   </ui.Panel>;
 }
