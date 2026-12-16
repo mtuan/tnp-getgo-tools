@@ -67,6 +67,7 @@ export async function runContentV3Deploy(run: DeployRun) {
     }
     await commitCatalog(client, plan.writeFolders.map((id) => ({ collection: "folders" as const, id, document: folders.get(id)!.document, deployHash: folders.get(id)!.deployHash, ...hidden("folder", id) })));
     for (const id of plan.writeFolders) changes.set(folders.get(id)!.path, entry("folder", id, folders.get(id)!.deployHash));
+    await run.git.record(run.target, new Map(changes), "", { commit: false }).catch(() => undefined);
     finishJobTask(folderTask, "completed", plan.writeFolders.map((id) => folders.get(id)!.path));
     await control.advance("Folders deployed");
 
@@ -81,7 +82,10 @@ export async function runContentV3Deploy(run: DeployRun) {
         startJobTask(task); await control.saveTasks();
         try {
           const { details, contentPath, questions } = await deployQuiz(run, quiz, hiddenIds.has(`quiz:${id}`));
-          changes.set(quiz.path, entry("quiz", id, quiz.deployHash, { content: contentPath, questions }));
+          const done = entry("quiz", id, quiz.deployHash, { content: contentPath, questions });
+          changes.set(quiz.path, done);
+          // Saved (not committed) as soon as it lands, so a restart or crash mid-deploy loses nothing.
+          await run.git.record(run.target, new Map([[quiz.path, done]]), "", { commit: false }).catch(() => undefined);
           finishJobTask(task, "completed", details);
         } catch (cause) {
           finishJobTask(task, "failed", [cause instanceof Error ? cause.message : String(cause)]);
@@ -89,7 +93,10 @@ export async function runContentV3Deploy(run: DeployRun) {
         await control.advance(`Deployed ${quiz.path}`);
       }
     };
-    await Promise.all(Array.from({ length: Math.min(quizConcurrency, plan.writeQuizzes.length) }, worker));
+    // Wait for every worker (each stops after its current quiz on cancel) before recording, then pass a cancel on.
+    const settled = await Promise.allSettled(Array.from({ length: Math.min(quizConcurrency, plan.writeQuizzes.length) }, worker));
+    const stopped = settled.find((result): result is PromiseRejectedResult => result.status === "rejected");
+    if (stopped) throw stopped.reason;
 
     if (removeCount) {
       startJobTask(removeTask); await control.saveTasks();

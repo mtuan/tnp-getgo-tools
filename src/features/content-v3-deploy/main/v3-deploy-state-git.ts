@@ -67,13 +67,23 @@ export class GitDeployState {
     return Promise.all(listing.map(async (name) => JSON.parse((await this.git(["show", `${ref}:${directory}/${name}`])).stdout) as DeployStateFile));
   }
 
+  private writing: Promise<unknown> = Promise.resolve();
+
   /**
    * Writes the given entries (null removes one) into the per-folder files, merged with what is already known,
-   * then commits only those files and pushes. Returns a note when the push could not finish, for the job page.
+   * then commits this target's state files and pushes. Returns a note when the push could not finish, for the job
+   * page. With `commit: false` it only writes, so a deploy saves each quiz as it lands and a restart loses nothing;
+   * the next commit for the target picks those files up. Writes are serialized, so parallel quizzes do not race.
    */
-  async record(target: ContentV3DeployTarget, changes: Map<string, DeployStateEntry | null>, message: string): Promise<string | null> {
-    if (!changes.size) return null;
+  async record(target: ContentV3DeployTarget, changes: Map<string, DeployStateEntry | null>, message: string, options: { commit?: boolean } = {}): Promise<string | null> {
+    const next = this.writing.then(() => this.write(target, changes, message, options.commit !== false));
+    this.writing = next.catch(() => undefined);
+    return next;
+  }
+
+  private async write(target: ContentV3DeployTarget, changes: Map<string, DeployStateEntry | null>, message: string, commit: boolean): Promise<string | null> {
     const directory = this.relativeDirectory(target);
+    if (!changes.size && !commit) return null;
     const known = await this.read(target);
     for (const [key, entry] of changes) {
       if (entry) known.set(key, entry);
@@ -87,15 +97,16 @@ export class GitDeployState {
       files.set(name, { ...files.get(name), [key]: entry });
     }
     await fs.mkdir(path.join(this.repository, directory), { recursive: true });
-    const paths: string[] = [];
     for (const name of touched) {
       const file = path.join(this.repository, directory, name);
       const content = files.get(name);
       if (content) await fs.writeFile(file, `${JSON.stringify(sorted(content), null, 2)}\n`, "utf8");
       else await fs.rm(file, { force: true });
-      paths.push(path.posix.join(directory, name));
     }
-    return commitTrackedFiles(this.repository, paths, message);
+    if (!commit) return null;
+    // Every state file of the target, so files an interrupted deploy wrote but never committed go in too.
+    const names = new Set([...touched, ...(await fs.readdir(path.join(this.repository, directory)).catch(() => [] as string[])).filter((name) => name.endsWith(".json"))]);
+    return commitTrackedFiles(this.repository, [...names].map((name) => path.posix.join(directory, name)), message);
   }
 }
 
