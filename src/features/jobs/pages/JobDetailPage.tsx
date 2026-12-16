@@ -38,8 +38,9 @@ export function JobDetailPage({ id, locale, onNavigate, routeBase = "/jobs" }: {
   }, [pollingActive, load]);
   if (job === undefined) return <ui.PageLoading label={copy.loadingJob} />;
   if (job === null) return <ui.ErrorFrame message={copy.notFound} />;
-  // Every job links back to the page that started it; jobs older than that record fall back to their own route.
-  const source = sourceRoute ?? job.route ?? null;
+  // The exact page (path and query) that started the job, recorded when it started. Jobs from before that was
+  // recorded have none, so they show only "View result" rather than a guessed page.
+  const source = sourceRoute;
   // A retry that creates a new job (rather than restarting this one) opens that job's page.
   const showRetried = async (retry: () => Promise<BackgroundJobsSnapshot>) => {
     const before = new Set((await window.getgo.getBackgroundJobs()).jobs.map(item => item.id));

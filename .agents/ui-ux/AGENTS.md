@@ -55,7 +55,7 @@ Read these instructions when changing pages, components, layouts, styling, respo
 
 - Text of unbounded length in a table cell (notes, reasons, messages, URLs, paths) uses `ui.CellText`: it wraps inside its column, stops at 2 lines with an ellipsis (`lines` for 1 or 3), and shows the full text on hover. Never let cell text spill into the next column or under a badge, and never use `white-space: nowrap` on inline text without a block-level ellipsis.
 
-- Every job page has a "Back to source page" header action that opens the page that started the job. Do not wire this per job: `JobSourceRoutes` (`src/features/jobs/main/job-source-routes.ts`) records the open route for any job an IPC handler returns or creates, from the route the renderer reports on each navigation. A new job type only needs its start handler to return the job (or a jobs snapshot) through `ipcMain.handle`. `job.route` stays the result link ("View result") and is shown only when it differs from the source.
+- Every job page has a "Back to source page" header action that opens the page that started the job. Do not wire this per job: `JobSourceRoutes` (`src/features/jobs/main/job-source-routes.ts`) records the open route for any job an IPC handler returns or creates, from the route the renderer reports on each navigation. A new job type only needs its start handler to return the job (or a jobs snapshot) through `ipcMain.handle`. The recorded route is the exact one (path, folder and query such as `?tab=`); never fall back to a guessed page. `job.route` stays the result link ("View result") and is shown only when it differs from the source.
 
 ## Required related guidance
 
