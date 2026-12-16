@@ -194,6 +194,11 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, rootRou
       {copy.contentV3NotSignedInBanner.replace("{project}", state.projectId)}</ui.Banner>}
     {state.signedInAs && !state.verifiedAt && !state.verifyError && <ui.Banner tone="info">{copy.contentV3NeverVerifiedBanner}</ui.Banner>}
     {drifted > 0 && <ui.Banner tone="warning">{copy.contentV3DriftBanner.replace("{count}", String(drifted))}</ui.Banner>}
+    {deployJob?.status === "paused" && <ui.Banner tone="warning" action={<ui.ControlGroup>
+      <ui.Button onClick={() => onNavigate(`/v2/jobs/${encodeURIComponent(deployJob.id)}`)}>{copy.contentV3OpenJob}</ui.Button>
+      <ui.Button color="danger" onClick={() => void window.getgo.cancelBackgroundJob(deployJob.id)}>{copy.contentV3StopSync}</ui.Button>
+      <ui.Button variant="solid" color="primary" onClick={() => void window.getgo.resumeBackgroundJob(deployJob.id)}>{copy.contentV3ContinueSync}</ui.Button>
+    </ui.ControlGroup>}>{deployJob.progressLabel}</ui.Banner>}
     {error && <ui.ErrorFrame message={error} />}
     {state.verifyError && <ui.ErrorFrame message={copy.contentV3VerifyFailed.replace("{error}", state.verifyError)} />}
     {!folderPath && state.problems.length > 0 && <ui.ErrorFrame message={`${copy.contentV3Problems}: ${state.problems.join(" · ")}`} />}

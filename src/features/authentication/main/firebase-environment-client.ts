@@ -100,4 +100,31 @@ export class FirebaseEnvironmentClient {
     if (!response.ok) throw new Error(`Firebase Storage lookup failed for “${objectPath}” (HTTP ${response.status}).`);
     return true;
   }
+
+  /** Paths of every Storage object under a prefix (Storage rules must allow reading it). */
+  async list(prefix: string): Promise<string[]> {
+    const { bucket } = await this.target();
+    const names: string[] = [];
+    let pageToken = "";
+    do {
+      const url = new URL(`https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(bucket)}/o`);
+      url.searchParams.set("prefix", prefix);
+      if (pageToken) url.searchParams.set("pageToken", pageToken);
+      const response = await this.send(url, { method: "GET" }, `Storage list ${prefix}`, 30_000);
+      if (!response.ok) throw new Error(`Firebase Storage list failed for “${prefix}” (HTTP ${response.status}).`);
+      const page = await response.json() as { items?: Array<{ name: string }>; nextPageToken?: string };
+      names.push(...(page.items ?? []).map((item) => item.name));
+      pageToken = page.nextPageToken ?? "";
+    } while (pageToken);
+    return names;
+  }
+
+  /** Deletes a Storage object; one that is already gone counts as deleted. */
+  async remove(objectPath: string): Promise<void> {
+    const { bucket } = await this.target();
+    const response = await this.send(`https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(bucket)}/o/${encodeURIComponent(objectPath)}`, { method: "DELETE" }, `Storage delete ${objectPath}`, 30_000);
+    await response.body?.cancel().catch(() => undefined);
+    if (!response.ok && response.status !== 404) throw new Error(`Firebase Storage delete failed for “${objectPath}” (HTTP ${response.status}).`);
+  }
+
 }

@@ -13,6 +13,8 @@ export interface PublishJobControl {
   /** Shows one task per item on the job page. Change the tasks in place, then call `saveTasks`. */
   setTasks(tasks: DeploymentJobReportStep[]): Promise<void>;
   saveTasks(): Promise<void>;
+  /** Pauses the job with a question for the person; returns once they press Continue, throws if they cancel. */
+  waitForDecision(label: string): Promise<void>;
 }
 
 export function publishJobDetailControl(control: PublishJobControl): PublishJobControl {
@@ -24,6 +26,7 @@ export function publishJobDetailControl(control: PublishJobControl): PublishJobC
     report: (label) => control.report(label),
     setTasks: (tasks) => control.setTasks(tasks),
     saveTasks: () => control.saveTasks(),
+    waitForDecision: (label) => control.waitForDecision(label),
   };
 }
 interface Runtime { paused: boolean; cancelled: boolean; resume?: () => void }
@@ -228,13 +231,21 @@ export class PublishJobManager {
       await this.persist();
     };
     const saveTasks = () => this.persist();
+    const waitForDecision = async (label: string) => {
+      runtime.paused = true;
+      job.status = "paused";
+      job.progressLabel = label;
+      job.logs?.push({ timestamp: new Date().toISOString(), stream: "system", message: label });
+      await this.persist();
+      await checkpoint();
+    };
     job.status = "running";
     job.startedAt = new Date().toISOString();
     job.logs?.push({ timestamp: job.startedAt, stream: "system", message: "Publish job started." });
     if (job.progressLabel === "Waiting") job.progressLabel = "Publishing";
     await this.persist();
     try {
-      const result = await task({ checkpoint, setTotal, addTotal, advance, report, setTasks, saveTasks });
+      const result = await task({ checkpoint, setTotal, addTotal, advance, report, setTasks, saveTasks, waitForDecision });
       await checkpoint();
       job.status = "completed";
       job.completed = job.total;

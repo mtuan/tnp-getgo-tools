@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, ArrowUpRight, Copy, FileSearch, FileText, RotateCcw, Square } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Copy, FileSearch, FileText, Play, RotateCcw, Square } from "lucide-react";
 import type { AppSettings, BackgroundJob, BackgroundJobsSnapshot } from "../../../shared/domain/models";
 import { retriedJob } from "../domain/retried-job";
 import { localizedText } from "../../../shared/domain/localized-text";
@@ -49,10 +49,11 @@ export function JobDetailPage({ id, locale, onNavigate, routeBase = "/jobs" }: {
     if (created) onNavigate(`${routeBase}/${encodeURIComponent(created.id)}`);
     else setJob(next.jobs.find(item => item.id === id) ?? job);
   };
-  const act = async (action: "cancel" | "retry") => {
+  const act = async (action: "cancel" | "retry" | "resume") => {
     setBusy(true);
     try {
       if (action === "retry") await showRetried(() => window.getgo.retryBackgroundJob(job.id));
+      else if (action === "resume") { const next = await window.getgo.resumeBackgroundJob(job.id); setJob(next.jobs.find(item => item.id === id) ?? job); }
       else { const next = await window.getgo.cancelBackgroundJob(job.id); setJob(next.jobs.find(item => item.id === id) ?? job); }
     } catch (error) {
       toast.show({ title: action === "retry" ? copy.retryFailed : copy.cancelFailed, description: error instanceof Error ? error.message : String(error), variant: "error" });
@@ -89,7 +90,7 @@ export function JobDetailPage({ id, locale, onNavigate, routeBase = "/jobs" }: {
     : detailTask?.details.join("\n") ?? "";
   const logText = logs.map(entry => `[${entry.timestamp}] ${entry.message}`).join("\n");
   return <section className="job-detail-page">
-    <ui.PageHeader eyebrow={copy.eyebrow} title={job.name} breadcrumbs={routeBase === "/v2/jobs" ? undefined /* the v2 route header adds Jobs */ : [{ label: copy.title, onClick: () => onNavigate(routeBase) }]} actions={<ui.ControlGroup>{source && <ui.Button icon={<ArrowLeft />} title={source} onClick={() => onNavigate(source)}>{copy.backToSource}</ui.Button>}{activeJob(job) && <ui.Button color="danger" icon={<Square />} loading={busy} onClick={() => void act("cancel")}>{copy.cancel}</ui.Button>}{job.retryable && <ui.Button color="primary" icon={<RotateCcw />} loading={busy} onClick={() => void act("retry")}>{copy.retry}</ui.Button>}{job.route && job.route !== source && <ui.Button variant="solid" color="primary" icon={<ArrowUpRight />} onClick={() => onNavigate(job.route!)}>{copy.viewResult}</ui.Button>}</ui.ControlGroup>} />
+    <ui.PageHeader eyebrow={copy.eyebrow} title={job.name} breadcrumbs={routeBase === "/v2/jobs" ? undefined /* the v2 route header adds Jobs */ : [{ label: copy.title, onClick: () => onNavigate(routeBase) }]} actions={<ui.ControlGroup>{source && <ui.Button icon={<ArrowLeft />} title={source} onClick={() => onNavigate(source)}>{copy.backToSource}</ui.Button>}{job.status === "paused" && <ui.Button variant="solid" color="primary" icon={<Play />} loading={busy} onClick={() => void act("resume")}>{copy.continueJob}</ui.Button>}{activeJob(job) && <ui.Button color="danger" icon={<Square />} loading={busy} onClick={() => void act("cancel")}>{copy.cancel}</ui.Button>}{job.retryable && <ui.Button color="primary" icon={<RotateCcw />} loading={busy} onClick={() => void act("retry")}>{copy.retry}</ui.Button>}{job.route && job.route !== source && <ui.Button variant="solid" color="primary" icon={<ArrowUpRight />} onClick={() => onNavigate(job.route!)}>{copy.viewResult}</ui.Button>}</ui.ControlGroup>} />
     <ui.AccordionSection preferenceKey="job-detail:overview" title={copy.overview} expanded><dl className="job-detail-summary"><div><dt>{copy.status}</dt><dd><JobStatusBadge locale={locale} status={job.status} /></dd></div><div><dt>{copy.started}</dt><dd>{relativeJobTime(job.startedAt ?? job.createdAt, locale)}</dd></div><div><dt>{copy.time}</dt><dd>{jobDuration(job)}</dd></div><div><dt>{copy.description}</dt><dd>{job.description}</dd></div>{job.aiProviders?.length ? <div><dt>{copy.aiProvider}</dt><dd>{aiCliProvidersLabel(job.aiProviders)}</dd></div> : null}{overall !== undefined && <div><dt>{copy.progress}</dt><dd>{percent(overall)}{questionTotal > 0 && <> · {copy.questionProgress.replace("{done}", String(questionsDone)).replace("{total}", String(questionTotal))}</>}</dd></div>}</dl></ui.AccordionSection>
     {tasks.length > 0 && <ui.AccordionSection preferenceKey="job-detail:tasks" title={copy.tasks} expanded>
       <ul className="job-detail-tasks">{tasks.map(task => {

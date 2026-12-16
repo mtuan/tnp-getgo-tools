@@ -11,6 +11,11 @@ export interface DeployRecord {
   projectId: string;
   /** Storage object paths known to exist (quiz JSON and assets). */
   objects: Record<string, true>;
+  /**
+   * Storage objects no catalog entry points at any more (an older version of a quiz, or a removed quiz), with when
+   * that was found. They are deleted after a grace period, so an app that loaded the old catalog can still finish.
+   */
+  retired?: Record<string, string>;
   /** Items whose Firebase document differs from the git-tracked deploy state, found by the last verify. */
   drift: { folders: string[]; quizzes: string[] };
   /** Catalog documents in Firebase that neither the local content nor the deploy state knows, found by the last verify. */
