@@ -15,6 +15,10 @@ import { commitCatalog } from "./v3-remote-catalog.js";
 
 /** Quizzes deployed at the same time. Each upload is small, so a few in parallel cut the time without straining Firebase. */
 const quizConcurrency = 4;
+/** Uploads in flight at once, across all quizzes. */
+const uploadConcurrency = 24;
+/** Storage listings in flight at once (one per quiz). */
+const listConcurrency = 8;
 /** How long a replaced or removed file stays in Storage before it is deleted, for apps still on the old catalog. */
 const retiredGraceMs = 7 * 24 * 60 * 60 * 1000;
 
@@ -113,32 +117,63 @@ export async function runContentV3Deploy(run: DeployRun) {
       await control.waitForDecision(`${failures.build.length} of ${total} quizzes failed to build. Continue to sync the ${built.size} built quizzes, or cancel.`);
     }
 
-    // 2. Upload, by bytes: images first, the player JSON last, files already in Storage skipped.
+    // 2. Upload. Speed comes from keeping many requests in flight across all quizzes (most files are small, so time
+    // goes to round trips, not bandwidth) and from one Storage listing per quiz instead of a lookup per file.
+    // A quiz's player JSON goes up only after all its images did: a JSON in Storage means the quiz is complete.
     const toUpload = [...built.values()].filter((item): item is BuiltForUpload => item !== "uploaded");
-    const bytesFor = (item: BuiltForUpload) => item.assets.reduce((sum, asset) => sum + asset.bytes, 0) + item.gzipped.byteLength;
-    const totalBytes = toUpload.reduce((sum, item) => sum + bytesFor(item), 0);
-    let sentBytes = 0;
     startJobTask(uploadTask);
-    uploadTask.completed = 0; uploadTask.total = totalBytes;
     await control.saveTasks();
-    const progress = async (bytes: number) => {
-      sentBytes += bytes;
-      uploadTask.label = `Upload ${toUpload.length} quizzes · ${percent(sentBytes, totalBytes)} of ${Math.ceil(totalBytes / 1024 / 1024)} MB`;
+    const known = (await run.records.read(run.projectId)).objects;
+    const present = new Set<string>();
+    await parallel(toUpload, async (item) => {
+      for (const name of await client.list(`getgo-content-v3/quizzes/${item.quiz.id}/`)) present.add(name);
+    }, listConcurrency);
+    const missing = (objectPath: string) => !known[objectPath] && !present.has(objectPath);
+    type Upload = { item: BuiltForUpload; objectPath: string; bytes: number; send(): Promise<void> };
+    const assetUploads: Upload[] = toUpload.flatMap((item) => item.assets.filter((asset) => missing(asset.objectPath!)).map((asset) => ({
+      item, objectPath: asset.objectPath!, bytes: asset.bytes,
+      send: async () => client.upload(asset.objectPath!, await fs.readFile(asset.file), assetContentType(asset.extension), { cacheControl: contentV3ImmutableCacheControl }),
+    })));
+    const jsonUpload = (item: BuiltForUpload): Upload => ({
+      item, objectPath: item.contentPath, bytes: item.gzipped.byteLength,
+      send: () => client.upload(item.contentPath, item.gzipped, "application/json", { cacheControl: contentV3ImmutableCacheControl, contentEncoding: "gzip", metadata: { quizId: item.quiz.id } }),
+    });
+    const totalBytes = assetUploads.reduce((sum, upload) => sum + upload.bytes, 0)
+      + toUpload.filter((item) => missing(item.contentPath)).reduce((sum, item) => sum + item.gzipped.byteLength, 0);
+    const totalMb = Math.max(1, Math.ceil(totalBytes / 1024 / 1024));
+    let sentBytes = 0;
+    let lastSaved = 0;
+    const failedQuizzes = new Map<string, string>();
+    const done: string[] = [];
+    // Progress and the uploaded-files record are saved at most twice a second, not once per file.
+    const flush = async (force = false) => {
+      if (!force && Date.now() - lastSaved < 500) return;
+      lastSaved = Date.now();
+      uploadTask.label = `Upload ${toUpload.length} quizzes · ${percent(sentBytes, totalBytes)} of ${totalMb} MB`;
       uploadTask.completed = sentBytes; uploadTask.total = totalBytes;
+      const paths = done.splice(0);
+      if (paths.length) await run.records.update(run.projectId, (next) => { for (const objectPath of paths) next.objects[objectPath] = true; });
       await control.saveTasks();
     };
-    await parallel(toUpload, async (item) => {
-      try { await uploadQuiz(run, item, progress); }
-      catch (cause) {
-        built.delete(item.quiz.id);
-        failures.upload.push(`${item.quiz.path}: ${cause instanceof Error ? cause.message : String(cause)}`);
-      }
-      await control.advance(`Uploading ${percent(sentBytes, totalBytes)}`);
-    });
+    const send = async (upload: Upload) => {
+      if (failedQuizzes.has(upload.item.quiz.id)) return;
+      try { await upload.send(); done.push(upload.objectPath); }
+      catch (cause) { failedQuizzes.set(upload.item.quiz.id, cause instanceof Error ? cause.message : String(cause)); }
+      sentBytes += upload.bytes;
+      await flush();
+    };
+    uploadTask.completed = 0; uploadTask.total = totalBytes;
+    await parallel(assetUploads, send, uploadConcurrency);
+    await parallel(toUpload.filter((item) => !failedQuizzes.has(item.quiz.id) && missing(item.contentPath)).map(jsonUpload), send, uploadConcurrency);
+    await flush(true);
+    for (const [id, message] of failedQuizzes) {
+      built.delete(id);
+      failures.upload.push(`${quizzes.get(id)!.path}: ${message}`);
+    }
     finishJobTask(uploadTask, failures.upload.length ? "failed" : "completed", [
-      `${toUpload.length - failures.upload.length} quizzes uploaded, ${failures.upload.length} failed`, ...failures.upload,
+      `${toUpload.length - failures.upload.length} quizzes uploaded (${assetUploads.length} images, ${Math.ceil(totalBytes / 1024 / 1024)} MB), ${failures.upload.length} failed`, ...failures.upload,
     ]);
-    await control.advance("Uploaded", total - toUpload.length);
+    await control.advance("Uploaded", total);
 
     // 3. Catalog: folder logos, folders, then every uploaded quiz, in commits of at most 500 writes.
     startJobTask(catalogTask); await control.saveTasks();
@@ -210,10 +245,10 @@ export async function runContentV3Deploy(run: DeployRun) {
 }
 
 /** Runs `work` for each item, a few at a time; on a cancel every worker finishes its current item before it throws. */
-async function parallel<T>(items: T[], work: (item: T) => Promise<void>) {
+async function parallel<T>(items: T[], work: (item: T) => Promise<void>, concurrency = quizConcurrency) {
   let next = 0;
   const worker = async () => { while (next < items.length) { const index = next++; await work(items[index]); } };
-  const settled = await Promise.allSettled(Array.from({ length: Math.min(quizConcurrency, items.length) }, worker));
+  const settled = await Promise.allSettled(Array.from({ length: Math.min(concurrency, items.length) }, worker));
   const stopped = settled.find((result): result is PromiseRejectedResult => result.status === "rejected");
   if (stopped) throw stopped.reason;
 }
@@ -236,28 +271,6 @@ async function buildQuiz(run: DeployRun, quiz: LocalQuiz): Promise<BuiltForUploa
   }
   // Stored gzip-compressed (about a fifth of the size); browsers and the app's fetch decompress it on download.
   return { quiz, gzipped: gzipSync(built.content), contentPath, assets: separate, missingAssets: built.missingAssets };
-}
-
-
-/** Uploads a built quiz's new images, then its player JSON. Files already in Storage are skipped. */
-async function uploadQuiz(run: DeployRun, item: BuiltForUpload, progress: (bytes: number) => Promise<void>) {
-  const { client, projectId } = run;
-  const record = await run.records.read(projectId);
-  let uploaded = 0;
-  for (const asset of item.assets) {
-    const objectPath = asset.objectPath!;
-    if (!record.objects[objectPath] && !await client.exists(objectPath)) {
-      await client.upload(objectPath, await fs.readFile(asset.file), assetContentType(asset.extension), { cacheControl: contentV3ImmutableCacheControl });
-      uploaded += 1;
-    }
-    await progress(asset.bytes);
-    await run.records.update(projectId, (next) => { next.objects[objectPath] = true; });
-  }
-  if (!record.objects[item.contentPath] && !await client.exists(item.contentPath))
-    await client.upload(item.contentPath, item.gzipped, "application/json", { cacheControl: contentV3ImmutableCacheControl, contentEncoding: "gzip", metadata: { quizId: item.quiz.id } });
-  await progress(item.gzipped.byteLength);
-  await run.records.update(projectId, (next) => { next.objects[item.contentPath] = true; });
-  return [`${uploaded} of ${item.assets.length} separate images uploaded, player JSON uploaded`];
 }
 
 
