@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Eye, EyeOff, LogIn, RefreshCw, RefreshCcw, Trash2, UploadCloud } from "lucide-react";
 import type { AppSettings, BackgroundJobsSnapshot, RepositoryViewData } from "../../../shared/domain/models";
-import type { ContentV3DeployScope, ContentV3DeployState, ContentV3DeployTarget, ContentV3QuizRow } from "../../content-v3-deploy/domain/content-v3-deploy";
-import { deployRowsByPath, deployTree, pendingCount, type DeployFolderNode, type DeployTreeRow } from "../../content-v3-deploy/domain/deploy-tree";
+import type { ContentV3DeployScope, ContentV3DeployState, ContentV3DeployTarget } from "../../content-v3-deploy/domain/content-v3-deploy";
+import { deployRowsByPath, deployTree, pendingCount, type DeployTreeRow } from "../../content-v3-deploy/domain/deploy-tree";
 import { quizReady } from "../../content-v3-deploy/domain/deploy-plan";
 import { V3FolderContentsTable } from "../../topics/pages/quiz-manager/V3FolderContentsTable";
 import type { V3FolderRow } from "../../topics/domain/v3-folder-rows";
@@ -77,7 +77,14 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, rootRou
 
   const deployRow = (row: V3FolderRow) => deployed.get(`${row.kind === "quiz" ? "quiz" : "folder"}:${row.path}`);
   const folder = folderPath ? deployed.get(`folder:${folderPath}`) : undefined;
-  const pending = folder?.kind === "folder" ? folder.pending : pendingCount(state);
+  // Syncing a folder also writes its parent folders that differ, so they count too.
+  const parentsToSync = (folderId: string) => {
+    const byId = new Map(state.folders.map((item) => [item.id, item]));
+    let count = 0;
+    for (let current = byId.get(byId.get(folderId)?.parentId ?? ""); current; current = byId.get(current.parentId ?? "")) if (current.status !== "in-sync") count += 1;
+    return count;
+  };
+  const pending = folder?.kind === "folder" ? folder.pending + parentsToSync(folder.id) : pendingCount(state);
   const remoteOnly = folderPath ? [] : [...state.folders, ...state.quizzes].filter((item) => item.status === "remote-only");
   const busy = Boolean(deployJob) || starting !== null;
   const authTarget = { environment: target, projectId: state.projectId };
@@ -103,43 +110,37 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, rootRou
       finally { setStarting(null); }
     });
   };
-  const review = (quiz: { reviewedCount: number; questionCount: number }) => `${quiz.reviewedCount}/${quiz.questionCount}`;
-  /** One status per row, from the reviewed-only flow: only fully reviewed quizzes are deployed. */
-  const quizStatus = (item: ContentV3QuizRow): [ui.StatusBadgeTone, string, string?] => {
-    if (item.status === "remote-only") return ["danger", copy.contentV3StatusRemoteOnly];
-    if (item.status === "in-sync") return ["success", copy.contentV3StatusDeployed];
-    if (!quizReady(item)) return item.status === "changed"
-      ? ["warning", copy.contentV3StatusReviewing.replace("{review}", review(item)), copy.contentV3StatusReviewingHint]
-      : ["neutral", copy.contentV3StatusNotReviewed.replace("{review}", review(item))];
-    if (item.status === "new") return ["info", copy.contentV3StatusNew];
-    return item.change === "info" ? ["warning", copy.contentV3StatusInfoChanged, copy.contentV3StatusInfoChangedHint] : ["warning", copy.contentV3StatusContentChanged];
+  /**
+   * One question per row: does Sync have something to do here? Quizzes that are not fully reviewed are not
+   * Sync's business, so they show no status (a deployed one being reviewed again counts as synced: Firebase keeps
+   * its last reviewed version).
+   */
+  const rowStatus = (item: DeployTreeRow): [ui.StatusBadgeTone, string, string?] | null => {
+    if (item.kind === "folder") return item.pending > 0
+      ? ["warning", copy.contentV3NeedsSyncCount.replace("{count}", String(item.pending))]
+      : ["success", copy.contentV3Synced];
+    if (item.status === "remote-only") return ["warning", copy.contentV3NeedsSync, copy.contentV3RemoteOnlyHint];
+    if (item.status === "in-sync") return ["success", copy.contentV3Synced];
+    if (!quizReady(item)) return item.status === "changed" ? ["success", copy.contentV3Synced, copy.contentV3StatusReviewingHint] : null;
+    return ["warning", copy.contentV3NeedsSync];
   };
-  const folderStatus = (item: DeployFolderNode): [ui.StatusBadgeTone, string] => item.status === "in-sync" ? ["success", copy.contentV3StatusDeployed]
-    : item.status === "new" ? ["info", copy.contentV3StatusNew] : item.status === "changed" ? ["warning", copy.contentV3StatusInfoChanged] : ["danger", copy.contentV3StatusRemoteOnly];
-  const summary = ({ counts }: DeployFolderNode) => ([
-    [counts.notDeployed, copy.contentV3CountNew], [counts.changed, copy.contentV3CountChanged],
-    [counts.reviewing, copy.contentV3CountReviewing], [counts.hidden, copy.contentV3CountHidden],
-  ] as const).filter(([count]) => count > 0).map(([count, label]) => label.replace("{count}", String(count))).join(" · ");
   const columns: ui.DataColumn<V3FolderRow>[] = [
-    { key: "firebase", title: copy.status, width: 260, render: (row) => {
+    { key: "firebase", title: copy.contentV3SyncColumn, width: 200, render: (row) => {
       const item = deployRow(row);
-      if (!item) return "—";
-      const [tone, label, hint] = item.kind === "quiz" ? quizStatus(item) : folderStatus(item);
-      const below = item.kind === "folder" ? summary(item) : "";
-      return <span className="content-v3-status">
-        <span className="content-v3-status-badges">
-          <ui.StatusBadge tone={tone} title={hint}>{label}</ui.StatusBadge>
-          {item.hidden && <ui.StatusBadge tone="neutral" title={copy.contentV3HiddenHint}>{copy.contentV3StatusHidden}</ui.StatusBadge>}
-          {item.drift && <ui.StatusBadge tone="danger" title={copy.contentV3DriftHint}>{copy.contentV3Drift}</ui.StatusBadge>}
-        </span>
-        {below && <small className="ui-table-secondary">{below}</small>}
+      const status = item && rowStatus(item);
+      if (!item || !status) return "—";
+      const [tone, label, hint] = status;
+      return <span className="content-v3-status-badges">
+        <ui.StatusBadge tone={tone} title={hint}>{label}</ui.StatusBadge>
+        {item.hidden && <ui.StatusBadge tone="neutral" title={copy.contentV3HiddenHint}>{copy.contentV3StatusHidden}</ui.StatusBadge>}
+        {item.drift && <ui.StatusBadge tone="danger" title={copy.contentV3DriftHint}>{copy.contentV3Drift}</ui.StatusBadge>}
       </span>;
     } },
     { key: "deploy", title: "", width: 96, align: "right", render: (row) => {
       const item = deployRow(row);
       if (!item || !state.signedInAs || item.status === "remote-only") return null;
-      const count = item.kind === "folder" ? item.pending : 1;
-      const canSync = item.kind === "folder" ? count > 0 : item.status !== "in-sync" && quizReady(item);
+      const count = item.kind === "folder" ? item.pending + parentsToSync(item.id) : 1;
+      const canSync = item.kind === "folder" ? item.pending > 0 : item.status !== "in-sync" && quizReady(item);
       const key = `${item.kind}:${item.id}`;
       const scope: ContentV3DeployScope = item.kind === "folder" ? { kind: "folder", folderId: item.id } : { kind: "items", folderIds: [], quizIds: [item.id] };
       const label = (item.kind === "folder" ? copy.contentV3SyncFolderCount : copy.contentV3SyncQuiz).replace("{count}", String(count));
@@ -155,8 +156,6 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, rootRou
   ];
   const checked = state.verifiedAt ? copy.contentV3VerifiedAt.replace("{time}", relativeTime(state.verifiedAt, locale)) : copy.contentV3NeverVerified;
   const drifted = [...state.folders, ...state.quizzes].filter((item) => item.drift).length;
-  const reviewing = folder?.kind === "folder" ? folder.counts.reviewing
-    : state.quizzes.filter((quiz) => quiz.status === "changed" && !quizReady(quiz)).length;
   const header = <ui.PageHeader title={folderPath ? folder?.title ?? folderPath.split("/").at(-1) : title} actions={!state.signedInAs
     // Nothing on Firebase can be checked or deployed until sign-in is resolved (banner below), so only its status shows.
     ? <ui.StatusBadge tone="warning">{copy.contentV3NotSignedInStatus}</ui.StatusBadge>
@@ -177,7 +176,6 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, rootRou
       {copy.contentV3NotSignedInBanner.replace("{project}", state.projectId)}</ui.Banner>}
     {state.signedInAs && !state.verifiedAt && !state.verifyError && <ui.Banner tone="info">{copy.contentV3NeverVerifiedBanner}</ui.Banner>}
     {drifted > 0 && <ui.Banner tone="warning">{copy.contentV3DriftBanner.replace("{count}", String(drifted))}</ui.Banner>}
-    {reviewing > 0 && <ui.Banner tone="info">{copy.contentV3ReviewingBanner.replace("{count}", String(reviewing))}</ui.Banner>}
     {error && <ui.ErrorFrame message={error} />}
     {state.verifyError && <ui.ErrorFrame message={copy.contentV3VerifyFailed.replace("{error}", state.verifyError)} />}
     {!folderPath && state.problems.length > 0 && <ui.ErrorFrame message={`${copy.contentV3Problems}: ${state.problems.join(" · ")}`} />}

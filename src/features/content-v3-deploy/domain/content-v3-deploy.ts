@@ -91,6 +91,7 @@ export const contentV3Paths = {
   quizzes: "getgo-content-v3/catalog/quizzes",
   quizContent: (quizId: string, contentHash: string) => `getgo-content-v3/quizzes/${quizId}/${contentHash}.json`,
   asset: (quizId: string, fileName: string) => `getgo-content-v3/quizzes/${quizId}/assets/${fileName}`,
+  folderAsset: (folderId: string, fileName: string) => `getgo-content-v3/folders/${folderId}/${fileName}`,
 };
 
 /** Images up to this size are embedded in the quiz JSON instead of being separate downloads. */

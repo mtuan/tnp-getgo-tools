@@ -54,6 +54,14 @@ export async function runContentV3Deploy(run: DeployRun) {
   await control.setTotal(tasks.length, "Deploying");
   try {
     startJobTask(folderTask); await control.saveTasks();
+    // Folder logos first, so no folder document points at a missing image.
+    const record = await run.records.read(run.projectId);
+    for (const id of plan.writeFolders) {
+      const logo = folders.get(id)!.logo;
+      if (!logo?.objectPath || record.objects[logo.objectPath] || await client.exists(logo.objectPath)) continue;
+      await client.upload(logo.objectPath, await fs.readFile(logo.file), assetContentType(logo.extension), { cacheControl: contentV3ImmutableCacheControl });
+      await run.records.update(run.projectId, (next) => { next.objects[logo.objectPath!] = true; });
+    }
     await commitCatalog(client, plan.writeFolders.map((id) => ({ collection: "folders" as const, id, document: folders.get(id)!.document, deployHash: folders.get(id)!.deployHash, ...hidden("folder", id) })));
     for (const id of plan.writeFolders) changes.set(folders.get(id)!.path, entry("folder", id, folders.get(id)!.deployHash));
     finishJobTask(folderTask, "completed", plan.writeFolders.map((id) => folders.get(id)!.path));

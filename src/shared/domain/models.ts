@@ -1,3 +1,4 @@
+import type { ContentV3FolderMetadataInput } from "../../features/topics/domain/content-v3-folder-metadata.js";
 import type { ContentIcon } from "./content-icon.js";
 import type { StartupEnvironmentDesktopApi } from "../../features/settings/domain/startup-environment.js"; import type { AvatarSetDesktopApi } from "../../features/avatar-sets/domain/avatar-set.js";
 import type { ContentV3DeployDesktopApi } from "../../features/content-v3-deploy/domain/content-v3-deploy.js";
@@ -1098,7 +1099,9 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   listContentV3FolderChildren(relativePath: string): Promise<Array<{ path: string; label: string; hasChildren: boolean; acceptsQuizzes: boolean }>>;
   createContentV3Folder(parentPath: string, name: string): Promise<{ path: string; label: string; hasChildren: boolean; acceptsQuizzes: boolean }>;
   createContentV3Topic(parentPath: string, topic: ContentV2Topic): Promise<void>;
-  saveContentV3FolderInfo(relativePath: string, info: { name: string; description: string; subjects: string[]; grades: number[] }): Promise<void>;
+  saveContentV3FolderInfo(relativePath: string, info: { name: string; description: string; subjects: string[]; grades: number[]; folder?: ContentV3FolderMetadataInput }): Promise<void>;
+  /** The folder information editor's extra fields (kind, logo as a data URI, rules, website). */
+  getContentV3FolderMetadata(relativePath: string): Promise<ContentV3FolderMetadataInput>;
   moveContentV3Topic(topicPath: string, destinationPath: string): Promise<string>;
   trashContentV3Topic(topicPath: string): Promise<void>;
   moveContentV3Quiz(topicPath: string, quizId: string, destinationPath: string): Promise<string>;

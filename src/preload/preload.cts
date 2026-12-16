@@ -17,6 +17,7 @@ const api: DesktopApi = {
   createContentV3Folder: (parentPath, name) => ipcRenderer.invoke("content-v3:folder:create", parentPath, name),
   createContentV3Topic: (parentPath, topic) => ipcRenderer.invoke("content-v3:topic:create", parentPath, topic),
   saveContentV3FolderInfo: (relativePath, info) => ipcRenderer.invoke("content-v3:folder-info:save", relativePath, info),
+  getContentV3FolderMetadata: (relativePath) => ipcRenderer.invoke("content-v3:folder-info:get", relativePath),
   moveContentV3Topic: (topicPath, destinationPath) => ipcRenderer.invoke("content-v3:topic:move", topicPath, destinationPath),
   trashContentV3Topic: (topicPath) => ipcRenderer.invoke("content-v3:topic:trash", topicPath),
   moveContentV3Quiz: (topicPath, quizId, destinationPath) => ipcRenderer.invoke("content-v3:quiz:move", topicPath, quizId, destinationPath),

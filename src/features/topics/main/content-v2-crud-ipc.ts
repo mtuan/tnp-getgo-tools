@@ -1,4 +1,5 @@
 import { promises as fs } from "node:fs";
+import { contentV3FolderMetadataSchema, type ContentV3FolderMetadata, type ContentV3FolderMetadataInput } from "../domain/content-v3-folder-metadata.js";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -126,7 +127,7 @@ export function registerContentV2CrudIpc(ipcMain: IpcMain, { repositoryRoot }: D
   ipcMain.handle("content-v3:folder-info:save", async (_event, relativePathValue: unknown, infoValue: unknown) => {
     const relativePath = contentV3RelativePath(relativePathValue, "folder path");
     if (!relativePath) throw new Error("The V3 root cannot be edited.");
-    const info = infoValue as { name?: unknown; description?: unknown; subjects?: unknown; grades?: unknown };
+    const info = infoValue as { name?: unknown; description?: unknown; subjects?: unknown; grades?: unknown; folder?: ContentV3FolderMetadataInput };
     if (typeof info?.name !== "string" || !info.name.trim()) throw new Error("Enter a name.");
     if (typeof info.description !== "string" || !Array.isArray(info.subjects) || !info.subjects.every(value => typeof value === "string")
       || !Array.isArray(info.grades) || !info.grades.every(value => Number.isInteger(value))) throw new Error("Invalid folder information.");
@@ -153,11 +154,33 @@ export function registerContentV2CrudIpc(ipcMain: IpcMain, { repositoryRoot }: D
       grades: info.grades,
       ...(base.type === "competition" ? { subject: info.subjects[0] ?? base.subject ?? "mathematics" } : {}),
     });
-    if (existingManifest) {
-      const manifest = contentV3FolderManifestSchema.parse(existingManifest);
-      await fs.writeFile(manifestPath, `${JSON.stringify({ ...manifest, fields: topic }, null, 2)}\n`);
-    } else if (existingTopic) await fs.writeFile(topicPath, `${JSON.stringify(topic, null, 2)}\n`);
-    else await fs.writeFile(manifestPath, `${JSON.stringify(folderManifest("topic", topic), null, 2)}\n`, { flag: "wx" });
+    const manifest = existingManifest ? contentV3FolderManifestSchema.parse(existingManifest) : null;
+    const configuration = { ...(manifest?.configuration ?? {}) };
+    if (info.folder) {
+      const folder = await saveFolderMetadata(directory, info.folder, contentV3FolderMetadataSchema.parse(configuration.folder ?? {}));
+      if (folder) configuration.folder = folder; else delete configuration.folder;
+    }
+    if (manifest) await fs.writeFile(manifestPath, `${JSON.stringify({ ...manifest, fields: topic, configuration }, null, 2)}\n`);
+    else if (existingTopic && !configuration.folder) await fs.writeFile(topicPath, `${JSON.stringify(topic, null, 2)}\n`);
+    else {
+      // Folder information lives in the manifest's configuration, so a legacy topic.json becomes a manifest.
+      await fs.writeFile(manifestPath, `${JSON.stringify(folderManifest("topic", topic, configuration), null, 2)}\n`, { flag: "wx" });
+      if (existingTopic) await fs.rm(topicPath, { force: true });
+    }
+  });
+
+  ipcMain.handle("content-v3:folder-info:get", async (_event, relativePathValue: unknown): Promise<ContentV3FolderMetadataInput> => {
+    const relativePath = contentV3RelativePath(relativePathValue, "folder path");
+    const root = path.join(await repositoryRoot(), "content-v3");
+    const directory = path.resolve(root, relativePath);
+    const bounded = path.relative(root, directory);
+    if (!relativePath || bounded.startsWith("..") || path.isAbsolute(bounded)) throw new Error("Invalid folder path.");
+    const manifest = await fs.readFile(path.join(directory, "manifest.json"), "utf8").then((text) => contentV3FolderManifestSchema.parse(JSON.parse(text)), () => null);
+    const folder = contentV3FolderMetadataSchema.parse(manifest?.configuration.folder ?? {});
+    const logo = folder.logo
+      ? await fs.readFile(path.join(directory, folder.logo)).then((data) => `data:${imageType(folder.logo!)};base64,${data.toString("base64")}`, () => null)
+      : null;
+    return { kind: folder.kind, logo, rules: folder.rules ?? "", website: folder.website ?? "" };
   });
 
   ipcMain.handle("content-v3:topic:move", async (_event, topicPathValue: unknown, destinationPathValue: unknown) => {
@@ -458,4 +481,32 @@ export function registerContentV2CrudIpc(ipcMain: IpcMain, { repositoryRoot }: D
     await shell.trashItem(filePath);
     return { topicId, quizId, id: questionId };
   });
+}
+
+const imageTypes: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", svg: "image/svg+xml" };
+const imageType = (file: string) => imageTypes[path.extname(file).slice(1).toLowerCase()] ?? "application/octet-stream";
+
+/**
+ * Applies the folder information editor's extra fields: a new logo (data URI) replaces `logo.<ext>` in the folder,
+ * null removes it. Returns what goes in the manifest's `configuration.folder`, or null when nothing is set.
+ */
+async function saveFolderMetadata(directory: string, input: ContentV3FolderMetadataInput, current: ContentV3FolderMetadata): Promise<ContentV3FolderMetadata | null> {
+  if (input.kind !== "folder" && input.kind !== "contest") throw new Error("Invalid folder kind.");
+  let logo = current.logo;
+  if (input.logo === null || (input.logo && input.logo.startsWith("data:"))) {
+    for (const name of await fs.readdir(directory)) if (/^logo\.(png|jpe?g|webp|svg)$/u.test(name)) await fs.rm(path.join(directory, name));
+    logo = undefined;
+    if (input.logo) {
+      const match = /^data:image\/(png|jpeg|webp|svg\+xml);base64,(.+)$/u.exec(input.logo);
+      if (!match) throw new Error("The logo must be a PNG, JPEG, WebP or SVG image.");
+      const extension = match[1] === "jpeg" ? "jpg" : match[1] === "svg+xml" ? "svg" : match[1];
+      logo = `logo.${extension}`;
+      await fs.writeFile(path.join(directory, logo), Buffer.from(match[2], "base64"));
+    }
+  }
+  const metadata = contentV3FolderMetadataSchema.parse({
+    kind: input.kind, ...(logo ? { logo } : {}),
+    ...(input.rules.trim() ? { rules: input.rules.trim() } : {}), ...(input.website.trim() ? { website: input.website.trim() } : {}),
+  });
+  return metadata.kind === "folder" && !metadata.logo && !metadata.rules && !metadata.website ? null : metadata;
 }

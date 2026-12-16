@@ -398,6 +398,7 @@ export function renderManagerPage(context: ManagerPageContext) {
       />}
       {isV3 && folderInfoDialogOpen && currentV3Path && <V3FolderInfoDialog
         locale={locale}
+        folderPath={currentV3Path}
         initial={{
           name: v3PathLabel(currentV3Path, v3Segments.at(-1) ?? currentV3Path),
           description: selectedTopic ? localizedText(selectedTopic.localizedDescription ?? selectedTopic.description, locale) : "",

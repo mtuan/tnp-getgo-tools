@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { contentV3FolderManifestSchema } from "../../topics/domain/content-v3-folder-manifest.js";
+import { contentV3FolderMetadataSchema } from "../../topics/domain/content-v3-folder-metadata.js";
 import { assetContentType, assetReferences, compareQuestionFiles, hashedAssetName, playerQuestion, type QuizPlayerContent } from "../domain/player-payload.js";
 import { contentV3InlineAssetBytes, contentV3Paths } from "../domain/content-v3-deploy.js";
 
@@ -15,6 +16,8 @@ export interface LocalFolder {
   /** The Firestore document fields, without deployHash. */
   document: JsonRecord;
   deployHash: string;
+  /** The folder's logo when it is uploaded separately (larger than the inline limit). */
+  logo?: LocalQuizAsset;
 }
 
 /** An asset the quiz uses. `objectPath` is set for files uploaded separately, unset for images embedded in the JSON. */
@@ -116,7 +119,24 @@ export async function scanContentV3Tree(root: string, quizContent: (directory: s
         id, parentId, path: relative, access: "public",
         fields: node?.fields ?? { title: name }, configuration: node?.configuration ?? {},
       };
-      catalog.folders.push({ id, parentId, path: relative, title: localizedTitle(node?.fields ?? {}, name), document, deployHash: hash(JSON.stringify(document)) });
+      let logo: LocalQuizAsset | undefined;
+      try {
+        const metadata = contentV3FolderMetadataSchema.parse(node?.configuration?.folder ?? {});
+        if (metadata.logo) {
+          const file = path.join(directory, metadata.logo);
+          const data = await fs.readFile(file);
+          const sha256 = hash(data, 32);
+          const extension = path.extname(metadata.logo).toLowerCase();
+          const contentType = assetContentType(extension);
+          // Small logos go inside the document; larger ones to Storage under a content-hashed name.
+          if (data.byteLength <= contentV3InlineAssetBytes) document.logo = { dataUri: `data:${contentType};base64,${data.toString("base64")}`, contentType, bytes: data.byteLength };
+          else {
+            logo = { name: metadata.logo, file, sha256, extension, bytes: data.byteLength, objectPath: contentV3Paths.folderAsset(id, hashedAssetName(metadata.logo, sha256)) };
+            document.logo = { path: logo.objectPath, contentType, bytes: data.byteLength };
+          }
+        }
+      } catch (cause) { catalog.problems.push(`${relative}: folder information: ${cause instanceof Error ? cause.message : String(cause)}`); }
+      catalog.folders.push({ id, parentId, path: relative, title: localizedTitle(node?.fields ?? {}, name), document, deployHash: hash(JSON.stringify(document)), ...(logo ? { logo } : {}) });
       childParent = id;
     }
     const entries = await fs.readdir(directory, { withFileTypes: true }).catch(() => []);

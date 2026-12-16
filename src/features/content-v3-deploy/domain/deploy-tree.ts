@@ -4,19 +4,7 @@ import { quizReady } from "./deploy-plan.js";
 /** What Sync would write or remove: folders that differ, fully reviewed quizzes that differ, and items gone locally. */
 const pendingQuiz = (quiz: ContentV3QuizRow) => quiz.status !== "in-sync" && (quiz.status === "remote-only" || quizReady(quiz));
 
-/** What is below a folder, for its status column. */
-export interface DeployCounts {
-  /** Fully reviewed quizzes never deployed here. */
-  notDeployed: number;
-  /** Fully reviewed quizzes that changed since their deploy. */
-  changed: number;
-  /** Deployed quizzes changed and not fully reviewed again: Firebase keeps their last deployed version. */
-  reviewing: number;
-  /** Hidden folders and quizzes. */
-  hidden: number;
-}
-
-export type DeployFolderNode = ContentV3FolderRow & { pending: number; quizCount: number; counts: DeployCounts };
+export type DeployFolderNode = ContentV3FolderRow & { pending: number; quizCount: number };
 export type DeployTreeRow = DeployFolderNode | ContentV3QuizRow;
 export interface DeployTreeNode { row: DeployTreeRow; children?: DeployTreeNode[] }
 
@@ -34,20 +22,12 @@ export function deployTree(state: Pick<ContentV3DeployState, "folders" | "quizze
     const folders = (childFolders.get(folder.id) ?? []).map(build);
     const quizzes = (childQuizzes.get(folder.id) ?? []).map((quiz) => ({ row: quiz }));
     const below = folders.map((node) => node.row as DeployFolderNode);
-    const quizRows = quizzes.map((node) => node.row);
-    const sum = (key: keyof DeployCounts, own: number) => own + below.reduce((total, row) => total + row.counts[key], 0);
-    const counts: DeployCounts = {
-      notDeployed: sum("notDeployed", quizRows.filter((quiz) => quiz.status === "new" && quizReady(quiz)).length),
-      changed: sum("changed", quizRows.filter((quiz) => quiz.status === "changed" && quizReady(quiz)).length),
-      reviewing: sum("reviewing", quizRows.filter((quiz) => quiz.status === "changed" && !quizReady(quiz)).length),
-      hidden: sum("hidden", quizRows.filter((quiz) => quiz.hidden).length + below.filter((row) => row.hidden).length),
-    };
     const pending = (folder.status === "in-sync" ? 0 : 1)
       + below.reduce((sum, row) => sum + row.pending, 0)
       + quizzes.filter((node) => pendingQuiz(node.row as ContentV3QuizRow)).length;
     const quizCount = quizzes.length + below.reduce((sum, row) => sum + row.quizCount, 0);
     const children = [...folders, ...quizzes];
-    return { row: { ...folder, pending, quizCount, counts }, ...(children.length ? { children } : {}) };
+    return { row: { ...folder, pending, quizCount }, ...(children.length ? { children } : {}) };
   };
   const known = new Set(state.folders.map((folder) => folder.id));
   const roots = state.folders.filter((folder) => folder.parentId === null || !known.has(folder.parentId)).map(build);
