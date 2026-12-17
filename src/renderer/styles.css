@@ -1980,7 +1980,7 @@ main {
 }
 .ui-empty-state-icon > svg { width: 22px; height: 22px; }
 .ui-empty-state > strong { color: var(--text); font-size: calc(1rem + var(--interface-font-size-increase)); }
-.ui-empty-state > span:last-child { max-width: 360px; line-height: 1.5; }
+.ui-empty-state > span:not(.ui-empty-state-icon) { max-width: 360px; line-height: 1.5; }
 
 .pronunciation-preview-body {
   overflow: hidden;
@@ -2320,6 +2320,12 @@ main {
 }
 .ui-button-content {
   display: contents;
+}
+/* A button's label and icon take the button's own colour and size, whatever a page sets on its spans. */
+.ui-button .ui-button-content,
+.ui-button .ui-button-icon {
+  color: inherit;
+  font-size: inherit;
 }
 .ui-button-spinner {
   width: 1em;
@@ -14636,3 +14642,8 @@ body {
 .question-preview-language-columns > .question-preview-translation {
   margin-top: 0;
 }
+
+/* The 404 page: the shared page empty state, with a way back. */
+.not-found-page .ui-empty-state-page { min-height: 60vh; }
+.not-found-page .ui-empty-state-action { margin-top: 8px; display: flex; gap: 8px; justify-content: center; }
+.not-found-page code { font-size: 0.95em; color: var(--text); }

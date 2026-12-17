@@ -33,6 +33,8 @@ import { GetGoIcon } from "../../shared/components/GetGoIcon";
 import { StartupLoadingScreen } from "../../shared/components/StartupLoadingScreen";
 import { PageTransition } from "../../shared/components/PageTransition";
 import { Button } from "../../shared/ui/Button";
+import { EmptyState } from "../../shared/ui/EmptyState";
+import { FileQuestion, LayoutDashboard } from "lucide-react";
 import { DialogFrame } from "../../shared/ui/DialogFrame";
 import { PageLoading } from "../../shared/ui/PageLoading";
 import { RouteHeaderPortalProvider } from "../../shared/ui/RouteHeaderPortal";
@@ -135,7 +137,7 @@ function viewFromRoute(route: string): View {
   if (pathname === "/v2/topics/source-pdfs" || pathname.startsWith("/v2/topics/source-pdfs/")) return "v2-source-pdfs";
   if (pathname === "/v2/topics/source-sites" || pathname.startsWith("/v2/topics/source-sites/")) return "v2-source-sites";
   if (pathname === "/v2/topics" || pathname.startsWith("/v2/topics/")) return "v2-topics";
-  if (/^\/v2\/environments\/(development|production)(?:\/|$)/.test(pathname)) return "v2-environment";
+  if (/^\/v2\/environments\/(development|staging|production)(?:\/|$)/.test(pathname)) return "v2-environment";
   if (pathname === "/v2/ios") return "v2-ios";
   if (pathname === "/v2/android") return "v2-android";
   if (pathname.startsWith("/v2/")) pathname = pathname.slice(3);
@@ -979,15 +981,10 @@ export function App() {
               </div>
             )}
             {view === "not-found" && (
-              <section className="empty-feature">
-                <span className="eyebrow">Error 404</span>
-                <h2>Page not found</h2>
-                <p>
-                  No GetGo Tools page matches <code>{currentRoute}</code>.
-                </p>
-                <Button variant="primary" onClick={() => navigate("deploy")}>
-                  Go to deploy
-                </Button>
+              <section className="not-found-page">
+                <EmptyState icon={<FileQuestion />} title={settings.locale === "vi" ? "Không tìm thấy trang" : "Page not found"}
+                  description={<>{settings.locale === "vi" ? "Không có trang nào của GetGo Tools ở " : "No GetGo Tools page matches "}<code>{currentRoute}</code>.</>}
+                  action={<Button variant="solid" color="primary" icon={<LayoutDashboard />} onClick={() => goToRoute("/v2")}>{settings.locale === "vi" ? "Về trang chính" : "Go to dashboard"}</Button>} />
               </section>
             )}
             {view === "v2" && (
