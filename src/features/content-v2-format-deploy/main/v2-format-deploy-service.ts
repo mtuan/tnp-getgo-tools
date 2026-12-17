@@ -40,7 +40,14 @@ class QuizFailures extends Error {
 }
 
 /** A V3 topic as the scan sees it: its folder and the quizzes directly inside it. */
-interface ScannedTopic { id: string; title: string; folder: string; path: string; sourceHash: string; unlisted: boolean; quizzes: LocalQuiz[] }
+interface ScannedTopic {
+  id: string; title: string; folder: string; path: string; sourceHash: string; unlisted: boolean; quizzes: LocalQuiz[];
+  /** Each quiz's V2 marketplace info (listing, pricing, preview), which V3 quizzes do not carry; see `quizMarketplace`. */
+  quizMarketplace: Map<string, JsonRecord>;
+}
+
+/** A V3 quiz with no V2 counterpart is listed, with the topic's pricing, as a new V2 quiz is. */
+const newQuizMarketplace: JsonRecord = { state: "listed", listed: true, featured: false };
 
 /**
  * Bài thi V2: sends Content V3 topics to Firebase in the V2 data format through the content-v2 publish code
@@ -91,7 +98,8 @@ export class V2FormatDeployService {
     const catalog = await this.dependencies.catalog();
     const byFolder = new Map<string, LocalQuiz[]>();
     for (const quiz of catalog.quizzes) if (quiz.folderId) byFolder.set(quiz.folderId, [...(byFolder.get(quiz.folderId) ?? []), quiz]);
-    return catalog.folders.filter((folder) => byFolder.has(folder.id)).map((folder) => {
+    const root = await this.dependencies.repositoryRoot();
+    return Promise.all(catalog.folders.filter((folder) => byFolder.has(folder.id)).map(async (folder) => {
       const fields = (folder.document.fields ?? {}) as JsonRecord;
       const marketplace = fields.marketplace as JsonRecord | undefined;
       return {
@@ -102,13 +110,29 @@ export class V2FormatDeployService {
         sourceHash: folder.deployHash,
         unlisted: marketplaceTopicState(marketplace as never) === "unlisted",
         quizzes: byFolder.get(folder.id)!,
+        quizMarketplace: await this.quizMarketplace(root, folder.id, byFolder.get(folder.id)!),
       };
-    });
+    }));
   }
 
-  /** Quizzes that go out in the V2 format: fully reviewed and not unlisted, as in Bài thi V3. */
+  /**
+   * V3 quizzes have no marketplace info. A quiz that is also in content-v2 keeps its V2 info, so its listing, price
+   * and preview stay exactly as before; a quiz new in V3 is listed with its topic's pricing. Read only.
+   */
+  private async quizMarketplace(root: string, topicId: string, quizzes: LocalQuiz[]) {
+    const result = new Map<string, JsonRecord>();
+    await Promise.all(quizzes.map(async (quiz) => {
+      const own = (quiz.document.fields as JsonRecord)?.marketplace as JsonRecord | undefined;
+      const v2 = await fs.readFile(path.join(contentTopicsRoot(root), topicId, "quizzes", quiz.id, "quiz.json"), "utf8")
+        .then((text) => (JSON.parse(text) as JsonRecord).marketplace as JsonRecord | undefined, () => undefined);
+      result.set(quiz.id, v2 ?? (own && ("state" in own || "listed" in own) ? own : { ...own, ...newQuizMarketplace }));
+    }));
+    return result;
+  }
+
+  /** Quizzes that go out in the V2 format: fully reviewed (as in Bài thi V3) and not unlisted in their V2 info. */
   private static ready(topic: ScannedTopic) {
-    return topic.quizzes.filter((quiz) => quizReady(quiz) && marketplaceTopicState((quiz.document.fields as JsonRecord)?.marketplace as never) !== "unlisted");
+    return topic.quizzes.filter((quiz) => quizReady(quiz) && marketplaceTopicState(topic.quizMarketplace.get(quiz.id) as never) !== "unlisted");
   }
 
   private static row(topic: ScannedTopic, file: V2FormatTopicStateFile | undefined, replacesV2Topic: boolean): V2FormatTopicRow {
@@ -274,7 +298,7 @@ export class V2FormatDeployService {
       for (const quizSummary of quizzes.filter((quiz) => pending.has(quiz.id))) {
         await control.checkpoint();
         try {
-          const quiz = await loadContentV2Quiz(root, scanned.id, quizSummary.id);
+          const quiz = { ...await loadContentV2Quiz(root, scanned.id, quizSummary.id), marketplace: scanned.quizMarketplace.get(quizSummary.id) as never };
           const questionIds = content.questions
             .filter((question) => question.topicId === scanned.id && question.quizId === quizSummary.id)
             .sort((left, right) => left.order - right.order)
@@ -321,7 +345,7 @@ export class V2FormatDeployService {
       const marketState = marketplaceTopicState(topic.marketplace);
       const marketTopic = { ...topic, marketplace: withMarketplaceTopicState(topic.marketplace, marketState) };
       const marketplaceHash = hashContentV2(sanitizeMarketplaceTopic(marketTopic));
-      const freeQuizCount = listed.filter((quiz) => marketplaceContentAccess(quiz.marketplace, topicAccess) === "free").length;
+      const freeQuizCount = listed.filter((quiz) => marketplaceContentAccess(scanned.quizMarketplace.get(quiz.id) as never, topicAccess) === "free").length;
       // Reviews are restored from content-v2's backup of the topic with the same ID (read only), as the V2 publish does.
       const marketplaceResult = await syncMarketplaceTopic(publishing, marketTopic, marketplaceHash, marketState, quizIds.length, freeQuizCount,
         await loadContentV2TopicReviews(root, scanned.id).catch(() => []));
