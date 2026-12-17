@@ -9,7 +9,7 @@ import { commitTrackedFiles, deployStateDirectory, gitIn } from "../../deploymen
 import { deployedFrom, GitDeployState } from "../../content-v3-deploy/main/v3-deploy-state-git.js";
 import { localizedTitle, type LocalCatalog, type LocalQuiz } from "../../content-v3-deploy/main/v3-local-catalog.js";
 import { quizReady } from "../../content-v3-deploy/domain/deploy-plan.js";
-import { contentV2QuizPublishContractVersion, contentV2TopicPublishContractVersion, hashContentV2, marketplaceContentAccess, marketplaceTopicState, sanitizeMarketplaceTopic, withMarketplaceTopicState } from "../../topics/domain/content-v2.js";
+import { contentV2QuizPublishContractVersion, contentV2TopicPublishContractVersion, hashContentV2, marketplaceContentAccess, sanitizeMarketplaceTopic, withMarketplaceTopicState } from "../../topics/domain/content-v2.js";
 import { publishedItemKey, type ContentV2PublishedItem, type ContentV2PublishTargetState, type ContentV2TopicPublishTargetState } from "../../topics/domain/content-v2-publish-state.js";
 import type { FirestorePublishingService } from "../../topics/main/firestore-publishing.js";
 import { syncMarketplaceTopic } from "../../topics/main/marketplace-sync.js";
@@ -42,15 +42,13 @@ class QuizFailures extends Error {
 
 /** A V3 topic as the scan sees it: its folder and the quizzes directly inside it. */
 interface ScannedTopic {
-  id: string; title: string; folder: string; path: string; sourceHash: string; unlisted: boolean; quizzes: LocalQuiz[];
+  id: string; title: string; folder: string; path: string; sourceHash: string; quizzes: LocalQuiz[];
   /** Each quiz's V2 marketplace info (listing, pricing, preview), which V3 quizzes do not carry; see `quizMarketplace`. */
   quizMarketplace: Map<string, JsonRecord>;
 }
 
 interface Chosen { topic: ScannedTopic; only?: Set<string> }
 
-/** A V3 quiz with no V2 counterpart is listed, with the topic's pricing, as a new V2 quiz is. */
-const newQuizMarketplace: JsonRecord = { state: "listed", listed: true, featured: false };
 
 /**
  * Bài thi V2: sends Content V3 topics to Firebase in the V2 data format through the content-v2 publish code
@@ -103,14 +101,12 @@ export class V2FormatDeployService {
     const root = await this.dependencies.repositoryRoot();
     return Promise.all(catalog.folders.filter((folder) => byFolder.has(folder.id)).map(async (folder) => {
       const fields = (folder.document.fields ?? {}) as JsonRecord;
-      const marketplace = fields.marketplace as JsonRecord | undefined;
       return {
         id: folder.id,
         title: localizedTitle(fields, folder.id),
         folder: folder.path.split("/").slice(0, -1).join(" / "),
         path: folder.path,
         sourceHash: folder.deployHash,
-        unlisted: marketplaceTopicState(marketplace as never) === "unlisted",
         quizzes: byFolder.get(folder.id)!,
         quizMarketplace: await this.quizMarketplace(root, folder.id, byFolder.get(folder.id)!),
       };
@@ -127,14 +123,15 @@ export class V2FormatDeployService {
       const own = (quiz.document.fields as JsonRecord)?.marketplace as JsonRecord | undefined;
       const v2 = await fs.readFile(path.join(contentTopicsRoot(root), topicId, "quizzes", quiz.id, "quiz.json"), "utf8")
         .then((text) => (JSON.parse(text) as JsonRecord).marketplace as JsonRecord | undefined, () => undefined);
-      result.set(quiz.id, v2 ?? (own && ("state" in own || "listed" in own) ? own : { ...own, ...newQuizMarketplace }));
+      // V2's pricing and preview are kept; listing is deprecated in V3, so every quiz goes to V2 listed.
+      result.set(quiz.id, { ...own, ...v2, state: "listed", listed: true });
     }));
     return result;
   }
 
-  /** Quizzes that go out in the V2 format: fully reviewed (as in Bài thi V3) and not unlisted in their V2 info. */
+  /** Quizzes that go out in the V2 format: fully reviewed, as in Bài thi V3. Listing is deprecated in V3: all go listed. */
   private static ready(topic: ScannedTopic) {
-    return topic.quizzes.filter((quiz) => quizReady(quiz) && marketplaceTopicState(topic.quizMarketplace.get(quiz.id) as never) !== "unlisted");
+    return topic.quizzes.filter(quizReady);
   }
 
   /** The topic's own info (title, icon, marketplace) changed since its last V2 sync, or it was never synced. */
@@ -151,7 +148,6 @@ export class V2FormatDeployService {
    * The same state Bài thi V3 shows (the Quizzes page's folders and quizzes with a Firebase status), so both tabs
    * share one page; only the status differs. V2 has no folders: a folder above a topic is never synced itself, it
    * only rolls up its topics. A topic is "new" until its first V2 sync and "changed" when its own info changed.
-   * A quiz V2 does not take (unlisted in its V2 info, or its topic is) counts as not reviewed, so it is not offered.
    */
   async state(target: V2FormatTarget): Promise<ContentV3DeployState> {
     const client = new FirebaseEnvironmentClient(this.dependencies.auth, target);
@@ -162,7 +158,7 @@ export class V2FormatDeployService {
     // Folders above a topic that has something for V2 (a synced topic, or a quiz V2 takes) are managed, never pending.
     const managedFolders = new Set<string>();
     for (const topic of topics.values()) {
-      if (!states.has(topic.id) && !(V2FormatDeployService.ready(topic).length && !topic.unlisted)) continue;
+      if (!states.has(topic.id) && !(V2FormatDeployService.ready(topic).length)) continue;
       for (let id = parentOf.get(topic.id) ?? null; id; id = parentOf.get(id) ?? null) managedFolders.add(id);
     }
     const folders: ContentV3FolderRow[] = catalog.folders.map((folder) => {
@@ -171,19 +167,19 @@ export class V2FormatDeployService {
       const status: ContentV3ItemStatus = topic
         ? !file ? "new" : V2FormatDeployService.topicChanged(topic, file) ? "changed" : "in-sync"
         : managedFolders.has(folder.id) ? "in-sync" : "new";
-      return { kind: "folder", id: folder.id, parentId: folder.parentId, path: folder.path, title: folder.title, status, drift: false, hidden: false, unlisted: topic?.unlisted ?? false };
+      return { kind: "folder", id: folder.id, parentId: folder.parentId, path: folder.path, title: folder.title, status, drift: false, hidden: false };
     });
     const quizzes: ContentV3QuizRow[] = catalog.quizzes.map((quiz) => {
       const topic = quiz.folderId ? topics.get(quiz.folderId) : undefined;
       const file = quiz.folderId ? states.get(quiz.folderId) : undefined;
-      const taken = Boolean(topic && !topic.unlisted && V2FormatDeployService.ready(topic).some((item) => item.id === quiz.id));
+      const taken = Boolean(topic && V2FormatDeployService.ready(topic).some((item) => item.id === quiz.id));
       const entry = file?.quizzes[quiz.id];
       return {
         kind: "quiz", id: quiz.id, folderId: quiz.folderId, path: quiz.path, title: quiz.title,
         questionCount: quiz.questionCount, reviewedCount: taken ? quiz.reviewedCount : 0, contentBytes: quiz.contentBytes,
         missingAssets: quiz.missingAssets,
         status: !entry ? "new" : entry.sourceHash === quiz.deployHash ? "in-sync" : "changed",
-        drift: false, hidden: false, unlisted: Boolean(topic && quizReady(quiz) && !taken),
+        drift: false, hidden: false,
       };
     });
     return {
@@ -237,7 +233,6 @@ export class V2FormatDeployService {
     const quizTopic = new Map(catalog.quizzes.map((quiz) => [quiz.id, quiz.folderId]));
     const chosen: Chosen[] = [];
     for (const topic of topics) {
-      if (topic.unlisted) continue;
       const file = states.get(topic.id);
       let only: Set<string> | undefined;
       if (scope.kind === "folder" && !within(topic.id, scope.folderId)) continue;
@@ -341,7 +336,9 @@ export class V2FormatDeployService {
       const content = (await loadContentV2WorkspaceFromFiles(root, { topicId: scanned.id })).content;
       const summary = content.topics.find((item) => item.id === scanned.id);
       if (!summary) throw new Error(`Topic ${scanned.id} could not be read from content-v3.`);
-      const topic = await loadContentV2Topic(root, scanned.id);
+      const loaded = await loadContentV2Topic(root, scanned.id);
+      // Listing is deprecated in V3: the topic goes to V2 listed.
+      const topic = { ...loaded, marketplace: withMarketplaceTopicState(loaded.marketplace, "listed") };
       const topicAccess = marketplaceContentAccess(topic.marketplace);
       const quizzes = content.quizzes.filter((quiz) => quiz.topicId === scanned.id && readyIds.has(quiz.id))
         .sort((left, right) => left.order - right.order || left.id.localeCompare(right.id));
@@ -395,7 +392,7 @@ export class V2FormatDeployService {
       const listed = quizzes.filter((quiz) => next.quizzes[quiz.id]?.state);
       const quizIds = [...listed.map((quiz) => quiz.id), ...kept];
       const topicResult = await publishing.publishContentV2Topic(topic, summary.localHash, quizIds);
-      const marketState = marketplaceTopicState(topic.marketplace);
+      const marketState = "listed" as const;
       const marketTopic = { ...topic, marketplace: withMarketplaceTopicState(topic.marketplace, marketState) };
       const marketplaceHash = hashContentV2(sanitizeMarketplaceTopic(marketTopic));
       const freeQuizCount = listed.filter((quiz) => marketplaceContentAccess(scanned.quizMarketplace.get(quiz.id) as never, topicAccess) === "free").length;
