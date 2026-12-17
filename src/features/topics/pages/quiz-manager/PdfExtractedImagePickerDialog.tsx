@@ -108,17 +108,34 @@ export function PdfExtractedImagePickerDialog({
   const [browsePath, setBrowsePath] = useState(() => relativeQuizPath(manifestPath));
   const [quizzes, setQuizzes] = useState<Array<{ filePath: string; title: string; topicId: string }>>([]);
   const [folderPaths, setFolderPaths] = useState<string[]>([]);
+  const [topicsByPath, setTopicsByPath] = useState<Map<string, string>>(new Map());
+  const [loadedTopics, setLoadedTopics] = useState<Set<string>>(new Set());
+  const dataset = manifestPath.replaceAll("\\", "/").includes("/content-v3/") ? "v3" : "v2";
   useEffect(() => {
     let active = true;
-    const dataset = manifestPath.replaceAll("\\", "/").includes("/content-v3/") ? "v3" : "v2";
     void window.getgo.loadContentV2Route(undefined, dataset).then(data => {
       if (active) {
+        const topicPath = (filePath: string) => filePath.replaceAll("\\", "/").split(/\/content-v[23]\//).at(-1)!.replace(/\/(manifest|topic)\.json$/, "");
         setQuizzes(data.content.quizzes);
-        setFolderPaths(data.content.topics.map(topic => topic.filePath.replaceAll("\\", "/").split(/\/content-v[23]\//).at(-1)!.replace(/\/(manifest|topic)\.json$/, "")));
+        setLoadedTopics(new Set(data.content.quizzes.map(quiz => quiz.topicId)));
+        setTopicsByPath(new Map(data.content.topics.map(topic => [topicPath(topic.filePath), topic.id])));
+        setFolderPaths(data.content.topics.map(topic => topicPath(topic.filePath)));
       }
     }).catch(cause => { if (active) setError(String(cause)); });
     return () => { active = false; };
-  }, [manifestPath]);
+  }, [manifestPath, dataset]);
+  // The V3 overview carries topics only: a topic folder loads its quizzes when it is browsed.
+  const browsedTopicId = topicsByPath.get(browsePath);
+  useEffect(() => {
+    if (!browsedTopicId || loadedTopics.has(browsedTopicId)) return;
+    let active = true;
+    void window.getgo.loadContentV2Route(browsedTopicId, dataset).then(data => {
+      if (!active) return;
+      setQuizzes(current => [...current.filter(quiz => quiz.topicId !== browsedTopicId), ...data.content.quizzes]);
+      setLoadedTopics(current => new Set(current).add(browsedTopicId));
+    }).catch(cause => { if (active) setError(String(cause)); });
+    return () => { active = false; };
+  }, [browsedTopicId, loadedTopics, dataset]);
 
   const uploadInput = useRef<HTMLInputElement>(null);
 

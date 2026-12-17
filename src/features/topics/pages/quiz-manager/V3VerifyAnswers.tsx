@@ -86,24 +86,48 @@ export function V3VerifyAnswers({ locale, snapshot, currentPath, folderTitle, ro
 }) {
   const copy = copies[locale === "vi" ? "vi" : "en"];
   const [open, setOpen] = useState(false);
-  const rows = useMemo(() => open
-    ? v3FolderRows(snapshot, currentPath).map(row => ({ row, quizzes: v3RowQuizTargets(snapshot, row) }))
-    : [], [open, snapshot, currentPath]);
+  // The folder overview carries topics only. Opening the dialog loads the quizzes of the nested topics it needs.
+  const [loaded, setLoaded] = useState<RepositoryViewData | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!open) { setLoaded(null); setLoadError(null); return; }
+    let active = true;
+    const prefix = currentPath ? `${currentPath}/` : "";
+    const missing = snapshot.contentV2.topics.filter(topic => topic.quizCount > 0
+      && v3TopicRelativePath(topic.filePath).startsWith(prefix)
+      && !snapshot.contentV2.quizzes.some(quiz => quiz.topicId === topic.id));
+    void Promise.all(missing.map(topic => window.getgo.loadContentV2Route(topic.id, "v3"))).then(results => {
+      if (!active) return;
+      const loadedIds = new Set(missing.map(topic => topic.id));
+      setLoaded({ ...snapshot, contentV2: { ...snapshot.contentV2, quizzes: [
+        ...snapshot.contentV2.quizzes.filter(quiz => !loadedIds.has(quiz.topicId)),
+        ...results.flatMap(result => result.content.quizzes),
+      ] } });
+    }).catch(cause => { if (active) setLoadError(cause instanceof Error ? cause.message : String(cause)); });
+    return () => { active = false; };
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rows = useMemo(() => loaded
+    ? v3FolderRows(loaded, currentPath).map(row => ({ row, quizzes: v3RowQuizTargets(loaded, row) }))
+    : [], [loaded, currentPath]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [provider, setProvider] = useState<AiCliProviderPreference>("auto");
   const [scope, setScope] = useState<Scope>("all");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Select every item with quizzes each time the dialog opens, not when the snapshot refreshes while open.
+  // Select every item with quizzes each time the dialog opens (once its quizzes are loaded), not when the
+  // snapshot refreshes while open.
   useEffect(() => {
     if (!open) return;
-    setSelected(new Set(v3FolderRows(snapshot, currentPath)
-      .filter(row => v3RowQuizTargets(snapshot, row).length).map(row => row.path)));
     setError(null);
     void window.getgo.getSettings().then(settings => {
       if (isAiCliProviderPreference(settings.aiCliProvider)) setProvider(settings.aiCliProvider);
     }).catch(() => undefined);
-  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open]);
+  useEffect(() => {
+    if (!loaded) return;
+    setSelected(new Set(v3FolderRows(loaded, currentPath)
+      .filter(row => v3RowQuizTargets(loaded, row).length).map(row => row.path)));
+  }, [loaded]); // eslint-disable-line react-hooks/exhaustive-deps
   const selectable = rows.filter(item => item.quizzes.length);
   const allSelected = selectable.length > 0 && selectable.every(item => selected.has(item.row.path));
   const targets = rows.filter(item => selected.has(item.row.path)).flatMap(item => item.quizzes);
@@ -141,7 +165,7 @@ export function V3VerifyAnswers({ locale, snapshot, currentPath, folderTitle, ro
     <ui.Button color="neutral" icon={<ListChecks />} disabled={disabled} onClick={() => setOpen(true)}>{copy.button}</ui.Button>
     {open && <ui.DialogFrame presentation="modal" title={copy.title} description={copy.description}
       submitLabel={copy.submit} cancelLabel={copy.cancel} processingLabel={copy.starting}
-      submitDisabled={!targets.length} busy={busy} error={error} onClose={() => setOpen(false)} onSubmit={submit}
+      submitDisabled={!targets.length} busy={busy} error={error ?? loadError} onClose={() => setOpen(false)} onSubmit={submit}
       className="v3-verify-answers-dialog">
       <div className="v3-verify-answers">
         <section>
@@ -153,6 +177,7 @@ export function V3VerifyAnswers({ locale, snapshot, currentPath, folderTitle, ro
                 onCheckedChange={checked => setSelected(checked ? new Set(selectable.map(item => item.row.path)) : new Set())} />
             </label>
           </div>
+          {!loaded && !loadError && <ui.PageLoading label={locale === "vi" ? "Đang tải bài thi" : "Loading quizzes"} />}
           <ul className="v3-verify-answers-items">
             {rows.map(({ row, quizzes }) => <li key={`${row.kind}:${row.path}`} className={quizzes.length ? "" : "is-empty"}>
               <div>

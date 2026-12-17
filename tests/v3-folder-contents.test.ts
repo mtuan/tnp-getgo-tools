@@ -90,6 +90,22 @@ test("V3 folder rows total items and review counts across nested topics", () => 
   });
 });
 
+test("V3 folder totals leave question counts unknown until every nested topic is loaded", () => {
+  const shallow = {
+    ...snapshot,
+    contentV2: {
+      ...snapshot.contentV2,
+      topics: [
+        { ...snapshot.contentV2.topics[0], quizCount: 2, questionCount: 48, staticReviewedQuestionCount: 30, dynamicReviewedQuestionCount: 10 },
+        { ...snapshot.contentV2.topics[1], quizCount: 1 },
+      ],
+    },
+  } as any;
+  assert.deepEqual(v3FolderRows(shallow, "")[0]?.folderTotals, {
+    quizCount: 3, questionCount: undefined, staticReviewedQuestionCount: undefined, dynamicReviewedQuestionCount: undefined,
+  });
+});
+
 test("V3 folder rows put the most recently opened or edited items first", async () => {
   const { orderV3FolderRowsByRecent } = await import("../src/features/topics/domain/v3-folder-rows.js");
   const activity = { version: 1 as const, topics: { junior: 200 }, quizzes: {}, questions: {} };

@@ -3,6 +3,7 @@ import type { AppSettings, RepositoryViewData, SpeechLanguage, SpeechLanguageSet
 import { PageLoading } from "../../../shared/ui";
 import { cacheContentV2Route, cachedContentV2Route } from "../domain/content-v2-route-cache";
 import { ContentV2QuizManager } from "./ContentV2QuizManager";
+import { V3FolderContentsTable } from "./quiz-manager/V3FolderContentsTable";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
 import { topicIdFromManagerRoute } from "../domain/content-manager-route";
@@ -92,6 +93,12 @@ export function FilesystemContentV2Manager(props: Props) {
   const awaitingImportedQuiz = pdfImport && requestedQuizId && !data?.contentV2.quizzes.some(
     quiz => quiz.topicId === initialTopicId && quiz.id === requestedQuizId,
   );
+  // A Content V3 folder level keeps its ready layout while it loads: the folder table's columns with skeleton rows
+  // (the route header already shows the folder's trail).
+  if (!data && dataset === "v3" && !url.pathname.includes("/quizzes/")) return <section className="manager">
+    <V3FolderContentsTable locale={props.locale} snapshot={null} rootRoute="" onRouteChange={() => undefined}
+      currentPath={url.pathname.replace(/^\/topics\/?/, "").split("/").filter(Boolean).map(decodeURIComponent).join("/")} />
+  </section>;
   if (!data || awaitingImportedQuiz) return <PageLoading label={props.locale === "vi" ? "Đang tải chủ đề" : "Loading topics"} />;
   return <ContentV2QuizManager
     {...props}

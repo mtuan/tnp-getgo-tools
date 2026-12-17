@@ -217,7 +217,7 @@ export interface ContentV2Asset {
 
 export async function loadContentV2WorkspaceFromFiles(
   repositoryPath: string,
-  options: { lightweight?: boolean; topicId?: string; includeQuestions?: boolean; projectId?: string } = {},
+  options: { lightweight?: boolean; topicId?: string; quizId?: string; includeQuestions?: boolean; includeQuizzes?: boolean; projectId?: string } = {},
 ): Promise<LoadedContentV2> {
   const loadStartedAt = Date.now();
   const root = contentRoot(repositoryPath);
@@ -253,7 +253,12 @@ export async function loadContentV2WorkspaceFromFiles(
     const quizNodes = topicQuizNodes(topic.id);
     const quizEntries = quizNodes?.map(node => ({ id: node.id, directory: node.directory, manifestPath: node.manifestPath }))
       ?? (await directories(path.join(topicDirectory, "quizzes"))).map(id => ({ id, directory: path.join(topicDirectory, "quizzes", id), manifestPath: path.join(topicDirectory, "quizzes", id, "quiz.json") }));
-    for (const quizEntry of quizEntries) {
+    // A folder-level overview lists topics only: it counts each topic's quiz
+    // folders and never opens a quiz manifest or question file. The topic page
+    // loads its own quizzes (and their counts) when it opens.
+    const shallow = options.includeQuizzes === false;
+    // A quiz route reads only its own quiz folder (`quizId`), not the other quizzes of the topic.
+    for (const quizEntry of shallow ? [] : options.quizId ? quizEntries.filter(entry => entry.id === options.quizId) : quizEntries) {
       const quizStartedAt = Date.now();
       const quizDirectoryName = quizEntry.id;
       const quizFile = quizEntry.manifestPath;
@@ -535,16 +540,18 @@ export async function loadContentV2WorkspaceFromFiles(
       publishedAt: options.projectId
         ? targetTopicPublishState?.publishedAt ?? null
         : topic.publishedAt ?? null,
-      quizCount: topicQuizzes.length,
-      questionCount: topicQuizzes.reduce((total, quiz) => total + quiz.questionCount, 0),
-      staticReviewedQuestionCount: topicQuizzes.reduce(
-        (total, quiz) => total + (quiz.staticReviewedQuestionCount ?? quiz.reviewedQuestionCount),
-        0,
-      ),
-      dynamicReviewedQuestionCount: topicQuizzes.reduce(
-        (total, quiz) => total + (quiz.dynamicReviewedQuestionCount ?? quiz.reviewedQuestionCount),
-        0,
-      ),
+      quizCount: shallow ? quizEntries.length : topicQuizzes.length,
+      ...(shallow ? {} : {
+        questionCount: topicQuizzes.reduce((total, quiz) => total + quiz.questionCount, 0),
+        staticReviewedQuestionCount: topicQuizzes.reduce(
+          (total, quiz) => total + (quiz.staticReviewedQuestionCount ?? quiz.reviewedQuestionCount),
+          0,
+        ),
+        dynamicReviewedQuestionCount: topicQuizzes.reduce(
+          (total, quiz) => total + (quiz.dynamicReviewedQuestionCount ?? quiz.reviewedQuestionCount),
+          0,
+        ),
+      }),
       marketplace: topic.marketplace,
       marketplaceLocalHash: hashContentV2(sanitizeMarketplaceTopic(topic)),
       marketplacePublishedHash: options.projectId
@@ -601,13 +608,15 @@ export async function loadContentV2WorkspaceFromFiles(
   };
 }
 
+/** One topic folder. With `quizId`, only that quiz and its questions: the topic summary then counts that quiz alone. */
 export function loadContentV2TopicFolder(
   repositoryPath: string,
   topicId: string,
-  options: { lightweight?: boolean; projectId?: string } = {},
+  options: { lightweight?: boolean; projectId?: string; quizId?: string } = {},
 ): Promise<LoadedContentV2> {
   return loadContentV2WorkspaceFromFiles(repositoryPath, {
     topicId,
+    quizId: options.quizId,
     lightweight: options.lightweight ?? true,
     projectId: options.projectId,
   });
@@ -619,6 +628,19 @@ export function loadContentV2TopicsOverview(repositoryPath: string, projectId?: 
     lightweight: true,
     includeQuestions: false,
     projectId,
+  });
+}
+
+/**
+ * Content V3 folder overview: every topic with its quiz-folder count, and no
+ * quiz or question files. Question and review counts arrive per topic when its
+ * page loads that topic's folder.
+ */
+export function loadContentV3FolderOverview(repositoryPath: string): Promise<LoadedContentV2> {
+  return loadContentV2WorkspaceFromFiles(repositoryPath, {
+    lightweight: true,
+    includeQuestions: false,
+    includeQuizzes: false,
   });
 }
 

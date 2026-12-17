@@ -36,7 +36,8 @@ export async function loadV2QuestionEdit({
   loadFailed: string;
   questionLabel: string;
 }): Promise<LoadedV2QuestionEdit> {
-  const data = await window.getgo.loadContentV2Route(routeInfo.topicId, routeInfo.dataset);
+  // A question page reads only its own quiz folder, never the rest of the topic.
+  const data = await window.getgo.loadContentV2Route(routeInfo.topicId, routeInfo.dataset, routeInfo.quizId);
   if (routeInfo.dataset === "v3" && data.dataset !== "v3")
     throw new Error((locale === "vi" ? vi : en).contentV3Migration.workspaceUnavailable);
   const topicSummary = data.content.topics.find((item) => item.id === routeInfo.topicId);

@@ -16,10 +16,14 @@ export type V3FolderRow = {
 
 export type V3FolderTotals = {
   quizCount: number;
-  questionCount: number;
-  staticReviewedQuestionCount: number;
-  dynamicReviewedQuestionCount: number;
+  /** Unknown (undefined) until every nested topic's quizzes have been loaded. */
+  questionCount?: number;
+  staticReviewedQuestionCount?: number;
+  dynamicReviewedQuestionCount?: number;
 };
+
+const addCount = (total: number | undefined, value: number | undefined) =>
+  total === undefined || value === undefined ? undefined : total + value;
 
 const parentPath = (value: string) => value.split("/").slice(0, -1).join("/");
 
@@ -42,9 +46,9 @@ export function v3FolderRows(snapshot: RepositoryViewData, currentPath: string):
     const totals = rows.get(childPath)?.folderTotals;
     if (totals) {
       totals.quizCount += topic.quizCount ?? 0;
-      totals.questionCount += topic.questionCount ?? 0;
-      totals.staticReviewedQuestionCount += topic.staticReviewedQuestionCount ?? 0;
-      totals.dynamicReviewedQuestionCount += topic.dynamicReviewedQuestionCount ?? 0;
+      totals.questionCount = addCount(totals.questionCount, topic.questionCount);
+      totals.staticReviewedQuestionCount = addCount(totals.staticReviewedQuestionCount, topic.staticReviewedQuestionCount);
+      totals.dynamicReviewedQuestionCount = addCount(totals.dynamicReviewedQuestionCount, topic.dynamicReviewedQuestionCount);
     }
   }
   const currentTopic = topics.find(item => item.path === currentPath)?.topic;

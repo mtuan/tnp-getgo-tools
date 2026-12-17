@@ -3,7 +3,7 @@ import path from "node:path";
 import { contentTopicsRoot, groupedContentV3TopicId, withContentDataset } from "../repository/content-source.js";
 import { dialog, shell, type BrowserWindow, type IpcMain } from "electron";
 import { hashContentV2, marketplaceContentAccess, marketplaceTopicState, sanitizeMarketplaceTopic, withMarketplaceTopicState } from "../domain/content-v2.js";
-import { clearContentV2Published, loadContentV2Question, loadContentV2Quiz, loadContentV2QuizResources, loadContentV2Topic, loadContentV2TopicDictionary, loadContentV2TopicFolder, loadContentV2TopicsOverview, readContentV2QuizPublishState, saveContentV2QuizDictionary, saveContentV2Topic, saveContentV2TopicDictionary, writeContentV2QuizPublishState } from "../repository/content-v2-repository.js";
+import { clearContentV2Published, loadContentV2Question, loadContentV2Quiz, loadContentV2QuizResources, loadContentV2Topic, loadContentV2TopicDictionary, loadContentV2TopicFolder, loadContentV2TopicsOverview, loadContentV3FolderOverview, readContentV2QuizPublishState, saveContentV2QuizDictionary, saveContentV2Topic, saveContentV2TopicDictionary, writeContentV2QuizPublishState } from "../repository/content-v2-repository.js";
 import { loadContentV2TopicReviews } from "../repository/content-v2-review-repository.js";
 import { reviewedTopicQuizzes } from "../domain/content-v2-publish-policy.js";
 import { localizedAlphabetDictionary } from "../../quiz-editor/repository/alphabet-dictionary.js";
@@ -194,8 +194,9 @@ ipcMain.handle("marketplace:topics:sync-all", async (_event, value: unknown) => 
   });
   return backgroundJobsSnapshot();
 });
-ipcMain.handle("content-v2:route:load", async (_event, topicId: unknown, dataset: unknown) => {
+ipcMain.handle("content-v2:route:load", async (_event, topicId: unknown, dataset: unknown, quizId: unknown) => {
   if (topicId !== undefined && typeof topicId !== "string") throw new Error("Invalid topic ID.");
+  if (quizId !== undefined && typeof quizId !== "string") throw new Error("Invalid quiz ID.");
   const root = await repositoryRoot();
   const target = dataset === "v3" ? undefined : await firebaseAuth.publishingTarget();
   // PERFORMANCE INVARIANT: route/page loading must never calculate canonical
@@ -208,8 +209,10 @@ ipcMain.handle("content-v2:route:load", async (_event, topicId: unknown, dataset
       ? groupedContentV3TopicId(topicId)
       : topicId;
     return typeof resolvedTopicId === "string"
-      ? loadContentV2TopicFolder(root, resolvedTopicId, { lightweight: true, projectId: target?.projectId })
-      : loadContentV2TopicsOverview(root, target?.projectId);
+      ? loadContentV2TopicFolder(root, resolvedTopicId, { lightweight: true, projectId: target?.projectId, quizId })
+      : dataset === "v3"
+        ? loadContentV3FolderOverview(root)
+        : loadContentV2TopicsOverview(root, target?.projectId);
   });
   return { repositoryPath: root, loadedAt: new Date().toISOString(), content: loaded.content,
     ...(dataset === "v3" ? { dataset: "v3" as const } : {}) };

@@ -60,6 +60,9 @@ export function localizedTitle(fields: JsonRecord, fallback: string): string {
   return fallback;
 }
 
+/** A local backup folder, such as "SEAMO (BACKUP)", which Sync leaves out. */
+export const isBackupFolder = (name: string) => /\(backup\)\s*$/i.test(name);
+
 type Node = { type: "topic" | "quiz"; fields: JsonRecord; configuration: JsonRecord } | null;
 
 async function folderNode(directory: string): Promise<Node> {
@@ -140,7 +143,8 @@ export async function scanContentV3Tree(root: string, quizContent: (directory: s
       childParent = id;
     }
     const entries = await fs.readdir(directory, { withFileTypes: true }).catch(() => []);
-    const children = entries.filter((entry) => entry.isDirectory() && !entry.name.startsWith(".") && !ownFiles.has(entry.name))
+    // Folders named "… (BACKUP)" are local backups: Tools shows them, Sync never deploys them.
+    const children = entries.filter((entry) => entry.isDirectory() && !entry.name.startsWith(".") && !ownFiles.has(entry.name) && !isBackupFolder(entry.name))
       .map((entry) => entry.name).sort((left, right) => left.localeCompare(right, "en", { numeric: true }));
     for (const child of children) await walk(path.join(directory, child), childParent);
   }
