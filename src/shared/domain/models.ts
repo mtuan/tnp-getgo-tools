@@ -2,6 +2,7 @@ import type { ContentV3FolderMetadataInput } from "../../features/topics/domain/
 import type { ContentIcon } from "./content-icon.js";
 import type { StartupEnvironmentDesktopApi } from "../../features/settings/domain/startup-environment.js"; import type { AvatarSetDesktopApi } from "../../features/avatar-sets/domain/avatar-set.js";
 import type { ContentV3DeployDesktopApi } from "../../features/content-v3-deploy/domain/content-v3-deploy.js";
+import type { V2FormatDeployDesktopApi } from "../../features/content-v2-format-deploy/domain/v2-format-deploy.js";
 import type { ScreenshotManagerDesktopApi } from "../../features/screenshot-manager/domain/screenshot-project.js"; import type { DesignProjectsDesktopApi } from "../../features/design-projects/domain/design-project.js";
 import type { AmcImportDesktopApi } from "../../features/amc-import/domain/amc-import.js";
 import type { WebGitDesktopApi } from "../../features/deployment/domain/web-git.js";
@@ -1096,7 +1097,7 @@ export interface FirebaseCliAccessSnapshot {
   projects: FirebaseCliProjectAccess[];
 }
 
-export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDesktopApi, ContentV3DeployDesktopApi, ScreenshotManagerDesktopApi, DesignProjectsDesktopApi, AmcImportDesktopApi, PdfSourceBundleDesktopApi, WebGitDesktopApi {
+export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDesktopApi, ContentV3DeployDesktopApi, V2FormatDeployDesktopApi, ScreenshotManagerDesktopApi, DesignProjectsDesktopApi, AmcImportDesktopApi, PdfSourceBundleDesktopApi, WebGitDesktopApi {
   listContentV3FolderChildren(relativePath: string): Promise<Array<{ path: string; label: string; hasChildren: boolean; acceptsQuizzes: boolean }>>;
   createContentV3Folder(parentPath: string, name: string): Promise<{ path: string; label: string; hasChildren: boolean; acceptsQuizzes: boolean }>;
   createContentV3Topic(parentPath: string, topic: ContentV2Topic): Promise<void>;

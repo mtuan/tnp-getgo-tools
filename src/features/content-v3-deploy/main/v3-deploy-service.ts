@@ -54,6 +54,11 @@ export class ContentV3DeployService {
     return catalog;
   }
 
+  /** The local Content V3 scan, for Bài thi V2 (the V2-format sync) to work from the same view of content-v3. */
+  catalog(): Promise<LocalCatalog> {
+    return this.scan();
+  }
+
   /** Local content against the deploy state in git (this computer's and the remote branch's). Never reads Firebase. */
   async state(target: ContentV3DeployTarget): Promise<ContentV3DeployState> {
     const client = this.client(target);
