@@ -48,6 +48,12 @@ interface ScannedTopic {
   quizMarketplace: Map<string, JsonRecord>;
 }
 
+/**
+ * Version of how a topic is written to V2. 2: listed and public, ignoring V3's deprecated unlisted and experimental
+ * flags. Raising it marks every synced topic as changed, so the next Sync rewrites its documents.
+ */
+const v2TopicFormat = 2;
+
 interface Chosen { topic: ScannedTopic; only?: Set<string> }
 
 
@@ -106,7 +112,8 @@ export class V2FormatDeployService {
         title: localizedTitle(fields, folder.id),
         folder: folder.path.split("/").slice(0, -1).join(" / "),
         path: folder.path,
-        sourceHash: folder.deployHash,
+        // The V2 writing rules count too: when they change, every topic syncs again once.
+        sourceHash: `${folder.deployHash}:${v2TopicFormat}`,
         quizzes: byFolder.get(folder.id)!,
         quizMarketplace: V2FormatDeployService.quizMarketplace(byFolder.get(folder.id)!),
       };
@@ -118,7 +125,7 @@ export class V2FormatDeployService {
    * deprecated in V3, so every quiz goes to V2 listed; access follows the V3 info, else the topic's.
    */
   private static quizMarketplace(quizzes: LocalQuiz[]) {
-    return new Map(quizzes.map((quiz) => [quiz.id, { ...((quiz.document.fields as JsonRecord)?.marketplace as JsonRecord | undefined), state: "listed", listed: true } as JsonRecord]));
+    return new Map(quizzes.map((quiz) => [quiz.id, { ...((quiz.document.fields as JsonRecord)?.marketplace as JsonRecord | undefined), state: "listed", listed: true, experimental: false } as JsonRecord]));
   }
 
   /** Quizzes that go out in the V2 format: fully reviewed, as in Bài thi V3. Listing is deprecated in V3: all go listed. */
@@ -390,8 +397,8 @@ export class V2FormatDeployService {
       const summary = content.topics.find((item) => item.id === scanned.id);
       if (!summary) throw new Error(`Topic ${scanned.id} could not be read from content-v3.`);
       const loaded = await loadContentV2Topic(root, scanned.id);
-      // Listing is deprecated in V3: the topic goes to V2 listed.
-      const topic = { ...loaded, marketplace: withMarketplaceTopicState(loaded.marketplace, "listed") };
+      // Listing and experimental are deprecated in V3: the topic goes to V2 listed and public (not admins only).
+      const topic = { ...loaded, marketplace: { ...withMarketplaceTopicState(loaded.marketplace, "listed"), experimental: false } };
       const topicAccess = marketplaceContentAccess(topic.marketplace);
       const quizzes = content.quizzes.filter((quiz) => quiz.topicId === scanned.id && readyIds.has(quiz.id))
         .sort((left, right) => left.order - right.order || left.id.localeCompare(right.id));
