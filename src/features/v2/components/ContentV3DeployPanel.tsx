@@ -16,18 +16,30 @@ import vi from "../../../shared/localization/vi.json";
 import { useAuth } from "../../authentication/components/AuthContext";
 
 const activeStatuses = ["queued", "running", "paused"];
+export type DeployFormat = "v3" | "v2";
+/** How each format reads its status and starts its sync, and its tab on the Dev and Prod pages. */
+const formats = {
+  v3: { tab: "quizzes", state: (target: ContentV3DeployTarget) => window.getgo.getContentV3DeployState(target), deploy: (target: ContentV3DeployTarget, scope: ContentV3DeployScope) => window.getgo.deployContentV3(target, scope) },
+  v2: { tab: "quizzes-v2", state: (target: ContentV3DeployTarget) => window.getgo.getV2FormatDeployState(target), deploy: (target: ContentV3DeployTarget, scope: ContentV3DeployScope) => window.getgo.deployV2Format(target, scope) },
+} as const;
 type SyncFilter = "needs-sync" | "synced" | "hidden" | "all";
 /** The row filter, kept while moving between folders and tabs. It starts on what can be synced. */
 let lastFilter: SyncFilter = "needs-sync";
 /** Last loaded status and content per environment, so revisiting the tab or a folder shows at once and refreshes quietly. */
-const cache = new Map<ContentV3DeployTarget, { state: ContentV3DeployState | null; content: RepositoryViewData | null }>();
+const cache = new Map<string, { state: ContentV3DeployState | null; content: RepositoryViewData | null }>();
 
 /**
  * Content V3 on one Firebase project. The folders are the Quizzes page's own table, one level at a time, with a
  * Firebase status column (rolled up from everything below a folder) and a deploy action added to it. Status
  * comes from the deploy state in git; Verify reads Firebase's deploy hashes.
  */
-export function ContentV3DeployPanel({ locale, target, jobs, folderPath, quizId, rootRoute, onNavigate, title, tabs }: {
+export function ContentV3DeployPanel({ format = "v3", locale, target, jobs, folderPath, quizId, rootRoute, onNavigate, title, tabs }: {
+  /**
+   * Where Sync writes: Content V3 ("v3", the Bài thi V3 tab), or the old V2 collections in the V2 format ("v2", the
+   * Bài thi V2 tab). Both show the same page; only the target, its status and its job differ. V2 has no Verify, no
+   * hiding and no Firebase preview.
+   */
+  format?: DeployFormat;
   locale: AppSettings["locale"]; target: ContentV3DeployTarget; jobs: BackgroundJobsSnapshot;
   /** Content path of the folder shown ("" for the top), as the Quizzes page names it; folders open at <rootRoute>/<path>?tab=quizzes. */
   folderPath: string;
@@ -40,11 +52,13 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, quizId,
   tabs: ReactNode;
 }) {
   const copy = (locale === "vi" ? vi : en).v2Workflow;
+  const { tab, state: loadState, deploy: startDeploy } = formats[format];
+  const cacheKey = `${format}:${target}`;
   const auth = useAuth();
   const toast = useToast();
-  const [state, setState] = useState<ContentV3DeployState | null>(() => cache.get(target)?.state ?? null);
-  const [content, setContent] = useState<RepositoryViewData | null>(() => cache.get(target)?.content ?? null);
-  useEffect(() => { cache.set(target, { state, content }); }, [target, state, content]);
+  const [state, setState] = useState<ContentV3DeployState | null>(() => cache.get(cacheKey)?.state ?? null);
+  const [content, setContent] = useState<RepositoryViewData | null>(() => cache.get(cacheKey)?.content ?? null);
+  useEffect(() => { cache.set(cacheKey, { state, content }); }, [cacheKey, state, content]);
   const [error, setError] = useState<string | null>(null);
   const [verifying, setVerifying] = useState(false);
   const [starting, setStarting] = useState<string | null>(null);
@@ -59,9 +73,9 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, quizId,
   }, [target]);
   useEffect(() => {
     let active = true;
-    setState(cache.get(target)?.state ?? null); setContent(cache.get(target)?.content ?? null); setError(null);
+    setState(cache.get(cacheKey)?.state ?? null); setContent(cache.get(cacheKey)?.content ?? null); setError(null);
     // Status comes from the deploy state tracked in git, so it needs no Firebase reads. Verify is on demand.
-    void window.getgo.getContentV3DeployState(target).then((next) => { if (active) setState(next); }, (cause) => { if (active) fail(cause); });
+    void loadState(target).then((next) => { if (active) setState(next); }, (cause) => { if (active) fail(cause); });
     // The same local content the Quizzes page lists, for its folder table.
     void window.getgo.loadContentV2Route(undefined, "v3").then((data) => {
       if (active) setContent({ repositoryPath: data.repositoryPath, loadedAt: data.loadedAt, contests: [], quizzes: [], issues: data.content.issues, contentV2: data.content });
@@ -84,19 +98,19 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, quizId,
     }, (cause) => { if (active) fail(cause); });
     return () => { active = false; };
   }, [openTopic?.id, openTopicMissing]); // eslint-disable-line react-hooks/exhaustive-deps
-  const deployJob = jobs.jobs.find((job) => job.kind === "publish" && job.target === target && job.route?.startsWith(`/v2/environments/${target}`) && activeStatuses.includes(job.status));
+  const deployJob = jobs.jobs.find((job) => job.kind === "publish" && job.target === target && job.route === `/v2/environments/${target}?tab=${tab}` && activeStatuses.includes(job.status));
   const [watchedJob, setWatchedJob] = useState<string | null>(null);
   // Refresh status when the deploy this page started finishes.
   useEffect(() => {
     if (deployJob) { setWatchedJob(deployJob.id); return; }
     if (!watchedJob) return;
     setWatchedJob(null);
-    void window.getgo.getContentV3DeployState(target).then(setState, () => undefined);
+    void loadState(target).then(setState, () => undefined);
   }, [deployJob, target, watchedJob]);
   const deployed = useMemo(() => state ? deployRowsByPath(deployTree(state)) : new Map<string, DeployTreeRow>(), [state]);
   const filterControl = <ui.SegmentedControl ariaLabel={copy.contentV3Filter} value={filter} onValueChange={(value) => setFilter(value as SyncFilter)} options={[
       { value: "needs-sync", label: copy.contentV3FilterNeedsSync }, { value: "synced", label: copy.contentV3FilterSynced },
-      { value: "hidden", label: copy.contentV3FilterHidden }, { value: "all", label: copy.contentV3FilterAll },
+      ...(format === "v3" ? [{ value: "hidden", label: copy.contentV3FilterHidden }] : []), { value: "all", label: copy.contentV3FilterAll },
     ]} />;
   // While the deploy state or the folder loads, the page keeps its ready layout: header actions, tabs, the
   // filter and the folder table's columns, with skeletons where the values and buttons will go.
@@ -107,7 +121,7 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, quizId,
     {error && <ui.ErrorFrame message={error} />}
     {!quizId && filterControl}
     {!quizId && <V3FolderContentsTable locale={locale} snapshot={state ? content : null} currentPath={folderPath} rootRoute={rootRoute}
-      onRouteChange={(next) => onNavigate(`${next}?tab=quizzes`)} hiddenColumns={["review"]} extraColumns={[
+      onRouteChange={(next) => onNavigate(`${next}?tab=${tab}`)} hiddenColumns={["review"]} extraColumns={[
         { key: "firebase", title: copy.contentV3SyncColumn, width: 200, render: () => null },
         { key: "deploy", title: "", width: 96, align: "right", render: () => null },
       ]} />}
@@ -119,7 +133,7 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, quizId,
     const path = folderSegments.slice(0, index + 1).join("/");
     return [`${rootRoute}/${path}`, deployed.get(`folder:${path}`)?.title ?? ""];
   }));
-  const folderRoute = `${rootRoute}${folderPath ? `/${folderPath.split("/").map(encodeURIComponent).join("/")}` : ""}?tab=quizzes`;
+  const folderRoute = `${rootRoute}${folderPath ? `/${folderPath.split("/").map(encodeURIComponent).join("/")}` : ""}?tab=${tab}`;
   if (quizId) return <ContentV3QuizPreview locale={locale} target={target} projectId={state.projectId} quizId={quizId} tabs={tabs} crumbLabels={crumbLabels}
     knownTitle={state.quizzes.find((quiz) => quiz.id === quizId)?.title}
     onHiddenChange={(hidden) => setState((current) => current && { ...current, quizzes: current.quizzes.map((quiz) => quiz.id === quizId ? { ...quiz, hidden } : quiz) })} />;
@@ -142,13 +156,13 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, quizId,
   const remoteOnly = folderPath ? [] : [...state.folders, ...state.quizzes].filter((item) => item.status === "remote-only");
   const busy = Boolean(deployJob) || starting !== null;
   const authTarget = { environment: target, projectId: state.projectId };
-  const signIn = () => auth.requireEnvironmentAuth(authTarget, async () => setState(await window.getgo.getContentV3DeployState(target)));
+  const signIn = () => auth.requireEnvironmentAuth(authTarget, async () => setState(await loadState(target)));
   const deploy = (key: string, scope: ContentV3DeployScope, count: number) => {
-    if (target === "production" && !window.confirm(copy.contentV3ProductionConfirm.replace("{count}", String(count)))) return;
+    if (target === "production" && !window.confirm((format === "v2" ? copy.contentV2FormatProductionConfirm : copy.contentV3ProductionConfirm).replace("{count}", String(count)))) return;
     auth.requireEnvironmentAuth(authTarget, async () => {
       setStarting(key); setError(null);
       try {
-        const job = await window.getgo.deployContentV3(target, scope);
+        const job = await startDeploy(target, scope);
         toast.show({ title: copy.contentV3DeployStarted, description: copy.contentV3DeployStartedDescription, job: job.id });
       } catch (cause) { fail(cause); }
       finally { setStarting(null); }
@@ -208,7 +222,7 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, quizId,
     // Nothing on Firebase can be checked or deployed until sign-in is resolved (banner below), so only its status shows.
     ? <ui.StatusBadge tone="warning">{copy.contentV3NotSignedInStatus}</ui.StatusBadge>
     : <ui.ControlGroup>
-    <ui.Button icon={<RefreshCw />} loading={verifying} title={state.signedInAs ? `${checked} · ${state.signedInAs}` : checked} onClick={() => auth.requireEnvironmentAuth(authTarget, verify)}>{copy.verifyFirebase}</ui.Button>
+    {format === "v3" && <ui.Button icon={<RefreshCw />} loading={verifying} title={state.signedInAs ? `${checked} · ${state.signedInAs}` : checked} onClick={() => auth.requireEnvironmentAuth(authTarget, verify)}>{copy.verifyFirebase}</ui.Button>}
     <ui.Button variant="solid" color="primary" icon={<RefreshCcw />} loading={starting === "all" || Boolean(deployJob)} disabled={busy || pending === 0}
       onClick={() => deploy("all", folder ? { kind: "folder", folderId: folder.id } : { kind: "all-changes" }, pending)}>
       {pending ? (folder ? copy.contentV3SyncFolderCount : copy.contentV3SyncCount).replace("{count}", describe(pendingParts)) : copy.contentV3SyncNothing}
@@ -222,7 +236,8 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, quizId,
     {tabs}
     {!state.signedInAs && <ui.Banner tone="warning" action={<ui.Button icon={<LogIn />} onClick={signIn}>{copy.contentV3SignIn}</ui.Button>}>
       {copy.contentV3NotSignedInBanner.replace("{project}", state.projectId)}</ui.Banner>}
-    {state.signedInAs && !state.verifiedAt && !state.verifyError && <ui.Banner tone="info">{copy.contentV3NeverVerifiedBanner}</ui.Banner>}
+    {format === "v3" && state.signedInAs && !state.verifiedAt && !state.verifyError && <ui.Banner tone="info">{copy.contentV3NeverVerifiedBanner}</ui.Banner>}
+    {format === "v2" && <ui.Banner tone="info">{copy.contentV2FormatAbout}</ui.Banner>}
     {drifted > 0 && <ui.Banner tone="warning">{copy.contentV3DriftBanner.replace("{count}", String(drifted))}</ui.Banner>}
     {deployJob?.status === "paused" && <ui.Banner tone="warning" action={<ui.ControlGroup>
       <ui.Button onClick={() => onNavigate(`/v2/jobs/${encodeURIComponent(deployJob.id)}`)}>{copy.contentV3OpenJob}</ui.Button>
@@ -240,12 +255,12 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, quizId,
       {copy.contentV3RemoteOnlySummary.replace("{count}", String(remoteOnly.length))}</ui.Banner>}
     {filterControl}
     <V3FolderContentsTable locale={locale} snapshot={content} currentPath={folderPath} rootRoute={rootRoute}
-      onRouteChange={(next) => onNavigate(`${next}?tab=quizzes`)} extraColumns={columns}
+      onRouteChange={(next) => onNavigate(`${next}?tab=${tab}`)} extraColumns={columns}
       hiddenColumns={["review"]}
       onOpenQuizRow={(row) => {
         // A synced quiz opens its preview from Firebase; one never synced has nothing there to show.
         const item = deployRow(row);
-        if (item?.kind === "quiz" && item.status !== "new" && item.status !== "remote-only") onNavigate(`${folderRoute}&quiz=${encodeURIComponent(item.id)}`);
+        if (format === "v3" && item?.kind === "quiz" && item.status !== "new" && item.status !== "remote-only") onNavigate(`${folderRoute}&quiz=${encodeURIComponent(item.id)}`);
       }}
       rowFilter={(row) => {
         // Only what Sync manages: fully reviewed (or already deployed) quizzes, and folders holding some.

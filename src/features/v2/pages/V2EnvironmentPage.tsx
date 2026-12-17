@@ -7,7 +7,6 @@ import vi from "../../../shared/localization/vi.json";
 import { useAuth } from "../../authentication/components/AuthContext";
 import { V2ActionList, V2ActionRow } from "../components/V2ActionList";
 import { ContentV3DeployPanel } from "../components/ContentV3DeployPanel";
-import { ContentV2FormatDeployPanel } from "../components/ContentV2FormatDeployPanel";
 import { EnvironmentConfigurationsTab } from "../components/EnvironmentConfigurationsTab";
 import { EnvironmentConfigurationPage, environmentConfigurationIds, type EnvironmentConfigurationId } from "../components/EnvironmentConfigurationPage";
 
@@ -88,13 +87,12 @@ export function V2EnvironmentPage({ locale, target, route, onNavigate }: {
       { id: "configurations", label: copy.environmentTabConfigurations },
     ]} />;
   // Only the Firebase tab waits for the backend status; the other tabs load their own data.
-  if (tab === "quizzes") return <section className="v2-job-page">
+  // Bài thi V3 and Bài thi V2 are one page: the same folders, statuses and actions; only where Sync writes differs.
+  if (tab === "quizzes" || tab === "quizzes-v2") return <section className="v2-job-page">
     {error && <ui.ErrorFrame message={error} />}
-    <ContentV3DeployPanel locale={locale} target={target} jobs={jobs ?? emptyJobs} folderPath={folders.join("/")} quizId={url.searchParams.get("quiz")} rootRoute={root}
+    <ContentV3DeployPanel key={tab} format={tab === "quizzes-v2" ? "v2" : "v3"} locale={locale} target={target} jobs={jobs ?? emptyJobs}
+      folderPath={folders.join("/")} quizId={tab === "quizzes" ? url.searchParams.get("quiz") : null} rootRoute={root}
       onNavigate={onNavigate} title={title} tabs={tabs} />
-  </section>;
-  if (tab === "quizzes-v2") return <section className="v2-job-page">
-    <ContentV2FormatDeployPanel locale={locale} target={target} jobs={jobs ?? emptyJobs} title={title} tabs={tabs} onNavigate={onNavigate} />
   </section>;
   // A configuration's editor is a page below the Configurations tab: /v2/environments/<env>/<id>?tab=configurations.
   const configId = tab === "configurations" && folders.length === 1 && (environmentConfigurationIds as readonly string[]).includes(folders[0])

@@ -17,7 +17,8 @@ import { withQuestionAssetDimensions } from "../../topics/main/question-asset-di
 import { contentTopicsRoot, withContentDataset } from "../../topics/repository/content-source.js";
 import { loadContentV2Assets, loadContentV2Question, loadContentV2Quiz, loadContentV2QuizResources, loadContentV2Topic, loadContentV2TopicAssets, loadContentV2WorkspaceFromFiles } from "../../topics/repository/content-v2-repository.js";
 import { loadContentV2TopicReviews } from "../../topics/repository/content-v2-review-repository.js";
-import type { V2FormatDeployState, V2FormatTarget, V2FormatTopicRow, V2FormatTopicStateFile } from "../domain/v2-format-deploy.js";
+import type { V2FormatTarget, V2FormatTopicStateFile } from "../domain/v2-format-deploy.js";
+import type { ContentV3DeployScope, ContentV3DeployState, ContentV3FolderRow, ContentV3ItemStatus, ContentV3QuizRow } from "../../content-v3-deploy/domain/content-v3-deploy.js";
 
 interface Dependencies {
   auth: FirebaseAuthService;
@@ -45,6 +46,8 @@ interface ScannedTopic {
   /** Each quiz's V2 marketplace info (listing, pricing, preview), which V3 quizzes do not carry; see `quizMarketplace`. */
   quizMarketplace: Map<string, JsonRecord>;
 }
+
+interface Chosen { topic: ScannedTopic; only?: Set<string> }
 
 /** A V3 quiz with no V2 counterpart is listed, with the topic's pricing, as a new V2 quiz is. */
 const newQuizMarketplace: JsonRecord = { state: "listed", listed: true, featured: false };
@@ -94,8 +97,7 @@ export class V2FormatDeployService {
     await fs.writeFile(path.join(absolute, `${file.topicId}.json`), `${JSON.stringify(file, null, 2)}\n`, "utf8");
   }
 
-  private async topics(): Promise<ScannedTopic[]> {
-    const catalog = await this.dependencies.catalog();
+  private async topics(catalog: LocalCatalog): Promise<ScannedTopic[]> {
     const byFolder = new Map<string, LocalQuiz[]>();
     for (const quiz of catalog.quizzes) if (quiz.folderId) byFolder.set(quiz.folderId, [...(byFolder.get(quiz.folderId) ?? []), quiz]);
     const root = await this.dependencies.repositoryRoot();
@@ -135,31 +137,59 @@ export class V2FormatDeployService {
     return topic.quizzes.filter((quiz) => quizReady(quiz) && marketplaceTopicState(topic.quizMarketplace.get(quiz.id) as never) !== "unlisted");
   }
 
-  private static row(topic: ScannedTopic, file: V2FormatTopicStateFile | undefined, replacesV2Topic: boolean): V2FormatTopicRow {
-    const ready = V2FormatDeployService.ready(topic);
-    const pendingQuizzes = ready.filter((quiz) => file?.quizzes[quiz.id]?.sourceHash !== quiz.deployHash).length;
-    const topicChanged = file?.sourceHash !== topic.sourceHash;
-    const status = topic.unlisted ? "unlisted"
-      : !ready.length ? "not-ready"
-        : pendingQuizzes || topicChanged ? "needs-sync" : "synced";
-    return {
-      id: topic.id, title: topic.title, folder: topic.folder, path: topic.path,
-      readyQuizzes: ready.length, totalQuizzes: topic.quizzes.length, pendingQuizzes, topicChanged, status,
-      deployedAt: file?.deployedAt ?? null, deployedFrom: file?.deployedFrom ?? null, replacesV2Topic,
-    };
+  /** The topic's own info (title, icon, marketplace) changed since its last V2 sync, or it was never synced. */
+  private static topicChanged(topic: ScannedTopic, file: V2FormatTopicStateFile | undefined) {
+    return file?.sourceHash !== topic.sourceHash;
   }
 
-  private async replacesV2Topic(id: string) {
-    const root = await this.dependencies.repositoryRoot();
-    return fs.access(path.join(contentTopicsRoot(root), id, "topic.json")).then(() => true, () => false);
+  /** Fully reviewed quizzes whose V3 content changed since their last V2 sync, or that were never synced. */
+  private static pendingQuizzes(topic: ScannedTopic, file: V2FormatTopicStateFile | undefined) {
+    return V2FormatDeployService.ready(topic).filter((quiz) => file?.quizzes[quiz.id]?.sourceHash !== quiz.deployHash);
   }
 
-  async state(target: V2FormatTarget): Promise<V2FormatDeployState> {
+  /**
+   * The same state Bài thi V3 shows (the Quizzes page's folders and quizzes with a Firebase status), so both tabs
+   * share one page; only the status differs. V2 has no folders: a folder above a topic is never synced itself, it
+   * only rolls up its topics. A topic is "new" until its first V2 sync and "changed" when its own info changed.
+   * A quiz V2 does not take (unlisted in its V2 info, or its topic is) counts as not reviewed, so it is not offered.
+   */
+  async state(target: V2FormatTarget): Promise<ContentV3DeployState> {
     const client = new FirebaseEnvironmentClient(this.dependencies.auth, target);
     await this.fetcher.fetch();
-    const [{ projectId }, user, topics, states] = await Promise.all([client.target(), client.signedInUser().catch(() => null), this.topics(), this.readStates(target)]);
-    const rows = await Promise.all(topics.map(async (topic) => V2FormatDeployService.row(topic, states.get(topic.id), await this.replacesV2Topic(topic.id))));
-    return { target, projectId, signedInAs: user?.email ?? null, topics: rows };
+    const [{ projectId }, user, catalog, states] = await Promise.all([client.target(), client.signedInUser().catch(() => null), this.dependencies.catalog(), this.readStates(target)]);
+    const topics = new Map((await this.topics(catalog)).map((topic) => [topic.id, topic]));
+    const parentOf = new Map(catalog.folders.map((folder) => [folder.id, folder.parentId]));
+    // Folders above a topic that has something for V2 (a synced topic, or a quiz V2 takes) are managed, never pending.
+    const managedFolders = new Set<string>();
+    for (const topic of topics.values()) {
+      if (!states.has(topic.id) && !(V2FormatDeployService.ready(topic).length && !topic.unlisted)) continue;
+      for (let id = parentOf.get(topic.id) ?? null; id; id = parentOf.get(id) ?? null) managedFolders.add(id);
+    }
+    const folders: ContentV3FolderRow[] = catalog.folders.map((folder) => {
+      const topic = topics.get(folder.id);
+      const file = states.get(folder.id);
+      const status: ContentV3ItemStatus = topic
+        ? !file ? "new" : V2FormatDeployService.topicChanged(topic, file) ? "changed" : "in-sync"
+        : managedFolders.has(folder.id) ? "in-sync" : "new";
+      return { kind: "folder", id: folder.id, parentId: folder.parentId, path: folder.path, title: folder.title, status, drift: false, hidden: false };
+    });
+    const quizzes: ContentV3QuizRow[] = catalog.quizzes.map((quiz) => {
+      const topic = quiz.folderId ? topics.get(quiz.folderId) : undefined;
+      const file = quiz.folderId ? states.get(quiz.folderId) : undefined;
+      const taken = Boolean(topic && !topic.unlisted && V2FormatDeployService.ready(topic).some((item) => item.id === quiz.id));
+      const entry = file?.quizzes[quiz.id];
+      return {
+        kind: "quiz", id: quiz.id, folderId: quiz.folderId, path: quiz.path, title: quiz.title,
+        questionCount: quiz.questionCount, reviewedCount: taken ? quiz.reviewedCount : 0, contentBytes: quiz.contentBytes,
+        missingAssets: quiz.missingAssets,
+        status: !entry ? "new" : entry.sourceHash === quiz.deployHash ? "in-sync" : "changed",
+        drift: false, hidden: false,
+      };
+    });
+    return {
+      target, projectId, signedInAs: user?.email ?? null, folders, quizzes,
+      verifiedAt: null, verifyError: null, problems: catalog.problems, scannedAt: new Date().toISOString(),
+    };
   }
 
   /**
@@ -180,7 +210,11 @@ export class V2FormatDeployService {
     return { topic: topic ?? null, quizzes };
   }
 
-  async deploy(target: V2FormatTarget, topicIds: string[] | null): Promise<BackgroundJob> {
+  /**
+   * Starts a V2 sync of the given scope, the same scopes Bài thi V3 uses: everything that differs, a folder (its
+   * topics), or listed items (a quiz goes with its topic, which is synced for that quiz only).
+   */
+  async deploy(target: V2FormatTarget, scope: ContentV3DeployScope): Promise<BackgroundJob> {
     const running = this.active.get(target);
     if (running) {
       const job = (await this.dependencies.jobs.list()).find((item) => item.id === running && activeStatuses.includes(item.status));
@@ -193,17 +227,37 @@ export class V2FormatDeployService {
     const client = new FirebaseEnvironmentClient(auth, target);
     if (!await client.signedInUser()) throw new Error(`Sign in to ${target} before syncing.`);
     await this.fetcher.fetch(true);
-    const [topics, states] = await Promise.all([this.topics(), this.readStates(target)]);
-    const chosen = topics.filter((topic) => {
-      const row = V2FormatDeployService.row(topic, states.get(topic.id), false);
-      return row.status === "needs-sync" && (!topicIds || topicIds.includes(topic.id));
-    });
-    if (!chosen.length) throw new Error("Nothing to sync: every chosen topic is already synced in the V2 format.");
+    const [catalog, states] = await Promise.all([this.dependencies.catalog(), this.readStates(target)]);
+    const topics = await this.topics(catalog);
+    const parentOf = new Map(catalog.folders.map((folder) => [folder.id, folder.parentId]));
+    const within = (id: string, ancestor: string) => {
+      for (let current: string | null | undefined = id; current; current = parentOf.get(current)) if (current === ancestor) return true;
+      return false;
+    };
+    const quizTopic = new Map(catalog.quizzes.map((quiz) => [quiz.id, quiz.folderId]));
+    const chosen: Chosen[] = [];
+    for (const topic of topics) {
+      if (topic.unlisted) continue;
+      const file = states.get(topic.id);
+      let only: Set<string> | undefined;
+      if (scope.kind === "folder" && !within(topic.id, scope.folderId)) continue;
+      if (scope.kind === "items") {
+        const whole = scope.folderIds.some((folderId) => within(topic.id, folderId));
+        const picked = scope.quizIds.filter((quizId) => quizTopic.get(quizId) === topic.id);
+        if (!whole && !picked.length) continue;
+        if (!whole) only = new Set(picked);
+      }
+      const pending = V2FormatDeployService.pendingQuizzes(topic, file).filter((quiz) => !only || only.has(quiz.id));
+      // A topic with nothing for V2 yet (no quiz it takes, never synced) is left alone.
+      const managed = Boolean(file) || V2FormatDeployService.ready(topic).length > 0;
+      if (managed && (pending.length || V2FormatDeployService.topicChanged(topic, file))) chosen.push({ topic, only });
+    }
+    if (!chosen.length) throw new Error("Nothing to sync: everything chosen is already synced in the V2 format.");
     const environment = target === "production" ? "Prod" : "Dev";
     const projectId = publishingTarget.projectId;
     const job = await this.dependencies.jobs.start({
       name: `Sync Quizzes V2 to ${environment}`,
-      description: `${chosen.length} V3 topics in the V2 data format on ${projectId}.`,
+      description: `${chosen.length} V3 topics into the V2 collections on ${projectId}.`,
       route: `/v2/environments/${target}?tab=quizzes-v2`,
       target,
     }, (control) => this.run(target, projectId, chosen, states, control));
@@ -211,14 +265,13 @@ export class V2FormatDeployService {
     return job;
   }
 
-  private async run(target: V2FormatTarget, projectId: string, topics: ScannedTopic[], states: Map<string, V2FormatTopicStateFile>, control: PublishJobControl) {
+  private async run(target: V2FormatTarget, projectId: string, chosen: Chosen[], states: Map<string, V2FormatTopicStateFile>, control: PublishJobControl) {
+    const topics = chosen.map((item) => item.topic);
     const tasks = topics.map((topic) => createJobTask(topic.id, `${topic.folder ? `${topic.folder} / ` : ""}${topic.title}`));
     const stateTask = createJobTask("deploy-state", "Commit the V2 sync state to git");
     await control.setTasks([...tasks, stateTask]);
-    const work = topics.map((topic) => {
-      const file = states.get(topic.id);
-      return V2FormatDeployService.ready(topic).filter((quiz) => file?.quizzes[quiz.id]?.sourceHash !== quiz.deployHash).length + 1;
-    });
+    const work = chosen.map(({ topic, only }) => V2FormatDeployService.pendingQuizzes(topic, states.get(topic.id))
+      .filter((quiz) => !only || only.has(quiz.id)).length + 1);
     await control.setTotal(work.reduce((sum, count) => sum + count, 0) + 1, "Syncing");
     const written: string[] = [];
     const failed: string[] = [];
@@ -231,7 +284,7 @@ export class V2FormatDeployService {
       task.completed = 0; task.total = work[index];
       await control.saveTasks();
       try {
-        const details = await this.syncTopic(target, projectId, topic, states.get(topic.id), control, async (done) => {
+        const details = await this.syncTopic(target, projectId, topic, chosen[index].only, states.get(topic.id), control, async (done) => {
           task.completed = done;
           await control.saveTasks();
         });
@@ -270,7 +323,7 @@ export class V2FormatDeployService {
    * topic assets, then the topic document, then the marketplace document, so a catalog entry never points at
    * content that is not there yet. Returns the task's details.
    */
-  private async syncTopic(target: V2FormatTarget, projectId: string, scanned: ScannedTopic, previous: V2FormatTopicStateFile | undefined,
+  private async syncTopic(target: V2FormatTarget, projectId: string, scanned: ScannedTopic, only: Set<string> | undefined, previous: V2FormatTopicStateFile | undefined,
     control: PublishJobControl, progress: (done: number) => Promise<void>): Promise<string[]> {
     const { publishing } = this.dependencies;
     const root = await this.dependencies.repositoryRoot();
@@ -283,7 +336,7 @@ export class V2FormatDeployService {
     const ready = V2FormatDeployService.ready(scanned);
     const readyIds = new Set(ready.map((quiz) => quiz.id));
     const sourceHashes = new Map(ready.map((quiz) => [quiz.id, quiz.deployHash]));
-    const pending = new Set(ready.filter((quiz) => previous?.quizzes[quiz.id]?.sourceHash !== quiz.deployHash).map((quiz) => quiz.id));
+    const pending = new Set(V2FormatDeployService.pendingQuizzes(scanned, previous).filter((quiz) => !only || only.has(quiz.id)).map((quiz) => quiz.id));
     return withContentDataset(root, "v3", async () => {
       const content = (await loadContentV2WorkspaceFromFiles(root, { topicId: scanned.id })).content;
       const summary = content.topics.find((item) => item.id === scanned.id);

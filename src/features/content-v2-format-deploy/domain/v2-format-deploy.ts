@@ -1,4 +1,5 @@
 import type { BackgroundJob } from "../../../shared/domain/models.js";
+import type { ContentV3DeployScope, ContentV3DeployState } from "../../content-v3-deploy/domain/content-v3-deploy.js";
 import type { ContentV2PublishTargetState, ContentV2TopicPublishTargetState } from "../../topics/domain/content-v2-publish-state.js";
 
 /**
@@ -7,35 +8,6 @@ import type { ContentV2PublishTargetState, ContentV2TopicPublishTargetState } fr
  * versions that read V2 data keep working. V3 folders above a topic do not exist in V2: topics are flat.
  */
 export type V2FormatTarget = "development" | "production";
-
-export type V2FormatTopicStatus = "needs-sync" | "synced" | "not-ready" | "unlisted";
-
-export interface V2FormatTopicRow {
-  id: string;
-  title: string;
-  /** The V3 folders above the topic ("IKMC"), for reading only. */
-  folder: string;
-  /** The topic's V3 content path, for opening it. */
-  path: string;
-  readyQuizzes: number;
-  totalQuizzes: number;
-  /** Fully reviewed quizzes whose content changed since their last V2 sync (or never synced). */
-  pendingQuizzes: number;
-  /** The topic's own info (title, icon, marketplace) changed since its last V2 sync. */
-  topicChanged: boolean;
-  status: V2FormatTopicStatus;
-  deployedAt: string | null;
-  deployedFrom: string | null;
-  /** A content-v2 topic with the same ID exists: syncing replaces its V2 data. */
-  replacesV2Topic: boolean;
-}
-
-export interface V2FormatDeployState {
-  target: V2FormatTarget;
-  projectId: string;
-  signedInAs: string | null;
-  topics: V2FormatTopicRow[];
-}
 
 /** What one topic's V2 sync left on Firebase, tracked in git (configs/deploys/<target>/deploy-state/content-v2). */
 export interface V2FormatTopicStateFile {
@@ -55,8 +27,8 @@ export interface V2FormatTopicStateFile {
 }
 
 export interface V2FormatDeployDesktopApi {
-  /** V3 topics against the V2 sync state in git. Never reads Firebase. */
-  getV2FormatDeployState(target: V2FormatTarget): Promise<V2FormatDeployState>;
-  /** Starts a V2 sync job for the given topics (all that need it when null), or returns the one already running. */
-  deployV2Format(target: V2FormatTarget, topicIds: string[] | null): Promise<BackgroundJob>;
+  /** The same state Bài thi V3 shows, with the V2 sync status. From the sync state in git; never reads Firebase. */
+  getV2FormatDeployState(target: V2FormatTarget): Promise<ContentV3DeployState>;
+  /** Starts a V2 sync job for the scope (the scopes Bài thi V3 uses), or returns the one already running. */
+  deployV2Format(target: V2FormatTarget, scope: ContentV3DeployScope): Promise<BackgroundJob>;
 }

@@ -14,7 +14,7 @@ function ids(value: unknown): string[] {
   return value as string[];
 }
 
-function scope(value: unknown): ContentV3DeployScope {
+export function parseDeployScope(value: unknown): ContentV3DeployScope {
   const input = value as { kind?: unknown; folderId?: unknown; folderIds?: unknown; quizIds?: unknown } | null;
   if (input?.kind === "all-changes") return { kind: "all-changes" };
   if (input?.kind === "folder" && typeof input.folderId === "string" && idPattern.test(input.folderId)) return { kind: "folder", folderId: input.folderId };
@@ -25,7 +25,7 @@ function scope(value: unknown): ContentV3DeployScope {
 export function registerContentV3DeployIpc(ipcMain: IpcMain, service: ContentV3DeployService) {
   ipcMain.handle("content-v3-deploy:state", (_event, value: unknown) => service.state(target(value)));
   ipcMain.handle("content-v3-deploy:verify", (_event, value: unknown) => service.verify(target(value)));
-  ipcMain.handle("content-v3-deploy:deploy", (_event, value: unknown, scopeValue: unknown) => service.deploy(target(value), scope(scopeValue)));
+  ipcMain.handle("content-v3-deploy:deploy", (_event, value: unknown, scopeValue: unknown) => service.deploy(target(value), parseDeployScope(scopeValue)));
   ipcMain.handle("content-v3-deploy:preview", (_event, value: unknown, quizId: unknown) => {
     if (typeof quizId !== "string" || !idPattern.test(quizId)) throw new Error("Invalid quiz ID.");
     return service.preview(target(value), quizId);
