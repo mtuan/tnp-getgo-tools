@@ -11,8 +11,8 @@ import vi from "../../../shared/localization/vi.json";
 
 const activeStatuses = ["queued", "running", "paused"];
 type SyncFilter = "needs-sync" | "synced" | "all";
-/** The row filter, kept while moving between tabs. It starts on what can be synced. */
-let lastFilter: SyncFilter = "needs-sync";
+/** The row filter, kept while moving between tabs. It starts on every V3 topic, with why one is not sent. */
+let lastFilter: SyncFilter = "all";
 /** Last loaded status per environment, so coming back to the tab shows it at once and refreshes quietly. */
 const cache = new Map<V2FormatTarget, V2FormatDeployState>();
 
@@ -82,7 +82,7 @@ export function ContentV2FormatDeployPanel({ locale, target, jobs, title, tabs, 
     if (row.status === "needs-sync") return ["warning", copy.contentV3NeedsSync];
     if (row.status === "synced") return ["success", copy.contentV3Synced];
     if (row.status === "unlisted") return ["neutral", copy.contentV2FormatUnlisted];
-    return null;
+    return ["neutral", copy.contentV2FormatNotReady];
   };
   const detail = (row: V2FormatTopicRow) => row.status !== "needs-sync" ? ""
     : [row.pendingQuizzes ? (row.pendingQuizzes === 1 ? copy.contentV3OneQuiz : copy.contentV3Quizzes).replace("{count}", String(row.pendingQuizzes)) : "",
@@ -101,7 +101,7 @@ export function ContentV2FormatDeployPanel({ locale, target, jobs, title, tabs, 
       const lines = [detail(row), row.deployedAt ? copy.contentV2FormatLastSync.replace("{time}", relativeTime(row.deployedAt, locale)).replace("{computer}", row.deployedFrom ?? "") : ""].filter(Boolean);
       return <span className="content-v3-status">
         <span className="content-v3-status-badges">
-          <ui.StatusBadge tone={status[0]}>{status[1]}</ui.StatusBadge>
+          <ui.StatusBadge tone={status[0]} title={row.status === "unlisted" ? copy.contentV2FormatUnlistedHint : row.status === "not-ready" ? copy.contentV2FormatNotReadyHint : undefined}>{status[1]}</ui.StatusBadge>
           {row.replacesV2Topic && !row.deployedAt && <ui.StatusBadge tone="neutral" title={copy.contentV2FormatReplacesHint}>{copy.contentV2FormatReplaces}</ui.StatusBadge>}
         </span>
         {lines.map((line) => <small key={line} className="ui-table-secondary">{line}</small>)}
@@ -116,8 +116,7 @@ export function ContentV2FormatDeployPanel({ locale, target, jobs, title, tabs, 
       </ui.ControlGroup>;
     } },
   ];
-  const rows = state.topics.filter((row) => row.status !== "not-ready"
-    && (filter === "all" || (filter === "needs-sync" ? row.status === "needs-sync" : row.status === "synced")));
+  const rows = state.topics.filter((row) => (filter === "all" || (filter === "needs-sync" ? row.status === "needs-sync" : row.status === "synced")));
   return <>
     <ui.PageHeader title={title} actions={!state.signedInAs
       ? <ui.StatusBadge tone="warning">{copy.contentV3NotSignedInStatus}</ui.StatusBadge>
