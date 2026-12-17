@@ -924,22 +924,7 @@ function QuestionPreviewContent({
   // Wide read-only previews: a table with English and Vietnamese columns (question row, explanation row) and the shared
   // answer on the right, spanning both rows. Choices are always a vertical list there. Narrow widths stack the cells.
   const threeColumns = languageColumns && !editor && showEnglish && showVietnamese;
-  const languageExplanation = (value: string) => value.trim()
-    ? <div className="question-preview-explanation-text"><MathText value={value} markdown renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} /></div>
-    : null;
-  return (
-    <div className={`question-preview is-choice-layout-${choiceLayout} is-density-${density}${editor ? " is-editing" : ""}`}>
-      <div className="question-preview-content">
-        {heading && <div className="question-preview-heading">{heading}</div>}
-        {!threeColumns && columns(<LocalizedPreviewText
-          manifestPath={manifestPath}
-          textEn={question.text_en}
-          textVn={question.text_vn}
-          supportedLanguages={supportedLanguages}
-          editor={editor}
-          onQuestionCaret={editor?.labels.insertInlineImage ? rememberQuestionCaret : undefined}
-        />)}
-        {(Boolean(questionImages.length) || editor) && <EditableImageGallery
+  const questionGallery = <EditableImageGallery
           items={[
             ...questionImages.map((image, index) => ({ image, index, inline: false })),
             ...inlineOnly.map(image => ({ image, index: -1, inline: true })),
@@ -956,16 +941,32 @@ function QuestionPreviewContent({
           onEditLabel={editor?.onEditQuestionImageLabel}
           onDelete={!editor || (editor.allowImageCollectionChanges === false && editor.allowImageDeletion !== true) ? undefined : editor.onDeleteQuestionImage}
           onAdd={editor && editor.allowImageCollectionChanges !== false ? editor.onAddQuestionImage : undefined}
-        />}
+        />;
+  const languageExplanation = (value: string) => value.trim()
+    ? <div className="question-preview-explanation-text"><MathText value={value} markdown renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} /></div>
+    : null;
+  return (
+    <div className={`question-preview is-choice-layout-${choiceLayout} is-density-${density}${editor ? " is-editing" : ""}`}>
+      <div className="question-preview-content">
+        {heading && <div className="question-preview-heading">{heading}</div>}
+        {!threeColumns && columns(<LocalizedPreviewText
+          manifestPath={manifestPath}
+          textEn={question.text_en}
+          textVn={question.text_vn}
+          supportedLanguages={supportedLanguages}
+          editor={editor}
+          onQuestionCaret={editor?.labels.insertInlineImage ? rememberQuestionCaret : undefined}
+        />)}
+        {!threeColumns && (Boolean(questionImages.length) || editor) && questionGallery}
         {!threeColumns && answerArea}
         {threeColumns && <table className="question-preview-table">
           <thead><tr><th /><th>English</th><th>Tiếng Việt</th><th>{previewCopy.answerColumn}</th></tr></thead>
           <tbody>
             <tr>
-              <th scope="row">{previewCopy.questionRow}</th>
+              <th scope="row" rowSpan={questionImages.length ? 2 : 1}>{previewCopy.questionRow}</th>
               <td lang="en"><LocalizedPreviewText manifestPath={manifestPath} textEn={question.text_en} textVn={question.text_vn} supportedLanguages={["en"]} /></td>
               <td lang="vi"><LocalizedPreviewText manifestPath={manifestPath} textEn={question.text_en} textVn={question.text_vn} supportedLanguages={["vi"]} /></td>
-              <td className="is-answer" rowSpan={hasExplanation ? 2 : 1}>
+              <td className="is-answer" rowSpan={1 + (questionImages.length ? 1 : 0) + (hasExplanation ? 1 : 0)}>
                 {answerArea}
                 {explanationImages.length > 0 && <div className="question-preview-explanation-images">
                   {explanationImages.map((image, index) => <PreviewValue key={`${image}-${index}`} manifestPath={manifestPath} value={image}
@@ -973,6 +974,8 @@ function QuestionPreviewContent({
                 </div>}
               </td>
             </tr>
+            {/* Question images that are not inside the text: below the question, one cell for both languages. */}
+            {questionImages.length > 0 && <tr><td colSpan={2} className="is-question-images">{questionGallery}</td></tr>}
             {hasExplanation && <tr>
               <th scope="row">{previewCopy.explanation}</th>
               <td lang="en">{languageExplanation(englishExplanation)}</td>

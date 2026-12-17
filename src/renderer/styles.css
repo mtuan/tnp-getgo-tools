@@ -14706,3 +14706,6 @@ body {
   background: color-mix(in srgb, var(--question-table-correct) 12%, var(--theme-surface));
   font-weight: 600;
 }
+/* The question images share the Câu hỏi row: no line between the text and its images. */
+.question-preview-table tr:has(+ tr > td.is-question-images) > td[lang] { border-bottom: 0; padding-bottom: 4px; }
+.question-preview-table td.is-question-images { border-top: 0; padding-top: 4px; }
