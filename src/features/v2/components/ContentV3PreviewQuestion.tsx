@@ -10,7 +10,7 @@ import vi from "../../../shared/localization/vi.json";
 
 /**
  * One question of a quiz loaded from Firebase, shown like the question editor's preview panel (same review layout,
- * with English and Vietnamese side by side for the question and explanation; the answer area is shared). A dynamic question
+ * in three columns: English, Vietnamese, then the shared answer). A dynamic question
  * runs its deployed compiled module: Generate makes another variant, Original uses the question's original parameters.
  */
 export function ContentV3PreviewQuestion({ question, number, sharedCode, locale, supportedLanguages }: {

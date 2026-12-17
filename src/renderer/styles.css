@@ -14647,3 +14647,20 @@ body {
 .not-found-page .ui-empty-state-page { min-height: 60vh; }
 .not-found-page .ui-empty-state-action { margin-top: 8px; display: flex; gap: 8px; justify-content: center; }
 .not-found-page code { font-size: 0.95em; color: var(--text); }
+
+/* Wide read-only question previews: English, Vietnamese, then the shared answer; stacked when narrow. */
+.question-preview-three-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.9fr);
+  gap: 24px;
+  align-items: start;
+}
+.question-preview-three-columns > .question-preview-column { display: grid; gap: 12px; min-width: 0; align-content: start; }
+.question-preview-three-columns > .question-preview-column + .question-preview-column {
+  border-left: 1px solid var(--line);
+  padding-left: 24px;
+}
+@media (max-width: 1100px) {
+  .question-preview-three-columns { grid-template-columns: minmax(0, 1fr); }
+  .question-preview-three-columns > .question-preview-column + .question-preview-column { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: 12px; }
+}

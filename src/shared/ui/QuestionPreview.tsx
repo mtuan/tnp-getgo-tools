@@ -827,36 +827,8 @@ function QuestionPreviewContent({
       />)}
     </div>}
   </> : null;
-  return (
-    <div className={`question-preview is-choice-layout-${choiceLayout} is-density-${density}${editor ? " is-editing" : ""}`}>
-      <div className="question-preview-content">
-        {heading && <div className="question-preview-heading">{heading}</div>}
-        {columns(<LocalizedPreviewText
-          manifestPath={manifestPath}
-          textEn={question.text_en}
-          textVn={question.text_vn}
-          supportedLanguages={supportedLanguages}
-          editor={editor}
-          onQuestionCaret={editor?.labels.insertInlineImage ? rememberQuestionCaret : undefined}
-        />)}
-        {(Boolean(questionImages.length) || editor) && <EditableImageGallery
-          items={[
-            ...questionImages.map((image, index) => ({ image, index, inline: false })),
-            ...inlineOnly.map(image => ({ image, index: -1, inline: true })),
-          ]}
-          editor={editor}
-          manifestPath={manifestPath}
-          altPrefix="Question illustration"
-          onImageClick={onImageClick}
-          imageActionLabel={imageActionLabel}
-          canInsertInline={hasQuestionCaret}
-          onChoose={editor?.onChooseQuestionImage}
-          onProperties={editor?.onEditImageProperties ? (item) => editor.onEditImageProperties?.(item.inline ? { kind: "inline", reference: item.image } : { kind: "question", index: item.index }) : undefined}
-          onInsertInline={(reference) => insertInlineImage(reference, "question")}
-          onEditLabel={editor?.onEditQuestionImageLabel}
-          onDelete={!editor || (editor.allowImageCollectionChanges === false && editor.allowImageDeletion !== true) ? undefined : editor.onDeleteQuestionImage}
-          onAdd={editor && editor.allowImageCollectionChanges !== false ? editor.onAddQuestionImage : undefined}
-        />}
+  // The shared answer area: choices, or the correct answer(s), and the solution requirement.
+  const answerArea = <>
         {inputParts.length ? (
           <div className="question-preview-multiple-inputs">
             {inputParts.map((part, index) => (
@@ -952,7 +924,66 @@ function QuestionPreviewContent({
             <strong>{previewCopy.solutionRequiredState}</strong>
           </div>
         )}
-        {hasExplanation && (explanationPreferenceKey && !editor
+  </>;
+  // Three columns (English, Vietnamese, answer) for wide read-only previews: each language column holds that language's
+  // question and explanation; the answer column holds what both share. Narrow widths stack the columns.
+  const threeColumns = languageColumns && !editor && showEnglish && showVietnamese;
+  const languageExplanation = (value: string) => value.trim()
+    ? (explanationPreferenceKey
+      ? <AccordionSection className="question-preview-explanation-disclosure" variant="inline" title={previewCopy.explanation} expanded={false} preferenceKey={explanationPreferenceKey}>
+          <div className="question-preview-explanation-text"><MathText value={value} markdown renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} /></div>
+        </AccordionSection>
+      : <section className="question-preview-explanation"><strong>{previewCopy.explanation}</strong><div className="question-preview-explanation-text"><MathText value={value} markdown renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} /></div></section>)
+    : null;
+  return (
+    <div className={`question-preview is-choice-layout-${choiceLayout} is-density-${density}${editor ? " is-editing" : ""}`}>
+      <div className="question-preview-content">
+        {heading && <div className="question-preview-heading">{heading}</div>}
+        {!threeColumns && columns(<LocalizedPreviewText
+          manifestPath={manifestPath}
+          textEn={question.text_en}
+          textVn={question.text_vn}
+          supportedLanguages={supportedLanguages}
+          editor={editor}
+          onQuestionCaret={editor?.labels.insertInlineImage ? rememberQuestionCaret : undefined}
+        />)}
+        {(Boolean(questionImages.length) || editor) && <EditableImageGallery
+          items={[
+            ...questionImages.map((image, index) => ({ image, index, inline: false })),
+            ...inlineOnly.map(image => ({ image, index: -1, inline: true })),
+          ]}
+          editor={editor}
+          manifestPath={manifestPath}
+          altPrefix="Question illustration"
+          onImageClick={onImageClick}
+          imageActionLabel={imageActionLabel}
+          canInsertInline={hasQuestionCaret}
+          onChoose={editor?.onChooseQuestionImage}
+          onProperties={editor?.onEditImageProperties ? (item) => editor.onEditImageProperties?.(item.inline ? { kind: "inline", reference: item.image } : { kind: "question", index: item.index }) : undefined}
+          onInsertInline={(reference) => insertInlineImage(reference, "question")}
+          onEditLabel={editor?.onEditQuestionImageLabel}
+          onDelete={!editor || (editor.allowImageCollectionChanges === false && editor.allowImageDeletion !== true) ? undefined : editor.onDeleteQuestionImage}
+          onAdd={editor && editor.allowImageCollectionChanges !== false ? editor.onAddQuestionImage : undefined}
+        />}
+        {!threeColumns && answerArea}
+        {threeColumns && <div className="question-preview-three-columns">
+          <div className="question-preview-column" lang="en">
+            <LocalizedPreviewText manifestPath={manifestPath} textEn={question.text_en} textVn={question.text_vn} supportedLanguages={["en"]} />
+            {languageExplanation(englishExplanation)}
+          </div>
+          <div className="question-preview-column" lang="vi">
+            <LocalizedPreviewText manifestPath={manifestPath} textEn={question.text_en} textVn={question.text_vn} supportedLanguages={["vi"]} />
+            {languageExplanation(vietnameseExplanation)}
+          </div>
+          <div className="question-preview-column is-answer">
+            {answerArea}
+            {explanationImages.length > 0 && <div className="question-preview-explanation-images">
+              {explanationImages.map((image, index) => <PreviewValue key={`${image}-${index}`} manifestPath={manifestPath} value={image}
+                alt={`Explanation illustration ${index + 1}`} onImageClick={onImageClick} imageActionLabel={imageActionLabel} />)}
+            </div>}
+          </div>
+        </div>}
+        {!threeColumns && hasExplanation && (explanationPreferenceKey && !editor
           ? <AccordionSection className="question-preview-explanation-disclosure" variant="inline" title={previewCopy.explanation} expanded={false} preferenceKey={explanationPreferenceKey}>
               {explanationContent}
             </AccordionSection>
