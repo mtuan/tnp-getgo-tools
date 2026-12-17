@@ -3,7 +3,7 @@ import { LogIn, RefreshCw, RefreshCcw, Trash2, UploadCloud } from "lucide-react"
 import type { AppSettings, BackgroundJobsSnapshot, RepositoryViewData } from "../../../shared/domain/models";
 import type { ContentV3DeployScope, ContentV3DeployState, ContentV3DeployTarget } from "../../content-v3-deploy/domain/content-v3-deploy";
 import { deployRowsByPath, deployTree, pendingCount, type DeployTreeRow } from "../../content-v3-deploy/domain/deploy-tree";
-import { quizReady } from "../../content-v3-deploy/domain/deploy-plan";
+import { quizReady, quizReviewed } from "../../content-v3-deploy/domain/deploy-plan";
 import { ContentV3QuizPreview } from "./ContentV3QuizPreview";
 import { V3FolderContentsTable } from "../../topics/pages/quiz-manager/V3FolderContentsTable";
 import type { V3FolderRow } from "../../topics/domain/v3-folder-rows";
@@ -180,6 +180,8 @@ export function ContentV3DeployPanel({ format = "v3", locale, target, jobs, fold
       ? ["warning", copy.contentV3NeedsSync]
       : ["success", copy.contentV3Synced];
     if (item.status === "remote-only") return ["warning", copy.contentV3NeedsSync, copy.contentV3RemoteOnlyHint];
+    // Fully reviewed, but the local build is missing images: fix them before it can sync.
+    if (quizReviewed(item) && item.missingAssets.length) return ["danger", copy.contentV3MissingImages, item.missingAssets.join(", ")];
     if (item.status === "in-sync") return ["success", copy.contentV3Synced];
     if (!quizReady(item)) return item.status === "changed" ? ["success", copy.contentV3Synced, copy.contentV3StatusReviewingHint] : null;
     return ["warning", copy.contentV3NeedsSync];
@@ -257,6 +259,11 @@ export function ContentV3DeployPanel({ format = "v3", locale, target, jobs, fold
         quizIds: remoteOnly.filter((item) => item.kind === "quiz").map((item) => item.id),
       }, remoteOnly.length)}>{copy.removeFromFirebase}</ui.Button>}>
       {copy.contentV3RemoteOnlySummary.replace("{count}", String(remoteOnly.length))}</ui.Banner>}
+    {(() => {
+      const blocked = state.quizzes.filter((quiz) => quizReviewed(quiz) && quiz.missingAssets.length);
+      return blocked.length > 0 && <ui.Banner tone="warning">{copy.contentV3MissingImagesBanner.replace("{count}", String(blocked.length))
+        .replace("{list}", blocked.map((quiz) => `${quiz.path || quiz.id} (${quiz.missingAssets.join(", ")})`).join("; "))}</ui.Banner>;
+    })()}
     {filterControl}
     <V3FolderContentsTable locale={locale} snapshot={content} currentPath={folderPath} rootRoute={rootRoute}
       onRouteChange={(next) => onNavigate(`${next}?tab=${tab}`)} extraColumns={columns}

@@ -4,7 +4,10 @@ export interface PlanFolder { id: string; parentId: string | null; deployHash: s
 export interface PlanQuiz { id: string; folderId: string | null; deployHash: string; questionCount: number; reviewedCount: number }
 
 /** Fully reviewed: every question has its static and dynamic review done. */
-export const quizReady = (quiz: { questionCount: number; reviewedCount: number }) => quiz.questionCount > 0 && quiz.reviewedCount === quiz.questionCount;
+/** Every question is reviewed. */
+export const quizReviewed = (quiz: { questionCount: number; reviewedCount: number }) => quiz.questionCount > 0 && quiz.reviewedCount === quiz.questionCount;
+/** Sync sends it: fully reviewed, and the local build found every image it uses (a missing one blocks it). */
+export const quizReady = (quiz: { questionCount: number; reviewedCount: number; missingAssets?: string[] }) => quizReviewed(quiz) && !quiz.missingAssets?.length;
 export interface PlanRecord { folders: Record<string, string>; quizzes: Record<string, string> }
 
 export function itemStatus(localHash: string | undefined, deployedHash: string | undefined): ContentV3ItemStatus {

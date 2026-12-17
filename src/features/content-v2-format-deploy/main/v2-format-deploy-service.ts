@@ -263,8 +263,23 @@ export class V2FormatDeployService {
   private async run(target: V2FormatTarget, projectId: string, chosen: Chosen[], states: Map<string, V2FormatTopicStateFile>, control: PublishJobControl) {
     const topics = chosen.map((item) => item.topic);
     const tasks = topics.map((topic) => createJobTask(topic.id, `${topic.folder ? `${topic.folder} / ` : ""}${topic.title}`));
+    const buildTask = createJobTask("build", "Build every quiz locally");
     const stateTask = createJobTask("deploy-state", "Commit the V2 sync state to git");
-    await control.setTasks([...tasks, stateTask]);
+    await control.setTasks([buildTask, ...tasks, stateTask]);
+    // Build phase first: nothing is uploaded until every quiz has been built, and one that fails is left out.
+    startJobTask(buildTask);
+    await control.saveTasks();
+    let buildFailures: Map<string, Map<string, string>>;
+    try {
+      buildFailures = await this.build(chosen, states, async (done, total) => { buildTask.completed = done; buildTask.total = total; await control.saveTasks(); }, control);
+    } catch (cause) {
+      finishJobTask(buildTask, cause instanceof Error && cause.message === "Publish job was cancelled." ? "cancelled" : "failed", [cause instanceof Error ? cause.message : String(cause)]);
+      await control.saveTasks();
+      throw cause;
+    }
+    const brokenCount = [...buildFailures.values()].reduce((sum, item) => sum + item.size, 0);
+    finishJobTask(buildTask, "completed", brokenCount ? [`${brokenCount} quizzes did not build and will not be sent: ${[...buildFailures.values()].flatMap((item) => [...item.keys()]).join(", ")}`] : []);
+    await control.saveTasks();
     const work = chosen.map(({ topic, only }) => V2FormatDeployService.pendingQuizzes(topic, states.get(topic.id))
       .filter((quiz) => !only || only.has(quiz.id)).length + 1);
     await control.setTotal(work.reduce((sum, count) => sum + count, 0) + 1, "Syncing");
@@ -279,7 +294,7 @@ export class V2FormatDeployService {
       task.completed = 0; task.total = work[index];
       await control.saveTasks();
       try {
-        const details = await this.syncTopic(target, projectId, topic, chosen[index].only, states.get(topic.id), control, async (done) => {
+        const details = await this.syncTopic(target, projectId, topic, chosen[index].only, { failures: buildFailures.get(topic.id) ?? new Map() }, states.get(topic.id), control, async (done) => {
           task.completed = done;
           await control.saveTasks();
         });
@@ -318,7 +333,50 @@ export class V2FormatDeployService {
    * topic assets, then the topic document, then the marketplace document, so a catalog entry never points at
    * content that is not there yet. Returns the task's details.
    */
-  private async syncTopic(target: V2FormatTarget, projectId: string, scanned: ScannedTopic, only: Set<string> | undefined, previous: V2FormatTopicStateFile | undefined,
+  /** A quiz in the V2 format, read from content-v3: its document, questions, resources and asset files. No upload. */
+  private async prepareQuiz(root: string, scanned: ScannedTopic, content: Awaited<ReturnType<typeof loadContentV2WorkspaceFromFiles>>["content"], quizId: string) {
+    const quiz = { ...await loadContentV2Quiz(root, scanned.id, quizId), marketplace: scanned.quizMarketplace.get(quizId) as never };
+    const questionIds = content.questions
+      .filter((question) => question.topicId === scanned.id && question.quizId === quizId)
+      .sort((left, right) => left.order - right.order)
+      .map((question) => question.id);
+    const [rawQuestions, resources] = await Promise.all([
+      Promise.all(questionIds.map((questionId) => loadContentV2Question(root, scanned.id, quizId, questionId))),
+      loadContentV2QuizResources(root, scanned.id, quiz),
+    ]);
+    const questions = await Promise.all(rawQuestions.map((question) => withQuestionAssetDimensions(root, scanned.id, quizId, question)));
+    const assets = await loadContentV2Assets(root, scanned.id, quizId, { quiz, questions, resources }, false);
+    return { quiz, questions, resources, assets };
+  }
+
+  /**
+   * Build phase: builds every quiz the job would send, locally, before anything is uploaded. A quiz that does not
+   * build (a missing image, a bad question) is left out of the upload and reported on its topic.
+   */
+  private async build(chosen: Chosen[], states: Map<string, V2FormatTopicStateFile>, progress: (done: number, total: number) => Promise<void>, control: PublishJobControl) {
+    const root = await this.dependencies.repositoryRoot();
+    const failures = new Map<string, Map<string, string>>();
+    const lists = chosen.map(({ topic, only }) => V2FormatDeployService.pendingQuizzes(topic, states.get(topic.id)).filter((quiz) => !only || only.has(quiz.id)));
+    const total = lists.reduce((sum, list) => sum + list.length, 0);
+    let done = 0;
+    for (const [index, { topic }] of chosen.entries()) {
+      const topicFailures = new Map<string, string>();
+      failures.set(topic.id, topicFailures);
+      if (!lists[index].length) continue;
+      await withContentDataset(root, "v3", async () => {
+        const content = (await loadContentV2WorkspaceFromFiles(root, { topicId: topic.id })).content;
+        for (const quiz of lists[index]) {
+          await control.checkpoint();
+          await this.prepareQuiz(root, topic, content, quiz.id).catch((cause) => { topicFailures.set(quiz.id, cause instanceof Error ? cause.message : String(cause)); });
+          done += 1;
+          await progress(done, total);
+        }
+      });
+    }
+    return failures;
+  }
+
+  private async syncTopic(target: V2FormatTarget, projectId: string, scanned: ScannedTopic, only: Set<string> | undefined, built: { failures: Map<string, string> }, previous: V2FormatTopicStateFile | undefined,
     control: PublishJobControl, progress: (done: number) => Promise<void>): Promise<string[]> {
     const { publishing } = this.dependencies;
     const root = await this.dependencies.repositoryRoot();
@@ -345,20 +403,12 @@ export class V2FormatDeployService {
       let done = 0;
       let changedItems = 0;
       const failures: string[] = [];
-      for (const quizSummary of quizzes.filter((quiz) => pending.has(quiz.id))) {
+      // Quizzes the build phase could not build are reported here and never sent.
+      failures.push(...[...built.failures].filter(([id]) => pending.has(id)).map(([id, message]) => `${id}: ${message}`));
+      for (const quizSummary of quizzes.filter((quiz) => pending.has(quiz.id) && !built.failures.has(quiz.id))) {
         await control.checkpoint();
         try {
-          const quiz = { ...await loadContentV2Quiz(root, scanned.id, quizSummary.id), marketplace: scanned.quizMarketplace.get(quizSummary.id) as never };
-          const questionIds = content.questions
-            .filter((question) => question.topicId === scanned.id && question.quizId === quizSummary.id)
-            .sort((left, right) => left.order - right.order)
-            .map((question) => question.id);
-          const [rawQuestions, resources] = await Promise.all([
-            Promise.all(questionIds.map((questionId) => loadContentV2Question(root, scanned.id, quizSummary.id, questionId))),
-            loadContentV2QuizResources(root, scanned.id, quiz),
-          ]);
-          const questions = await Promise.all(rawQuestions.map((question) => withQuestionAssetDimensions(root, scanned.id, quizSummary.id, question)));
-          const assets = await loadContentV2Assets(root, scanned.id, quizSummary.id, { quiz, questions, resources }, false);
+          const { quiz, questions, resources, assets } = await this.prepareQuiz(root, scanned, content, quizSummary.id);
           const previousQuiz = next.quizzes[quizSummary.id]?.state;
           const result = await publishing.publishContentV2Quiz(
             scanned.id, quiz, topicAccess, questions, resources, assets, quizSummary.localHash, previousQuiz, undefined, 0,
