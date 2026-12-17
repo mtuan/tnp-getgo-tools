@@ -53,7 +53,9 @@ export function ContentV3QuizPreview({ locale, target, projectId, quizId, tabs, 
       finally { setSaving(false); }
     });
   };
-  const header = <ui.PageHeader title={preview?.title ?? knownTitle ?? quizId} crumbLabels={crumbLabels} actions={preview && <ui.ControlGroup>
+  const header = <ui.PageHeader title={preview?.title ?? knownTitle ?? quizId} crumbLabels={crumbLabels} actions={!preview
+    ? <ui.ControlGroup><ui.Skeleton shape="control" width="6em" /><ui.Skeleton shape="control" width="7em" /></ui.ControlGroup>
+    : <ui.ControlGroup>
     <ui.StatusBadge tone={preview.hidden ? "neutral" : "success"}>{preview.hidden ? copy.contentV3StatusHidden : copy.contentV3Visible}</ui.StatusBadge>
     <ui.Button variant="solid" color="primary" icon={preview.hidden ? <Eye /> : <EyeOff />} loading={saving} onClick={toggle}>{preview.hidden ? copy.contentV3Show : copy.contentV3Hide}</ui.Button>
   </ui.ControlGroup>} />;
@@ -61,7 +63,13 @@ export function ContentV3QuizPreview({ locale, target, projectId, quizId, tabs, 
     {header}
     {tabs}
     {error && <ui.ErrorFrame message={error} />}
-    {!preview && !error && <ui.PageLoading label={copy.contentV3PreviewLoading} />}
+    {/* While the preview loads from Firebase, its banner and question cards keep their place as skeletons. */}
+    {!preview && !error && <div className="content-v3-preview-loading" aria-busy="true">
+      <ui.Skeleton shape="control" width="100%" label={copy.contentV3PreviewLoading} />
+      {Array.from({ length: 3 }, (_, index) => <div key={index} className="content-v3-preview-loading-question">
+        <ui.Skeleton width="min(36em, 90%)" /><ui.Skeleton width="min(28em, 70%)" /><ui.Skeleton width="min(20em, 50%)" />
+      </div>)}
+    </div>}
     {preview && <>
       <ui.Banner tone="info">{copy.contentV3PreviewFrom.replace("{project}", preview.projectId).replace("{count}", String(preview.questions.length))}</ui.Banner>
       <QuestionAssetSourceContext.Provider value={assetSource}><div className="content-v3-preview-questions">

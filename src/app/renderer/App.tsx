@@ -50,6 +50,7 @@ import { InterfaceScaleMenu } from "../../features/settings/components/Interface
 import type { AiCliProviderPreference } from "../../shared/domain/ai-cli-provider";
 import { v2RouteTrail } from "../../shared/domain/v2-route-breadcrumbs";
 import { isRouteRedirect } from "./route-history";
+import { perfRouteLoad } from "../../shared/ui/perf-log";
 
 const rendererStartedAt = performance.now();
 function parentRouteFor(route: string): string | null {
@@ -585,6 +586,12 @@ export function App() {
   }, [currentRoute, updateQuizBackAction]);
   const routeNavigation = useRef(goToRoute);
   useEffect(() => { routeNavigation.current = goToRoute; }, [goToRoute]);
+  // Dev only: time every page load (tmp/ui-perf.log, `route-load`), and let scripts navigate for measurements.
+  useEffect(() => { perfRouteLoad(currentRoute); }, [currentRoute, routeRequest.key]);
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    (window as unknown as { __getgoNavigate?: (route: string) => void }).__getgoNavigate = route => routeNavigation.current(route);
+  }, []);
   // Job-created toasts open their job: by id, or the newest job created around the time the toast appeared.
   useEffect(() => registerToastJobOpener(async (job, shownAt) => {
     if (typeof job === "string") return goToRoute(`/v2/jobs/${encodeURIComponent(job)}`);

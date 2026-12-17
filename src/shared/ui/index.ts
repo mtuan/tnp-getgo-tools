@@ -34,6 +34,7 @@ export * from "./Panel";
 export * from "./Popover";
 export * from "./Select";
 export * from "./SegmentedControl";
+export * from "./Skeleton";
 export * from "./SummaryCard";
 export * from "./StatusBadge";
 export * from "./Tabs";

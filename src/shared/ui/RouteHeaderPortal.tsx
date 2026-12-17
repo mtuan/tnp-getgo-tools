@@ -2,6 +2,7 @@ import { createContext, type ReactNode, useCallback, useContext, useMemo, useRef
 import { createPortal } from "react-dom";
 import { crumbKey, type V2RouteBreadcrumb } from "../domain/v2-route-breadcrumbs";
 import { PageHeaderView, type PageHeaderProps } from "./PageHeaderView";
+import { Skeleton } from "./Skeleton";
 
 /**
  * The header a route shows in the shell's top bar. Its crumbs always come from the route (`v2RouteTrail`), the
@@ -49,7 +50,7 @@ export function RouteHeaderPortalProvider({ children, enabled, target, rootLabel
     const isLast = index === trail.length - 1;
     const label = crumb.fixed ? crumb.label
       : (isLast && pageHeader ? pageHeader.title : undefined) ?? named.get(crumb.key) ?? known.current.get(crumb.key)
-        ?? (crumb.loading && !pageHeader ? <i className="v2-app-breadcrumb-skeleton" role="status" aria-label={loadingLabel} /> : crumb.label);
+        ?? (crumb.loading && !pageHeader ? <Skeleton width="8em" label={loadingLabel} /> : crumb.label);
     return { label, onClick: crumb.route && !isLast ? () => onNavigate(crumb.route!) : undefined };
   });
   const { crumbLabels: _labels, title, ...header } = pageHeader ?? { title: last?.label ?? rootLabel };

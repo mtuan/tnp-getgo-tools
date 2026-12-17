@@ -258,8 +258,13 @@ export function V2StaticQuestionEditPage({ locale, route, onNavigate, onBackActi
 
   if (!routeInfo || error && !loaded)
     return <ui.ErrorFrame message={error ?? copy.staticPageLoadFailed} />;
+  // While the question loads, the page keeps its header layout with skeletons for the actions and question list.
   if (!loaded || !draft)
-    return <ui.PageLoading label={copy.staticPageLoading} />;
+    return <section className="question-detail-page v2-static-question-edit-page" aria-busy="true">
+      <ui.PageHeader className="quiz-compare-page-header" eyebrow={contentCopy.questionDetail} title={copy.staticEditPageTitle}
+        actions={<ui.Skeleton shape="control" width="7em" label={copy.staticPageLoading} />}
+        navigation={<ui.Skeleton shape="control" width="min(32em, 100%)" />} />
+    </section>;
 
   const cancelAi = () => {
     const jobId = activeJob?.id ?? (aiJob?.route === aiRoute ? aiJob.id : undefined);

@@ -24,7 +24,6 @@ export function V2TopicsPage({ locale, environment, onNavigate }: { locale: AppS
     catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
   }, [environment]);
   useEffect(() => { void load(); }, [load]);
-  if (!data && !error) return <ui.PageLoading label={locale === "vi" ? "Đang tải chủ đề" : "Loading topics"} />;
   const topics = data?.content.topics ?? [];
   const quizzes = data?.content.quizzes ?? [];
   const columns: ui.DataColumn<(typeof topics)[number]>[] = [
@@ -56,7 +55,7 @@ export function V2TopicsPage({ locale, environment, onNavigate }: { locale: AppS
     </ui.ControlGroup>} />
     {error && <ui.ErrorFrame message={error} />}
     <ui.Panel title={copy.topics} description={copy.accessDescription}>
-      <ui.DataTable embedded emptyScope="page" rows={topics} columns={columns} rowKey={topic => topic.id} ariaLabel={copy.topics} emptyText={locale === "vi" ? "Chưa có chủ đề" : "No topics yet"} />
+      <ui.DataTable embedded emptyScope="page" loading={!data && !error} loadingLabel={locale === "vi" ? "Đang tải chủ đề" : "Loading topics"} rows={topics} columns={columns} rowKey={topic => topic.id} ariaLabel={copy.topics} emptyText={locale === "vi" ? "Chưa có chủ đề" : "No topics yet"} />
     </ui.Panel>
     {accessOpen && <MarketplaceAccessManager topics={topics} quizzes={quizzes} locale={locale} busy={accessBusy} error={error} onClose={() => setAccessOpen(false)} onApply={applyAccess} />}
   </section>;

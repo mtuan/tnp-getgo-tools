@@ -2,6 +2,7 @@ import { memo, useMemo, useState, type DragEvent, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { readPreference, writePreference } from "./preferences";
 import { EmptyState } from "./EmptyState";
+import { Skeleton } from "./Skeleton";
 
 export interface DataColumn<T> {
   key: string;
@@ -34,6 +35,12 @@ export interface DataTableProps<T> {
   /** The owning panel provides the outer border, radius, and clipping. */
   embedded?: boolean;
   preferenceKey?: string;
+  /**
+   * While the rows load, the table keeps its columns and shows this many skeleton rows (`true`: 6), so nothing
+   * shifts when the rows arrive. Give `loadingLabel` to announce what is loading.
+   */
+  loading?: boolean | number;
+  loadingLabel?: string;
 }
 
 function columnClassName<T>(column: DataColumn<T>): string | undefined {
@@ -86,6 +93,8 @@ export function DataTable<T>({
   stickyActions = true,
   embedded = false,
   preferenceKey,
+  loading = false,
+  loadingLabel,
 }: DataTableProps<T>) {
   const [dragging, setDragging] = useState<number | null>(null);
   const [dragOver, setDragOver] = useState<number | null>(null);
@@ -116,6 +125,24 @@ export function DataTable<T>({
       })
       .map((item) => item.row);
   }, [columns, onRowMove, rows, sort, sortLocale]);
+  if (loading) return (
+    <div className={`ui-data-table ui-data-table-loading ${embedded ? "ui-data-table-embedded" : ""}`.trim()} aria-busy="true">
+      <div className="ui-data-table-scroll">
+        <table aria-label={ariaLabel}>
+          <thead><DataTableHeader columns={columns} /></thead>
+          <tbody>
+            {Array.from({ length: loading === true ? 6 : loading }, (_, index) => <tr key={index}>
+              {columns.map((column, columnIndex) => <td className={columnClassName(column)} style={{ textAlign: column.align }} key={column.key}>
+                {column.role === "actions" ? <Skeleton shape="icon" />
+                  : <Skeleton width={columnIndex === 0 ? "min(16em, 80%)" : "min(5em, 80%)"} label={index === 0 && columnIndex === 0 ? loadingLabel : undefined} />}
+              </td>)}
+            </tr>)}
+          </tbody>
+        </table>
+      </div>
+      {footer}
+    </div>
+  );
   if (!rows.length) return (
     <div className={`ui-data-table ${embedded ? "ui-data-table-embedded" : ""}`.trim()}>
       <EmptyState scope={emptyScope} title={emptyText} description={emptyDescription} />

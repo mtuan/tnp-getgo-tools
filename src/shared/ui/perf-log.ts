@@ -81,3 +81,30 @@ if (enabled && typeof window !== "undefined") {
     processing: Math.round((entry as PerformanceEventTiming).processingEnd - (entry as PerformanceEventTiming).processingStart) }),
   { durationThreshold: 50 });
 }
+
+/**
+ * Dev-only page load timing. Logs `route-load` with the time from a route change until the page shows no
+ * `ui.Skeleton` and no `ui.PageLoading` for two frames in a row (`readyMs`), and until the first frame with no
+ * `ui.PageLoading` (`layoutMs`: the page's layout is showing), so page loads can be compared
+ * before and after a change. Gives up after 20 s (`timedOut`).
+ */
+let routeLoadToken = 0;
+export function perfRouteLoad(route: string) {
+  if (!enabled) return;
+  const token = ++routeLoadToken;
+  const start = performance.now();
+  let quietFrames = 0;
+  let layoutMs: number | null = null;
+  const step = () => {
+    if (token !== routeLoadToken) return;
+    const elapsed = performance.now() - start;
+    const busy = document.querySelector(".ui-skeleton, .ui-page-loading");
+    if (layoutMs === null && !document.querySelector(".ui-page-loading")) layoutMs = Math.round(elapsed);
+    quietFrames = busy ? 0 : quietFrames + 1;
+    if (quietFrames >= 2 && elapsed > 50) return perfLog("route-load", { route, layoutMs, readyMs: Math.round(elapsed) });
+    if (elapsed > 20_000) return perfLog("route-load", { route, layoutMs, readyMs: Math.round(elapsed), timedOut: true,
+      waitingOn: busy ? describe(busy.closest("[class]") ?? busy) : null });
+    window.requestAnimationFrame(step);
+  };
+  window.requestAnimationFrame(step);
+}

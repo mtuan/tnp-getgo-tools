@@ -26,11 +26,23 @@ Read these instructions when changing pages, components, layouts, styling, respo
 - Catch failures where the UI can show localized, actionable feedback.
 - Gate every authenticated action with the shared `useAuth().requireAuth(action)` flow. A signed-out action must open the standard sign-in dialog and automatically continue after successful sign-in; a raw backend authentication error is not an acceptable sign-in experience. Do not duplicate authentication checks or build feature-specific sign-in UI.
 - Keep layout stable while content loads or changes state.
+- Pages load fast: render the layout at once, read only the current level, keep slow checks (hashing, git, folder scans) off the first render and never poll them; loading states use `ui.Skeleton` in the ready layout, never a full-page spinner. Details in `loading-states.md`.
 - Respect `prefers-reduced-motion` and avoid transformed ancestors around fixed or portaled overlays.
 
 ## Buttons
 
 - A button that is loading or processing is always disabled: it cannot be clicked again and it looks disabled (dimmed), with the spinner in place of its icon. The shared `ui.Button` does this for any `loading` button, so pages only pass `loading`; never style a busy button as active.
+
+## Long operations run as jobs
+
+- Anything that can take more than a moment (git pull/push/fetch/switch, AI calls, builds, deploys, imports) runs as a background job on the Jobs page (see `.agents/jobs/AGENTS.md`), with one task per step. The page starts the job, shows a job toast, and then only reports the job's status (progress in the row, the last failure inline). Never await a long operation inside a dialog or button handler.
+- A background check the page starts on its own (for example checking origin on open, or a refresh) is quiet: keep the current values in place, show no progress bar or skeleton, and show only a small spinner (`mini-spinner v2-title-spinner`) right after the row's title. Progress bars are for steps the person starts.
+- A page may still read fast local state directly (for example `git status`), and show saved results (for example a saved AI summary) without a job.
+
+## Status colors and confirmations
+
+- Every status that needs attention (changes not deployed, build needed, behind origin, newer branch, not deployed) uses the warning color (`v2-inline-warning` in V2 rows); errors use the danger color; a good state may use success. Never show a warning state in plain text.
+- Every deploy asks first through `ui.ConfirmPopover`. A Dev deploy uses the primary color; a Production deploy uses the danger color and says it changes the live environment.
 
 ## Page headers and breadcrumbs
 

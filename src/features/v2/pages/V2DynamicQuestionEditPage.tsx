@@ -224,7 +224,14 @@ export function V2DynamicQuestionEditPage({
 
   if (!routeInfo || error && (!loaded || !embedded && switchingQuestion))
     return <ui.ErrorFrame message={error ?? copy.dynamicPageLoadFailed} />;
-  if (!loaded || !draft || !embedded && switchingQuestion)
+  // While the question loads, a full page keeps its header layout with skeletons for the actions and question list.
+  if ((!loaded || !draft || switchingQuestion) && !embedded)
+    return <section className="question-detail-page v2-dynamic-question-edit-page" aria-busy="true">
+      <ui.PageHeader className="quiz-compare-page-header" eyebrow={contentCopy.questionDetail} title={copy.dynamicEditPageTitle}
+        actions={<ui.Skeleton shape="control" width="7em" label={copy.dynamicPageLoading} />}
+        navigation={<ui.Skeleton shape="control" width="min(32em, 100%)" />} />
+    </section>;
+  if (!loaded || !draft)
     return <ui.PageLoading label={copy.dynamicPageLoading} />;
 
   const discard = async () => {
