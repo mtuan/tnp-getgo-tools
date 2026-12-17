@@ -6,7 +6,7 @@ import { paymentEventsSchema, publishablePaymentEventsSchema } from "../domain/p
 import { FirestorePublishingService } from "../../topics/main/firestore-publishing.js";
 import { parseEnvironmentTarget } from "../../../shared/domain/environments.js";
 import { assertRepositoryContentSafe, warnForRepositoryContent } from "../../content-safety/repository/content-safety-repository.js";
-import type { GetGoAccessPolicyService } from "./access-policy-service.js";
+import { GetGoAccessPolicyService } from "./access-policy-service.js";
 import type { AppSettings, PaymentEvent, PaymentPackage } from "../../../shared/domain/models.js";
 import type { VietQrConfigurationInput, VietQrRuntimeStatus } from "../../../shared/domain/models.js";
 import type { FirebaseAuthService } from "../../authentication/main/firebase-auth.js";
@@ -80,8 +80,9 @@ export function registerPaymentPackagesIpc(ipcMain: IpcMain, dependencies: { rep
       ],
     };
   });
-  const runtimeStatus = async (): Promise<VietQrRuntimeStatus> => {
-    const { response } = await dependencies.firebaseAuth.firestoreRequest("/getgo-config/payment-runtime");
+  const authFor = (target: unknown) => target == null ? dependencies.firebaseAuth : dependencies.firebaseAuth.forEnvironment(parseEnvironmentTarget(target));
+  const runtimeStatus = async (target?: unknown): Promise<VietQrRuntimeStatus> => {
+    const { response } = await authFor(target).firestoreRequest("/getgo-config/payment-runtime");
     if (response.status === 404) return { enabled: false, configuredAt: null, configuredBy: null, environment: null, bankAccountLast4: null };
     const payload = await response.json().catch(() => ({})) as { fields?: Record<string, { mapValue?: { fields?: Record<string, { booleanValue?: boolean; stringValue?: string }> } }> };
     if (!response.ok) throw new Error(`Could not load VietQR runtime status (HTTP ${response.status}).`);
@@ -94,8 +95,8 @@ export function registerPaymentPackagesIpc(ipcMain: IpcMain, dependencies: { rep
       bankAccountLast4: fields.bankAccountLast4?.stringValue ?? null,
     };
   };
-  const writeRuntimeStatus = async (status: VietQrRuntimeStatus) => {
-    const { response } = await dependencies.firebaseAuth.firestoreRequest("/getgo-config/payment-runtime?updateMask.fieldPaths=vietqr", {
+  const writeRuntimeStatus = async (status: VietQrRuntimeStatus, target?: unknown) => {
+    const { response } = await authFor(target).firestoreRequest("/getgo-config/payment-runtime?updateMask.fieldPaths=vietqr", {
       method: "PATCH",
       body: JSON.stringify({ fields: { vietqr: { mapValue: { fields: {
         enabled: { booleanValue: status.enabled },
@@ -108,21 +109,22 @@ export function registerPaymentPackagesIpc(ipcMain: IpcMain, dependencies: { rep
     if (!response.ok) throw new Error(`Could not update VietQR runtime status (HTTP ${response.status}).`);
     return status;
   };
-  ipcMain.handle("vietqr-runtime:status", runtimeStatus);
-  ipcMain.handle("vietqr-runtime:configure", async (_event, value: unknown) => {
+  ipcMain.handle("vietqr-runtime:status", (_event, target: unknown) => runtimeStatus(target));
+  ipcMain.handle("vietqr-runtime:configure", async (_event, value: unknown, target: unknown) => {
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid VietQR configuration.");
     const input = value as VietQrConfigurationInput;
-    const environment = await dependencies.targetEnvironment();
+    const environment = await environmentOf(target);
     const result = await dependencies.releases.configureVietQr(environment, input);
-    const auth = await dependencies.firebaseAuth.authorizationContext();
-    return writeRuntimeStatus({ enabled: true, configuredAt: new Date().toISOString(), configuredBy: auth.email, environment: result.environment, bankAccountLast4: result.bankAccountLast4 });
+    const auth = await authFor(target).authorizationContext();
+    return writeRuntimeStatus({ enabled: true, configuredAt: new Date().toISOString(), configuredBy: auth.email, environment: result.environment, bankAccountLast4: result.bankAccountLast4 }, target);
   });
-  ipcMain.handle("vietqr-runtime:disable", async () => {
-    const current = await runtimeStatus();
-    return writeRuntimeStatus({ ...current, enabled: false });
+  ipcMain.handle("vietqr-runtime:disable", async (_event, target: unknown) => {
+    const current = await runtimeStatus(target);
+    return writeRuntimeStatus({ ...current, enabled: false }, target);
   });
-  ipcMain.handle("getgo-access-policy:load", () => dependencies.accessPolicy.load());
-  ipcMain.handle("getgo-access-policy:save", (_event, value: unknown) => dependencies.accessPolicy.save(value));
+  const accessPolicyFor = (target: unknown) => target == null ? dependencies.accessPolicy : new GetGoAccessPolicyService(authFor(target));
+  ipcMain.handle("getgo-access-policy:load", (_event, target: unknown) => accessPolicyFor(target).load());
+  ipcMain.handle("getgo-access-policy:save", (_event, value: unknown, target: unknown) => accessPolicyFor(target).save(value));
   const loadEvents = async (root: string) => {
     try { return paymentEventsSchema.parse(JSON.parse(await fs.readFile(eventsFilePath(root), "utf8"))); }
     catch (error) {

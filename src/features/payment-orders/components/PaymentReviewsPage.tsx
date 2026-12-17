@@ -2,7 +2,7 @@ import { CheckCircle2, Eye, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import type { AppSettings, PaymentReviewItem } from "../../../shared/domain/models";
 import * as ui from "../../../shared/ui";
-import { useAuth } from "../../authentication/components/AuthContext";
+import { useScopedAuth } from "../../authentication/components/AuthContext";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
 
@@ -10,17 +10,17 @@ const reviewTone = (status: PaymentReviewItem["status"]): ui.StatusBadgeTone => 
 
 export function PaymentReviewsPage({ locale }: { locale: AppSettings["locale"] }) {
   const copy = (locale === "vi" ? vi : en).paymentReviews;
-  const auth = useAuth(); const toast = ui.useToast();
+  const auth = useScopedAuth(); const toast = ui.useToast();
   const [items, setItems] = useState<PaymentReviewItem[] | null>(null);
   const [status, setStatus] = useState<"all" | PaymentReviewItem["status"]>("pending");
   const [search, setSearch] = useState(""); const [selected, setSelected] = useState<PaymentReviewItem | null>(null);
   const [values, setValues] = useState<ui.FormValues>({ feedback: "" }); const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null);
   const fields = useMemo<ui.FormSchema[]>(() => [{ name: "feedback", type: "textarea", label: copy.feedback, helper: copy.feedbackHelper, rows: 5, required: true, rules: { maxLength: { value: 2000, message: copy.feedbackTooLong } } }], [copy]);
-  const load = useCallback(() => auth.requireAuth(async () => { setBusy(true); setError(null); try { const all: PaymentReviewItem[] = []; let cursor: string | undefined; do { const page = await window.getgo.listPaymentReviews(cursor, 100); all.push(...page.items); cursor = page.nextCursor ?? undefined; } while (cursor); setItems(all); } catch (cause) { setItems([]); setError(cause instanceof Error ? cause.message : String(cause)); } finally { setBusy(false); } }), [auth]);
+  const load = useCallback(() => auth.requireAuth(async () => { setBusy(true); setError(null); try { const all: PaymentReviewItem[] = []; let cursor: string | undefined; do { const page = await window.getgo.listPaymentReviews(cursor, 100, auth.target); all.push(...page.items); cursor = page.nextCursor ?? undefined; } while (cursor); setItems(all); } catch (cause) { setItems([]); setError(cause instanceof Error ? cause.message : String(cause)); } finally { setBusy(false); } }), [auth]);
   useEffect(() => { void load(); }, [load]);
   const filtered = useMemo(() => { const term = search.trim().toLocaleLowerCase(); return (items ?? []).filter(item => (status === "all" || item.status === status) && (!term || [item.parentName, item.parentEmail, item.orderId, item.providerTransactionId, item.productId].some(value => value.toLocaleLowerCase().includes(term)))); }, [items, search, status]);
   const open = (item: PaymentReviewItem) => { setSelected(item); setValues({ feedback: item.feedback }); setError(null); };
-  const resolve = async (event: FormEvent) => { event.preventDefault(); if (!selected || selected.status === "resolved") return; const feedback = String(values.feedback ?? "").trim(); if (!feedback) { setError(copy.feedbackRequired); return; } setBusy(true); setError(null); try { const updated = await window.getgo.resolvePaymentReview(selected.id, feedback); setItems(current => current?.map(item => item.id === updated.id ? updated : item) ?? [updated]); setSelected(null); toast.show({ title: copy.resolvedSuccess, variant: "success" }); } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); } finally { setBusy(false); } };
+  const resolve = async (event: FormEvent) => { event.preventDefault(); if (!selected || selected.status === "resolved") return; const feedback = String(values.feedback ?? "").trim(); if (!feedback) { setError(copy.feedbackRequired); return; } setBusy(true); setError(null); try { const updated = await window.getgo.resolvePaymentReview(selected.id, feedback, auth.target); setItems(current => current?.map(item => item.id === updated.id ? updated : item) ?? [updated]); setSelected(null); toast.show({ title: copy.resolvedSuccess, variant: "success" }); } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); } finally { setBusy(false); } };
   const columns = useMemo<ui.DataColumn<PaymentReviewItem>[]>(() => [
     { key: "customer", title: copy.customer, render: item => <div><strong>{item.parentName || copy.unknownCustomer}</strong><small>{item.parentEmail || item.parentUid}</small></div> },
     { key: "payment", title: copy.payment, render: item => <div><strong>{item.productName?.[locale] || item.productName?.en || item.productId}</strong><small>{item.orderId} · {item.providerTransactionId}</small></div> },

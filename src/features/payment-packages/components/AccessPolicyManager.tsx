@@ -4,7 +4,7 @@ import type { AppSettings } from "../../../shared/domain/models";
 import * as ui from "../../../shared/ui";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
-import { useAuth } from "../../authentication/components/AuthContext";
+import { useScopedAuth } from "../../authentication/components/AuthContext";
 import {
   getGoConfigurableFeatures,
   getGoConfigurableExperimentalFeatures,
@@ -42,7 +42,7 @@ function policyFromValues(policy: GetGoAccessPolicy, tier: GetGoConfigurablePack
 
 export function AccessPolicyManager({ locale }: { locale: AppSettings["locale"] }) {
   const copy = (locale === "vi" ? vi : en).accessPolicy;
-  const auth = useAuth();
+  const auth = useScopedAuth();
   const toast = ui.useToast();
   const [tier, setTier] = useState<GetGoConfigurablePackage>("free");
   const [policy, setPolicy] = useState<GetGoAccessPolicy | null>(null);
@@ -53,7 +53,7 @@ export function AccessPolicyManager({ locale }: { locale: AppSettings["locale"] 
   const load = useCallback(async () => {
     setBusy(true);
     try {
-      const loaded = await window.getgo.loadGetGoAccessPolicy();
+      const loaded = await window.getgo.loadGetGoAccessPolicy(auth.target);
       setPolicy(loaded);
       setPersisted(structuredClone(loaded));
     } catch (error) {
@@ -110,7 +110,7 @@ export function AccessPolicyManager({ locale }: { locale: AppSettings["locale"] 
     if (!policy || !dirty || !valid) return;
     setBusy(true);
     try {
-      const saved = await window.getgo.saveGetGoAccessPolicy(policy);
+      const saved = await window.getgo.saveGetGoAccessPolicy(policy, auth.target);
       setPolicy(saved);
       setPersisted(structuredClone(saved));
       toast.show({ title: copy.saved, variant: "success" });

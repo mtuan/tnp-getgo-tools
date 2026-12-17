@@ -1126,21 +1126,21 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   savePaymentPackages(items: PaymentPackage[]): Promise<PaymentPackage[]>;
   /** To `target` (an environment page), else the environment Tools is set to. */
   syncPaymentPackages(target?: AppSettings["environment"]): Promise<{ count: number; syncedAt: string; stateNote?: string }>;
-  getVietQrRuntimeStatus(): Promise<VietQrRuntimeStatus>;
-  configureVietQrRuntime(input: VietQrConfigurationInput): Promise<VietQrRuntimeStatus>;
-  disableVietQrRuntime(): Promise<VietQrRuntimeStatus>;
-  loadGetGoAccessPolicy(): Promise<GetGoAccessPolicy>;
-  saveGetGoAccessPolicy(policy: GetGoAccessPolicy): Promise<GetGoAccessPolicy>;
+  getVietQrRuntimeStatus(target?: AppSettings["environment"]): Promise<VietQrRuntimeStatus>;
+  configureVietQrRuntime(input: VietQrConfigurationInput, target?: AppSettings["environment"]): Promise<VietQrRuntimeStatus>;
+  disableVietQrRuntime(target?: AppSettings["environment"]): Promise<VietQrRuntimeStatus>;
+  loadGetGoAccessPolicy(target?: AppSettings["environment"]): Promise<GetGoAccessPolicy>;
+  saveGetGoAccessPolicy(policy: GetGoAccessPolicy, target?: AppSettings["environment"]): Promise<GetGoAccessPolicy>;
   listPaymentEvents(): Promise<PaymentEvent[]>;
   savePaymentEvents(items: PaymentEvent[]): Promise<PaymentEvent[]>;
   /** To `target` (an environment page), else the environment Tools is set to. */
   syncPaymentEvents(target?: AppSettings["environment"]): Promise<{ count: number; syncedAt: string; nativeOffers: { apple: number; google: number; skipped: string[] }; stateNote?: string }>;
   /** Payment packages and sale events for the signed-in environment against what it last received (deploy state in git). */
   getConfigDeployState(target?: AppSettings["environment"]): Promise<ConfigDeployStateSnapshot>;
-  listBillingOrders(query: BillingOrderQuery): Promise<BillingOrderPage>;
-  loadBillingOrderDetail(orderId: string): Promise<BillingOrderDetail>;
-  listPaymentReviews(cursor?: string, limit?: number): Promise<PaymentReviewPage>;
-  resolvePaymentReview(reviewId: string, feedback: string): Promise<PaymentReviewItem>;
+  listBillingOrders(query: BillingOrderQuery, target?: AppSettings["environment"]): Promise<BillingOrderPage>;
+  loadBillingOrderDetail(orderId: string, target?: AppSettings["environment"]): Promise<BillingOrderDetail>;
+  listPaymentReviews(cursor?: string, limit?: number, target?: AppSettings["environment"]): Promise<PaymentReviewPage>;
+  resolvePaymentReview(reviewId: string, feedback: string, target?: AppSettings["environment"]): Promise<PaymentReviewItem>;
   listGetGoMembers(query: GetGoMemberQuery): Promise<GetGoMemberPage>;
   setGetGoMembership(memberId: string, membership: GetGoMembershipTier, startsAt?: string | null, expiresAt?: string | null): Promise<void>;
   deleteGetGoMember(memberId: string): Promise<{ deleted: true; authenticationDeleted: boolean }>;

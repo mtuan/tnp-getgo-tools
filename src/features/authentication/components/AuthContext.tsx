@@ -83,3 +83,38 @@ export function useAuth(): AuthApi {
   if (!value) throw new Error("useAuth must be used inside AuthProvider")
   return value
 }
+
+/**
+ * The environment a page works on (an environment page: Dev, Staging, Prod), or undefined for pages that work on the
+ * environment Tools is set to. Components shared by both read it through useScopedAuth.
+ */
+export const EnvironmentTargetContext = createContext<"development" | "staging" | "production" | undefined>(undefined)
+
+/**
+ * useAuth for the page's environment: inside an environment page, the sign-in state, requireAuth and requestLogin
+ * are that environment's, and `target` is passed to the calls so they read and write it. Elsewhere it is useAuth.
+ */
+export function useScopedAuth(): AuthApi & { target: "development" | "staging" | "production" | undefined } {
+  const auth = useAuth()
+  const target = useContext(EnvironmentTargetContext)
+  const [state, setState] = useState<AuthState>({ user: null })
+  const [loading, setLoading] = useState(Boolean(target))
+  const refreshTarget = useCallback(async () => {
+    if (!target) return
+    setLoading(true)
+    try { setState(await window.getgo.getAuthState(target)) }
+    catch { setState({ user: null }) }
+    finally { setLoading(false) }
+  }, [target])
+  useEffect(() => { void refreshTarget() }, [refreshTarget])
+  return useMemo(() => {
+    if (!target) return { ...auth, target }
+    // Signed in: act at once. Otherwise the environment's sign-in (it acts straight away when already signed in),
+    // then this page's state is read again.
+    const requireAuth = (action: () => void | Promise<void>) => {
+      if (state.user) { void action(); return }
+      auth.requireEnvironmentAuth({ environment: target, projectId: null }, async () => { await refreshTarget(); await action() })
+    }
+    return { ...auth, target, state, loading, refresh: refreshTarget, requireAuth, requestLogin: () => requireAuth(() => undefined) }
+  }, [auth, target, state, loading, refreshTarget])
+}

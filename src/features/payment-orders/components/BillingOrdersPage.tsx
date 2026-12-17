@@ -2,7 +2,7 @@ import { RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { AppSettings, BillingOrderDetail, BillingOrderListItem, BillingOrderQuery } from "../../../shared/domain/models";
 import * as ui from "../../../shared/ui";
-import { useAuth } from "../../authentication/components/AuthContext";
+import { useScopedAuth } from "../../authentication/components/AuthContext";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
 import { BillingOrderDetailPanel } from "./BillingOrderDetailPanel";
@@ -24,7 +24,7 @@ export function BillingOrdersPage({ locale, selectedOrderId, onSelectedOrderChan
   onSelectedOrderChange(orderId: string | null): void;
 }) {
   const copy = (locale === "vi" ? vi : en).billingOrders;
-  const auth = useAuth();
+  const auth = useScopedAuth();
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [status, setStatus] = useState("");
@@ -47,7 +47,7 @@ export function BillingOrdersPage({ locale, selectedOrderId, onSelectedOrderChan
   const loadPage = useCallback((targetPage: number, cursor: string | null) => auth.requireAuth(async () => {
     setLoading(true); setListError(null);
     try {
-      const result = await window.getgo.listBillingOrders({ ...query, cursor: cursor ?? undefined });
+      const result = await window.getgo.listBillingOrders({ ...query, cursor: cursor ?? undefined }, auth.target);
       setItems(result.items); setNextCursor(result.nextCursor); setPage(targetPage);
       setPageCursors((current) => { const next = current.slice(0, targetPage); next[targetPage - 1] = cursor; if (result.nextCursor) next[targetPage] = result.nextCursor; return next; });
     } catch (cause) { setListError(cause instanceof Error ? cause.message : String(cause)); setItems([]); }
@@ -58,7 +58,7 @@ export function BillingOrdersPage({ locale, selectedOrderId, onSelectedOrderChan
     if (!activeOrderId) { setDetail(null); setDetailError(null); return; }
     auth.requireAuth(async () => {
       setDetailLoading(true); setDetailError(null);
-      try { setDetail(await window.getgo.loadBillingOrderDetail(activeOrderId)); }
+      try { setDetail(await window.getgo.loadBillingOrderDetail(activeOrderId, auth.target)); }
       catch (cause) { setDetail(null); setDetailError(cause instanceof Error ? cause.message : String(cause)); }
       finally { setDetailLoading(false); }
     });

@@ -10,6 +10,7 @@ import { AccessPolicyManager } from "../../payment-packages/components/AccessPol
 import { VietQrConfigurationPanel } from "../../payment-packages/components/VietQrConfigurationPanel";
 import { BillingOrdersPage } from "../../payment-orders/components/BillingOrdersPage";
 import { PaymentReviewsPage } from "../../payment-orders/components/PaymentReviewsPage";
+import { EnvironmentTargetContext } from "../../authentication/components/AuthContext";
 import { EnvironmentSignInBanner, NotSignedInStatus, useEnvironmentSignIn } from "./EnvironmentSignIn";
 import { confirmDeploy, deployButtonColor } from "../domain/deploy-confirm";
 
@@ -73,6 +74,8 @@ export function EnvironmentConfigurationPage({ locale, target, configId, route, 
     {configId !== "vietqr" && <ui.PageHeader title={title} actions={actions} />}
     <EnvironmentSignInBanner locale={locale} target={target} signIn={signIn} projectId={null} />
     {error && <ui.ErrorFrame message={error} />}
+    {/* Shared pages read and write this page's environment, whatever Tools is set to. */}
+    <EnvironmentTargetContext.Provider value={target}>
     {configId === "access-policy" ? <AccessPolicyManager locale={locale} />
       : configId === "orders" ? <BillingOrdersPage locale={locale} selectedOrderId={url.searchParams.get("order")} onSelectedOrderChange={selectOrder} />
       : configId === "payment-reviews" ? <PaymentReviewsPage locale={locale} />
@@ -81,5 +84,6 @@ export function EnvironmentConfigurationPage({ locale, target, configId, route, 
       : configId === "payment-packages"
         ? <PaymentPackagesManager locale={locale} items={packages} onItemsChange={setPackages} createRequest={createRequest} onCreateRequestHandled={handled} />
         : <PaymentEventsManager locale={locale} packages={packages} createRequest={createRequest} onCreateRequestHandled={handled} />}
+    </EnvironmentTargetContext.Provider>
   </section>;
 }

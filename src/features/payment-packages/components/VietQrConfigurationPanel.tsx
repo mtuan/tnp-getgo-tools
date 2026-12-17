@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Power, Settings2, ShieldCheck } from "lucide-react";
 import type { AppSettings, VietQrConfigurationInput, VietQrRuntimeStatus } from "../../../shared/domain/models";
-import { useAuth } from "../../authentication/components/AuthContext";
+import { useScopedAuth } from "../../authentication/components/AuthContext";
 import * as ui from "../../../shared/ui";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
@@ -25,12 +25,12 @@ const emptyConfiguration = (): VietQrConfigurationInput => ({
 export function VietQrConfigurationPanel({ locale, environment, title }: { locale: AppSettings["locale"]; environment: AppSettings["environment"]; title?: string }) {
   const copy = (locale === "vi" ? vi : en).payments.vietqr;
   const environmentLabel = (locale === "vi" ? vi : en).payments.environments[environment];
-  const auth = useAuth();
+  const auth = useScopedAuth();
   const toast = ui.useToast();
   const [status, setStatus] = useState<VietQrRuntimeStatus | null>(null);
   const [draft, setDraft] = useState<VietQrConfigurationInput | null>(null);
   const [busy, setBusy] = useState(false);
-  const load = () => window.getgo.getVietQrRuntimeStatus().then(setStatus).catch(error => toast.show({ title: copy.loadFailed, description: String(error), variant: "error" }));
+  const load = () => window.getgo.getVietQrRuntimeStatus(auth.target).then(setStatus).catch(error => toast.show({ title: copy.loadFailed, description: String(error), variant: "error" }));
   useEffect(() => { void load(); }, [environment]);
   const fields = useMemo<ui.FormSchema[]>(() => [
     { type: "url", name: "apiBaseUrl", label: copy.apiBaseUrl, required: true, placeholder: "https://..." },
@@ -46,7 +46,7 @@ export function VietQrConfigurationPanel({ locale, environment, title }: { local
     auth.requireAuth(async () => {
       setBusy(true);
       try {
-        const next = await window.getgo.configureVietQrRuntime(draft);
+        const next = await window.getgo.configureVietQrRuntime(draft, auth.target);
         setStatus(next); setDraft(null);
         toast.show({ title: copy.activated, variant: "success" });
       } catch (error) { toast.show({ title: copy.setupFailed, description: String(error), variant: "error" }); }
@@ -56,7 +56,7 @@ export function VietQrConfigurationPanel({ locale, environment, title }: { local
   const disable = () => auth.requireAuth(async () => {
     if (!window.confirm(copy.disableConfirm)) return;
     setBusy(true);
-    try { setStatus(await window.getgo.disableVietQrRuntime()); toast.show({ title: copy.disabled, variant: "success" }); }
+    try { setStatus(await window.getgo.disableVietQrRuntime(auth.target)); toast.show({ title: copy.disabled, variant: "success" }); }
     catch (error) { toast.show({ title: copy.disableFailed, description: String(error), variant: "error" }); }
     finally { setBusy(false); }
   });
