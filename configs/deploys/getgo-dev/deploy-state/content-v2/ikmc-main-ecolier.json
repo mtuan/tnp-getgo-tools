@@ -1,9 +1,28 @@
 {
   "topicId": "ikmc-main-ecolier",
-  "deployedAt": "2026-12-17T03:51:19.960Z",
+  "deployedAt": "2026-12-17T03:56:27.466Z",
   "deployedFrom": "Tuans-MacBook-Pro-2",
-  "sourceHash": "",
-  "topic": null,
+  "sourceHash": "8d7cd0b785a7d9af0dd1a333",
+  "topic": {
+    "publishContractVersion": 3,
+    "environment": "development",
+    "projectId": "tnp-getgo-dev",
+    "contentHash": "9b5e1d200433a959de06f28abb8270525cb23d3d5ee8b03d373d2eabf1a29795",
+    "marketplaceContentHash": "c894cb3526cacb2fb6ce293f2d5c2becff4281afb5d3f131d96cf2fcaf28dd23",
+    "publishedAt": "2026-12-17T03:56:26.340Z",
+    "items": {
+      "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier": {
+        "kind": "firestore-document",
+        "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier",
+        "hash": "9b5e1d200433a959de06f28abb8270525cb23d3d5ee8b03d373d2eabf1a29795"
+      },
+      "firestore-document:/getgo-marketplace-topics/ikmc-main-ecolier": {
+        "kind": "firestore-document",
+        "path": "/getgo-marketplace-topics/ikmc-main-ecolier",
+        "hash": "c894cb3526cacb2fb6ce293f2d5c2becff4281afb5d3f131d96cf2fcaf28dd23"
+      }
+    }
+  },
   "quizzes": {
     "ikmc-ecolier-2005-1763438199322": {
       "sourceHash": "cff636c791856a51ca3fb971",
@@ -14064,6 +14083,2184 @@
             "kind": "storage-object",
             "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2020-euro/assets/page-006-image-002.jpeg",
             "hash": "39fc516df98d2e16c1480c674da91b74419b2666f5022e4764ac3861264f6e7b"
+          }
+        }
+      }
+    },
+    "ikmc-ecolier-2022-euro": {
+      "sourceHash": "4b103519a0a7ad51c06dbd19",
+      "state": {
+        "publishContractVersion": 17,
+        "environment": "development",
+        "projectId": "tnp-getgo-dev",
+        "contentHash": "ae594e0280d2ee6a2dd3ca95f58ae11617c3a6d4a46ec654782fedc4f75237d6",
+        "publishedAt": "2026-12-17T03:55:37.428Z",
+        "items": {
+          "firestore-document:/getgo-marketplace-topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro": {
+            "kind": "firestore-document",
+            "path": "/getgo-marketplace-topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro",
+            "hash": "a715a61905461a1292e1db3cc78b0b96e52f190f7a8e2bdfba832924c0810790"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro",
+            "hash": "3fc4660c48a30428e5d33e52c4a4cad2250ca7872bdae36149d863ddd8fbc5d6"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q1": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q1",
+            "hash": "9368e877283712661d35bdb238c69cbef4997ddc190e46310397c7f8e134a5e2"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q2": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q2",
+            "hash": "ec0186c05b7c1415b376c8961b4fc49db57562bc67243d0b29e51be96672e228"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q3": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q3",
+            "hash": "4a2df6561c9bfc2b21b07337dee6b28ee024fb97b6b00d26550a0eaaa1fe9498"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q4": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q4",
+            "hash": "5268085bb531c22faf6e3e3aa18c8a71e938741dc7b7b9bd229ad3a5755471d7"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q5": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q5",
+            "hash": "dd2d3a1b16e5adf53029924cb932cafd236c25bb1121a1b59191b583eea118b1"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q6": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q6",
+            "hash": "8efc2edd087f89311ad6aaa23473878ca1c7a3d25113b8c3e41825c8861cc848"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q7": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q7",
+            "hash": "f4484ba1cd336c7995e3a3271951e9c924dd36ed3ecf7360a29b167daf8f6cd6"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q8": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q8",
+            "hash": "2ca01a59dd34061259d64c588cd8b94acb5cc4b6eaa244251af0e6c12993204a"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q9": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q9",
+            "hash": "683cc18c34a418c548c69635f15e445f1f550c97a91f6ffbca9798519701e370"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q10": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q10",
+            "hash": "358d6a070d2361c1fcecaae4fee368e8e5227c1b45e5033f834d786427a48ee4"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q11": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q11",
+            "hash": "efd4c4babf05eb22f9904e660bf0eb042897c92b326ff70df90c915fb13b40eb"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q12": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q12",
+            "hash": "b529804ebfc8c0b30a2fff0e514a8a9799acadba1d014af927e7444bb21d47fc"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q13": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q13",
+            "hash": "a91756f176123e64d85bf1e617982df5117c0faa10e23724bd3f3429354e0fbf"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q14": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q14",
+            "hash": "4ffb573e9df5179bf3f1a5d435b7e021880e34ed48711675995d460f176b3a13"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q15": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q15",
+            "hash": "0e791bdba464495f6d11863e8773638292122a1b0ae9c42388548e8b4c9ae3c5"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q16": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q16",
+            "hash": "044efc8ab2c26799c6a50007de0c46d5ce318adcce5c65e195815dbd889b5964"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q17": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q17",
+            "hash": "a8caed267386e390acbc8629a1216e00685685328cee96611f49b97f335f5c70"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q18": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q18",
+            "hash": "8cfcf81b59be05c11fdf55db1f541f884e93ae3d9cc5742974b7b60427eafdab"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q19": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q19",
+            "hash": "893175daa110f4755cdd83ff8e795b6f05b1e68c6c2a762d0ed4be159e61dd14"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q20": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q20",
+            "hash": "e73b4ed86fc66d0f9b5882c3082fe66774e7d95aeccfcf4bf899a9f3b1b6280a"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q21": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q21",
+            "hash": "cb7ff0169d55ecdd9c7c958e2ffd8af24028c82025ca7439b43dc5a860183c07"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q22": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q22",
+            "hash": "f30f42c6d93e7e7043267454c478e92a04e6dc38131105c6052bae2b3b28b80f"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q23": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q23",
+            "hash": "dadad38d559fa2ba453d8fc80979cc7e3e5d842b1857ec17213a569efd560b77"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q24": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/questions/q24",
+            "hash": "e5b81fe753ea58f8404a8083c19c053b636500415d81eefb059e1127aa960149"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-002-image-001.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-002-image-001.png",
+            "hash": "3802133b42218555e6d3a33c7eb2a915377716e770fa688e33a7229c787aaf14"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-002-image-002.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-002-image-002.png",
+            "hash": "92e025cad63a0510592dc58a87c6219cd6183b713670ee64b65591e79a2de52c"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-002-image-003.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-002-image-003.png",
+            "hash": "bc5415a115657a2ea401c619f40e75abb94173dd61ba1ef2a86df566571a9868"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-002-image-004.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-002-image-004.png",
+            "hash": "2344134a21acf3770e7a8457a5ca7d53d8d666eb9f062398fdd672b2100e2ebd"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-002-image-005.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-002-image-005.png",
+            "hash": "c0c15de3a931706b92fca9b35b44adea2c3877ccd162aab65082def8a792585e"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-002-image-006.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-002-image-006.png",
+            "hash": "e573945baa35e81a7bb047d76db6f47f0e8702cb65d61a745f0d58a76fce688a"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-002-image-007.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-002-image-007.png",
+            "hash": "bcf52a19718763ca9004f027452eb296055f338fc62bef8cc7b9d99e5d438446"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-002-image-008.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-002-image-008.png",
+            "hash": "3a7476cb7e441fb621b2f4fa110fb4dc0a50119cfbc233f707fe0f3dc3c0c9d7"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-002-image-009.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-002-image-009.png",
+            "hash": "cbfbe1aa97936e8e354806191823c78c1a2f055ead2631befca6122c53b41643"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-002-image-010.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-002-image-010.png",
+            "hash": "b2d261d7ec371fbf86dddf2574974ff196ca66588d1d3c7483b71af875f6f0da"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-002-image-011.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-002-image-011.png",
+            "hash": "ea08f522c457d5b7fe9b397b6b207c55519fc4da64462c46604f835f2cb2d82c"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-003-figure-ee9077133758bd8a.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-003-figure-ee9077133758bd8a.png",
+            "hash": "083c01a18671ae3a78d30663557f27e651f1f1773809d101f5d6c4c0b64a171c"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-003-image-001.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-003-image-001.png",
+            "hash": "b6e1b857d7b17278d3a4a8853640b5753bdf71cb3dfda0c9ac9d2aae3cdf558a"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-003-image-002.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-003-image-002.png",
+            "hash": "7af54b6b807e649cd560aec5d2b3a52d2ddcaf825c858431f27cf8e117588643"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-003-image-003.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-003-image-003.png",
+            "hash": "16db8ba916ede5c2fb661f3c614cdd33e591be5fba1263667d7940944cc8eac0"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-003-image-004.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-003-image-004.png",
+            "hash": "ca91d460e1d35d91bf583169975acfd54c005c751af3ecbef50c01e7990b8ae4"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-003-image-005.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-003-image-005.png",
+            "hash": "f9c74edca1a0f47f0497395c32cccb1e37ac5b3b2868ca48c180a49773e8bea5"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-003-image-061.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-003-image-061.png",
+            "hash": "400a9d6cb80a9791b53be56f9eac79a6ed130a4f257950184ef1619a369a4713"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-003-image-062.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-003-image-062.png",
+            "hash": "1c76a895f6fb8afcd48e62b3257b48d55893d4357c0acff674bb649cdc6a69a8"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-003-image-063.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-003-image-063.png",
+            "hash": "84bb9113382062c2c896311f6ede7fa488f81e00e84f468e8c107ede5057fbd9"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-003-image-064.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-003-image-064.png",
+            "hash": "9a6ab359ba470dcecc8fb167e32e4a8fa84a6a0bbc4f72e22f48e5b5f8a84278"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-003-image-065.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-003-image-065.png",
+            "hash": "c79fad8fe837745a4754b87b83ed5a00a619229413ecc8d6e54233e8a8f392df"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-004-figure-0b8d406d745ba880.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-004-figure-0b8d406d745ba880.png",
+            "hash": "61815bf23c290c4e6b12aa16a919491f3c220529837d7fcfa4cc11a878daf8a4"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-004-figure-187c13414656cfe5.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-004-figure-187c13414656cfe5.png",
+            "hash": "183314407c2de6da55bbfd0086e2984e69e634533b647452b83801fa608d912f"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-004-figure-37367e05b8f15860.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-004-figure-37367e05b8f15860.png",
+            "hash": "44a15477788a812d06fe2948f61596d3f8e61b0467efef3161cb4b4d6c77f063"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-004-figure-8b129a2e4a7aa823.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-004-figure-8b129a2e4a7aa823.png",
+            "hash": "ed34cb87473eba42d00001b07a8db521ef9c65b930e0815d8242013f77114282"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-004-figure-a16e554e5a7fa6fc.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-004-figure-a16e554e5a7fa6fc.png",
+            "hash": "03e8b09761ccc24f16d657f9b57fdc560911a22c74d1aa5a1fa02d8da9b8af6b"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-004-figure-b0b5f44c4e094e70.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-004-figure-b0b5f44c4e094e70.png",
+            "hash": "a5362965c0d1d008ca2d94a6bc20784fe561e6c0688f2b79b27b0e04dcd5c091"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-004-image-001.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-004-image-001.png",
+            "hash": "eab29dfd053b95e1c6e9a96547e286f7fe9c8f24c3ee90be6ca3394362a0aad4"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-004-image-002.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-004-image-002.png",
+            "hash": "61fb8a1625cfc019c71cf5ec394e4e97b67a3c3a010602acf525788b0d4fca47"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-004-image-003.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-004-image-003.png",
+            "hash": "d755db3b74d3eae34fa051b11d17934d715e37270153c2f4095c9bee2bf20948"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-004-image-004.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-004-image-004.png",
+            "hash": "ece6e786c740174f2ac74352910259f5be23a003b8cbaaedcd738481dde80ef0"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-004-image-005.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-004-image-005.png",
+            "hash": "87aabef90c3965aff6662ae90f053f512bdcdc110d0c27d34a6e2a6c3424a5d3"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-004-image-006.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-004-image-006.png",
+            "hash": "5e8fea44035b35bba5799c9e0c587499e2e60f291bcf0e2698d6ca7b92b16ee9"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-004-image-007.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-004-image-007.png",
+            "hash": "25aea31bd81eee15372d29d3bf495f601a59e6cebba5f86357f5470f8f1119dd"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-005-image-001.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-005-image-001.png",
+            "hash": "5fbe820b9799fcad2385b8bfe715ffb90ce8123ef20c7cd120a292bfe16c1472"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-005-image-002.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-005-image-002.png",
+            "hash": "ca49012955bf8177cfae123f65240151b17c892de1c6ad937eb15e08b600a469"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-005-image-003.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-005-image-003.png",
+            "hash": "8f99c2a1ac45ad91af94554eb8ba605f575b9164aadf56334940d82039164156"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-005-image-004.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-005-image-004.png",
+            "hash": "59018cb1cc421848f3de0928693595aeb7073bdf95776645fcc3ee049a79857d"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-005-image-005.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-005-image-005.png",
+            "hash": "ab9c7836543aaa5c8701d9728bfdba816466a056100a9aa87217f7eee2796c7a"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-005-q24-body-516585f3f681d0de.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2022-euro/assets/page-005-q24-body-516585f3f681d0de.png",
+            "hash": "516585f3f681d0de14494be1c6f1822b0f80fbcd3619386e6dc0f9d67fad190b"
+          }
+        }
+      }
+    },
+    "ikmc-ecolier-2023-euro": {
+      "sourceHash": "eb74522554a4774378244005",
+      "state": {
+        "publishContractVersion": 17,
+        "environment": "development",
+        "projectId": "tnp-getgo-dev",
+        "contentHash": "6e72bc39c680f8a3916b8c0b3872305274917fc05e8080bbacf27f6eeadddbbc",
+        "publishedAt": "2026-12-17T03:55:48.165Z",
+        "items": {
+          "firestore-document:/getgo-marketplace-topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro": {
+            "kind": "firestore-document",
+            "path": "/getgo-marketplace-topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro",
+            "hash": "c2946bc84d41fdcd87a789783226b4cd0b9b9366d1c5c92d814c3171cf3ab433"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro",
+            "hash": "2e33dfbab44de6f75a3159dd0cf5a6372242f0df564a50076250a97334527414"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q1": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q1",
+            "hash": "b9449e59edbf43987f4216a2ae5d3959b12342878f1e4385a2a82d35a2821ed1"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q2": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q2",
+            "hash": "3424e841f48ca0b1b5bded2923b986e44f8700b8dd87dddfa355a4e04190b72f"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q3": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q3",
+            "hash": "d398b679f619948b7539ebcfd96c3cb5129fb32cf4dd1ca56f840c75845ae21d"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q4": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q4",
+            "hash": "9c3fc13247bc4a212c78488f33eca184f17bfc242c3bc0495716f98df40c879f"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q5": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q5",
+            "hash": "a7f5bcfbc0c13b9f1f70d89f6058c5903197bac2c9a47c796fbeb5e5fe65bc48"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q6": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q6",
+            "hash": "3990947539609f48d2e1f841fd4241ddc09cabf72ade6bdeb2150b1c57b55a6e"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q7": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q7",
+            "hash": "674962edd5ebb2bebde4c405fd246794000c448c127640081373ec3fc002e754"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q8": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q8",
+            "hash": "d2bed25dbf454a3e34fb4b8b99cbcd2667c57d2ab8b70488ee8d7fd50d9831a0"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q9": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q9",
+            "hash": "55ef0c33a6fb198e0e753788f2af8d0db0ebaa3f6c507be884b8e42e99b5f657"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q10": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q10",
+            "hash": "b22debd2f7507e24c6edf9e149a5596d97c499d5ccf2893111ecbe9a595243b0"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q11": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q11",
+            "hash": "ce4d7060c1d4aa232560ac2c27ba46d1282f0f0d4df622ae62efac9f0e09df84"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q12": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q12",
+            "hash": "54a1a680254870e670b380d91381ae352045fe8c33c82d3acaee9bfac498476f"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q13": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q13",
+            "hash": "e0655a75f26e1bb3d3f467d52259b8e20467d2e2fb180fad3f17642a9e1c96e9"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q14": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q14",
+            "hash": "ed9bff054cc7a410d7aabbe98081123e0df6c593587182b385152624f32dea40"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q15": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q15",
+            "hash": "3bf319cb3efb5865abe1fdc970015fe655b70c18b6eb9e6efbdb8e773ddff80d"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q16": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q16",
+            "hash": "e8c3cad07a5065962bf297f24268a7405b2be976a4ed9c7b398dcb1ad6f29216"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q17": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q17",
+            "hash": "a3d1f5339ac5582178a1a3f8dbab0e4cf675ed1dd22c1f6124253cda9a618f3b"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q18": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q18",
+            "hash": "6b18326721750440b1a6327807e102f861c739effd2e7ca55fd9d4a12f5ac47f"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q19": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q19",
+            "hash": "8d9f9c85f134623ba800da7d42a5c2268db3fc2922d36684cd82f631aa452253"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q20": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q20",
+            "hash": "411d21a22848b9e7e59955b648af88118a70bd0f0baf426252cea4461ba67f11"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q21": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q21",
+            "hash": "ec68d42dd93d5cbe81bab20ab705a74c63a2c47e054deffcd881ef6b58516157"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q22": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q22",
+            "hash": "1b8710a67cfa2d89326af07475e02fb1d9f8ae68c935528ee67899401b9b7e10"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q23": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q23",
+            "hash": "1f5a47d97a8246213e8d357b1f498a9454f263ff6cf337b3bcdbf1918a31ce44"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q24": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/questions/q24",
+            "hash": "db7762695df14570afcc9d2a4aa48342e91fb9f3a91197d6b06bdc8f977997ec"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-002-figure-ae7a876ec6a63dda.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-002-figure-ae7a876ec6a63dda.png",
+            "hash": "8970e549e2669ac2e59f3f0cec9bde0bebf08a5f7eb2a3bdc1fbe871792dcb22"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-002-image-001.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-002-image-001.png",
+            "hash": "b4839f55230e77ecb5a1f061a5bce4a1fca9f861736ac681243e6ec5e120da70"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-002-image-004.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-002-image-004.png",
+            "hash": "911f81fceb592613477a5811a791bda8e72abdd7f4fd60ec0d20d6647f1e273f"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-002-image-005.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-002-image-005.png",
+            "hash": "a5ddb5f1fffd11a6a891df070432d0d20ea66b806fdb34c7e87a3aeaeff34739"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-002-image-006.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-002-image-006.png",
+            "hash": "9d95e00cafb1e682b0ad54aa810a173468c341962e50d14d7fb8087db050e852"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-002-image-007.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-002-image-007.png",
+            "hash": "d588d25e2220316d48b2515991811bf8f5decc05c80532fc5267fdfd627b03e7"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-001.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-001.png",
+            "hash": "2e990b3013a319ee61db0511acea25ff6455a702a62cb32c882cc58e40c7c945"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-002.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-002.png",
+            "hash": "3b92575383f276a9b21dd95393512e22c2ce27365945d6cf9a27f5a0048c2e3c"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-003.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-003.png",
+            "hash": "86edc1a4e44f6fc846055ef07cbc6a1f710f8863c3beda294923df018a799f4c"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-004.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-004.png",
+            "hash": "77cc121ac70aa2275bebaf3a1b794141338c38389834a31aaf4f5108c73b1c8e"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-005.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-005.png",
+            "hash": "ccff8fa1c978329f5e22073e1630c04c8152e453754fcdfda3564a7a526a28c6"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-006.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-006.png",
+            "hash": "c6cb0e41f6813f67752a7150ba3b8383b86510756aa5ea053e208b406511fc49"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-007.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-007.png",
+            "hash": "0a35250dd35c62fa94ce4bb00b71ff629d8c97d98f88756ab97f67e160a0c538"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-008.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-008.png",
+            "hash": "6c2aeb7d32d017946d616c1b075aa2f1e53a7d335805dab3e277252b5d42d34e"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-009.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-009.png",
+            "hash": "597d9ca1cd79427a3d5d0b1f0bee1403b361f936f29405ee559094cd151c009b"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-010.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-010.png",
+            "hash": "9ef1d90316d2ebc8cdef0f43302afcbe61c3e176fc0f9288bf80baef4b1996a6"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-011.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-011.png",
+            "hash": "4fd0832a251e13de4ad18dde7d296373fbb9e6b3273b9ded56eee45a07c0e806"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-012.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-012.png",
+            "hash": "e3607739fe9588f1299667c57a9c24e9dc74c92f4cf753fa0ea452b526ece2c3"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-013.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-013.png",
+            "hash": "04d5fe642b48b6ae1b8c734156d22129dab9ff1444a22a5212f388e2296f319f"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-014.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-014.png",
+            "hash": "bd856ab65c70efc3fa245d114951b30fc1cd3e967b776a0e3ee38e13b5044fba"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-015.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-015.png",
+            "hash": "41215076dccf7740b81e7f6ace659d759b44efc60d2a63e4d5f09d062d897670"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-016.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-016.png",
+            "hash": "81c66dfea447f072031e597e00260b0fdbb344fc18d69c831d9c68ad97f466d6"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-017.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-017.png",
+            "hash": "8f29f3e5ed46ede1d6f355b90152a496e1db18c81af23be46fb3ddbd308fcefa"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-018.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-018.png",
+            "hash": "6cd2ab11ac10c03091434110ea7df3b19f53e7d21dd3a0a1fe97b674d9dcfd3c"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-019.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-019.png",
+            "hash": "985a6a801dc5073e12925b3f5135bc697e2507d0d3d8fdc754e3636d2a99c3cc"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-020.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-020.png",
+            "hash": "ecf428216f89a16769db7ebf87bca3a8300e31fa5d60c62e0a8c2eba452adb55"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-021.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-021.png",
+            "hash": "482b27921cd7c3fde343823b3c8788d7233b542173d99a3ce48a6278e4bd6989"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-022.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-022.png",
+            "hash": "13cc9ce7ee99252a3570d6f862f7759c8083f0b6565f3788868ea9fe08941c74"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-023.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-003-image-023.png",
+            "hash": "1f0026d6d13f0b7cd7337bf8ae69abc418991ffbd6d20aa9c3ee3555a82c7da4"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-004-image-001.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-004-image-001.png",
+            "hash": "c6a90b9457c9efb547a633f77a2b9e47bd146022dae7eeda6f6f2e898bb390d9"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-004-image-002.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-004-image-002.png",
+            "hash": "2bb3e205d113f41a6320347fd775f4b03757da8afbce042332f35fdda9489ace"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-004-image-003.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-004-image-003.png",
+            "hash": "3457b6f3b797941177e0a7831901eaeec42627e69271d38177850b662d88b06d"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-004-image-005.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-004-image-005.png",
+            "hash": "2ae983b2deb0569250c99ec199c0e36769ab6c7069c38a32d94d05ad4f7d6b24"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-004-image-006.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-004-image-006.png",
+            "hash": "807fee03e17349f3c0af0dc5ced429dbb32cae82f70950952ca15474b680d534"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-004-image-007.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-004-image-007.png",
+            "hash": "e5a81d5ab2ea4c4021b6d7469120bf135609e975cddce39b22aca890b1e37349"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-004-image-008.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-004-image-008.png",
+            "hash": "f530c10c768e4074641d40ddb84c55c823d11c739e09632610a8095ce9b94f2d"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-004-image-009.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-004-image-009.png",
+            "hash": "808aa5b1cf40827517973a9fabd99019b3146833c005a39c52598587c5c2cc3d"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-004-image-010.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-004-image-010.png",
+            "hash": "ad080e50917dc7277ad603108dbf25565c509743e534cc6f8e63e611da52f314"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-004-image-011.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-004-image-011.png",
+            "hash": "5c6a41fe398da518abbaeae493d2d9aceb7907f3112cb462217b2dc5e87f3a11"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-004-image-012.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-004-image-012.png",
+            "hash": "33bf1a37a9abd24614dc826d746741ab00cb3ea37e39639c93dccaf1ee240ac8"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-004-image-013.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-004-image-013.png",
+            "hash": "ef4a58b4d37b902abd90e2a36d60f4e3d1688df0647777733d84d53125b68e25"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-004-image-014.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-004-image-014.png",
+            "hash": "8985f957706b07e4dd383d8de49563c04f6bfabce0d18b2a8402ee6b01456ff1"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-004-image-015.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-004-image-015.png",
+            "hash": "ad26e4291a0d633bff202c39ed7d68d4dc4daafd7bc1f772f1f6ff7bd5f800f2"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-004-placed-image-004.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-004-placed-image-004.png",
+            "hash": "aafbe78fe21522495ad0d3e46dd3e9c2b33951801ee2af109d89ee46b9a6fe5b"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-004-q16-patterns-f595be3a919ba340.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-004-q16-patterns-f595be3a919ba340.png",
+            "hash": "f595be3a919ba3408535d1a1e8e646107d7b3e4f36cf6e97747a170d1841453f"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-005-image-001.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-005-image-001.png",
+            "hash": "340ce99d33b94dc2649d7b09dbd1d8e14a6aba96d20c8df589ff1b51106cf902"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-005-image-002.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-005-image-002.png",
+            "hash": "a5d75f2ac3d0bf88b971666c6123bd1c25637981b83a67f8c7527a2ae7a6c52d"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-005-image-003.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-005-image-003.png",
+            "hash": "ea36946f972f36dc40cad3fbc0fc1f0abe182a1d07d4984e4baeaeb0bea42d46"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-005-image-004.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-005-image-004.png",
+            "hash": "b3511d3bd442f0434d69ccbb1c1ebc8651fd7ba085e04d59e6ad6f4a1680ca57"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-005-image-005.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-005-image-005.png",
+            "hash": "12e47e7cbeec5503b1e17a479c23d71737e162076dd9a1a0075590927085fbe7"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-005-image-006.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-005-image-006.png",
+            "hash": "6df92e6cc32f628b263d516df3fcdbba780870e3be86f377e434f74b5cf3a57e"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-005-image-007.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-005-image-007.png",
+            "hash": "5d86e38daa75ca407814e21663675bcdfef477d49741153d3572ba7af4ef6b0b"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-005-image-008.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-005-image-008.png",
+            "hash": "e99874c3f7add630e8c0186750c80b2afa5ea866356a0db44d25374dfc3911c2"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-005-image-009.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-005-image-009.png",
+            "hash": "8617b24e948fc93b7a3c6778414eae9b7e5f17e1282b3f3b07215a9215fe002a"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-005-image-010.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-005-image-010.png",
+            "hash": "04b0b8d8899e7c742117375bf701300dc933e93891e8c55624636bed605e7730"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-005-image-011.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-005-image-011.png",
+            "hash": "83eee8f9ffdca38d473082afc389c8bff074b06a48c67a0b1f875d8824ec5e8c"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-005-image-012.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-005-image-012.png",
+            "hash": "4f46037fcff523fbfc2f968af879470b9849aefae664ee5418485452ae766f26"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-005-image-013.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-005-image-013.png",
+            "hash": "c25b489d288107511599235e8ec5b97ced503666aea326389ea59be80c638f75"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-005-q22-r-0c1f028afbb557ae.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-005-q22-r-0c1f028afbb557ae.png",
+            "hash": "0c1f028afbb557ae8a8c7d591604f941bdaa987a3bede46d74f999b2c66a005e"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-005-q22-s-040ca5d41c37e298.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-005-q22-s-040ca5d41c37e298.png",
+            "hash": "040ca5d41c37e298ff64113309bf1fed9fcac0a418466fe66016e054ce8757f2"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-005-q22-sequence-d6633e97aca247dd.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-005-q22-sequence-d6633e97aca247dd.png",
+            "hash": "d6633e97aca247dd275b7e19aece3b63c50986425e964a8fa8de0600e6b68bc9"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-005-q22-target-c2456b411aef7eaf.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2023-euro/assets/page-005-q22-target-c2456b411aef7eaf.png",
+            "hash": "c2456b411aef7eaf2dfe3322c6d747901721111b0e84b85f5986365a7895cf21"
+          }
+        }
+      }
+    },
+    "ikmc-ecolier-2024-euro": {
+      "sourceHash": "16eaab232b107e9fe40ac097",
+      "state": {
+        "publishContractVersion": 17,
+        "environment": "development",
+        "projectId": "tnp-getgo-dev",
+        "contentHash": "aa11998734445e8563dfdbbe3a9a08a774bbe6025382a864e2cf0afa3a3f99f5",
+        "publishedAt": "2026-12-17T03:56:02.208Z",
+        "items": {
+          "firestore-document:/getgo-marketplace-topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro": {
+            "kind": "firestore-document",
+            "path": "/getgo-marketplace-topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro",
+            "hash": "268585a678ece48c27cdbd38ea171bdef3ef471a5b390d1bd958c731616d4883"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro",
+            "hash": "72b6241d75baa3c5394a1a314d5298b5232d0c50a56d8b7ea2bbbe6ea1955273"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q1": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q1",
+            "hash": "4de63b23e30bf724244478583bbf78cac139cd4b10a073e9e65b939c8277e04d"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q2": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q2",
+            "hash": "bcc91c5daf9b462401d8ae129c870b98da9df51147fda2c96271b77147ab2715"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q3": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q3",
+            "hash": "1b8a1016062cab3cb1e0b563cf43424c75b915480d30266f76113d5c751f4768"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q4": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q4",
+            "hash": "6075641f2480d60c8f163d778634442b45001e29b6e4eae8cb38704438d18917"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q5": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q5",
+            "hash": "e6baf806a240fd2efa6baa9da36ba539da0afca45cb62d1f8f05626d34a694d3"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q6": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q6",
+            "hash": "5f4f1868f1ad1bb1e37d55cfb129419dbcf3b4ffca6acc284186e4e6909587fe"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q7": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q7",
+            "hash": "83c8bc5445e0b53659541c00c892365fd52c6c3930d61b2ae7800eed48f073e8"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q8": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q8",
+            "hash": "728755365571a9804032263cebd07cc5313f2ff50afc2557cd16bb142590b274"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q9": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q9",
+            "hash": "41b306f71cfc99baf9e140d2c10080e0f974a30848938e7f83859dc99e88c6dd"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q10": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q10",
+            "hash": "531c9474ce6ae4db272fd69e0ae8e4923407f4baeae37e4576ec0f9b14143174"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q11": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q11",
+            "hash": "cadf4869be55421f06e48edd52b6d4746b7cff8eb0427b12c988e4f13c287ab7"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q12": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q12",
+            "hash": "9504c0922663524d4760b8b8387dc4a0418c8c2eee3e8d579da1bb6ea15132fc"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q13": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q13",
+            "hash": "f9e68a6bab54c9b6d3f842ab166f98c1669faf13738e6c18719124f41af546f0"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q14": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q14",
+            "hash": "50fd8430436c3da70998a0fdad5de3533135b8d70ea4e37cd9caa03848eb78b3"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q15": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q15",
+            "hash": "834b1f3942aa99d5730b484efc125711a1690acdd20936d0831ffcc250691134"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q16": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q16",
+            "hash": "2d30db8b6d74e4ad853254ed64398ca33219f4d9592a0bce5114df167ba2e2fa"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q17": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q17",
+            "hash": "f730a2523daecf4aa8ee2cf0f8fbfe99a3dfd302cceeefda763f6c4a75f25014"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q18": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q18",
+            "hash": "d3ee8f39ab129b6ef9a3724a506117197c8b604b49c785572f564f1c8edb60f7"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q19": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q19",
+            "hash": "ea46afa9dc617a2b6a07e9b5ec6f031f5fc89d6a739db6e5a83917c1b49df4fe"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q20": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q20",
+            "hash": "6f7f1a5cc149b721d561ec0763b6b987b93f462cd83ec1a0eb61d11ffed76809"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q21": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q21",
+            "hash": "3071b15e0ddbf184f0bd8f004bce43499b63db00d251f7991ae82aa9257c8965"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q22": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q22",
+            "hash": "5c27c69d1f4975112ca39d97610aa49f7d8b2850a181e93cd34890a499201c92"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q23": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q23",
+            "hash": "98e239cc78a015e5aa8adb5cd8238585c091a10d5e64695a8897549c8195c886"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q24": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/questions/q24",
+            "hash": "eee30878cb91acd3aa8b762ba00a84e398b361224f354130d0a7e53070db3d7d"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-002-image-026.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-002-image-026.png",
+            "hash": "4c401967afca1f83952d5800122c18d9b17ca67170c476ff6c416ced4adf3df5"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-002-image-027.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-002-image-027.png",
+            "hash": "f34c658e5d684ca6e2622de5f06d00d95d32d5a2cfe2c9592c60d0c1b0515049"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-002-image-028.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-002-image-028.png",
+            "hash": "ef5d6635249ba303cfba6f218cd2ef2f83c710edca2f638f5a50811a213ccecd"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-002-image-029.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-002-image-029.png",
+            "hash": "6d78005a271a4fe4f2a090cc44a078484e54966618d92e5e2adb5d40f6398593"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-002-image-030.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-002-image-030.png",
+            "hash": "18b919495fafe49fd72e4780b691f80d3bd3a0219fa2822642d71e0de80a56ec"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-002-image-031.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-002-image-031.png",
+            "hash": "6b123f965b76712ff5092f6c2d3b967fe4fed41e47404895cbf6e69fbeb3e477"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-002-image-032.jpeg": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-002-image-032.jpeg",
+            "hash": "60231c525121c935ce7eb540287bd0b541e6649c2a94ab4764f155b6af29a592"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-002-image-033.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-002-image-033.png",
+            "hash": "5fd092098f407a630a0e50b106a4c5dbc344de7456314692aab8b3aa4faa9322"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-002-image-034.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-002-image-034.png",
+            "hash": "ee59146d2efca1a7283fd6c70306e6ea0958268953f88ac289757f1ae7cf08bf"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-002-scan-figure-202c36d6e523ae3d.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-002-scan-figure-202c36d6e523ae3d.png",
+            "hash": "26bdd59f46608301ba45ae93f7f7c6e8459b56533f6e85e61560c9321ddaea8f"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-002-scan-figure-4826f61c7352e5a4.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-002-scan-figure-4826f61c7352e5a4.png",
+            "hash": "4834725d80efdb2fbfe8580f87dba393e31662103ac3e1b60e877086264cd706"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-002-scan-figure-6efd8b5b99fed173.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-002-scan-figure-6efd8b5b99fed173.png",
+            "hash": "c8b4c868341e80131107f14d964310511fb7efab1291762d49157332a0efb887"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-002-scan-figure-8502b95cbb1b5516.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-002-scan-figure-8502b95cbb1b5516.png",
+            "hash": "ba9cdeadc13681e712a8f927a3708d3a889b90eb4c2c4547a33d3219442f30f2"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-002-scan-figure-98b3e45000bcf0ab.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-002-scan-figure-98b3e45000bcf0ab.png",
+            "hash": "598c9f23221d322447c63ca933be7879c6d3d6ede0ee0db8953dd867f8c77afb"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-image-001.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-image-001.png",
+            "hash": "406cdb145d56e03e2d065cf27183f7c3098981887cb9c96b8eac8d01216c1828"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-image-002.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-image-002.png",
+            "hash": "0930b594e940010663f555b07d540eb03a98aa43869e393e0b9d7e697fbeed2c"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-image-003.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-image-003.png",
+            "hash": "11cff89509be30d3076c3078a4fc484d773e8451e0f01c9d9f331d7973f96791"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-image-006.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-image-006.png",
+            "hash": "7c414e04f9702c8d62e8cb45e1be620f12318ac6f1d1eca626e551b178f5bbef"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-image-007.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-image-007.png",
+            "hash": "a67621e75d8dc93fc77a91bd4b74fe38ff8f397ac144bf2682051969ed7c7145"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-image-109.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-image-109.png",
+            "hash": "43fcc9db914cc587f4ca1ea189858d3849f7edcb5bcd98645a2118de1b84c206"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-image-110.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-image-110.png",
+            "hash": "2d1c6067417c6f583a165c5a9838519272f8f4222d96ca5a5544507073d94ac2"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-image-111.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-image-111.png",
+            "hash": "8dd83a6b4ccef319e5dd21668627e0e4d66f1aae58cc0b5c171d1423afdcdb8e"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-image-112.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-image-112.png",
+            "hash": "586e3695145581645ac293ee795abc7780b4f36bdc7266884aa49563fd7ea3dd"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-image-113.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-image-113.png",
+            "hash": "f4ccbf5bd5c2735cade8838ddd88877c92477aadfa11ce1e4acc9a79c3491615"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-image-116.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-image-116.png",
+            "hash": "0bc1afb62da494ea77f952c52814de04ee46aac68bbb8d769e2a48d92e97148d"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-image-117.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-image-117.png",
+            "hash": "107e14d42b29b721655f3f205c10fa92f6c380df5a2158414ad1b139901ed3cb"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-image-118.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-image-118.png",
+            "hash": "b552f68e52423c20510be4aef07f85690b57bd2b0ba98b042eaf2e7dd27fa2a0"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-0e69b7c191f60b01.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-0e69b7c191f60b01.png",
+            "hash": "5de3750347c09d81c71dc73ec5e973419e6bef22b2d083e2a04031ac540bbdaf"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-1e490edb14b958a4.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-1e490edb14b958a4.png",
+            "hash": "a2ac22b44c9e0515167bb4985d8e05c835ae126bbb83866754bc2c4bfe40f187"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-2637525dbfef558c.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-2637525dbfef558c.png",
+            "hash": "275019b626e9ff449237a235a98f04190fcaeee94f7b8c4492771bee53202a79"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-2a53aa126a360516.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-2a53aa126a360516.png",
+            "hash": "e6ce1680da6276a62d25dea2f3938e62b9133145e9bea5d469483a509d5d796a"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-5651d1a4c93f9535.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-5651d1a4c93f9535.png",
+            "hash": "431f667b3a81a3045baba7c0b2913dd42bef2d6eecc891c9d686216ad591cd86"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-574862d5ed7990cd.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-574862d5ed7990cd.png",
+            "hash": "40c4c67c7e72ca2960ccd0871db0494f7ad961d8d8cae1d17164f45741e556ee"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-5ff6f3ba5f9db03a.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-5ff6f3ba5f9db03a.png",
+            "hash": "a2215086156b912e940493816469ec0fc25e88594ae61ceee1f4a0eb5dff51d1"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-667b271faa602e1e.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-667b271faa602e1e.png",
+            "hash": "e6ce1680da6276a62d25dea2f3938e62b9133145e9bea5d469483a509d5d796a"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-67fed8b8972c9d96.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-67fed8b8972c9d96.png",
+            "hash": "fafde1d396b494f147893c4454d3534da6330ccebd18db8485f8cc5bd2fef454"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-68c0a6596f9638f4.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-68c0a6596f9638f4.png",
+            "hash": "431f667b3a81a3045baba7c0b2913dd42bef2d6eecc891c9d686216ad591cd86"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-6cc4b2a9ddc8b527.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-6cc4b2a9ddc8b527.png",
+            "hash": "e5693114d7b2151d70795b4a2d00f9da0854c18a9b653fa1724427128d0c0a10"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-738e64c0e19c462f.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-738e64c0e19c462f.png",
+            "hash": "f45e9471590567c82423109e1b89d306f3d6a26525192c2a8c4751ec3981004d"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-7f7e48b9339b304a.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-7f7e48b9339b304a.png",
+            "hash": "29a7222b59904c3804e4267b0d48d53f8fde4e74fa1c78da8408cb371ff1fc25"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-88212ca6cb240216.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-88212ca6cb240216.png",
+            "hash": "091b36ab32a4ea1c51acae00601dcce287256b12dd80be5ec94e429d5b4a2441"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-8f7c620491643499.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-8f7c620491643499.png",
+            "hash": "eb805feb65479ff234642b4624953225ef41725c5d50d8a08a7f9a06ac99dcda"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-a603a102e675de46.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-a603a102e675de46.png",
+            "hash": "c2ae25b29adf42b17168350bfb1ddfbe4245ec672e22353a694182931f24b6e5"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-b3f2ad18c9088690.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-b3f2ad18c9088690.png",
+            "hash": "81d66ee0cbe28e3d7ed185e5a856c862377e36a4780987b358a1ccae6b4756c3"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-b590b2ce55020a34.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-b590b2ce55020a34.png",
+            "hash": "76f05aa816e0b130d862308c1e5e5fc6aa29ea95ec6b555a1e781a7b015cf147"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-cef763081009117b.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-cef763081009117b.png",
+            "hash": "091b36ab32a4ea1c51acae00601dcce287256b12dd80be5ec94e429d5b4a2441"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-d8b6f8f3cc81e8a8.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-d8b6f8f3cc81e8a8.png",
+            "hash": "fafde1d396b494f147893c4454d3534da6330ccebd18db8485f8cc5bd2fef454"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-dd05b1bc6d309a6e.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-dd05b1bc6d309a6e.png",
+            "hash": "02d0d5dc3e99bb0e24b7a9fa4539b1f6b3637d413f205eb74052a2a1fe3d48d0"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-e4c2ae9c4bc5da16.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-e4c2ae9c4bc5da16.png",
+            "hash": "431f667b3a81a3045baba7c0b2913dd42bef2d6eecc891c9d686216ad591cd86"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-ef1695b88e8924bf.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-ef1695b88e8924bf.png",
+            "hash": "02d0d5dc3e99bb0e24b7a9fa4539b1f6b3637d413f205eb74052a2a1fe3d48d0"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-fb15f9a31388ad34.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-fb15f9a31388ad34.png",
+            "hash": "23824f6e56b58ad5cafb10e7f0cb66b6ef622ba88081d182e69d36d55c09fd79"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-ff935f8fefce0645.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-003-scan-figure-ff935f8fefce0645.png",
+            "hash": "9b0e02c0575d0b859cfb4ad5a6657be72a7f19fc19dc79839709901fc3a155bc"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-004-image-001.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-004-image-001.png",
+            "hash": "966eb263e0efa01051fe6aa2a6e726b9158cdcad26b94a3fa390aea42258b39c"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-004-image-002.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-004-image-002.png",
+            "hash": "eb5361c9dff37303e85183d74435a5da9d52519fecfe4d985824e3742f0d788c"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-004-image-003.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-004-image-003.png",
+            "hash": "782b9ae76bd021416c7109d5cfdd39d9c94cee6bdd23e99d574f6da648c87192"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-004-image-004.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-004-image-004.png",
+            "hash": "2283fe7e2eb9aa595b804054b389c43f1f35ea541a0e74f4336bfc0b361a8a2c"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-004-image-005.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-004-image-005.png",
+            "hash": "0fddfd6119af19093e7f4c13a14c652dc0d9f452240bfa91ccdc34d174b1c8dd"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-004-image-006.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-004-image-006.png",
+            "hash": "e18b06252b5d26005d83483bc0c87a6f2266340e5639b4f947331e78be563122"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-004-image-007.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-004-image-007.png",
+            "hash": "3870a3a91dfe1178476089f79cc8388c81f5a34fc8179122a31b16882cf8f38f"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-004-image-008.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-004-image-008.png",
+            "hash": "e61d0cb79da4a9bc9c4c9c9a0c824ecef1616cb78241c8284346f937e71637f0"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-image-001.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-image-001.png",
+            "hash": "5d1172dfb8ff222839cfa080af68af4c302937e90edec810cf929bf609b69918"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-image-002.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-image-002.png",
+            "hash": "26509115d062adf57541d9c2055ffe7b7e577891a08e56f9075515e6c439bc0c"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-image-003.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-image-003.png",
+            "hash": "1e9038fea07ccc05eab819ea210f188017124b2acbc8a34d5fe63f3343ddee3c"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-image-004.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-image-004.png",
+            "hash": "f1c920aa281a221e3df117b24fb2467f828cd445d3d36c99779779f501f8f1d4"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-image-005.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-image-005.png",
+            "hash": "434f273db2a77bb5509ceaacab1f509740915afb2ea937d1980fca67c94c402b"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-image-123.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-image-123.png",
+            "hash": "1afba4be8d59b7f8a853a3ad13dafea7b894911330bee3e22d4249bdcdca8fb9"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-image-124.jpeg": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-image-124.jpeg",
+            "hash": "b08ef7bd1ab4cdcb585f75d40c9d5a659aeff981c6d799bf60eb600548e07f70"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-image-125.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-image-125.png",
+            "hash": "57f33cd968548852941f8a70228f8671cded379bc5a34adfb4f5cce4a9452c39"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-image-126.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-image-126.png",
+            "hash": "da912d1466847065815279759d87eec9abc71ef46ff8be42e52d4e9103cb0f6b"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-image-127.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-image-127.png",
+            "hash": "87abd8d078cd6d2a46269eb66027470b5b03209cbaa129edaf7d6466dd4c8e31"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-image-128.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-image-128.png",
+            "hash": "9b1b32b12f0127e9a52dc81448f25d44b3895644c8ba2a6bfe927ae50e999771"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-image-129.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-image-129.png",
+            "hash": "fb87ab5b1df6cf1374ca1263af80b30b51e4252547e366ab71cdc357cc90d335"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-image-130.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-image-130.png",
+            "hash": "7a5bd3933c13d64ac564c5cf7df869955d7cc937e4f821ceecc4e80612e6a548"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-q24-choice-a-215b1a1070da3788.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-q24-choice-a-215b1a1070da3788.png",
+            "hash": "215b1a1070da378869025b61a17dd3918c571a3c095cbca2c11ab53a33901194"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-q24-choice-b-2a275dea6239aad3.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-q24-choice-b-2a275dea6239aad3.png",
+            "hash": "2a275dea6239aad3844a766ce368dd4804380e1478f0d148f8d157d3c0ed5496"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-q24-choice-c-a9bbd348dd768088.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-q24-choice-c-a9bbd348dd768088.png",
+            "hash": "a9bbd348dd76808834e312174fd6792c4030f15d32fbf0bef6debf9e804169fb"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-q24-choice-d-259fbee02e444a9b.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-q24-choice-d-259fbee02e444a9b.png",
+            "hash": "259fbee02e444a9b3e38caeedc06469f25f14019fa2e0567d40a57c7e7b4c102"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-q24-choice-e-be95f99bfc5486e6.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-q24-choice-e-be95f99bfc5486e6.png",
+            "hash": "be95f99bfc5486e699de6c41341b3738dc22d755c5480ef607dd27f359d27bd0"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-03a1ddd51bb994e7.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-03a1ddd51bb994e7.png",
+            "hash": "ed410f93f6898b3e4560d2a737cf55cede4e2ee7794fd42a09ea45bb97aff4ce"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-0ac5ea40700f416c.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-0ac5ea40700f416c.png",
+            "hash": "1bf4089cfa781b2f5cd7d5a146677642dd5fd0c9ced187b7abba7d35de296315"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-17d90042fb2db38e.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-17d90042fb2db38e.png",
+            "hash": "f1ebbfa7151da4a896d61a66ea03f8153d8a2f2f2049af6cbdd2880d914487f9"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-210a31909e6f7e2e.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-210a31909e6f7e2e.png",
+            "hash": "718f509c76dc9aa18bada99c89d8209d3a553f136d12a5a834687a5e391a1263"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-339228caf1abe62f.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-339228caf1abe62f.png",
+            "hash": "49e70f85a91cd18071cbebecf538f96484c922f5edeb921c015f348709329817"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-45c22a489d531d8e.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-45c22a489d531d8e.png",
+            "hash": "d9b1c94077e452b361e9519a651e979c79b95576d4a31a9d680a79d4417d975e"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-4b7ee3f01c119628.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-4b7ee3f01c119628.png",
+            "hash": "744d95780c03eca76a85b5fb286242b5b71de259e14e962207c77a707c28a7c5"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-6c17f0d916e0b430.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-6c17f0d916e0b430.png",
+            "hash": "dafe797fb0691c7df31d5b1853623c040b64409bdbe300f2159a823eaf85a91a"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-729057f4031e1894.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-729057f4031e1894.png",
+            "hash": "dafe797fb0691c7df31d5b1853623c040b64409bdbe300f2159a823eaf85a91a"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-7d4051430ee59f0f.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-7d4051430ee59f0f.png",
+            "hash": "d9b1c94077e452b361e9519a651e979c79b95576d4a31a9d680a79d4417d975e"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-839ef669c2ac07f8.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-839ef669c2ac07f8.png",
+            "hash": "886d42f0ade743058c282fea499b80a85bc7a56b7d64a6a135eb48798b5fc393"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-86fcb75b2d2f2bc8.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-86fcb75b2d2f2bc8.png",
+            "hash": "a18bc6d7b0231ed88cc8fd35d68fd7a576e4425bbf5327781d0dca9b90fc5a7a"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-889781cab1cdaf63.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-889781cab1cdaf63.png",
+            "hash": "886d42f0ade743058c282fea499b80a85bc7a56b7d64a6a135eb48798b5fc393"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-91127635b1daf032.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-91127635b1daf032.png",
+            "hash": "1bf4089cfa781b2f5cd7d5a146677642dd5fd0c9ced187b7abba7d35de296315"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-a4353d89d940b730.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-a4353d89d940b730.png",
+            "hash": "0b3f0e34d3c5bdbba8b9b588304dad6898d8d3d4a26487c5337e2ab104070f88"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-aa83686a7642eeb8.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-aa83686a7642eeb8.png",
+            "hash": "f1ebbfa7151da4a896d61a66ea03f8153d8a2f2f2049af6cbdd2880d914487f9"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-b223cd398807b7ed.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-b223cd398807b7ed.png",
+            "hash": "ed410f93f6898b3e4560d2a737cf55cede4e2ee7794fd42a09ea45bb97aff4ce"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-c7c8218f4e767efe.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-c7c8218f4e767efe.png",
+            "hash": "9ac19359701d54f1102c8a0a3dc4975d0fef9230677113df98fad06a99cec499"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-d1e5e376fa319176.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-d1e5e376fa319176.png",
+            "hash": "1bf4089cfa781b2f5cd7d5a146677642dd5fd0c9ced187b7abba7d35de296315"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-d5796c12d2c9ba9e.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-d5796c12d2c9ba9e.png",
+            "hash": "ed410f93f6898b3e4560d2a737cf55cede4e2ee7794fd42a09ea45bb97aff4ce"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-d6f581d75975b764.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-d6f581d75975b764.png",
+            "hash": "49e70f85a91cd18071cbebecf538f96484c922f5edeb921c015f348709329817"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-d8689b16bda81378.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-d8689b16bda81378.png",
+            "hash": "51e14a77ae421940d0b5f5724b52d43faa79f9e6c5a4c4adc253b99badbcdfe0"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-dffb6d365d37eae4.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-dffb6d365d37eae4.png",
+            "hash": "1c5d39ac0a1eaae8572b5856f362f2adb0d2501adfb0bf05ed8540b5bfe82b07"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-f6058cf09adfb337.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-f6058cf09adfb337.png",
+            "hash": "1c5d39ac0a1eaae8572b5856f362f2adb0d2501adfb0bf05ed8540b5bfe82b07"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-fcd2a61a50e42c44.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro/assets/page-005-scan-figure-fcd2a61a50e42c44.png",
+            "hash": "dafe797fb0691c7df31d5b1853623c040b64409bdbe300f2159a823eaf85a91a"
+          }
+        }
+      }
+    },
+    "ikmc-ecolier-2025-euro": {
+      "sourceHash": "3b61a6e1a79de7cb909f6432",
+      "state": {
+        "publishContractVersion": 17,
+        "environment": "development",
+        "projectId": "tnp-getgo-dev",
+        "contentHash": "e3761759e49be90f440eacf1421170b48d6c1e6feccb5815cfe8b8eee7537d79",
+        "publishedAt": "2026-12-17T03:56:22.181Z",
+        "items": {
+          "firestore-document:/getgo-marketplace-topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro": {
+            "kind": "firestore-document",
+            "path": "/getgo-marketplace-topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro",
+            "hash": "967c923f132567fbf2fe0575e9573d0ee805f3be715128b099644bb8d4bc81de"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro",
+            "hash": "5d8d333403053c2a1f5996790effe8446d0640b1af60f0690f738529eed28198"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q1": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q1",
+            "hash": "85bf8a7211343d74d5920838d742ac1c5b45661e466d37f91cf596f710cedaa7"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q2": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q2",
+            "hash": "e6e6c69fd9a461edbf9c6c43aa3385b713d415373b1652216937be204069d430"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q3": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q3",
+            "hash": "e69f62f4d8466c12e3e308f4f29e80db26a447958993d6e7ec3529489a8683bd"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q4": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q4",
+            "hash": "16c7a0ba8481549d4b4df4a47291397180ff2a3f5c8748d3d528ffd62a4fe622"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q5": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q5",
+            "hash": "9dfa8dbc680d6c1bdeec2c82a1b653b90159e5d4e0b1b4c575e6c2fc1ee1341f"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q6": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q6",
+            "hash": "6ef6ce41d72446d1b2f2546bca46e358e0af0595888497b1efef5bbf7217a8a5"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q7": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q7",
+            "hash": "e128ffda30adf760ac129d6e53a0e26d7dabed36c3785bc3c3fd557c296168ad"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q8": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q8",
+            "hash": "8a723ea9fd191a6c82a8ebb56ac8313e9f9ff20762812bd1f851731597b3774b"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q9": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q9",
+            "hash": "17a63d20f2105a006c17d3176bb4852d1c7efcbbc479b5a568d41717cebe5b8f"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q10": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q10",
+            "hash": "ac4e67a9f5a326ded5da99d42a05e433d86e1d6f0d4d049a0378a0f3cdeb16a5"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q11": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q11",
+            "hash": "6abd33e622863a71e63ddb892b995405b87914d3b14d5fb73c03535e52926fc3"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q12": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q12",
+            "hash": "c967c3a9aa17d0ad220fc5a062de925bc6e87a9286a7bf4b3ea135b358b508d7"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q13": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q13",
+            "hash": "47aaf32dfaa531664e738ab2d88265611d5780d171e35f2164742b89b375972a"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q14": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q14",
+            "hash": "85b819d0a9f416b3127e8d8c89da7afb9f14598f42b33e7f7e22af333b63f7b8"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q15": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q15",
+            "hash": "efd8d09ad92f9c6198c1469d26f84d9230b365fcb4e685010b0e72f771d1d04d"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q16": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q16",
+            "hash": "8db6fbcd635cb50104bca4ef2445e40081c3a85510cea5281b6f77fbacab668d"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q17": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q17",
+            "hash": "ab406d41cdbefba0c0debf0c485db9b1bc1236d446a3dc8b265c690817b68d4f"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q18": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q18",
+            "hash": "6c44d4589bf20672c6714fc969414657f4cbca3c7963053c3b254d2a544dba02"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q19": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q19",
+            "hash": "a3728f3efbbf03161542b71eacf68eaee790a8bfffa4572a91cd02c51210172d"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q20": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q20",
+            "hash": "61ddce32740c94fc70bf155369e7c5805a5b876a265993df86118b3d4a7718d0"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q21": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q21",
+            "hash": "66123da0dbe4cdf260d0cdd9391fa3b911308213787e54d6e7e58d3984cc1244"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q22": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q22",
+            "hash": "52f74f8fc9973a7f0095a895bbbaa14cec3bdafd8355681d9401d4748efdd869"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q23": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q23",
+            "hash": "ebd069ac790fcac11481cf08a929c4e070e554d99cde5d53ba7d1a79fab0d20e"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q24": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/questions/q24",
+            "hash": "d397b1a94c2f946fd06e93a6e2e195656c32ab3428379ddf4d1677ea4830c539"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-image-001.jpeg": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-image-001.jpeg",
+            "hash": "095bb0b04e952ca81e2cf804f63c06cfb46feda7cf7bd0b0df9e08b2bc858237"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-image-002.jpeg": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-image-002.jpeg",
+            "hash": "bbc7e7ed853e114669681b78f63dac83dbcd8975459c221d0e701002ec67b5c7"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-image-003.jpeg": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-image-003.jpeg",
+            "hash": "af87dd8fb213770bc1d9a76c03cca77ed8d6ec2f94a429426b4e7fb57a0a8d14"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-image-004.jpeg": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-image-004.jpeg",
+            "hash": "f08005e54e56ac9c5d4a94d3fa482a1e02c49f1254896d277c50f2aa7f0dd0ca"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-image-005.jpeg": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-image-005.jpeg",
+            "hash": "2f63082304a6bcc2cf1c83f42d618860ed1fd6804761a6c8c97f9ab96a4e3bde"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-image-010.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-image-010.png",
+            "hash": "963a2d373add7889de969b71bddfb4643bf951e95c5017681662b6398a6c238b"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-image-011.jpeg": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-image-011.jpeg",
+            "hash": "bc2510efd9ba9ea1b2ca1b2e9e639e7a3f401b84f2e4fdccdcb883b8c172f0f2"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-scan-figure-029857e183786d7e.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-scan-figure-029857e183786d7e.png",
+            "hash": "8f20df076e57332bbeb95c5290e6b1e950ff60e091b766366438709cf56e4be2"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-scan-figure-0583f13b0199ff1b.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-scan-figure-0583f13b0199ff1b.png",
+            "hash": "3d9304e6b4017b924323feb986646cf121df6f0cab8629d0f2a0da10605c722a"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-scan-figure-0b5b4cfb98b2788b.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-scan-figure-0b5b4cfb98b2788b.png",
+            "hash": "427c0d37a2f00e7b41ef95e50ffe8449d7daecb116d261e7e5d7406c7d21062c"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-scan-figure-0f2d81f35d701be8.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-scan-figure-0f2d81f35d701be8.png",
+            "hash": "c8c80610b8d773ce3d62c5262173f16ad8563ce247e1de05889c8b0c42c272eb"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-scan-figure-28d2ffe523d62a18.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-scan-figure-28d2ffe523d62a18.png",
+            "hash": "6d68052e2a67228816f60821f151ef2125dae2a60df72412e62aac9bf16837a8"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-scan-figure-29eb5c28578237c8.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-scan-figure-29eb5c28578237c8.png",
+            "hash": "48e62fc1348a64214d1513cf2459053ee82b129ca7dafe5410ff0baeed8ffec6"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-scan-figure-2a9e87e4cf104d9a.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-scan-figure-2a9e87e4cf104d9a.png",
+            "hash": "0b3e25f72d704814334ebd5539dd385ea33ce4d42978ff42b12df1cdecd08fd3"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-scan-figure-3044cec72639cc3c.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-scan-figure-3044cec72639cc3c.png",
+            "hash": "85da69e938387b22904855c92ed916b972c61c55490a6b902663df91d76d9b2d"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-scan-figure-3b53a8497c8a9f0b.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-scan-figure-3b53a8497c8a9f0b.png",
+            "hash": "fbdf8bfc8be53057f3e54f82750ce317301182c9e125da05626bda53e0e45abc"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-scan-figure-4572070a7c6e4c33.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-scan-figure-4572070a7c6e4c33.png",
+            "hash": "4b38aec11e7d2d74997a74db7eef805d940d2149c20cae8bc89071c363895c03"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-scan-figure-7ed567750da3df3b.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-scan-figure-7ed567750da3df3b.png",
+            "hash": "6263f3f98cfd04c7446bbf5e47b467675b4f4f168af02929fe26e3b0d8b829c3"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-scan-figure-864ec4d406c2e7ff.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-scan-figure-864ec4d406c2e7ff.png",
+            "hash": "c21d909f742e2574bdcb9d70b3290db29733a10f2db805a3fa6413d14842e675"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-scan-figure-cb3a1a6676cdbf47.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-scan-figure-cb3a1a6676cdbf47.png",
+            "hash": "d279071dbd84148717b7551ab67bde976d89cdf5554056db36c3e2c50e3189a9"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-scan-figure-e3bf1b0daeda84d9.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-scan-figure-e3bf1b0daeda84d9.png",
+            "hash": "5c53e76f67004b21778823653bba3fbf7d26f4527a80ba82428ff996cb89c220"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-scan-figure-e6aad5251fc5f198.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-scan-figure-e6aad5251fc5f198.png",
+            "hash": "1f734f8f02fd823a81be2e7beb2c044c7b92a6eebd68a9269683253bc6fd0ed0"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-scan-figure-fe14c612e949f668.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-scan-figure-fe14c612e949f668.png",
+            "hash": "d78d6df8949bdcf60e657fb8c535f71207b67cc1285d4d69416581e502a9297d"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-scan-figure-fea05452828b7d7a.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-002-scan-figure-fea05452828b7d7a.png",
+            "hash": "6adbb7907621f328ba0250b2965c6e0b5ef9e5b3d57abe094b6da0588fb3153a"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-image-001.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-image-001.png",
+            "hash": "4a73919d9f850d2c026719bd68b1f1adebcee4b3bf01bb609ed7b2e08c118d0a"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-image-002.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-image-002.png",
+            "hash": "ec65fc11fa6ea915c92e9358b691b75a06ff34894e932b667ee931d0f3e6f7bc"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-image-003.jpeg": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-image-003.jpeg",
+            "hash": "2791ce4dadeb682e3d01d8b3e5c9585a8b8a7aac0507e1a6f8721605cd93bea7"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-image-004.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-image-004.png",
+            "hash": "a995de4910fe899a9f234aa4a8267446b160981cfcd56bfa2fd9089bf41bf243"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-image-005.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-image-005.png",
+            "hash": "f5d54a0e182b43fecfeafd65135190c75a2d43eff5ddb21b890e1a2f38fe4852"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-image-006.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-image-006.png",
+            "hash": "68a20b3e19f52ec1bb54fe33282d1523bb13c0c17d7e1b2956e0cc8641f682f6"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-image-007.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-image-007.png",
+            "hash": "79d8327d542fdf97732665853c866b333c5dec36c2bae4163ab6201844de7f33"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-image-008.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-image-008.png",
+            "hash": "0d26a5d9ea2c42824cf82c963301f62ce90787319bb8892bbc4c986571404a29"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-image-009.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-image-009.png",
+            "hash": "7c07913119c3024c3e9e42d742b881bb3824c34fd2d7895e4d71fbee302e2e72"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-image-010.jpeg": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-image-010.jpeg",
+            "hash": "e882fa902be7c69c12cec41c3ff277e6f8625b4241d64a3533057433b37037b7"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-image-011.jpeg": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-image-011.jpeg",
+            "hash": "e647b2bf6021e52b3d3181755264d183145d966ac285792e942c67cfc75f53af"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-image-012.jpeg": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-image-012.jpeg",
+            "hash": "050933b32c758fe6f51dde908828ec1e8455781e306e72821737b75a25c648f7"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-image-013.jpeg": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-image-013.jpeg",
+            "hash": "99812c9adf4904650e1ae71ca148e206ed56564cf070db9ebd9c941b319666b6"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-image-014.jpeg": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-image-014.jpeg",
+            "hash": "33c0620793f4fba971220ddb0ad74a23e87d60fa31d2d1c355aa1587b492487c"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-image-015.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-image-015.png",
+            "hash": "7d5a62a8ab46a506fcc02ab5b506bdd3bb70044a3452f30bda1af205ca27d3c7"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-image-016.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-image-016.png",
+            "hash": "f903da4dfb3b80ba33a344964998c344d0b6142c957f0f4474862dfeb7e11831"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-image-017.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-image-017.png",
+            "hash": "b2433aa78b56a17a752f6cd0b4f7843a71921436c404afc5ab991b915da007b2"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-image-018.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-image-018.png",
+            "hash": "379c198f60a5c128ddfe025173485dd45d6bb2cb17fa96788ae1c5a638b3941b"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-scan-figure-36a5a6b62cab2c95.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-scan-figure-36a5a6b62cab2c95.png",
+            "hash": "503425e167786ae58044c681c7dbe9c4d4bfa514745b16090647b09c1cedbc36"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-scan-figure-4b8fe4f7176fa27c.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-scan-figure-4b8fe4f7176fa27c.png",
+            "hash": "482191a2d0a1800477685d5f0ea538588d6d4dbc98a81c87bd1415e6233d94d6"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-scan-figure-90bd72f5436bf3c1.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-scan-figure-90bd72f5436bf3c1.png",
+            "hash": "fda1fc7c0b77a55d4422c4d0ac2f71cd14d4fc665de480cfcdd7768eae3c8ac9"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-scan-figure-be3bffe2ab55ff50.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-scan-figure-be3bffe2ab55ff50.png",
+            "hash": "06088cd2e8f77070538f516bfc59cb8eefe82ce5489224c2e0e02b51639bd794"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-scan-figure-c57b4fc535d393d5.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-scan-figure-c57b4fc535d393d5.png",
+            "hash": "a1638ef2ad46d725e5024c08f6f10aab08e12da803cccd441de997259a2c7fee"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-scan-figure-ff9ed11a4aa08da6.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-003-scan-figure-ff9ed11a4aa08da6.png",
+            "hash": "853246ea4d1741f0e5ab2033f4b055449d60dc52bcc36ff6a988cf968939ea67"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-figure-a37608cf753dc439.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-figure-a37608cf753dc439.png",
+            "hash": "5d252b0b90db607a74616b74079af9cf0d9446e8f417a644d625125cb68e419b"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-001.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-001.png",
+            "hash": "259abe3445be7cfb731a0e6d740233cd0b0d01dc2f1dc52a0f43a558f6971ee3"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-002.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-002.png",
+            "hash": "6e959326dddd13a91cb84746277926fd4f2f02691353234c36aa0289f9dff4b0"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-003.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-003.png",
+            "hash": "7863526f4e78c50ee9ec152c1e71a1522cff59015638d57cd72fff4895da9d3f"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-004.jpeg": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-004.jpeg",
+            "hash": "355ddba5f1f98d67b068422655679d3670eac92aa8e2ea8ba5c828f9fde79972"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-005.jpeg": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-005.jpeg",
+            "hash": "cba99742b411d5dd90acd56e10ba741347dcd00068513052eb82ae8b1067c0ae"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-006.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-006.png",
+            "hash": "76d9ad6d28b3f0a8173865138ef4402c651731e363b03cb104a89da1e7a18bf5"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-007.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-007.png",
+            "hash": "127471d7baa3f5f7604bdfe267f8fe82439b4912d98045afc724c1626f2b256e"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-008.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-008.png",
+            "hash": "8b5acfb6ad4269db1edfa36ce03c51ffec67c42b5a566e7dfcf22aeea55cf3dc"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-009.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-009.png",
+            "hash": "a3ff200d57ffea99e17d21696685e67c3e9f36fa620e921d330610f00ae9c4ba"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-010.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-010.png",
+            "hash": "c067524d55d45c04f4670ff78814906f51c15349f7b6d3fb71e4a28083977e91"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-011.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-011.png",
+            "hash": "1b4a6bfb309453a33c83686b52cc45a8130969e4e8e556904f89998826cf9ac5"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-012.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-012.png",
+            "hash": "62a55e947b5ab3e14e9d928f4c8539abfbb3e176a0c75032cdc8a418261edb99"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-013.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-013.png",
+            "hash": "2d87c76af22ef346112916ead2d44c88cf33d82e958a86bd0fbc9c90d0e21f60"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-014.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-014.png",
+            "hash": "bae3573b94106b4777d3bd06b7831d38070b5d1321fb5bbf04d837e1acd726de"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-015.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-015.png",
+            "hash": "fd545cc3e8972c603d023f3470b1f139e6fca91239ed7c11346f99fc7c85fa6c"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-016.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-016.png",
+            "hash": "3bfeb6ef36c23ab6f2dbe3b2396386edfd821f821312f946b554cbc36f812174"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-017.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-017.png",
+            "hash": "b9040ddffb0f4e0b1009f2ecdf92d58f431ef66cf3ab66b9434ecb422d8655d4"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-018.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-018.png",
+            "hash": "f92cfd6475eae7bca4e121faf934b7cba83bfde4988a8f33ac9f8a77ab9b25a3"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-019.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-019.png",
+            "hash": "f03839da503b865ddbdbc5df6d08b56de0b4df85e37f6d6d2447e3f203898950"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-020.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-020.png",
+            "hash": "3b8dc3a42db56ca135a2af11b5c5307663bff3cf56ade4c9d71c60980b628606"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-021.jpeg": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-image-021.jpeg",
+            "hash": "13c0168bb242a34d16474fe92eab8a9f611a5899aec4871b08af6ba7afe20d11"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-q13-boards-305f03b2c8cb794a.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-q13-boards-305f03b2c8cb794a.png",
+            "hash": "305f03b2c8cb794a2cd93ee766c3ce1c3f70533f5c7340737941993516f17728"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-q13-shapes-d6e2ef8d9f5444a1.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-004-q13-shapes-d6e2ef8d9f5444a1.png",
+            "hash": "d6e2ef8d9f5444a1c12200154a5efbf077c3fcb7202ca4539a25c0132dbe1886"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-composite-p5-image-15.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-composite-p5-image-15.png",
+            "hash": "bc17b5b2cedf434c04226be61026352efc307a02654e931273663eba787f33a7"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-figure-c7be6e94ef46606a.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-figure-c7be6e94ef46606a.png",
+            "hash": "95fb4d5c9cd0b841cbc546f16879a3bc10bc1d64cd26ba11a9bf27dd537988ef"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-image-001.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-image-001.png",
+            "hash": "24ca0aef72e61a9da7fdc02fa609ef9aac0350e95f69b1a737297cc032982316"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-image-002.jpeg": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-image-002.jpeg",
+            "hash": "a95871b6fb530f5687ec736c4d1ecc92b0287c4eb9947b3da580397d583d6d5a"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-image-003.jpeg": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-image-003.jpeg",
+            "hash": "e3d09f407dcf342098456a0324e7bff712023efcfb86b0f58bacd3176aa47059"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-image-004.jpeg": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-image-004.jpeg",
+            "hash": "ab54e54311f3e323f62a38ba5105ed9b16352195ac9ac4da860775ac9b14934d"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-image-005.jpeg": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-image-005.jpeg",
+            "hash": "c64175bc2599c856d8c1cc0f69f227c184ee98067fe61589a35ed2fd906c15f5"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-image-006.jpeg": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-image-006.jpeg",
+            "hash": "edb059f91ceeb7a254153ab7615993ed7f9399a454b4818447c97f2f54797ba1"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-image-007.jpeg": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-image-007.jpeg",
+            "hash": "c6b3512a5f05ceb8bb4d5676aa4c7849c3c8679c90f445f2aef809994ac39b3e"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-image-008.jpeg": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-image-008.jpeg",
+            "hash": "2eb3c8a07a1eb0c64c723befc5e62f50923ead2dc30fc28f1cbc39434f5a0e9b"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-image-009.jpeg": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-image-009.jpeg",
+            "hash": "5cd265e666b5b5e19d241712a6fde61c1e846ab09f5162d87b6dab487bdbe7fb"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-image-010.jpeg": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-image-010.jpeg",
+            "hash": "fd811eb117302d1a5d10fb1fe31fc78d33cfdeca10404db976b81319a639af36"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-image-011.jpeg": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-image-011.jpeg",
+            "hash": "5e8e516881ef48e23c9557f06483f3442ed303557e0d5b731d4b53fae2a8dce4"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-image-012.jpeg": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-image-012.jpeg",
+            "hash": "6e4217948fee3704c58f07276096453b31188603eb4867cc38d22cc775a79205"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-image-013.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-image-013.png",
+            "hash": "5274205c387b78ec88c5733ccca5d539a0ce4ca2052d29f1ccf2fd24485ec4b9"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-image-014.jpeg": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-image-014.jpeg",
+            "hash": "a5001b7cdb0a4336746318bb97e57b1a60f26acb337f85ca155bbacf72636c96"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-scan-figure-0b486de7116c4c2a.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-scan-figure-0b486de7116c4c2a.png",
+            "hash": "5bf0c66cd08ab3464d0e810be643afac4bf64f5998c8b618259853325f202490"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-scan-figure-611353c8c47fda32.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-scan-figure-611353c8c47fda32.png",
+            "hash": "915db1e3e3765467b0b806d603cb7a2d605c5e56d965b43c87a050357db282be"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-scan-figure-6bdff79b2e803965.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-scan-figure-6bdff79b2e803965.png",
+            "hash": "fa250f08c2df950291ff8fe53030ab3d008e3cd59236027c8a60dc7669f01568"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-scan-figure-95dcb0fe115d8984.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-scan-figure-95dcb0fe115d8984.png",
+            "hash": "0589e8725590e9a9b63f954c70e080c22ef16b4fe6c7892fde66a417c89f6415"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-scan-figure-bbf1d20558f283fe.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-scan-figure-bbf1d20558f283fe.png",
+            "hash": "348a03bf7009465e19a3e3f39001cdadf666f4de3233d0d19f6fc3c46645eb0e"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-scan-figure-cbed6d7cc273a8db.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-scan-figure-cbed6d7cc273a8db.png",
+            "hash": "9a0f1438c60537bd2d1ed0aae904ea6fba00bd7b037620c1cb296557ee7a3998"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-scan-figure-d891e4704168c69f.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-scan-figure-d891e4704168c69f.png",
+            "hash": "e284f29216daeece6982539207c6f63907337f548f9d31a141fd6c27a9228e5a"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-scan-figure-eba8cd38f3285a2c.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-scan-figure-eba8cd38f3285a2c.png",
+            "hash": "382217a11ad9c4ce82f4e95862ce1def18e311fa3e327095ad34b96e0a3b591f"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-scan-figure-f540002886116cc4.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-005-scan-figure-f540002886116cc4.png",
+            "hash": "18fcebd02020e7c8e99b354e5af3121b75c1f4d1ac879f0ec5fd70e14d40b186"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-006-image-001.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-006-image-001.png",
+            "hash": "71f653f3fdbbaa62f859d418619ff9591e5821f2cf86c869e494f17d173b670e"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-006-image-002.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-006-image-002.png",
+            "hash": "b94d82c6889797400eb5576676c8593a2c4624c0f9f8088e597309ce7d7a7cbf"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-006-image-003.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-006-image-003.png",
+            "hash": "8ea1aee4949404524633aee77ddd0415d61affa2fa40b236b5cd2e7150bda6d1"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-006-image-004.jpeg": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-006-image-004.jpeg",
+            "hash": "4aeab9b327281b1ceae6c9f31a623a6ae0fb3ebd89437e9d17a1d97feaaea73c"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-006-image-005.jpeg": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-006-image-005.jpeg",
+            "hash": "cf63f0a25fab1d7dc79ffcb6094137e14d032bbf67b26c655efdd615a24dfe6d"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-006-image-006.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-006-image-006.png",
+            "hash": "bdd18b9978eb659d1805d70ac62c3531d790ef5e9d584e1609a6841cf306a325"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-006-image-007.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-006-image-007.png",
+            "hash": "3d744330ccf573242c1c385365ba22717ea4e39cc3820cf36b33c63a106df2db"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-006-image-008.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-006-image-008.png",
+            "hash": "e041ac3b229bb9c82f4c7fbfe47bcc99bf7913558b2d819d71ea6a916ecdfc98"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-006-image-009.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-006-image-009.png",
+            "hash": "7d33f0a3524241363e602959977c80c37d1949749ec46894207f04681524ba25"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-006-image-010.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-006-image-010.png",
+            "hash": "980875cb24306cadcbdfcd04cc2c5159a42f3f83f5b0cbee866bf526da448adf"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-006-image-011.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-006-image-011.png",
+            "hash": "0ed8d60e212757315c67c501dd7f7b5edb672897fa151551810c0804196618e1"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-006-image-012.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-006-image-012.png",
+            "hash": "0089bc08fa8da6f5e2bc1bee6a7af36d5f901558043af16f1ed737e63fa5feaa"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-006-image-013.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-006-image-013.png",
+            "hash": "df9a38c505330ab8c4f83f9f883d443b06f89aa759030f81022d1581f8f90248"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-006-image-014.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-006-image-014.png",
+            "hash": "6a35c2cd7493cabf3fd98a7f644b4a4076acc00cc8b94a3868f32d87a7fd87f3"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-006-image-015.jpeg": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-006-image-015.jpeg",
+            "hash": "5fbd4a222a637c1990843f4fbbf96c6b2861b4396b3e5d1b1641eea717b1eebe"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-006-image-016.jpeg": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-006-image-016.jpeg",
+            "hash": "41e80f01475988140c7c034dec4be2fb5c8994033cc8f1e2b381a952c5bdb553"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-006-image-017.jpeg": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-006-image-017.jpeg",
+            "hash": "e5919a10a340822f895634d49ceac12ca90c3b9892e76bbe6dfdd8a1209b1854"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-006-q24-square-answer-prompt-4f1ceb7002ed722a.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-006-q24-square-answer-prompt-4f1ceb7002ed722a.png",
+            "hash": "4f1ceb7002ed722adb2ac379c560cf8a6cabfd2d232606bc6016c209ecf3e4e6"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-006-q24-square-stem-4f1ceb7002ed722a.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro/assets/page-006-q24-square-stem-4f1ceb7002ed722a.png",
+            "hash": "4f1ceb7002ed722adb2ac379c560cf8a6cabfd2d232606bc6016c209ecf3e4e6"
           }
         }
       }

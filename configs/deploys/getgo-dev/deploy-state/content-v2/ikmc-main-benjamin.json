@@ -1,6 +1,6 @@
 {
   "topicId": "ikmc-main-benjamin",
-  "deployedAt": "2026-12-17T03:45:10.386Z",
+  "deployedAt": "2026-12-17T03:55:28.925Z",
   "deployedFrom": "Tuans-MacBook-Pro-2",
   "sourceHash": "bdfec321629d0d9a5a2debd1",
   "topic": {
@@ -9,7 +9,7 @@
     "projectId": "tnp-getgo-dev",
     "contentHash": "4a272fc8b55d12d32d80d91a7f7700305ec1ca53d937147ad7ddd78f8f1727c6",
     "marketplaceContentHash": "d3fc566ce0b89ecfa6e94972b928d5284ee088f8cf8efe32b6991a26767d3076",
-    "publishedAt": "2026-12-17T03:45:09.581Z",
+    "publishedAt": "2026-12-17T03:55:27.876Z",
     "items": {
       "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin": {
         "kind": "firestore-document",
@@ -15030,6 +15030,318 @@
             "kind": "storage-object",
             "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2025-euro/assets/page-004-image-013.jpeg",
             "hash": "7cedb0c48836b1d99e4fcb71fe3d3599aa72c65fb7e0fde9931d9cfa6b95d0b6"
+          }
+        }
+      }
+    },
+    "ikmc-benjamin-2011-euro": {
+      "sourceHash": "ca8a45d8485ce68413e2cc16",
+      "state": {
+        "publishContractVersion": 17,
+        "environment": "development",
+        "projectId": "tnp-getgo-dev",
+        "contentHash": "f3717eb85e93ed4e1aa259575fb7e4fd05e2d33addd3a347bffffa4fb6e8b2a6",
+        "publishedAt": "2026-12-17T03:55:23.799Z",
+        "items": {
+          "firestore-document:/getgo-marketplace-topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro": {
+            "kind": "firestore-document",
+            "path": "/getgo-marketplace-topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro",
+            "hash": "17acb28b4fffab02e0451ac5fbb8cf7abdf1a435a74967ecb593a6533dd153aa"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro",
+            "hash": "9947c1d80bafcde37aaa9b2b5bc6d8c0ae7f089d259aa11f71eefd98d2f2ab0e"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q1": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q1",
+            "hash": "c0599b9944c6e03d8bb835533b120c3af5a7acb8e4fe795cd112354b377939e6"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q2": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q2",
+            "hash": "e6c6672371fd69132aca7e5e7b8effbcb83cfbace64ef6872690dee86ec57b36"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q3": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q3",
+            "hash": "54ee72a6e731d2f118442af5b9b6e607b2abb30a07cdb10955c8c07c35c58801"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q4": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q4",
+            "hash": "a206a05898b7d50922d5a92422e8c31c24d640050e37ebde290155fc0a6b25b9"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q5": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q5",
+            "hash": "92e9f8cc8b99fc071aeaf0f13c808daa677b29bbe19b66d6f8379af6e14e6c24"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q6": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q6",
+            "hash": "3d9994f7d0f774332d875cd515af0b80f196f4cc35559179318d242cc5659726"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q7": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q7",
+            "hash": "dc71a7baeeba098fc15fcaccded564333b92be0fc166c4eff12030c4fc60d9e1"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q8": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q8",
+            "hash": "1aff6379fbf9e7c704099803e4e73a3c58db1ecff0f653edbab274d07bdc8c56"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q9": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q9",
+            "hash": "9f0f6eca175f77b53d45d43ac340586337f3a815f7451fee0b93bdfbd61c7fe5"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q10": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q10",
+            "hash": "c0f754cff066027a1a37da15b9ca1cd5dab2f6f3d584ab4dd29665aa0ce6e491"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q11": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q11",
+            "hash": "922c155d316f5a4d28f27be0598a26529e2ed98f1197e41e6db253b769c72345"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q12": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q12",
+            "hash": "ebd41171767888dc937fe8d869ed8a8a25599a408de4b85d75522c0209e116a2"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q13": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q13",
+            "hash": "4ea6ccfc82905536fa9ce3ad7f65ae5adc8ecda7516e38fe6a58ca47b551f511"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q14": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q14",
+            "hash": "be6a64b5cfb16f69bcbf601192a728e28359509d401f3193b120793d7b80bcbf"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q15": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q15",
+            "hash": "b1a6a15193b121eab7d4b2f4351e41adce144404fbd04c0732c8981522841cdc"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q16": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q16",
+            "hash": "0f674a2e293b7e0b49695210ebf26fe9b57463b581af35304d43da16c3c066b3"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q17": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q17",
+            "hash": "fe1faa32b32a050cab80f766ad1fc65dd3b8485dde169b7f8767a896fcd58648"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q18": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q18",
+            "hash": "f8d43515398cefd6518748cb5013464f5a073b1463679fbb35fb49f4e5c0da9b"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q19": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q19",
+            "hash": "75e31e1383de79999badf9a7764cec0ff4d8856bb2f986a03182384841e82d96"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q20": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q20",
+            "hash": "ace1c070930b149d7afd89c563331620a81496fa644f4a31e23a50f5c328cb89"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q21": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q21",
+            "hash": "8f8cde171a69d129a0aeae0bc288c494a658d154890f1efb73a8af460dcc2162"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q22": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q22",
+            "hash": "620b2e7a6902c27de4b61f25dc122b552b734154c75da4ba05d057da0c757184"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q23": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q23",
+            "hash": "4cf2591d9ed6ae21ea5c61b04518c66f2936adabf3db50ecd0313a224fc29965"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q24": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/questions/q24",
+            "hash": "7a0f4d076ece7bf10e0cfe00071fca2f3b4fa1a8189f8ab8968f79286b9a87d8"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-002-bitmap-group-09e9ba452e6aa75e.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-002-bitmap-group-09e9ba452e6aa75e.png",
+            "hash": "b2185ed9d6183559a0343c9b7393e3641d7943ff8bd9f09bf70d4767766eb179"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-002-figure-14f29a206e5155c7.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-002-figure-14f29a206e5155c7.png",
+            "hash": "641eea55a24812207f40bea47773343edad889f233a9962f8d2e0893b3f12a47"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-002-figure-43071f0abed87dc1.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-002-figure-43071f0abed87dc1.png",
+            "hash": "fec5a73aa0210f67c197d23bccf82178e79fc87eb0539ae5fc9c76c1bd1bfb86"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-002-figure-68c430119a6c31b7.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-002-figure-68c430119a6c31b7.png",
+            "hash": "e762ffc1232d6338f6edd2f1287a34d07c87bb6ec2b6a50fff6f18209c126557"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-002-figure-d9c9bd25cdef2b3a.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-002-figure-d9c9bd25cdef2b3a.png",
+            "hash": "395c2fac1f16aca9b1bcf34a1c6944c2a39bfd4d4de864e018cf02e86cac8950"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-002-figure-eb6f040251c4615a.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-002-figure-eb6f040251c4615a.png",
+            "hash": "8bbf6d55e2557ce95769649c54297bfc638b318202b6d190b5a19dcee7978df6"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-002-image-004.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-002-image-004.png",
+            "hash": "ba161721854a47267a16ac7b2d873cf1bcd02003b0bfd95c0f9f3082c5971a0c"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-002-image-005.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-002-image-005.png",
+            "hash": "903573d00dae93a869c77afa1dd329e98e0a600f041b0bf96e90e109e51ad89e"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-002-image-006.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-002-image-006.png",
+            "hash": "929a00d43ca72c5a144796d2ff5c064f5f8ba485c59939c7af64c1526d2a6f68"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-002-q5-option-a-acfa460ec3009ca8.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-002-q5-option-a-acfa460ec3009ca8.png",
+            "hash": "acfa460ec3009ca880b9fcc80a7dfa10847453d3247d5af1e295430696215442"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-002-q5-option-b-e128c5f7fabc7179.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-002-q5-option-b-e128c5f7fabc7179.png",
+            "hash": "e128c5f7fabc71798129b98e52696af1dba44a45dd51204b137b8287391c0e7b"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-002-q5-option-c-2cc3a03d9cdf2cf8.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-002-q5-option-c-2cc3a03d9cdf2cf8.png",
+            "hash": "2cc3a03d9cdf2cf8f8e52820416b757263610fa3dc62999d4b27ca2c0818c0d8"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-002-q5-option-d-f03f47a8b915f91c.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-002-q5-option-d-f03f47a8b915f91c.png",
+            "hash": "f03f47a8b915f91c8f6871d269b99d786d422ece98c86c1c86894a1ef91b89da"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-002-q5-option-e-2717962174f8a811.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-002-q5-option-e-2717962174f8a811.png",
+            "hash": "2717962174f8a8116c26bddb86d777f8fa074122ee1e695e33f7e6ddc8f9690d"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-003-bitmap-group-53c92ca4b3c2b2c0.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-003-bitmap-group-53c92ca4b3c2b2c0.png",
+            "hash": "4956fcbfada98c668799c715867608cdc829e9a0dae3ce76368b3efe667b83d7"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-003-bitmap-group-afeefdd987076452.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-003-bitmap-group-afeefdd987076452.png",
+            "hash": "ca3f04bf076525e218526086be0b91612531053bdc26a6b398bf26e633b8b744"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-003-composite-p3-image-5.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-003-composite-p3-image-5.png",
+            "hash": "5e99915bbdfc0293f2a8d54ae03d1d9504a5e457781cee3e49cad485baa6ebad"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-003-figure-a5f93d36454bca04.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-003-figure-a5f93d36454bca04.png",
+            "hash": "823da88b2049fdc2f5472c8fd5926a784d21335e5fd951d05620b2ec4b76c6a3"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-003-image-001.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-003-image-001.png",
+            "hash": "66a4ac56776faf50067a8f9b716a40d8804b1166984530c0d5e1279aae8d5567"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-003-image-004.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-003-image-004.png",
+            "hash": "b7bca3cb6b5f1e61261c5e113c6bbf0ed93f1a2834422123d708b1eb822ae50d"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-003-q9-option-a-28a8b09857bfd294.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-003-q9-option-a-28a8b09857bfd294.png",
+            "hash": "28a8b09857bfd29480ec8c32a5bdd264afe7f0b262fd1873a5f92239b966d34f"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-003-q9-option-b-3dcd91868a60210a.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-003-q9-option-b-3dcd91868a60210a.png",
+            "hash": "3dcd91868a60210a592199c2caa4157b4d6244681edd2c6bf0a5ae39c585e761"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-003-q9-option-c-9d39150078c74f5b.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-003-q9-option-c-9d39150078c74f5b.png",
+            "hash": "9d39150078c74f5b1b4827894213b3cb883364f41e4275616dae884fca34c19b"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-003-q9-option-d-9ee8b726532a2db6.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-003-q9-option-d-9ee8b726532a2db6.png",
+            "hash": "9ee8b726532a2db6b095317069d0042565131c44812ddd942a47c8b74107ca67"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-003-q9-option-e-a53e24f0616098b6.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-003-q9-option-e-a53e24f0616098b6.png",
+            "hash": "a53e24f0616098b69586df29d1db3146ec43e9ade137637c75035fed840521a7"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-004-composite-p4-image-6.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-004-composite-p4-image-6.png",
+            "hash": "ba76034b5dc3ca0f2ed1195f29999659d7ef619c42f124606829f28e04ab65e5"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-004-image-001.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-004-image-001.png",
+            "hash": "241e1c5f5c1af24cad85493acc305f28f890423c82a96d77787e257167e0f4d4"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-004-image-002.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-004-image-002.png",
+            "hash": "1861c08a8c4b4e626e4572654bf9873e10434f89e90637edb1a37e36d59820f1"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-004-image-003.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-004-image-003.png",
+            "hash": "bb1aaea21276d1781bc91ae1e9691513fff7f0922701b6eb8726e24dac435d14"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-004-image-004.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-004-image-004.png",
+            "hash": "d0bd31166579a5798bc94a310931aad7875f7c1d5a43c8ce1004571b5e47656d"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-004-image-005.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-004-image-005.png",
+            "hash": "fb5df9e7c567afa8f5ae2c05f856343c4453ee50c194bc9b04eacf52865b64b5"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-004-image-007.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-004-image-007.png",
+            "hash": "15158990ee7770a13106220e51cf6f9bf8a03e9285105ec92fe897ad4ee30fb1"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-004-image-008.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-004-image-008.png",
+            "hash": "efeadba09501b7e83c093af13f3acfc2af7419d4dd7765dc2dbc3905ee8e210a"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-004-image-009.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-004-image-009.png",
+            "hash": "1bf41dfd2ef2e8b58717273bc6851401c7194f1f6931dc56a8702b946feedf12"
           }
         }
       }
