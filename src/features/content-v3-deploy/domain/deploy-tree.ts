@@ -10,6 +10,8 @@ export type DeployFolderNode = ContentV3FolderRow & {
   pendingFolders: number;
   pendingQuizzes: number;
   quizCount: number;
+  /** Fully reviewed quizzes below, which Sync would send. */
+  readyQuizzes: number;
   /** Sync manages it: it holds a fully reviewed quiz somewhere below, or it is already in Firebase. */
   managed: boolean;
 };
@@ -36,8 +38,9 @@ export function deployTree(state: Pick<ContentV3DeployState, "folders" | "quizze
     const pendingQuizzes = quizzes.filter((node) => pendingQuiz(node.row as ContentV3QuizRow)).length + below.reduce((sum, row) => sum + row.pendingQuizzes, 0);
     const pending = pendingFolders + pendingQuizzes;
     const quizCount = quizzes.length + below.reduce((sum, row) => sum + row.quizCount, 0);
+    const readyQuizzes = quizzes.filter((node) => quizReady(node.row as ContentV3QuizRow)).length + below.reduce((sum, row) => sum + row.readyQuizzes, 0);
     const children = [...folders, ...quizzes];
-    return { row: { ...folder, pending, pendingFolders, pendingQuizzes, quizCount, managed }, ...(children.length ? { children } : {}) };
+    return { row: { ...folder, pending, pendingFolders, pendingQuizzes, quizCount, readyQuizzes, managed }, ...(children.length ? { children } : {}) };
   };
   const known = new Set(state.folders.map((folder) => folder.id));
   const roots = state.folders.filter((folder) => folder.parentId === null || !known.has(folder.parentId)).map(build);

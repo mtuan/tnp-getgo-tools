@@ -174,6 +174,9 @@ export function ContentV3DeployPanel({ format = "v3", locale, target, jobs, fold
    * its last reviewed version).
    */
   const rowStatus = (item: DeployTreeRow): [ui.StatusBadgeTone, string, string?] | null => {
+    if (item.unlisted) return ["neutral", copy.contentV2FormatUnlisted, copy.contentV2FormatUnlistedHint];
+    // Nothing fully reviewed below: Sync leaves it alone. Shown under "All" only, so every folder can be found.
+    if (item.kind === "folder" && !item.managed) return ["neutral", copy.contentV3NotReviewed];
     if (item.kind === "folder") return item.pending > 0
       ? ["warning", copy.contentV3NeedsSync]
       : ["success", copy.contentV3Synced];
@@ -189,7 +192,9 @@ export function ContentV3DeployPanel({ format = "v3", locale, target, jobs, fold
       if (!item || !status) return "—";
       const [tone, label, hint] = status;
       // A short badge, then what a folder would sync on a plain line below it.
-      const detail = item.kind === "folder" && item.pending > 0 ? describe({ folders: item.pendingFolders, quizzes: item.pendingQuizzes }) : "";
+      const detail = item.kind !== "folder" ? ""
+        : item.pending > 0 && item.managed && !item.unlisted ? describe({ folders: item.pendingFolders, quizzes: item.pendingQuizzes })
+          : !item.managed || item.unlisted ? copy.contentV3ReviewedOf.replace("{ready}", String(item.unlisted ? item.quizCount : item.readyQuizzes)).replace("{total}", String(item.quizCount)) : "";
       return <span className="content-v3-status">
         <span className="content-v3-status-badges">
           <ui.StatusBadge tone={tone} title={hint}>{label}</ui.StatusBadge>
@@ -203,7 +208,7 @@ export function ContentV3DeployPanel({ format = "v3", locale, target, jobs, fold
       const item = deployRow(row);
       if (!item || !state.signedInAs || item.status === "remote-only") return null;
       const count = item.kind === "folder" ? item.pending + parentsToSync(item.id) : 1;
-      const canSync = item.kind === "folder" ? item.pending > 0 : item.status !== "in-sync" && quizReady(item);
+      const canSync = item.unlisted ? false : item.kind === "folder" ? item.managed && item.pending > 0 : item.status !== "in-sync" && quizReady(item);
       const key = `${item.kind}:${item.id}`;
       const scope: ContentV3DeployScope = item.kind === "folder" ? { kind: "folder", folderId: item.id } : { kind: "items", folderIds: [], quizIds: [item.id] };
       const label = item.kind === "folder"
@@ -263,11 +268,12 @@ export function ContentV3DeployPanel({ format = "v3", locale, target, jobs, fold
         if (format === "v3" && item?.kind === "quiz" && item.status !== "new" && item.status !== "remote-only") onNavigate(`${folderRoute}&quiz=${encodeURIComponent(item.id)}`);
       }}
       rowFilter={(row) => {
-        // Only what Sync manages: fully reviewed (or already deployed) quizzes, and folders holding some.
+        // "All" lists every folder; the other filters only what Sync manages (fully reviewed or deployed).
         const item = deployRow(row);
         const status = item && rowStatus(item);
-        if (!item || !status || (item.kind === "folder" && !item.managed)) return false;
+        if (!item || !status) return false;
         if (filter === "all") return true;
+        if (item.unlisted || (item.kind === "folder" && !item.managed)) return false;
         if (filter === "hidden") return item.hidden;
         return (status[0] === "success") === (filter === "synced");
       }}

@@ -24,6 +24,8 @@ export interface ContentV3FolderRow {
   drift: boolean;
   /** Hidden from players on this environment. */
   hidden: boolean;
+  /** Bài thi V2 only: unlisted in its marketplace info, so the V2 sync leaves it out. */
+  unlisted?: boolean;
 }
 
 export interface ContentV3QuizRow {
@@ -42,6 +44,8 @@ export interface ContentV3QuizRow {
   status: ContentV3ItemStatus;
   drift: boolean;
   hidden: boolean;
+  /** Bài thi V2 only: unlisted in its marketplace info, so the V2 sync leaves it out. */
+  unlisted?: boolean;
   /** For a changed quiz: "info" when only its catalog entry (title, icon, order, folder) changed, "content" when its questions or images did. */
   change?: "content" | "info";
 }

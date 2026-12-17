@@ -171,7 +171,7 @@ export class V2FormatDeployService {
       const status: ContentV3ItemStatus = topic
         ? !file ? "new" : V2FormatDeployService.topicChanged(topic, file) ? "changed" : "in-sync"
         : managedFolders.has(folder.id) ? "in-sync" : "new";
-      return { kind: "folder", id: folder.id, parentId: folder.parentId, path: folder.path, title: folder.title, status, drift: false, hidden: false };
+      return { kind: "folder", id: folder.id, parentId: folder.parentId, path: folder.path, title: folder.title, status, drift: false, hidden: false, unlisted: topic?.unlisted ?? false };
     });
     const quizzes: ContentV3QuizRow[] = catalog.quizzes.map((quiz) => {
       const topic = quiz.folderId ? topics.get(quiz.folderId) : undefined;
@@ -183,7 +183,7 @@ export class V2FormatDeployService {
         questionCount: quiz.questionCount, reviewedCount: taken ? quiz.reviewedCount : 0, contentBytes: quiz.contentBytes,
         missingAssets: quiz.missingAssets,
         status: !entry ? "new" : entry.sourceHash === quiz.deployHash ? "in-sync" : "changed",
-        drift: false, hidden: false,
+        drift: false, hidden: false, unlisted: Boolean(topic && quizReady(quiz) && !taken),
       };
     });
     return {
