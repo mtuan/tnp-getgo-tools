@@ -1,15 +1,15 @@
 {
   "topicId": "ikmc-main-benjamin",
-  "deployedAt": "2026-12-17T04:09:31.204Z",
+  "deployedAt": "2026-12-17T04:14:31.034Z",
   "deployedFrom": "Tuans-MacBook-Pro-2",
-  "sourceHash": "bdfec321629d0d9a5a2debd1",
+  "sourceHash": "bdfec321629d0d9a5a2debd1:2",
   "topic": {
     "publishContractVersion": 3,
     "environment": "development",
     "projectId": "tnp-getgo-dev",
     "contentHash": "4a272fc8b55d12d32d80d91a7f7700305ec1ca53d937147ad7ddd78f8f1727c6",
     "marketplaceContentHash": "d3fc566ce0b89ecfa6e94972b928d5284ee088f8cf8efe32b6991a26767d3076",
-    "publishedAt": "2026-12-17T04:09:30.188Z",
+    "publishedAt": "2026-12-17T04:14:30.143Z",
     "items": {
       "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin": {
         "kind": "firestore-document",
