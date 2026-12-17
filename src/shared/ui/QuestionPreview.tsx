@@ -925,15 +925,11 @@ function QuestionPreviewContent({
           </div>
         )}
   </>;
-  // Three columns (English, Vietnamese, answer) for wide read-only previews: each language column holds that language's
-  // question and explanation; the answer column holds what both share. Narrow widths stack the columns.
+  // Wide read-only previews: a table with English and Vietnamese columns (question row, explanation row) and the shared
+  // answer on the right, spanning both rows. Choices are always a vertical list there. Narrow widths stack the cells.
   const threeColumns = languageColumns && !editor && showEnglish && showVietnamese;
   const languageExplanation = (value: string) => value.trim()
-    ? (explanationPreferenceKey
-      ? <AccordionSection className="question-preview-explanation-disclosure" variant="inline" title={previewCopy.explanation} expanded={false} preferenceKey={explanationPreferenceKey}>
-          <div className="question-preview-explanation-text"><MathText value={value} markdown renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} /></div>
-        </AccordionSection>
-      : <section className="question-preview-explanation"><strong>{previewCopy.explanation}</strong><div className="question-preview-explanation-text"><MathText value={value} markdown renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} /></div></section>)
+    ? <div className="question-preview-explanation-text"><MathText value={value} markdown renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} /></div>
     : null;
   return (
     <div className={`question-preview is-choice-layout-${choiceLayout} is-density-${density}${editor ? " is-editing" : ""}`}>
@@ -966,23 +962,28 @@ function QuestionPreviewContent({
           onAdd={editor && editor.allowImageCollectionChanges !== false ? editor.onAddQuestionImage : undefined}
         />}
         {!threeColumns && answerArea}
-        {threeColumns && <div className="question-preview-three-columns">
-          <div className="question-preview-column" lang="en">
-            <LocalizedPreviewText manifestPath={manifestPath} textEn={question.text_en} textVn={question.text_vn} supportedLanguages={["en"]} />
-            {languageExplanation(englishExplanation)}
-          </div>
-          <div className="question-preview-column" lang="vi">
-            <LocalizedPreviewText manifestPath={manifestPath} textEn={question.text_en} textVn={question.text_vn} supportedLanguages={["vi"]} />
-            {languageExplanation(vietnameseExplanation)}
-          </div>
-          <div className="question-preview-column is-answer">
-            {answerArea}
-            {explanationImages.length > 0 && <div className="question-preview-explanation-images">
-              {explanationImages.map((image, index) => <PreviewValue key={`${image}-${index}`} manifestPath={manifestPath} value={image}
-                alt={`Explanation illustration ${index + 1}`} onImageClick={onImageClick} imageActionLabel={imageActionLabel} />)}
-            </div>}
-          </div>
-        </div>}
+        {threeColumns && <table className="question-preview-table">
+          <thead><tr><th /><th>English</th><th>Tiếng Việt</th><th>{previewCopy.answerColumn}</th></tr></thead>
+          <tbody>
+            <tr>
+              <th scope="row">{previewCopy.questionRow}</th>
+              <td lang="en"><LocalizedPreviewText manifestPath={manifestPath} textEn={question.text_en} textVn={question.text_vn} supportedLanguages={["en"]} /></td>
+              <td lang="vi"><LocalizedPreviewText manifestPath={manifestPath} textEn={question.text_en} textVn={question.text_vn} supportedLanguages={["vi"]} /></td>
+              <td className="is-answer" rowSpan={hasExplanation ? 2 : 1}>
+                {answerArea}
+                {explanationImages.length > 0 && <div className="question-preview-explanation-images">
+                  {explanationImages.map((image, index) => <PreviewValue key={`${image}-${index}`} manifestPath={manifestPath} value={image}
+                    alt={`Explanation illustration ${index + 1}`} onImageClick={onImageClick} imageActionLabel={imageActionLabel} />)}
+                </div>}
+              </td>
+            </tr>
+            {hasExplanation && <tr>
+              <th scope="row">{previewCopy.explanation}</th>
+              <td lang="en">{languageExplanation(englishExplanation)}</td>
+              <td lang="vi">{languageExplanation(vietnameseExplanation)}</td>
+            </tr>}
+          </tbody>
+        </table>}
         {!threeColumns && hasExplanation && (explanationPreferenceKey && !editor
           ? <AccordionSection className="question-preview-explanation-disclosure" variant="inline" title={previewCopy.explanation} expanded={false} preferenceKey={explanationPreferenceKey}>
               {explanationContent}

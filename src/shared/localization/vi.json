@@ -290,6 +290,8 @@
     "clearFailed": "Không thể xóa đánh giá"
   },
   "quizCompare": {
+    "questionRow": "Câu hỏi",
+    "answerColumn": "Trả lời",
     "aiSolveQuestion": "Giải câu hỏi",
     "aiUpdateText": "Cập nhật nội dung",
     "aiFixImages": "Sửa ảnh",

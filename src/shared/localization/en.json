@@ -291,6 +291,8 @@
     "clearFailed": "Could not clear reviews"
   },
   "quizCompare": {
+    "questionRow": "Question",
+    "answerColumn": "Answer",
     "aiSolveQuestion": "Solve question",
     "aiUpdateText": "Update text",
     "aiFixImages": "Fix images",
