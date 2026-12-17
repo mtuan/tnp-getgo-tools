@@ -29,8 +29,8 @@
   "functions:getgo-billing:syncGetGoAppleSubscription": "65fc38950153c6163cc0841f4466dd2128776272c80cd56d01d1e86b23c0e7a9",
   "functions:getgo-marketplace:aggregateGetGoTopicReview": "e5e2a8519daf4e4482732274660137bdb1fd41387725c741f7f2b25e268ff7d6",
   "functions:getgo-marketplace:trackGetGoParentTopic": "59cb9fe236eb012aed29f52c55dc6d3ae99990059c24c2c3e9e52dd499b7b240",
-  "hosting": "971e68a4b48fe3d0c5fae3f0c052d80b5afe8f051fb9391b82f9d740a3aa60de",
+  "hosting": "9fe863814eb390d160b37c3b734ed148bbefd89dcf39e9a734df42d8c3d7fae1",
   "hosting:config": "12927b95084d0f8fa9b1ab6c80f86a418cfa740bd5bbd49e639ef1951b2abbb4",
-  "hosting:inputs": "113e8ad6bd6a5c9f387088d6a5ccf4085824b9e32c999f04c8c049bf52101a0f",
+  "hosting:inputs": "83b1d7a35ee7ec6ed70878328c748a314713de3c5bfc980907a4aabfffa281a4",
   "storage": "170dcf22130acc65220901e1871627ee3f8670920ffc43a3771f90fdf6917669"
 }
