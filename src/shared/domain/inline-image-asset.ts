@@ -1,3 +1,2 @@
-export function inlineImageAssetReferences(text: string): string[] {
-  return Array.from(text.matchAll(/!\[[^\]\r\n]*\]\((asset:[^\s)]+)\)/g), match => match[1]);
-}
+// The rule is shared with the web through logics.
+export { inlineImageReferences as inlineImageAssetReferences } from "@tnp/getgo-logics/runtime";

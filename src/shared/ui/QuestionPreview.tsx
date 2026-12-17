@@ -1,3 +1,4 @@
+import { imagesOutsideText, inlineImageSizing } from "@tnp/getgo-logics/runtime";
 import { inlineImageAssetReferences } from "../domain/inline-image-asset";
 import { Component, createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -449,9 +450,11 @@ export function PreviewAsset({
     ? { width: `min(100%, ${requestedWidth ?? displaySize.width}px)`, aspectRatio: `${displaySize.width} / ${displaySize.height}`,
         minWidth: 0, minHeight: 0 }
     : undefined;
-  const imageStyle: CSSProperties | undefined = inline && (requestedWidth || metadata?.originalSize)
-    ? { width: requestedWidth, maxHeight: "none", ...(metadata?.width && metadata?.height
-        ? { aspectRatio: `${metadata.width} / ${metadata.height}`, objectFit: "fill" as const } : {}) }
+  // Inside text, the size comes from the rule shared with the web: capped to the line unless the reference sets one.
+  const inlineSize = inline ? inlineImageSizing(value, renderedSize ?? undefined) : undefined;
+  const imageStyle: CSSProperties | undefined = inlineSize
+    ? inlineSize.maxHeightEm ? { maxHeight: `${inlineSize.maxHeightEm}em` }
+      : { width: inlineSize.width, maxHeight: "none", ...(inlineSize.aspectRatio ? { aspectRatio: inlineSize.aspectRatio, objectFit: "fill" as const } : {}) }
     : !inline && style && displaySize ? { width: "100%", height: "auto",
         aspectRatio: `${displaySize.width} / ${displaySize.height}`, objectFit: "fill", maxHeight: "none" } : undefined;
   const content = <>
@@ -747,11 +750,9 @@ function QuestionPreviewContent({
     .map((image, index) => ({ image, index }))
     .filter((entry): entry is { image: string; index: number } => typeof entry.image === "string");
   const explanationInlineReferences = [englishExplanation, vietnameseExplanation].flatMap(inlineImageAssetReferences);
-  const explanationInlineAssets = new Set(explanationInlineReferences.map(imageAssetPath));
-  // Outside edit mode, don't show an image twice when it is already placed inline in the text.
-  const explanationImages = explanationImageEntries
-    .filter(entry => editor || !explanationInlineAssets.has(imageAssetPath(entry.image)))
-    .map(entry => entry.image);
+  // Outside edit mode, an image already placed inside the text shows there only (the rule shared with the web).
+  const explanationImages = editor ? explanationImageEntries.map(entry => entry.image)
+    : imagesOutsideText(explanationImageEntries.map(entry => entry.image), [englishExplanation, vietnameseExplanation]);
   const listedExplanationAssets = new Set(explanationImageEntries.map(entry => imageAssetPath(entry.image)));
   const explanationInlineOnly = editor ? explanationInlineReferences.filter(reference => {
     const asset = imageAssetPath(reference);
@@ -768,13 +769,8 @@ function QuestionPreviewContent({
   const localizedText = localizedPreviewText(question.text_en, question.text_vn, supportedLanguages);
   const inlineReferences = [question.text_en, question.text_vn]
     .flatMap(value => inlineImageAssetReferences(questionText(value)));
-  const inlineAssets = new Set(
-    [localizedText.primary, localizedText.secondary].filter(Boolean)
-      .flatMap(value => inlineImageAssetReferences(String(value))).map(imageAssetPath),
-  );
   const bodyImages = question.image_datas ?? [];
-  const questionImages = bodyImages.filter(image =>
-    editor || typeof image !== "string" || !inlineAssets.has(imageAssetPath(image)));
+  const questionImages = editor ? bodyImages : imagesOutsideText(bodyImages, [localizedText.primary, localizedText.secondary]);
   const listedAssets = new Set(bodyImages.filter((image): image is string => typeof image === "string").map(imageAssetPath));
   const inlineOnly = editor?.onEditImageProperties ? inlineReferences.filter(reference => {
     const asset = imageAssetPath(reference);

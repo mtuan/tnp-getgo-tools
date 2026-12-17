@@ -1,4 +1,5 @@
 import { inlineImageAssetReferences } from "./inline-image-asset.js";
+import { parseQuestionImageReference, questionImagePath } from "@tnp/getgo-logics/runtime";
 
 export interface ImageAssetReference {
   path: string
@@ -10,28 +11,9 @@ export interface ImageAssetReference {
   scale?: number
 }
 
+/** Parsing is shared with the web through logics. */
 export function parseImageAssetReference(value: string): ImageAssetReference | null {
-  if (!value.startsWith("asset:")) return null
-  const raw = value.slice("asset:".length)
-  const queryIndex = raw.indexOf("?")
-  const path = queryIndex < 0 ? raw : raw.slice(0, queryIndex)
-  if (!path) return null
-  const query = new URLSearchParams(queryIndex < 0 ? "" : raw.slice(queryIndex + 1))
-  const width = Number(query.get("width"))
-  const height = Number(query.get("height"))
-  const originalSize = query.get("size") === "original"
-  const customSize = query.get("size") === "custom"
-  const scale = Number(query.get("scale"))
-  const label = query.get("label")?.trim()
-  return {
-    path,
-    ...(Number.isFinite(width) && width > 0 ? { width } : {}),
-    ...(Number.isFinite(height) && height > 0 ? { height } : {}),
-    ...(label ? { label } : {}),
-    ...(originalSize ? { originalSize } : {}),
-    ...(customSize ? { customSize } : {}),
-    ...(Number.isFinite(scale) && scale > 0 ? { scale } : {}),
-  }
+  return parseQuestionImageReference(value)
 }
 
 export function formatImageAssetReference(reference: ImageAssetReference): string {
@@ -60,9 +42,7 @@ export function withImageAssetLabel(value: string, label?: string): string {
   return formatImageAssetReference({ ...parsed, label: label?.trim() || undefined })
 }
 
-export function imageAssetPath(value: string): string {
-  return parseImageAssetReference(value)?.path ?? value.replace(/^asset:/, "")
-}
+export const imageAssetPath = questionImagePath
 
 const assetReferencePattern = /asset:[^'"`\s,\)\]\}]+/gi
 
