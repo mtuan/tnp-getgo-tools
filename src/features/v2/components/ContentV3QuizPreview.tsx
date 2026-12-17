@@ -14,8 +14,12 @@ import { useAuth } from "../../authentication/components/AuthContext";
  * A synced quiz as the app loads it from Firebase (catalog entry, player JSON, images from Storage), with its
  * hidden status and Hide / Show in the header. Opened from a synced quiz row of the Dev and Prod Quizzes tab.
  */
-export function ContentV3QuizPreview({ locale, target, projectId, quizId, tabs, crumbLabels, knownTitle, onHiddenChange }: {
+export function ContentV3QuizPreview({ locale, target, projectId, quizId, tabs, crumbLabels, knownTitle, onHiddenChange, load, hiding }: {
   locale: AppSettings["locale"]; target: ContentV3DeployTarget; projectId: string; quizId: string; tabs: ReactNode;
+  /** Loads the quiz from Firebase in the tab's format (the V3 catalog, or the V2 collections). */
+  load(target: ContentV3DeployTarget, quizId: string): Promise<Preview>;
+  /** Whether the format can hide a quiz (V3 only): shows the hidden status and Hide / Show. */
+  hiding: boolean;
   /** Names of the folder crumbs above the quiz (the crumbs come from the route). */
   crumbLabels: Record<string, string>;
   /** The quiz's title from the deploy state, shown until the preview has loaded. */
@@ -32,7 +36,7 @@ export function ContentV3QuizPreview({ locale, target, projectId, quizId, tabs, 
     let active = true;
     setPreview(null); setError(null);
     auth.requireEnvironmentAuth({ environment: target, projectId }, async () => {
-      try { const next = await window.getgo.previewContentV3Quiz(target, quizId); if (active) setPreview(next); }
+      try { const next = await load(target, quizId); if (active) setPreview(next); }
       catch (cause) { if (active) setError(cause instanceof Error ? cause.message : String(cause)); }
     });
     return () => { active = false; };
@@ -53,7 +57,7 @@ export function ContentV3QuizPreview({ locale, target, projectId, quizId, tabs, 
       finally { setSaving(false); }
     });
   };
-  const header = <ui.PageHeader title={preview?.title ?? knownTitle ?? quizId} crumbLabels={crumbLabels} actions={!preview
+  const header = <ui.PageHeader title={preview?.title ?? knownTitle ?? quizId} crumbLabels={crumbLabels} actions={!hiding ? undefined : !preview
     ? <ui.ControlGroup><ui.Skeleton shape="control" width="6em" /><ui.Skeleton shape="control" width="7em" /></ui.ControlGroup>
     : <ui.ControlGroup>
     <ui.StatusBadge tone={preview.hidden ? "neutral" : "success"}>{preview.hidden ? copy.contentV3StatusHidden : copy.contentV3Visible}</ui.StatusBadge>

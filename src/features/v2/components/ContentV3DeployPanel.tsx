@@ -18,10 +18,25 @@ import { confirmDeploy, deployButtonColor } from "../domain/deploy-confirm";
 
 const activeStatuses = ["queued", "running", "paused"];
 export type DeployFormat = "v3" | "v2";
-/** How each format reads its status and starts its sync, and its tab on the Dev and Prod pages. */
+/**
+ * How each format reads its status, verifies it, previews a synced quiz and starts its sync, and its tab on the
+ * environment pages. Everything else on the page is shared; only V3 has hiding (V2 has no hidden flag).
+ */
 const formats = {
-  v3: { tab: "quizzes", state: (target: ContentV3DeployTarget) => window.getgo.getContentV3DeployState(target), deploy: (target: ContentV3DeployTarget, scope: ContentV3DeployScope) => window.getgo.deployContentV3(target, scope) },
-  v2: { tab: "quizzes-v2", state: (target: ContentV3DeployTarget) => window.getgo.getV2FormatDeployState(target), deploy: (target: ContentV3DeployTarget, scope: ContentV3DeployScope) => window.getgo.deployV2Format(target, scope) },
+  v3: {
+    tab: "quizzes", hiding: true,
+    state: (target: ContentV3DeployTarget) => window.getgo.getContentV3DeployState(target),
+    verify: (target: ContentV3DeployTarget) => window.getgo.verifyContentV3Deploy(target),
+    preview: (target: ContentV3DeployTarget, quizId: string) => window.getgo.previewContentV3Quiz(target, quizId),
+    deploy: (target: ContentV3DeployTarget, scope: ContentV3DeployScope) => window.getgo.deployContentV3(target, scope),
+  },
+  v2: {
+    tab: "quizzes-v2", hiding: false,
+    state: (target: ContentV3DeployTarget) => window.getgo.getV2FormatDeployState(target),
+    verify: (target: ContentV3DeployTarget) => window.getgo.verifyV2Format(target),
+    preview: (target: ContentV3DeployTarget, quizId: string) => window.getgo.previewV2FormatQuiz(target, quizId),
+    deploy: (target: ContentV3DeployTarget, scope: ContentV3DeployScope) => window.getgo.deployV2Format(target, scope),
+  },
 } as const;
 type SyncFilter = "needs-sync" | "synced" | "hidden" | "all";
 /** The row filter, kept while moving between folders and tabs. It starts on what can be synced. */
@@ -53,7 +68,7 @@ export function ContentV3DeployPanel({ format = "v3", locale, target, jobs, fold
   tabs: ReactNode;
 }) {
   const copy = (locale === "vi" ? vi : en).v2Workflow;
-  const { tab, state: loadState, deploy: startDeploy } = formats[format];
+  const { tab, hiding, state: loadState, verify: verifyState, preview: loadPreview, deploy: startDeploy } = formats[format];
   const cacheKey = `${format}:${target}`;
   const auth = useAuth();
   const toast = useToast();
@@ -68,10 +83,10 @@ export function ContentV3DeployPanel({ format = "v3", locale, target, jobs, fold
   const fail = (cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause));
   const verify = useCallback(async () => {
     setVerifying(true);
-    try { setState(await window.getgo.verifyContentV3Deploy(target)); }
+    try { setState(await verifyState(target)); }
     catch (cause) { fail(cause); }
     finally { setVerifying(false); }
-  }, [target]);
+  }, [target, format]);
   useEffect(() => {
     let active = true;
     setState(cache.get(cacheKey)?.state ?? null); setContent(cache.get(cacheKey)?.content ?? null); setError(null);
@@ -111,7 +126,7 @@ export function ContentV3DeployPanel({ format = "v3", locale, target, jobs, fold
   const deployed = useMemo(() => state ? deployRowsByPath(deployTree(state)) : new Map<string, DeployTreeRow>(), [state]);
   const filterControl = <ui.SegmentedControl ariaLabel={copy.contentV3Filter} value={filter} onValueChange={(value) => setFilter(value as SyncFilter)} options={[
       { value: "needs-sync", label: copy.contentV3FilterNeedsSync }, { value: "synced", label: copy.contentV3FilterSynced },
-      ...(format === "v3" ? [{ value: "hidden", label: copy.contentV3FilterHidden }] : []), { value: "all", label: copy.contentV3FilterAll },
+      ...(hiding ? [{ value: "hidden", label: copy.contentV3FilterHidden }] : []), { value: "all", label: copy.contentV3FilterAll },
     ]} />;
   // While the deploy state or the folder loads, the page keeps its ready layout: header actions, tabs, the
   // filter and the folder table's columns, with skeletons where the values and buttons will go.
@@ -136,7 +151,7 @@ export function ContentV3DeployPanel({ format = "v3", locale, target, jobs, fold
   }));
   const folderRoute = `${rootRoute}${folderPath ? `/${folderPath.split("/").map(encodeURIComponent).join("/")}` : ""}?tab=${tab}`;
   if (quizId) return <ContentV3QuizPreview locale={locale} target={target} projectId={state.projectId} quizId={quizId} tabs={tabs} crumbLabels={crumbLabels}
-    knownTitle={state.quizzes.find((quiz) => quiz.id === quizId)?.title}
+    load={loadPreview} hiding={hiding} knownTitle={state.quizzes.find((quiz) => quiz.id === quizId)?.title}
     onHiddenChange={(hidden) => setState((current) => current && { ...current, quizzes: current.quizzes.map((quiz) => quiz.id === quizId ? { ...quiz, hidden } : quiz) })} />;
   const deployRow = (row: V3FolderRow) => deployed.get(`${row.kind === "quiz" ? "quiz" : "folder"}:${row.path}`);
   const folder = folderPath ? deployed.get(`folder:${folderPath}`) : undefined;
@@ -230,7 +245,7 @@ export function ContentV3DeployPanel({ format = "v3", locale, target, jobs, fold
     // Nothing on Firebase can be checked or deployed until sign-in is resolved (banner below), so only its status shows.
     ? <ui.StatusBadge tone="warning">{copy.contentV3NotSignedInStatus}</ui.StatusBadge>
     : <ui.ControlGroup>
-    {format === "v3" && <ui.Button icon={<RefreshCw />} loading={verifying} title={state.signedInAs ? `${checked} · ${state.signedInAs}` : checked} onClick={() => auth.requireEnvironmentAuth(authTarget, verify)}>{copy.verifyFirebase}</ui.Button>}
+    {<ui.Button icon={<RefreshCw />} loading={verifying} title={state.signedInAs ? `${checked} · ${state.signedInAs}` : checked} onClick={() => auth.requireEnvironmentAuth(authTarget, verify)}>{copy.verifyFirebase}</ui.Button>}
     <ui.Button variant="solid" color={deployButtonColor(target)} icon={<RefreshCcw />} loading={starting === "all" || Boolean(deployJob)} disabled={busy || pending === 0}
       onClick={() => deploy("all", folder ? { kind: "folder", folderId: folder.id } : { kind: "all-changes" }, pending)}>
       {pending ? (folder ? copy.contentV3SyncFolderCount : copy.contentV3SyncCount).replace("{count}", describe(pendingParts)) : copy.contentV3SyncNothing}
@@ -244,7 +259,7 @@ export function ContentV3DeployPanel({ format = "v3", locale, target, jobs, fold
     {tabs}
     {!state.signedInAs && <ui.Banner tone="warning" action={<ui.Button icon={<LogIn />} onClick={signIn}>{copy.contentV3SignIn}</ui.Button>}>
       {copy.contentV3NotSignedInBanner.replace("{project}", state.projectId)}</ui.Banner>}
-    {format === "v3" && state.signedInAs && !state.verifiedAt && !state.verifyError && <ui.Banner tone="info">{copy.contentV3NeverVerifiedBanner}</ui.Banner>}
+    {state.signedInAs && !state.verifiedAt && !state.verifyError && <ui.Banner tone="info">{copy.contentV3NeverVerifiedBanner}</ui.Banner>}
     {format === "v2" && <ui.Banner tone="info">{copy.contentV2FormatAbout}</ui.Banner>}
     {drifted > 0 && <ui.Banner tone="warning">{copy.contentV3DriftBanner.replace("{count}", String(drifted))}</ui.Banner>}
     {deployJob?.status === "paused" && <ui.Banner tone="warning" action={<ui.ControlGroup>
@@ -273,7 +288,7 @@ export function ContentV3DeployPanel({ format = "v3", locale, target, jobs, fold
       onOpenQuizRow={(row) => {
         // A synced quiz opens its preview from Firebase; one never synced has nothing there to show.
         const item = deployRow(row);
-        if (format === "v3" && item?.kind === "quiz" && item.status !== "new" && item.status !== "remote-only") onNavigate(`${folderRoute}&quiz=${encodeURIComponent(item.id)}`);
+        if (item?.kind === "quiz" && item.status !== "new" && item.status !== "remote-only") onNavigate(`${folderRoute}&quiz=${encodeURIComponent(item.id)}`);
       }}
       rowFilter={(row) => {
         // "All" lists every folder; the other filters only what Sync manages (fully reviewed or deployed).

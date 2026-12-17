@@ -123,6 +123,8 @@ const api: DesktopApi = {
   previewContentV3Quiz: (target, quizId) => ipcRenderer.invoke("content-v3-deploy:preview", target, quizId),
   getV2FormatDeployState: (target) => ipcRenderer.invoke("content-v2-format:state", target),
   deployV2Format: (target, scope) => ipcRenderer.invoke("content-v2-format:deploy", target, scope),
+  verifyV2Format: (target) => ipcRenderer.invoke("content-v2-format:verify", target),
+  previewV2FormatQuiz: (target, quizId) => ipcRenderer.invoke("content-v2-format:preview", target, quizId),
   syncAvatarSets: (sourcePath) => ipcRenderer.invoke("avatar-sets:sync", sourcePath),
   onContentSafetyWarning: (listener) => {
     const handler = (_event: Electron.IpcRendererEvent, warning: Parameters<typeof listener>[0]) => listener(warning);

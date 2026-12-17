@@ -21,6 +21,24 @@ import { parseMarketplaceTopicReviewBackups } from "../../topics/domain/marketpl
 import type { V2FormatTarget, V2FormatTopicStateFile } from "../domain/v2-format-deploy.js";
 import type { ContentV3DeployScope, ContentV3DeployState, ContentV3FolderRow, ContentV3ItemStatus, ContentV3QuizRow } from "../../content-v3-deploy/domain/content-v3-deploy.js";
 import { environmentDeployName, environmentShortName } from "../../../shared/domain/environments.js";
+import type { ContentV3QuizPreview } from "../../content-v3-deploy/domain/content-v3-deploy.js";
+import { decodeFirestoreValue } from "../../payment-orders/main/billing-order-read-service.js";
+import { imageAssetPath } from "../../../shared/domain/image-asset-reference.js";
+
+type FirestoreDocument = { name: string; fields?: Record<string, Parameters<typeof decodeFirestoreValue>[0]> };
+const decodeFields = (document: FirestoreDocument) =>
+  Object.fromEntries(Object.entries(document.fields ?? {}).map(([key, value]) => [key, decodeFirestoreValue(value)])) as Record<string, unknown>;
+const v2QuizPath = (topicId: string, quizId: string) =>
+  `/getgo-content-v2/catalog/topics/${encodeURIComponent(topicId)}/quizzes/${encodeURIComponent(quizId)}`;
+const imageTypes: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml" };
+
+/** Every `asset:<name>` a question refers to, anywhere in its fields (images, choices, text, explanation). */
+function assetNames(value: unknown, names = new Set<string>()): Set<string> {
+  if (typeof value === "string") for (const match of value.matchAll(/asset:[^\s)"'\]]+/g)) names.add(imageAssetPath(match[0]));
+  else if (Array.isArray(value)) value.forEach((item) => assetNames(item, names));
+  else if (value && typeof value === "object") Object.values(value).forEach((item) => assetNames(item, names));
+  return names;
+}
 
 interface Dependencies {
   auth: FirebaseAuthService;
@@ -70,6 +88,8 @@ export class V2FormatDeployService {
   private readonly git: ReturnType<typeof gitIn>;
   private readonly fetcher: GitDeployState;
   private readonly active = new Map<V2FormatTarget, string>();
+  /** The last Verify of each target: when, which synced quizzes differ on Firebase, or why it failed. */
+  private readonly verified = new Map<V2FormatTarget, { at: string; drift: Set<string>; error: string | null }>();
 
   constructor(private readonly dependencies: Dependencies) {
     this.git = gitIn(dependencies.toolsRoot);
@@ -180,12 +200,86 @@ export class V2FormatDeployService {
         questionCount: quiz.questionCount, reviewedCount: taken ? quiz.reviewedCount : 0, contentBytes: quiz.contentBytes,
         missingAssets: quiz.missingAssets,
         status: !entry ? "new" : entry.sourceHash === quiz.deployHash ? "in-sync" : "changed",
-        drift: false, hidden: false,
+        drift: Boolean(entry && this.verified.get(target)?.drift.has(quiz.id)), hidden: false,
       };
     });
     return {
       target, projectId, signedInAs: user?.email ?? null, folders, quizzes,
-      verifiedAt: null, verifyError: null, problems: catalog.problems, scannedAt: new Date().toISOString(),
+      verifiedAt: this.verified.get(target)?.at ?? null, verifyError: this.verified.get(target)?.error ?? null,
+      problems: catalog.problems, scannedAt: new Date().toISOString(),
+    };
+  }
+
+  /**
+   * Reads the content hash of every synced quiz's V2 document (one list per topic) and compares it with the sync state
+   * in git. A quiz whose document differs or is missing was changed outside this sync and shows as changed on Firebase.
+   * Quizzes on V2 that this sync never wrote are left alone, as the sync keeps them.
+   */
+  async verify(target: V2FormatTarget): Promise<ContentV3DeployState> {
+    const client = new FirebaseEnvironmentClient(this.dependencies.auth, target);
+    await this.fetcher.fetch(true);
+    const states = await this.readStates(target);
+    try {
+      const drift = new Set<string>();
+      await Promise.all([...states.values()].map(async (file) => {
+        const remote = new Map<string, string>();
+        let pageToken = "";
+        do {
+          const query = new URLSearchParams({ pageSize: "300", "mask.fieldPaths": "contentHash", ...(pageToken ? { pageToken } : {}) });
+          const response = await client.firestore(`/getgo-content-v2/catalog/topics/${encodeURIComponent(file.topicId)}/quizzes?${query}`);
+          if (!response.ok) throw new Error(`Reading the quizzes of ${file.topicId} failed (HTTP ${response.status}).`);
+          const page = await response.json() as { documents?: FirestoreDocument[]; nextPageToken?: string };
+          for (const document of page.documents ?? []) remote.set(decodeURIComponent(document.name.split("/").at(-1) ?? ""), String(decodeFields(document).contentHash ?? ""));
+          pageToken = page.nextPageToken ?? "";
+        } while (pageToken);
+        for (const [quizId, entry] of Object.entries(file.quizzes)) if (remote.get(quizId) !== entry.state.contentHash) drift.add(quizId);
+      }));
+      this.verified.set(target, { at: new Date().toISOString(), drift, error: null });
+    } catch (cause) {
+      this.verified.set(target, { at: this.verified.get(target)?.at ?? new Date().toISOString(), drift: this.verified.get(target)?.drift ?? new Set(), error: cause instanceof Error ? cause.message : String(cause) });
+    }
+    return this.state(target);
+  }
+
+  /**
+   * A synced quiz as V2 readers load it: its quiz document and question documents from the getgo-content-v2 catalog,
+   * and its images from the quiz's (else the topic's) Storage assets folder, as data URIs. Same shape as the Bài thi
+   * V3 preview, so both tabs show it with one page. V2 has no hidden flag, so `hidden` is always false.
+   */
+  async preview(target: V2FormatTarget, quizId: string): Promise<ContentV3QuizPreview> {
+    const client = new FirebaseEnvironmentClient(this.dependencies.auth, target);
+    const [{ projectId }, states] = await Promise.all([client.target(), this.readStates(target)]);
+    const file = [...states.values()].find((item) => quizId in item.quizzes);
+    if (!file) throw new Error(`“${quizId}” has not been synced to ${projectId} in the V2 format.`);
+    const quizPath = v2QuizPath(file.topicId, quizId);
+    const response = await client.firestore(quizPath);
+    if (response.status === 404) throw new Error(`“${quizId}” is not in the ${projectId} V2 catalog.`);
+    if (!response.ok) throw new Error(`Reading the quiz document failed (HTTP ${response.status}).`);
+    const quiz = decodeFields(await response.json() as FirestoreDocument);
+    const questions: Array<Record<string, unknown>> = [];
+    let pageToken = "";
+    do {
+      const query = new URLSearchParams({ pageSize: "300", ...(pageToken ? { pageToken } : {}) });
+      const page = await client.firestore(`${quizPath}/questions?${query}`);
+      if (!page.ok) throw new Error(`Reading the questions failed (HTTP ${page.status}).`);
+      const body = await page.json() as { documents?: FirestoreDocument[]; nextPageToken?: string };
+      for (const document of body.documents ?? []) questions.push({ id: decodeURIComponent(document.name.split("/").at(-1) ?? ""), ...decodeFields(document) });
+      pageToken = body.nextPageToken ?? "";
+    } while (pageToken);
+    const position = (question: Record<string, unknown>) => Number(question.order ?? question.question_no ?? Number.MAX_SAFE_INTEGER);
+    questions.sort((a, b) => position(a) - position(b) || String(a.id).localeCompare(String(b.id), undefined, { numeric: true }));
+    const base = `getgo-content-v2/topics/${file.topicId}`;
+    const images = Object.fromEntries((await Promise.all([...assetNames(questions)].map(async (name) => {
+      const data = await client.download(`${base}/quizzes/${quizId}/assets/${name}`).catch(() => client.download(`${base}/assets/${name}`)).catch(() => null);
+      return data ? [[name, `data:${imageTypes[name.split(".").pop()?.toLowerCase() ?? ""] ?? "application/octet-stream"};base64,${data.toString("base64")}`] as const] : [];
+    }))).flat());
+    const title = quiz.title;
+    return {
+      quizId, projectId, contentPath: quizPath.slice(1), questions, images, sharedCode: typeof quiz.compiledSharedJs === "string" ? quiz.compiledSharedJs : "",
+      title: typeof title === "string" ? title : (title as { en?: string } | undefined)?.en ?? quizId,
+      supportedLanguages: Array.isArray(quiz.supportedLanguages) ? quiz.supportedLanguages as Array<"en" | "vi"> : ["en", "vi"],
+      hidden: false,
+      deployedAt: typeof quiz.publishedAt === "string" ? quiz.publishedAt : file.quizzes[quizId]?.state.publishedAt ?? null,
     };
   }
 

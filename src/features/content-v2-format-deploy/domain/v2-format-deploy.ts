@@ -1,5 +1,5 @@
 import type { BackgroundJob } from "../../../shared/domain/models.js";
-import type { ContentV3DeployScope, ContentV3DeployState } from "../../content-v3-deploy/domain/content-v3-deploy.js";
+import type { ContentV3DeployScope, ContentV3DeployState, ContentV3QuizPreview } from "../../content-v3-deploy/domain/content-v3-deploy.js";
 import type { ContentV2PublishTargetState, ContentV2TopicPublishTargetState } from "../../topics/domain/content-v2-publish-state.js";
 
 /**
@@ -31,4 +31,8 @@ export interface V2FormatDeployDesktopApi {
   getV2FormatDeployState(target: V2FormatTarget): Promise<ContentV3DeployState>;
   /** Starts a V2 sync job for the scope (the scopes Bài thi V3 uses), or returns the one already running. */
   deployV2Format(target: V2FormatTarget, scope: ContentV3DeployScope): Promise<BackgroundJob>;
+  /** Compares each synced quiz's V2 document with the sync state in git; differing quizzes show as changed on Firebase. */
+  verifyV2Format(target: V2FormatTarget): Promise<ContentV3DeployState>;
+  /** A synced quiz as V2 readers load it from Firebase, in the same shape as the Bài thi V3 preview. */
+  previewV2FormatQuiz(target: V2FormatTarget, quizId: string): Promise<ContentV3QuizPreview>;
 }
