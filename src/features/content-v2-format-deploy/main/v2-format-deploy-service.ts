@@ -15,7 +15,8 @@ import type { FirestorePublishingService } from "../../topics/main/firestore-pub
 import { syncMarketplaceTopic } from "../../topics/main/marketplace-sync.js";
 import { withQuestionAssetDimensions } from "../../topics/main/question-asset-dimensions.js";
 import { contentTopicsRoot, withContentDataset } from "../../topics/repository/content-source.js";
-import { loadContentV2Assets, loadContentV2Question, loadContentV2Quiz, loadContentV2QuizResources, loadContentV2Topic, loadContentV2TopicAssets, loadContentV2WorkspaceFromFiles } from "../../topics/repository/content-v2-repository.js";
+import { contentQuizDirectory, contentTopicDirectory, loadContentV2Assets, loadContentV2Question, loadContentV2Quiz, loadContentV2QuizResources, loadContentV2Topic, loadContentV2TopicAssets, loadContentV2WorkspaceFromFiles } from "../../topics/repository/content-v2-repository.js";
+import { v2AssetScan } from "./v2-asset-scan.js";
 import { parseMarketplaceTopicReviewBackups } from "../../topics/domain/marketplace-reviews.js";
 import type { V2FormatTarget, V2FormatTopicStateFile } from "../domain/v2-format-deploy.js";
 import type { ContentV3DeployScope, ContentV3DeployState, ContentV3FolderRow, ContentV3ItemStatus, ContentV3QuizRow } from "../../content-v3-deploy/domain/content-v3-deploy.js";
@@ -336,7 +337,10 @@ export class V2FormatDeployService {
       loadContentV2QuizResources(root, scanned.id, quiz),
     ]);
     const questions = await Promise.all(rawQuestions.map((question) => withQuestionAssetDimensions(root, scanned.id, quizId, question)));
-    const assets = await loadContentV2Assets(root, scanned.id, quizId, { quiz, questions, resources }, false);
+    // The V2 asset loader takes every "asset:" string as a file to upload, so it gets the content players see: no
+    // review history (old text names images that are gone), and a dynamic question's image templates expanded.
+    const assetScan = await v2AssetScan(contentQuizDirectory(root, scanned.id, quizId), contentTopicDirectory(root, scanned.id), { quiz, questions, resources });
+    const assets = await loadContentV2Assets(root, scanned.id, quizId, assetScan, false);
     return { quiz, questions, resources, assets };
   }
 
