@@ -9,6 +9,7 @@ import { V2ActionList, V2ActionRow } from "../components/V2ActionList";
 import { ContentV3DeployPanel } from "../components/ContentV3DeployPanel";
 import { EnvironmentConfigurationsTab } from "../components/EnvironmentConfigurationsTab";
 import { EnvironmentConfigurationPage, environmentConfigurationIds, type EnvironmentConfigurationId } from "../components/EnvironmentConfigurationPage";
+import { confirmDeploy, deployButtonColor } from "../domain/deploy-confirm";
 
 type EnvironmentTab = "firebase" | "quizzes" | "quizzes-v2" | "configurations";
 /** Last backend status per environment, so coming back to the page shows it at once while it refreshes. */
@@ -70,7 +71,7 @@ export function V2EnvironmentPage({ locale, target, route, onNavigate }: {
     wasActive.current = active;
   }, [active, loadState]);
   const deploy = () => {
-    if (target === "production" && !window.confirm(copy.productionDeployConfirm.replace("{job}", copy.firebaseJob))) return;
+    if (!confirmDeploy(target, copy.productionDeployConfirm.replace("{job}", copy.firebaseJob), copy.deployConfirm.replace("{job}", copy.firebaseJob), { development: copy.environmentDev, staging: copy.environmentStaging })) return;
     auth.requireAuth(() => void (async () => {
     setBusy(true); setError(null);
     try { setJobs(await window.getgo.startDeployment("deploy", "firebase", target, "web")); }
@@ -116,7 +117,7 @@ export function V2EnvironmentPage({ locale, target, route, onNavigate }: {
       { label: copy.deployedVersion, value: backend?.deployedVersion ?? "—" },
     ]} actions={state ? <ui.ControlGroup>
       <ui.Button icon={<ExternalLink />} onClick={() => void window.getgo.openExternal(state.firebaseConsoleUrl)}>{copy.openConsole}</ui.Button>
-      <ui.Button variant="solid" color="primary" icon={<Rocket />} loading={busy || active} onClick={deploy}>{copy.deploy}</ui.Button>
+      <ui.Button variant="solid" color={deployButtonColor(target)} icon={<Rocket />} loading={busy || active} onClick={deploy}>{copy.deploy}</ui.Button>
     </ui.ControlGroup> : <ui.ControlGroup><ui.Skeleton shape="control" width="9em" /><ui.Skeleton shape="control" width="6em" /></ui.ControlGroup>} /></V2ActionList>
   </section>;
 }

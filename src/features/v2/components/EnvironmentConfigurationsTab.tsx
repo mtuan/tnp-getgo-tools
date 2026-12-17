@@ -8,6 +8,7 @@ import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
 import { useAuth } from "../../authentication/components/AuthContext";
 import { V2ActionList, V2ActionRow } from "./V2ActionList";
+import { confirmDeploy, deployButtonColor } from "../domain/deploy-confirm";
 
 /**
  * The Configurations tab of the Firebase Dev and Prod pages: each configuration Tools keeps locally, its status
@@ -25,7 +26,7 @@ export function EnvironmentConfigurationsTab({ locale, target, onNavigate }: {
   const load = useCallback(() => window.getgo.getConfigDeployState().then(setState, (cause) => setError(cause instanceof Error ? cause.message : String(cause))), []);
   useEffect(() => { void load(); }, [load, target]);
   const sync = (id: ConfigDeployItemId, title: string) => {
-    if (target === "production" && !window.confirm(copy.configProductionConfirm.replace("{name}", title))) return;
+    if (!confirmDeploy(target, copy.configProductionConfirm.replace("{name}", title), copy.configSyncConfirm.replace("{name}", title), { development: copy.environmentDev, staging: copy.environmentStaging })) return;
     auth.requireAuth(() => void (async () => {
       setSyncing(id); setError(null);
       try {
@@ -63,7 +64,7 @@ export function EnvironmentConfigurationsTab({ locale, target, onNavigate }: {
           ]}
           actions={<ui.ControlGroup>
             <ui.Button icon={<Pencil />} onClick={() => onNavigate(route)}>{copy.configEdit}</ui.Button>
-            <ui.Button variant="solid" color="primary" icon={<UploadCloud />} loading={syncing === item.id} disabled={syncing !== null}
+            <ui.Button variant="solid" color={deployButtonColor(target)} icon={<UploadCloud />} loading={syncing === item.id} disabled={syncing !== null}
               onClick={() => sync(item.id, title)}>{copy.configSync}</ui.Button>
           </ui.ControlGroup>} />;
       })}

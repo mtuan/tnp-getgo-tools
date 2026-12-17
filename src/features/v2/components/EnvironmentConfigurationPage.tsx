@@ -11,6 +11,7 @@ import { AccessPolicyManager } from "../../payment-packages/components/AccessPol
 import { VietQrConfigurationPanel } from "../../payment-packages/components/VietQrConfigurationPanel";
 import { BillingOrdersPage } from "../../payment-orders/components/BillingOrdersPage";
 import { PaymentReviewsPage } from "../../payment-orders/components/PaymentReviewsPage";
+import { confirmDeploy, deployButtonColor } from "../domain/deploy-confirm";
 
 export const environmentConfigurationIds = ["payment-packages", "sale-events", "access-policy", "orders", "payment-reviews", "vietqr"] as const;
 /** Pages that read and write this environment's Firebase directly, with nothing local to sync. */
@@ -51,7 +52,7 @@ export function EnvironmentConfigurationPage({ locale, target, configId, route, 
     onNavigate(`${next.pathname}${next.search}`);
   };
   const sync = () => {
-    if (target === "production" && !window.confirm(copy.configProductionConfirm.replace("{name}", title))) return;
+    if (!confirmDeploy(target, copy.configProductionConfirm.replace("{name}", title), copy.configSyncConfirm.replace("{name}", title), { development: copy.environmentDev, staging: copy.environmentStaging })) return;
     auth.requireAuth(() => void (async () => {
       setSyncing(true); setError(null);
       try {
@@ -64,7 +65,7 @@ export function EnvironmentConfigurationPage({ locale, target, configId, route, 
   // Firebase-only pages save or act straight on Firebase themselves; the others edit local files, then sync.
   const actions = firebaseOnly.includes(configId) ? undefined : <ui.ControlGroup>
     <ui.Button icon={<Plus />} disabled={!packages} onClick={() => setCreateRequest((value) => value + 1)}>{configId === "payment-packages" ? copy.configAddPackage : copy.configAddEvent}</ui.Button>
-    <ui.Button variant="solid" color="primary" icon={<UploadCloud />} loading={syncing} disabled={!packages} onClick={sync}>{copy.configSync}</ui.Button>
+    <ui.Button variant="solid" color={deployButtonColor(target)} icon={<UploadCloud />} loading={syncing} disabled={!packages} onClick={sync}>{copy.configSync}</ui.Button>
   </ui.ControlGroup>;
   // The VietQR page puts its own actions (Set up, Disable) in the header.
   return <section className="v2-job-page">

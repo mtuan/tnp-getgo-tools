@@ -14,6 +14,7 @@ import { useToast } from "../../../shared/ui/Toast";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
 import { useAuth } from "../../authentication/components/AuthContext";
+import { confirmDeploy, deployButtonColor } from "../domain/deploy-confirm";
 
 const activeStatuses = ["queued", "running", "paused"];
 export type DeployFormat = "v3" | "v2";
@@ -158,7 +159,8 @@ export function ContentV3DeployPanel({ format = "v3", locale, target, jobs, fold
   const authTarget = { environment: target, projectId: state.projectId };
   const signIn = () => auth.requireEnvironmentAuth(authTarget, async () => setState(await loadState(target)));
   const deploy = (key: string, scope: ContentV3DeployScope, count: number) => {
-    if (target === "production" && !window.confirm((format === "v2" ? copy.contentV2FormatProductionConfirm : copy.contentV3ProductionConfirm).replace("{count}", String(count)))) return;
+    if (!confirmDeploy(target, (format === "v2" ? copy.contentV2FormatProductionConfirm : copy.contentV3ProductionConfirm).replace("{count}", String(count)),
+      (format === "v2" ? copy.contentV2FormatSyncConfirm : copy.contentV3SyncConfirm).replace("{count}", String(count)), { development: copy.environmentDev, staging: copy.environmentStaging })) return;
     auth.requireEnvironmentAuth(authTarget, async () => {
       setStarting(key); setError(null);
       try {
@@ -229,7 +231,7 @@ export function ContentV3DeployPanel({ format = "v3", locale, target, jobs, fold
     ? <ui.StatusBadge tone="warning">{copy.contentV3NotSignedInStatus}</ui.StatusBadge>
     : <ui.ControlGroup>
     {format === "v3" && <ui.Button icon={<RefreshCw />} loading={verifying} title={state.signedInAs ? `${checked} · ${state.signedInAs}` : checked} onClick={() => auth.requireEnvironmentAuth(authTarget, verify)}>{copy.verifyFirebase}</ui.Button>}
-    <ui.Button variant="solid" color="primary" icon={<RefreshCcw />} loading={starting === "all" || Boolean(deployJob)} disabled={busy || pending === 0}
+    <ui.Button variant="solid" color={deployButtonColor(target)} icon={<RefreshCcw />} loading={starting === "all" || Boolean(deployJob)} disabled={busy || pending === 0}
       onClick={() => deploy("all", folder ? { kind: "folder", folderId: folder.id } : { kind: "all-changes" }, pending)}>
       {pending ? (folder ? copy.contentV3SyncFolderCount : copy.contentV3SyncCount).replace("{count}", describe(pendingParts)) : copy.contentV3SyncNothing}
     </ui.Button>
