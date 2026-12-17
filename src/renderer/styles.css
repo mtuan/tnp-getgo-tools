@@ -14677,3 +14677,8 @@ body {
   .question-preview-table td[lang]::before { content: attr(lang); display: block; font-size: 0.75em; font-weight: 600; color: var(--muted); text-transform: uppercase; margin-bottom: 4px; }
   .question-preview-table td.is-answer { display: block; }
 }
+/* The question table sits flush with the card: no padding around it, and its outer borders give way to the card's. */
+.question-preview-content:has(> .question-preview-table) { padding: 0; gap: 0; }
+.question-preview-content:has(> .question-preview-table) > :not(.question-preview-table) { margin: 14px 18px; }
+.quiz-review-panel-content:has(.question-preview-table) { scrollbar-gutter: auto; }
+.question-preview-table { border-style: hidden; }
