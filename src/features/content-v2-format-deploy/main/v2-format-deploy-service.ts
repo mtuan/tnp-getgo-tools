@@ -398,8 +398,8 @@ export class V2FormatDeployService {
       let done = 0;
       let changedItems = 0;
       const failures: string[] = [];
-      // Quizzes the build phase could not build are reported here and never sent.
-      failures.push(...[...built.failures].filter(([id]) => pending.has(id)).map(([id, message]) => `${id}: ${message}`));
+      // Quizzes the build phase could not build were never sent: reported here as skipped, not as failures.
+      const skipped = [...built.failures].filter(([id]) => pending.has(id)).map(([id, message]) => `${id}: ${message}`);
       for (const quizSummary of quizzes.filter((quiz) => pending.has(quiz.id) && !built.failures.has(quiz.id))) {
         await control.checkpoint();
         try {
@@ -458,10 +458,12 @@ export class V2FormatDeployService {
       await progress(done);
       await control.advance(`${scanned.title}: topic and marketplace`);
       const details = [
-        `${pending.size - failures.length} quizzes sent (${changedItems} documents and files changed), ${listed.length} listed from V3`,
+        `${pending.size - skipped.length - failures.length} quizzes sent (${changedItems} documents and files changed), ${listed.length} listed from V3`,
+        ...(skipped.length ? [`${skipped.length} quizzes skipped because they did not build (fix them and sync again):`, ...skipped] : []),
         ...(kept.length ? [`Kept on V2 (not in V3 or not fully reviewed): ${kept.join(", ")}`] : []),
       ];
-      if (failures.length) throw new QuizFailures([...details, `${failures.length} quizzes failed:`, ...failures]);
+      // Only an upload that went wrong fails the topic; a quiz skipped at build is reported in the details.
+      if (failures.length) throw new QuizFailures([...details, `${failures.length} quizzes failed to upload:`, ...failures]);
       return details;
     });
   }
