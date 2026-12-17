@@ -94,7 +94,7 @@ export function V2EnvironmentPage({ locale, target, route, onNavigate }: {
   if (tab === "quizzes" || tab === "quizzes-v2") return <section className="v2-job-page">
     {error && <ui.ErrorFrame message={error} />}
     <ContentV3DeployPanel key={tab} format={tab === "quizzes-v2" ? "v2" : "v3"} locale={locale} target={target} jobs={jobs ?? emptyJobs}
-      folderPath={folders.join("/")} quizId={tab === "quizzes" ? url.searchParams.get("quiz") : null} rootRoute={root}
+      folderPath={folders.join("/")} quizId={url.searchParams.get("quiz")} rootRoute={root}
       onNavigate={onNavigate} title={title} tabs={tabs} />
   </section>;
   // A configuration's editor is a page below the Configurations tab: /v2/environments/<env>/<id>?tab=configurations.
