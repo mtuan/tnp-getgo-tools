@@ -4,7 +4,7 @@ import type { V2FormatTarget } from "../domain/v2-format-deploy.js";
 import type { V2FormatDeployService } from "./v2-format-deploy-service.js";
 
 function target(value: unknown): V2FormatTarget {
-  if (value !== "development" && value !== "production") throw new Error("Choose Dev or Prod.");
+  if (value !== "development" && value !== "staging" && value !== "production") throw new Error("Choose Dev, Staging or Prod.");
   return value;
 }
 

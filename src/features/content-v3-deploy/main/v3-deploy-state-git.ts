@@ -7,7 +7,7 @@ import { mergeStateFiles, stateFileName, type DeployStateEntry, type DeployState
 
 
 /** The deploy folder of each target under configs/deploys (the same names the backend deploy uses). */
-const targetDirectory: Record<ContentV3DeployTarget, string> = { development: "getgo-dev", production: "getgo" };
+const targetDirectory: Record<ContentV3DeployTarget, string> = { development: "getgo-dev", staging: "getgo-staging", production: "getgo" };
 
 /**
  * Content V3 deploy state tracked in the Tools repository, so every computer sees what any computer deployed:

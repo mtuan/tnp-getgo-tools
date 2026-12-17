@@ -22,7 +22,7 @@ export type EnvironmentConfigurationId = (typeof environmentConfigurationIds)[nu
  * the same editors the Payments and Access pages use, with Add and Sync for this environment in the header.
  */
 export function EnvironmentConfigurationPage({ locale, target, configId, route, onNavigate }: {
-  locale: AppSettings["locale"]; target: "development" | "production"; configId: EnvironmentConfigurationId;
+  locale: AppSettings["locale"]; target: "development" | "staging" | "production"; configId: EnvironmentConfigurationId;
   /** The current route; the orders page keeps the open order in `&order=`. */
   route: string;
   onNavigate(route: string): void;

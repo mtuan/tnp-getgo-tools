@@ -33,6 +33,7 @@ export type V2RouteLabels = {
   configurations: string;
   /** The Firebase Dev and Prod pages. */
   dev: string;
+  staging: string;
   prod: string;
 };
 
@@ -100,12 +101,12 @@ export function v2RouteTrail(route: string, currentLabel: string, labels: V2Rout
     return [section(labels.content), sidebarPage(contentV2Root, labels.topics), ...contentTrail(contentV2Root, rest(contentV2Root))];
   if (under("/v2/topics")) return [section(labels.content), ...current([])];
 
-  const environment = pathname.match(/^\/v2\/environments\/(development|production)(?=\/|$)/)?.[0];
+  const environment = pathname.match(/^\/v2\/environments\/(development|staging|production)(?=\/|$)/)?.[0];
   if (environment) {
     // /v2/environments/<env>[/<content folders>]?tab=…[&quiz=<id>]. Tabs are the page itself. Below the Quizzes tab
     // come its Content V3 folders, then a synced quiz's preview; below Configurations, a configuration's editor.
     const tab = url.searchParams.get("tab") ?? (rest(environment).length ? "quizzes" : "firebase");
-    const page = { ...sidebarPage(environment, environment.endsWith("production") ? labels.prod : labels.dev), route: `${environment}?tab=${tab}` };
+    const page = { ...sidebarPage(environment, environment.endsWith("production") ? labels.prod : environment.endsWith("staging") ? labels.staging : labels.dev), route: `${environment}?tab=${tab}` };
     const below = segmentCrumbs(environment, rest(environment), `?tab=${tab}`);
     const quiz = url.searchParams.get("quiz");
     const preview = quiz && tab === "quizzes"

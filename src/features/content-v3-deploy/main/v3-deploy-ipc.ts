@@ -5,7 +5,7 @@ import type { ContentV3DeployService } from "./v3-deploy-service.js";
 const idPattern = /^[a-z0-9][a-z0-9_-]*$/;
 
 function target(value: unknown): ContentV3DeployTarget {
-  if (value !== "development" && value !== "production") throw new Error("Choose Dev or Prod.");
+  if (value !== "development" && value !== "staging" && value !== "production") throw new Error("Choose Dev, Staging or Prod.");
   return value;
 }
 

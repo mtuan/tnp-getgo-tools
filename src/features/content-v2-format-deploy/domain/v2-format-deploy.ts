@@ -7,7 +7,7 @@ import type { ContentV2PublishTargetState, ContentV2TopicPublishTargetState } fr
  * questions, assets and getgo-marketplace-topics), by the same code that publishes content-v2, so web and app
  * versions that read V2 data keep working. V3 folders above a topic do not exist in V2: topics are flat.
  */
-export type V2FormatTarget = "development" | "production";
+export type V2FormatTarget = "development" | "staging" | "production";
 
 /** What one topic's V2 sync left on Firebase, tracked in git (configs/deploys/<target>/deploy-state/content-v2). */
 export interface V2FormatTopicStateFile {

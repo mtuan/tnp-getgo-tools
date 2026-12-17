@@ -18,7 +18,7 @@ const emptyJobs: BackgroundJobsSnapshot = { aiConcurrency: 0, jobs: [] };
 /** One Firebase project (Dev or Prod): its backend (rules, indexes, Functions) and its Content V3. */
 export function V2EnvironmentPage({ locale, target, route, onNavigate }: {
   locale: AppSettings["locale"];
-  target: Extract<WebDeploymentTarget, "development" | "production">;
+  target: WebDeploymentTarget;
   /** /v2/environments/<target>/<content folder path>: the Content V3 folder shown, one level at a time. */
   route: string;
   onNavigate(route: string): void;

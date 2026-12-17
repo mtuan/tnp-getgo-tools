@@ -1,7 +1,7 @@
 import type { BackgroundJob, WebDeploymentTarget } from "../../../shared/domain/models.js";
 
 /** The environments the Dev and Prod pages deploy Content V3 to. */
-export type ContentV3DeployTarget = Extract<WebDeploymentTarget, "development" | "production">;
+export type ContentV3DeployTarget = WebDeploymentTarget;
 
 /**
  * Where one item stands on a target, comparing the local repository with the last known Firebase state:

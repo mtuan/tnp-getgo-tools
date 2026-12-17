@@ -14,7 +14,7 @@ import { V2ActionList, V2ActionRow } from "./V2ActionList";
  * against what this environment last received (deploy state in git), and a sync action.
  */
 export function EnvironmentConfigurationsTab({ locale, target, onNavigate }: {
-  locale: AppSettings["locale"]; target: "development" | "production"; onNavigate(route: string): void;
+  locale: AppSettings["locale"]; target: "development" | "staging" | "production"; onNavigate(route: string): void;
 }) {
   const copy = (locale === "vi" ? vi : en).v2Workflow;
   const auth = useAuth();

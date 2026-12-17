@@ -127,7 +127,7 @@ export class ContentV3DeployService {
       return [key, { ...rest, ...(hidden ? { hidden: true } : {}), deployedAt: new Date().toISOString(), deployedFrom: deployedFrom() }] as const;
     }));
     await this.git.record(target, changes, "", { commit: false });
-    const environment = target === "production" ? "Prod" : "Dev";
+    const environment = target === "production" ? "Prod" : target === "staging" ? "Staging" : "Dev";
     void this.git.record(target, new Map(), `${hidden ? "Hide" : "Show"} ${deployed.length} Content V3 items on ${environment}`).catch(() => undefined);
   }
 
@@ -225,7 +225,7 @@ export class ContentV3DeployService {
       folders: { ...Object.fromEntries(record.firebaseOnly.folders.map((id) => [id, ""])), ...hashes.folders },
       quizzes: { ...Object.fromEntries(record.firebaseOnly.quizzes.map((id) => [id, ""])), ...hashes.quizzes },
     }, scope);
-    const environment = target === "production" ? "Prod" : "Dev";
+    const environment = target === "production" ? "Prod" : target === "staging" ? "Staging" : "Dev";
     const job = await this.dependencies.jobs.start({
       name: `Deploy Content V3 to ${environment}`,
       description: `${plan.writeQuizzes.length} quizzes, ${plan.writeFolders.length} folders, ${plan.removeQuizzes.length + plan.removeFolders.length} removals on ${projectId}.`,

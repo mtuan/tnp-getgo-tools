@@ -32,7 +32,7 @@ interface Dependencies {
   catalog(): Promise<LocalCatalog>;
 }
 
-const targetDirectory: Record<V2FormatTarget, string> = { development: "getgo-dev", production: "getgo" };
+const targetDirectory: Record<V2FormatTarget, string> = { development: "getgo-dev", staging: "getgo-staging", production: "getgo" };
 const activeStatuses = ["queued", "running", "paused"];
 type JsonRecord = Record<string, unknown>;
 
@@ -53,6 +53,8 @@ interface ScannedTopic {
  * flags. Raising it marks every synced topic as changed, so the next Sync rewrites its documents.
  */
 const v2TopicFormat = 2;
+
+const environmentName = (target: V2FormatTarget) => target === "production" ? "Prod" : target === "staging" ? "Staging" : "Dev";
 
 interface Chosen { topic: ScannedTopic; only?: Set<string> }
 
@@ -218,7 +220,7 @@ export class V2FormatDeployService {
     const { auth } = this.dependencies;
     // The V2 publish code writes to the project Tools is set to; the Dev and Prod pages switch Tools to theirs.
     const publishingTarget = await auth.publishingTarget();
-    if (publishingTarget.environment !== target) throw new Error(`Tools is set to ${publishingTarget.environment}. Open the ${target === "production" ? "Prod" : "Dev"} page and try again.`);
+    if (publishingTarget.environment !== target) throw new Error(`Tools is set to ${publishingTarget.environment}. Open the ${environmentName(target)} page and try again.`);
     const client = new FirebaseEnvironmentClient(auth, target);
     if (!await client.signedInUser()) throw new Error(`Sign in to ${target} before syncing.`);
     await this.fetcher.fetch(true);
@@ -247,7 +249,7 @@ export class V2FormatDeployService {
       if (managed && (pending.length || V2FormatDeployService.topicChanged(topic, file))) chosen.push({ topic, only });
     }
     if (!chosen.length) throw new Error("Nothing to sync: everything chosen is already synced in the V2 format.");
-    const environment = target === "production" ? "Prod" : "Dev";
+    const environment = environmentName(target);
     const projectId = publishingTarget.projectId;
     const job = await this.dependencies.jobs.start({
       name: `Sync Quizzes V2 to ${environment}`,
@@ -317,7 +319,7 @@ export class V2FormatDeployService {
       .filter((name): name is string => Boolean(name));
     const note = saved.length
       ? await commitTrackedFiles(this.dependencies.toolsRoot, saved.map((name) => path.posix.join(directory, name)),
-        `Sync Quizzes V2 to ${target === "production" ? "Prod" : "Dev"}: ${saved.length} topics`)
+        `Sync Quizzes V2 to ${environmentName(target)}: ${saved.length} topics`)
       : null;
     finishJobTask(stateTask, note ? "failed" : "completed", note ? [note] : []);
     await control.saveTasks();

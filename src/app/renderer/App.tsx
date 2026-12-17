@@ -687,12 +687,12 @@ export function App() {
   const v2RouteLabels = useMemo(() => ({
     development: v2NavigationCopy.developmentSection, content: v2NavigationCopy.contentSection, firebase: v2NavigationCopy.firebase, system: v2NavigationCopy.systemSection, topics: v2NavigationCopy.topics, quizzes: v2NavigationCopy.contentV3,
     sourcePdfs: sourcePdfsCopy.title, sourceSites: sourceSitesCopy.title, jobs: v2NavigationCopy.jobs, configurations: v2NavigationCopy.configurations,
-    dev: v2NavigationCopy.development, prod: v2NavigationCopy.production,
+    dev: v2NavigationCopy.development, staging: v2NavigationCopy.staging, prod: v2NavigationCopy.production,
   }), [sourcePdfsCopy.title, sourceSitesCopy.title, v2NavigationCopy]);
   const v2RouteTitle = view === "v2-web" ? v2NavigationCopy.web
       : view === "v2-ios" ? v2NavigationCopy.ios
         : view === "v2-android" ? v2NavigationCopy.android
-          : view === "v2-environment" ? (deploymentTarget === "production" ? v2NavigationCopy.production : v2NavigationCopy.development)
+          : view === "v2-environment" ? (deploymentTarget === "production" ? v2NavigationCopy.production : deploymentTarget === "staging" ? v2NavigationCopy.staging : v2NavigationCopy.development)
             : view === "v2-configurations" ? v2NavigationCopy.configurations
               : view === "v2-topics" ? v2NavigationCopy.topics
               : view === "v2-source-pdfs" ? sourcePdfsCopy.title
@@ -1070,7 +1070,7 @@ export function App() {
             )}
             {settings.repositoryPath && view === "v2-environment" && !checkingEnvironment && settings.environment === deploymentTarget && (
               <Suspense fallback={<PageLoading label={settings.locale === "vi" ? "Đang tải trang" : "Loading page"} />}>
-                <V2EnvironmentPage locale={settings.locale} target={deploymentTarget === "production" ? "production" : "development"} route={currentRoute} onNavigate={goToRoute} />
+                <V2EnvironmentPage locale={settings.locale} target={deploymentTarget === "production" || deploymentTarget === "staging" ? deploymentTarget : "development"} route={currentRoute} onNavigate={goToRoute} />
               </Suspense>
             )}
             {view === "v2-ios" && (

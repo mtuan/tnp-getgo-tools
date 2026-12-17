@@ -37,8 +37,8 @@ export function deploymentTargetFromRoute(route: string): AppSettings["environme
   let pathname: string;
   try { pathname = new URL(route, "app://getgo").pathname; }
   catch { pathname = route.split("?")[0]; }
-  const environmentTarget = pathname.match(/^\/v2\/environments\/(development|production)(?:\/|$)/)?.[1];
-  if (environmentTarget === "development" || environmentTarget === "production") return environmentTarget;
+  const environmentTarget = pathname.match(/^\/v2\/environments\/(development|staging|production)(?:\/|$)/)?.[1];
+  if (environmentTarget === "development" || environmentTarget === "staging" || environmentTarget === "production") return environmentTarget;
   const target = pathname.match(/^\/(?:v2\/)?deploy\/(staging|production)\/?$/)?.[1];
   return target && deploymentTargets.includes(target as (typeof deploymentTargets)[number])
     ? target as (typeof deploymentTargets)[number]

@@ -118,6 +118,7 @@ export function SidebarNavigation({ locale, view, collapsed, version = "v1", cur
       </>)}
       {renderSection("firebase", v2Copy.firebase, <>
         {renderRouteItem({ route: "/v2/environments/development", label: v2Copy.development, icon: Flame })}
+        {renderRouteItem({ route: "/v2/environments/staging", label: v2Copy.staging, icon: Flame })}
         {renderRouteItem({ route: "/v2/environments/production", label: v2Copy.production, icon: Flame })}
       </>)}
       {renderSection("system", v2Copy.systemSection, <>
