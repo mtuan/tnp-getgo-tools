@@ -11,7 +11,7 @@ import { localizedTitle, type LocalCatalog, type LocalQuiz } from "../../content
 import { quizReady } from "../../content-v3-deploy/domain/deploy-plan.js";
 import { contentV2QuizPublishContractVersion, contentV2TopicPublishContractVersion, hashContentV2, marketplaceContentAccess, sanitizeMarketplaceTopic, withMarketplaceTopicState } from "../../topics/domain/content-v2.js";
 import { publishedItemKey, type ContentV2PublishedItem, type ContentV2PublishTargetState, type ContentV2TopicPublishTargetState } from "../../topics/domain/content-v2-publish-state.js";
-import type { FirestorePublishingService } from "../../topics/main/firestore-publishing.js";
+import { FirestorePublishingService } from "../../topics/main/firestore-publishing.js";
 import { syncMarketplaceTopic } from "../../topics/main/marketplace-sync.js";
 import { withQuestionAssetDimensions } from "../../topics/main/question-asset-dimensions.js";
 import { contentTopicsRoot, withContentDataset } from "../../topics/repository/content-source.js";
@@ -312,9 +312,8 @@ export class V2FormatDeployService {
       if (job) return job;
     }
     const { auth } = this.dependencies;
-    // The V2 publish code writes to the project Tools is set to; the Dev and Prod pages switch Tools to theirs.
-    const publishingTarget = await auth.publishingTarget();
-    if (publishingTarget.environment !== target) throw new Error(`Tools is set to ${publishingTarget.environment}. Open the ${environmentName(target)} page and try again.`);
+    // The V2 publish code writes to the environment its auth is set to: pinned to this page's, whatever Tools is set to.
+    const publishingTarget = await auth.forEnvironment(target).publishingTarget();
     const client = new FirebaseEnvironmentClient(auth, target);
     if (!await client.signedInUser()) throw new Error(`Sign in to ${target} before syncing.`);
     await this.fetcher.fetch(true);
@@ -476,7 +475,7 @@ export class V2FormatDeployService {
 
   private async syncTopic(target: V2FormatTarget, projectId: string, scanned: ScannedTopic, only: Set<string> | undefined, built: { failures: Map<string, string> }, previous: V2FormatTopicStateFile | undefined,
     control: PublishJobControl, progress: (done: number) => Promise<void>): Promise<string[]> {
-    const { publishing } = this.dependencies;
+    const publishing = new FirestorePublishingService(this.dependencies.auth.forEnvironment(target));
     const root = await this.dependencies.repositoryRoot();
     const base = previous ?? { ...await this.seed(scanned.id, projectId), sourceHash: "" };
     const next: V2FormatTopicStateFile = {

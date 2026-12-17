@@ -1124,7 +1124,8 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   publishMarketplaceTopic(topicId: string, state: import("../../features/topics/domain/content-v2.js").MarketplaceTopicState): Promise<MarketplaceTopicPublishResult>; syncContentV2Marketplace(items: MarketplaceSyncJobItem[]): Promise<BackgroundJobsSnapshot>;
   listPaymentPackages(): Promise<PaymentPackage[]>;
   savePaymentPackages(items: PaymentPackage[]): Promise<PaymentPackage[]>;
-  syncPaymentPackages(): Promise<{ count: number; syncedAt: string; stateNote?: string }>;
+  /** To `target` (an environment page), else the environment Tools is set to. */
+  syncPaymentPackages(target?: AppSettings["environment"]): Promise<{ count: number; syncedAt: string; stateNote?: string }>;
   getVietQrRuntimeStatus(): Promise<VietQrRuntimeStatus>;
   configureVietQrRuntime(input: VietQrConfigurationInput): Promise<VietQrRuntimeStatus>;
   disableVietQrRuntime(): Promise<VietQrRuntimeStatus>;
@@ -1132,9 +1133,10 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   saveGetGoAccessPolicy(policy: GetGoAccessPolicy): Promise<GetGoAccessPolicy>;
   listPaymentEvents(): Promise<PaymentEvent[]>;
   savePaymentEvents(items: PaymentEvent[]): Promise<PaymentEvent[]>;
-  syncPaymentEvents(): Promise<{ count: number; syncedAt: string; nativeOffers: { apple: number; google: number; skipped: string[] }; stateNote?: string }>;
+  /** To `target` (an environment page), else the environment Tools is set to. */
+  syncPaymentEvents(target?: AppSettings["environment"]): Promise<{ count: number; syncedAt: string; nativeOffers: { apple: number; google: number; skipped: string[] }; stateNote?: string }>;
   /** Payment packages and sale events for the signed-in environment against what it last received (deploy state in git). */
-  getConfigDeployState(): Promise<ConfigDeployStateSnapshot>;
+  getConfigDeployState(target?: AppSettings["environment"]): Promise<ConfigDeployStateSnapshot>;
   listBillingOrders(query: BillingOrderQuery): Promise<BillingOrderPage>;
   loadBillingOrderDetail(orderId: string): Promise<BillingOrderDetail>;
   listPaymentReviews(cursor?: string, limit?: number): Promise<PaymentReviewPage>;

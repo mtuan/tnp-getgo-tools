@@ -23,14 +23,14 @@ export function EnvironmentConfigurationsTab({ locale, target, onNavigate, signe
   const [state, setState] = useState<ConfigDeployStateSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [syncing, setSyncing] = useState<ConfigDeployItemId | null>(null);
-  const load = useCallback(() => window.getgo.getConfigDeployState().then(setState, (cause) => setError(cause instanceof Error ? cause.message : String(cause))), []);
+  const load = useCallback(() => window.getgo.getConfigDeployState(target).then(setState, (cause) => setError(cause instanceof Error ? cause.message : String(cause))), [target]);
   useEffect(() => { void load(); }, [load, target]);
   const sync = (id: ConfigDeployItemId, title: string) => {
     if (!confirmDeploy(target, copy.configProductionConfirm.replace("{name}", title), copy.configSyncConfirm.replace("{name}", title), { development: copy.environmentDev, staging: copy.environmentStaging })) return;
     void (async () => {
       setSyncing(id); setError(null);
       try {
-        const result = id === "paymentPackages" ? await window.getgo.syncPaymentPackages() : await window.getgo.syncPaymentEvents();
+        const result = id === "paymentPackages" ? await window.getgo.syncPaymentPackages(target) : await window.getgo.syncPaymentEvents(target);
         toast.show({ title: copy.configSynced.replace("{name}", title).replace("{count}", String(result.count)), description: result.stateNote });
         await load();
       } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }

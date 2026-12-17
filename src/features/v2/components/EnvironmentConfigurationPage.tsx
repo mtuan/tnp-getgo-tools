@@ -57,7 +57,7 @@ export function EnvironmentConfigurationPage({ locale, target, configId, route, 
     void (async () => {
       setSyncing(true); setError(null);
       try {
-        const result = configId === "payment-packages" ? await window.getgo.syncPaymentPackages() : await window.getgo.syncPaymentEvents();
+        const result = configId === "payment-packages" ? await window.getgo.syncPaymentPackages(target) : await window.getgo.syncPaymentEvents(target);
         toast.show({ title: copy.configSynced.replace("{name}", title).replace("{count}", String(result.count)), description: result.stateNote, variant: "success" });
       } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
       finally { setSyncing(false); }

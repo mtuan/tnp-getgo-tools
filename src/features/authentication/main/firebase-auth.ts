@@ -34,6 +34,17 @@ export type Session = {
 export class FirebaseAuthService {
   /** One Firebase session per environment, so the Dev and Prod pages can each use their own project. */
   private sessions = new Map<GetGoEnvironment, Session>();
+
+  /**
+   * The same service pinned to one environment, sharing this one's sessions: everything that uses "the environment
+   * Tools is set to" (publishing, Firestore requests) works on `environment` instead. The environment pages use it so
+   * an action always goes to the page's own project.
+   */
+  forEnvironment(environment: GetGoEnvironment): FirebaseAuthService {
+    const pinned = new FirebaseAuthService(this.userDataPath, async () => environment);
+    pinned.sessions = this.sessions;
+    return pinned;
+  }
   constructor(
     private readonly userDataPath: string,
     private readonly getEnvironment: () => Promise<GetGoEnvironment>,

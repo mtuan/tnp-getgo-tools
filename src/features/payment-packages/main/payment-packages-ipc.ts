@@ -3,7 +3,8 @@ import path from "node:path";
 import type { IpcMain } from "electron";
 import { paymentPackagesSchema, publishablePaymentPackagesSchema } from "../domain/payment-package.js";
 import { paymentEventsSchema, publishablePaymentEventsSchema } from "../domain/payment-event.js";
-import type { FirestorePublishingService } from "../../topics/main/firestore-publishing.js";
+import { FirestorePublishingService } from "../../topics/main/firestore-publishing.js";
+import { parseEnvironmentTarget } from "../../../shared/domain/environments.js";
 import { assertRepositoryContentSafe, warnForRepositoryContent } from "../../content-safety/repository/content-safety-repository.js";
 import type { GetGoAccessPolicyService } from "./access-policy-service.js";
 import type { AppSettings, PaymentEvent, PaymentPackage } from "../../../shared/domain/models.js";
@@ -48,21 +49,26 @@ function targetedEvents(events: PaymentEvent[], packages: PaymentPackage[], envi
 
 export function registerPaymentPackagesIpc(ipcMain: IpcMain, dependencies: { repositoryRoot(): Promise<string>; publishing: FirestorePublishingService; accessPolicy: GetGoAccessPolicyService; targetEnvironment(): Promise<AppSettings["environment"]>; firebaseAuth: FirebaseAuthService; releases: FullReleaseJobManager; toolsRoot: string }) {
   const deployState = new ConfigDeployState(dependencies.toolsRoot);
+  // An environment page names its environment, and its sync goes there whatever Tools is set to; without one (the
+  // older pages) it is the environment Tools is set to.
+  const environmentOf = async (value: unknown) => value === undefined || value === null ? dependencies.targetEnvironment() : parseEnvironmentTarget(value);
+  const publishingFor = async (value: unknown) => value === undefined || value === null
+    ? dependencies.publishing : new FirestorePublishingService(dependencies.firebaseAuth.forEnvironment(parseEnvironmentTarget(value)));
   ipcMain.handle("payment-packages:list", async () => load(await dependencies.repositoryRoot()));
   ipcMain.handle("payment-packages:save", async (_event, value: unknown) => save(await dependencies.repositoryRoot(), value));
-  ipcMain.handle("payment-packages:sync", async () => {
+  ipcMain.handle("payment-packages:sync", async (_event, target: unknown) => {
     const packages = await load(await dependencies.repositoryRoot());
     await assertRepositoryContentSafe(await dependencies.repositoryRoot(), "Payment packages", packages);
-    const environment = await dependencies.targetEnvironment();
+    const environment = await environmentOf(target);
     const targeted = targetedPackages(packages, environment);
-    await dependencies.publishing.publishPaymentPackages(targeted);
+    await (await publishingFor(target)).publishPaymentPackages(targeted);
     const stateNote = await deployState.record(environment, "paymentPackages", configHash(targeted), targeted.length);
     return { count: targeted.length, syncedAt: new Date().toISOString(), ...(stateNote ? { stateNote } : {}) };
   });
   // Local configurations against what the signed-in environment last received, from the deploy state in git.
-  ipcMain.handle("config-deploy:state", async () => {
+  ipcMain.handle("config-deploy:state", async (_event, target: unknown) => {
     const root = await dependencies.repositoryRoot();
-    const environment = await dependencies.targetEnvironment();
+    const environment = await environmentOf(target);
     const [packages, events, deployed] = await Promise.all([load(root), loadEvents(root), deployState.read(environment)]);
     const localPackages = targetedPackages(packages, environment);
     const localEvents = targetedEvents(events, packages, environment).published;
@@ -140,15 +146,15 @@ export function registerPaymentPackagesIpc(ipcMain: IpcMain, dependencies: { rep
     await fs.writeFile(target, `${JSON.stringify(events, null, 2)}\n`, "utf8");
     return events;
   });
-  ipcMain.handle("payment-events:sync", async () => {
+  ipcMain.handle("payment-events:sync", async (_event, target: unknown) => {
     const root = await dependencies.repositoryRoot();
     const events = await loadEvents(root);
     await assertRepositoryContentSafe(root, "Payment events", events);
-    const environment = await dependencies.targetEnvironment();
+    const environment = await environmentOf(target);
     const allPackages = await load(root);
     const environmentPackages = allPackages.filter(item => item.targetEnvironments.includes(environment));
     const { expanded, published: targeted } = targetedEvents(events, allPackages, environment);
-    await dependencies.publishing.publishPaymentEvents(targeted as Array<Record<string, unknown>>);
+    await (await publishingFor(target)).publishPaymentEvents(targeted as Array<Record<string, unknown>>);
     const nativeOffers = environment === "production"
       ? await syncNativeStoreOffers(expanded, environmentPackages)
       : { apple: 0, google: 0, skipped: [] };
