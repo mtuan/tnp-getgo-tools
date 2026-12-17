@@ -14683,4 +14683,4 @@ body {
 .quiz-review-panel-content:has(.question-preview-table) { scrollbar-gutter: auto; }
 .question-preview-table { border-style: hidden; }
 /* The question table is content, not a list of rows: no row hover tint from the app-wide `tbody tr:hover` rules. */
-.question-preview-table tbody tr:hover, .question-preview-table tbody tr:hover > * { background: transparent; }
+.question-preview-table tbody tr:hover { background: transparent; }
