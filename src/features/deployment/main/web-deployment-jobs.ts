@@ -10,6 +10,7 @@ import { FirestoreIndexWaitCancelledError, waitForFirestoreIndexes } from "./fir
 import { parseDeployResult } from "./full-release-jobs.js";
 import { createJobTask, finishJobTask, finishPendingJobTasks, startJobTask } from "../../jobs/main/job-task-tracker.js";
 import { commitTrackedFiles, deployStateDirectory } from "./git-tracked-state.js";
+import { environmentDeployName, environments } from "../../../shared/domain/environments.js";
 
 type DeploymentJob = BackgroundJob & {
   kind: "deploy";
@@ -192,7 +193,7 @@ export class WebDeploymentJobManager {
 
   /** The target's Firebase resource folder (rules, indexes, functions), as its target.json declares it. */
   private async deployResourceRoot(target: WebDeploymentTarget) {
-    const targetName = target === "development" ? "getgo-dev" : target === "staging" ? "getgo-staging" : "getgo";
+    const targetName = environmentDeployName(target);
     const targetConfig = JSON.parse(await fs.readFile(path.join(this.deploysRoot(), targetName, "target.json"), "utf8")) as { resourceDir?: string };
     return path.join(this.toolsAppPath, targetConfig.resourceDir ?? `configs/deploys/${targetName}`);
   }
@@ -251,7 +252,7 @@ export class WebDeploymentJobManager {
     for (const relativePath of [
       "index.html", "package.json", "package-lock.json", "tsconfig.app.json", "vite.config.ts",
     ]) hash.update(await this.hashFile(path.join(webRoot, relativePath)) ?? "");
-    for (const targetName of ["getgo-dev", "getgo-staging", "getgo"]) {
+    for (const targetName of environments.map((item) => item.deployName)) {
       hash.update(await this.hashFile(path.join(this.deploysRoot(), targetName, ".env")) ?? "");
       hash.update(await this.hashFile(path.join(this.deploysRoot(), targetName, "target.json")) ?? "");
     }
@@ -293,7 +294,7 @@ export class WebDeploymentJobManager {
   }
 
   private async localItems(component: DeploymentComponent, webRoot: string, target: WebDeploymentTarget): Promise<DeploymentItemState[]> {
-    const targetName = target === "development" ? "getgo-dev" : target === "staging" ? "getgo-staging" : "getgo";
+    const targetName = environmentDeployName(target);
     const targetConfig = JSON.parse(await fs.readFile(path.join(this.deploysRoot(), targetName, "target.json"), "utf8")) as {
       envFile?: string;
       apps?: string[];
@@ -330,7 +331,7 @@ export class WebDeploymentJobManager {
   }
 
   private async recordFirebaseBuildFromDeploymentHashes(target: WebDeploymentTarget) {
-    const targetName = target === "development" ? "getgo-dev" : target === "staging" ? "getgo-staging" : "getgo";
+    const targetName = environmentDeployName(target);
     const hashes = await this.deploymentHashes(targetName);
     const idByHashKey: Record<string, DeploymentItemState["id"]> = {
       "firestore:rules": "firestore-rules",
@@ -422,7 +423,7 @@ export class WebDeploymentJobManager {
   async state(target: WebDeploymentTarget): Promise<DeploymentStateSnapshot> {
     await this.ensureLoaded();
     const webRoot = await this.webRoot();
-    const targetName = target === "development" ? "getgo-dev" : target === "staging" ? "getgo-staging" : "getgo";
+    const targetName = environmentDeployName(target);
     const targetConfig = JSON.parse(await fs.readFile(path.join(this.deploysRoot(), targetName, "target.json"), "utf8")) as { firebaseProject: string; functionsRegion?: string; functionCodebases?: Array<{name: string}>; apps?: string[]; resourceDir?: string; url: string };
     const deployedHashes = await this.deploymentHashes(targetName);
     const legacyFirebaseBuild = this.builds.find((item) =>
@@ -668,7 +669,7 @@ export class WebDeploymentJobManager {
               }
             }
             if (job.operation === "deploy" && job.target && runtime.deployOutcome !== "up-to-date") {
-              const targetName = job.target === "development" ? "getgo-dev" : job.target === "staging" ? "getgo-staging" : "getgo";
+              const targetName = environmentDeployName(job.target);
               const note = await commitTrackedFiles(this.toolsAppPath, [path.posix.join(deployStateDirectory(targetName), "backend.json")],
                 `Deploy ${job.component} to ${job.target}`);
               if (note) job.logs?.push({ timestamp: new Date().toISOString(), stream: "stderr", message: note });

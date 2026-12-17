@@ -1,13 +1,11 @@
 import type { IpcMain } from "electron";
-import type { ContentV3DeployScope, ContentV3DeployTarget, ContentV3ItemRef } from "../domain/content-v3-deploy.js";
+import type { ContentV3DeployScope, ContentV3ItemRef } from "../domain/content-v3-deploy.js";
 import type { ContentV3DeployService } from "./v3-deploy-service.js";
+import { parseEnvironmentTarget } from "../../../shared/domain/environments.js";
 
 const idPattern = /^[a-z0-9][a-z0-9_-]*$/;
 
-function target(value: unknown): ContentV3DeployTarget {
-  if (value !== "development" && value !== "staging" && value !== "production") throw new Error("Choose Dev, Staging or Prod.");
-  return value;
-}
+const target = parseEnvironmentTarget;
 
 function ids(value: unknown): string[] {
   if (!Array.isArray(value) || !value.every((item) => typeof item === "string" && idPattern.test(item))) throw new Error("Invalid item list.");

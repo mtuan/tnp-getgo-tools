@@ -2,6 +2,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import type { AppSettings, VietQrConfigurationInput } from "../../../shared/domain/models.js";
 import { spawnCommand } from "../../../shared/main/spawn-command.js";
+import { environmentDeployName } from "../../../shared/domain/environments.js";
 
 const npmExecutable = process.platform === "win32" ? "npm.cmd" : "npm";
 const gcloudExecutable = process.platform === "win32" ? "gcloud.cmd" : "gcloud";
@@ -51,7 +52,7 @@ async function validateConnection(config: ReturnType<typeof validatedConfig>) {
 }
 
 export async function configureVietQrRuntime(toolsRoot: string, webRoot: string, environment: AppSettings["environment"], input: VietQrConfigurationInput) {
-  const targetName = environment === "development" ? "getgo-dev" : environment === "staging" ? "getgo-staging" : "getgo";
+  const targetName = environmentDeployName(environment);
   const target = JSON.parse(await fs.readFile(path.join(toolsRoot, "configs", "deploys", targetName, "target.json"), "utf8")) as { firebaseProject?: string };
   if (!target.firebaseProject) throw new Error("The Firebase project is missing from the deployment configuration.");
   const config = validatedConfig(environment, input);

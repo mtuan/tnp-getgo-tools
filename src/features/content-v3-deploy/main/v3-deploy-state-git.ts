@@ -4,10 +4,10 @@ import path from "node:path";
 import type { ContentV3DeployTarget } from "../domain/content-v3-deploy.js";
 import { commitTrackedFiles, deployStateDirectory, gitIn } from "../../deployment/main/git-tracked-state.js";
 import { mergeStateFiles, stateFileName, type DeployStateEntry, type DeployStateFile } from "../domain/deploy-state-file.js";
+import { environmentDeployName } from "../../../shared/domain/environments.js";
 
 
 /** The deploy folder of each target under configs/deploys (the same names the backend deploy uses). */
-const targetDirectory: Record<ContentV3DeployTarget, string> = { development: "getgo-dev", staging: "getgo-staging", production: "getgo" };
 
 /**
  * Content V3 deploy state tracked in the Tools repository, so every computer sees what any computer deployed:
@@ -23,7 +23,7 @@ export class GitDeployState {
   }
 
   private relativeDirectory(target: ContentV3DeployTarget) {
-    return path.posix.join(deployStateDirectory(targetDirectory[target]), "content-v3");
+    return path.posix.join(deployStateDirectory(environmentDeployName(target)), "content-v3");
   }
 
 

@@ -53,6 +53,7 @@ import type { AiCliProviderPreference } from "../../shared/domain/ai-cli-provide
 import { v2RouteTrail } from "../../shared/domain/v2-route-breadcrumbs";
 import { isRouteRedirect } from "./route-history";
 import { perfRouteLoad } from "../../shared/ui/perf-log";
+import { environmentOfPath, isEnvironmentTarget } from "../../shared/domain/environments";
 
 const rendererStartedAt = performance.now();
 function parentRouteFor(route: string): string | null {
@@ -137,7 +138,7 @@ function viewFromRoute(route: string): View {
   if (pathname === "/v2/topics/source-pdfs" || pathname.startsWith("/v2/topics/source-pdfs/")) return "v2-source-pdfs";
   if (pathname === "/v2/topics/source-sites" || pathname.startsWith("/v2/topics/source-sites/")) return "v2-source-sites";
   if (pathname === "/v2/topics" || pathname.startsWith("/v2/topics/")) return "v2-topics";
-  if (/^\/v2\/environments\/(development|staging|production)(?:\/|$)/.test(pathname)) return "v2-environment";
+  if (environmentOfPath(pathname)) return "v2-environment";
   if (pathname === "/v2/ios") return "v2-ios";
   if (pathname === "/v2/android") return "v2-android";
   if (pathname.startsWith("/v2/")) pathname = pathname.slice(3);
@@ -689,12 +690,12 @@ export function App() {
   const v2RouteLabels = useMemo(() => ({
     development: v2NavigationCopy.developmentSection, content: v2NavigationCopy.contentSection, firebase: v2NavigationCopy.firebase, system: v2NavigationCopy.systemSection, topics: v2NavigationCopy.topics, quizzes: v2NavigationCopy.contentV3,
     sourcePdfs: sourcePdfsCopy.title, sourceSites: sourceSitesCopy.title, jobs: v2NavigationCopy.jobs, configurations: v2NavigationCopy.configurations,
-    dev: v2NavigationCopy.development, staging: v2NavigationCopy.staging, prod: v2NavigationCopy.production,
+    environments: { development: v2NavigationCopy.development, staging: v2NavigationCopy.staging, production: v2NavigationCopy.production },
   }), [sourcePdfsCopy.title, sourceSitesCopy.title, v2NavigationCopy]);
   const v2RouteTitle = view === "v2-web" ? v2NavigationCopy.web
       : view === "v2-ios" ? v2NavigationCopy.ios
         : view === "v2-android" ? v2NavigationCopy.android
-          : view === "v2-environment" ? (deploymentTarget === "production" ? v2NavigationCopy.production : deploymentTarget === "staging" ? v2NavigationCopy.staging : v2NavigationCopy.development)
+          : view === "v2-environment" ? (isEnvironmentTarget(deploymentTarget) ? v2NavigationCopy[deploymentTarget] : v2NavigationCopy.development)
             : view === "v2-configurations" ? v2NavigationCopy.configurations
               : view === "v2-topics" ? v2NavigationCopy.topics
               : view === "v2-source-pdfs" ? sourcePdfsCopy.title
@@ -1067,7 +1068,7 @@ export function App() {
             )}
             {settings.repositoryPath && view === "v2-environment" && !checkingEnvironment && settings.environment === deploymentTarget && (
               <Suspense fallback={<PageLoading label={settings.locale === "vi" ? "Đang tải trang" : "Loading page"} />}>
-                <V2EnvironmentPage locale={settings.locale} target={deploymentTarget === "production" || deploymentTarget === "staging" ? deploymentTarget : "development"} route={currentRoute} onNavigate={goToRoute} />
+                <V2EnvironmentPage locale={settings.locale} target={isEnvironmentTarget(deploymentTarget) ? deploymentTarget : "development"} route={currentRoute} onNavigate={goToRoute} />
               </Suspense>
             )}
             {view === "v2-ios" && (

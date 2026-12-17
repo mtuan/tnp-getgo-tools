@@ -4,8 +4,9 @@ import os from "node:os";
 import path from "node:path";
 import type { AppSettings, ConfigDeployEntry, ConfigDeployItemId } from "../../../shared/domain/models.js";
 import { commitTrackedFiles, deployStateDirectory } from "../../deployment/main/git-tracked-state.js";
+import { environmentDeployName } from "../../../shared/domain/environments.js";
 
-const targetNames: Record<AppSettings["environment"], string> = { development: "getgo-dev", staging: "getgo-staging", production: "getgo" };
+const targetNames = { development: environmentDeployName("development"), staging: environmentDeployName("staging"), production: environmentDeployName("production") } satisfies Record<AppSettings["environment"], string>;
 
 /** The hash of exactly what a sync publishes to one environment, so a change to another environment's items doesn't count. */
 export function configHash(published: unknown) {

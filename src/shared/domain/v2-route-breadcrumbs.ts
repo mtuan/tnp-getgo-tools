@@ -1,3 +1,4 @@
+import { environmentOfPath, type EnvironmentTarget } from "./environments.js";
 /**
  * The one breadcrumb rule of every v2 page. The trail comes from the route alone:
  *
@@ -31,10 +32,8 @@ export type V2RouteLabels = {
   sourceSites: string;
   jobs: string;
   configurations: string;
-  /** The Firebase Dev and Prod pages. */
-  dev: string;
-  staging: string;
-  prod: string;
+  /** Sidebar label of each environment page. */
+  environments: Record<EnvironmentTarget, string>;
 };
 
 const contentV3Root = "/v2/topics/content-v3";
@@ -101,12 +100,13 @@ export function v2RouteTrail(route: string, currentLabel: string, labels: V2Rout
     return [section(labels.content), sidebarPage(contentV2Root, labels.topics), ...contentTrail(contentV2Root, rest(contentV2Root))];
   if (under("/v2/topics")) return [section(labels.content), ...current([])];
 
-  const environment = pathname.match(/^\/v2\/environments\/(development|staging|production)(?=\/|$)/)?.[0];
+  const environment = environmentOfPath(pathname)?.root;
+  const environmentTarget = environmentOfPath(pathname)?.target;
   if (environment) {
     // /v2/environments/<env>[/<content folders>]?tab=…[&quiz=<id>]. Tabs are the page itself. Below the Quizzes tab
     // come its Content V3 folders, then a synced quiz's preview; below Configurations, a configuration's editor.
     const tab = url.searchParams.get("tab") ?? (rest(environment).length ? "quizzes" : "firebase");
-    const page = { ...sidebarPage(environment, environment.endsWith("production") ? labels.prod : environment.endsWith("staging") ? labels.staging : labels.dev), route: `${environment}?tab=${tab}` };
+    const page = { ...sidebarPage(environment, labels.environments[environmentTarget!]), route: `${environment}?tab=${tab}` };
     const below = segmentCrumbs(environment, rest(environment), `?tab=${tab}`);
     const quiz = url.searchParams.get("quiz");
     const preview = quiz && tab === "quizzes"

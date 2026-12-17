@@ -20,6 +20,7 @@ import { v2AssetScan } from "./v2-asset-scan.js";
 import { parseMarketplaceTopicReviewBackups } from "../../topics/domain/marketplace-reviews.js";
 import type { V2FormatTarget, V2FormatTopicStateFile } from "../domain/v2-format-deploy.js";
 import type { ContentV3DeployScope, ContentV3DeployState, ContentV3FolderRow, ContentV3ItemStatus, ContentV3QuizRow } from "../../content-v3-deploy/domain/content-v3-deploy.js";
+import { environmentDeployName, environmentShortName } from "../../../shared/domain/environments.js";
 
 interface Dependencies {
   auth: FirebaseAuthService;
@@ -32,7 +33,6 @@ interface Dependencies {
   catalog(): Promise<LocalCatalog>;
 }
 
-const targetDirectory: Record<V2FormatTarget, string> = { development: "getgo-dev", staging: "getgo-staging", production: "getgo" };
 const activeStatuses = ["queued", "running", "paused"];
 type JsonRecord = Record<string, unknown>;
 
@@ -54,7 +54,7 @@ interface ScannedTopic {
  */
 const v2TopicFormat = 2;
 
-const environmentName = (target: V2FormatTarget) => target === "production" ? "Prod" : target === "staging" ? "Staging" : "Dev";
+const environmentName = environmentShortName;
 
 interface Chosen { topic: ScannedTopic; only?: Set<string> }
 
@@ -77,7 +77,7 @@ export class V2FormatDeployService {
   }
 
   private directory(target: V2FormatTarget) {
-    return path.posix.join(deployStateDirectory(targetDirectory[target]), "content-v2");
+    return path.posix.join(deployStateDirectory(environmentDeployName(target)), "content-v2");
   }
 
   /** This computer's state files merged with the remote branch's, the newer sync of each topic winning. */

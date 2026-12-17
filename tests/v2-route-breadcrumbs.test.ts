@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { crumbKey, v2RouteTrail } from "../src/shared/domain/v2-route-breadcrumbs";
 
-const labels = { development: "Development", content: "Content", firebase: "Firebase", system: "System", topics: "Topics", quizzes: "Quizzes", sourcePdfs: "Source PDFs", sourceSites: "Source sites", jobs: "Jobs", configurations: "Configurations", dev: "Dev", prod: "Prod" };
+const labels = { development: "Development", content: "Content", firebase: "Firebase", system: "System", topics: "Topics", quizzes: "Quizzes", sourcePdfs: "Source PDFs", sourceSites: "Source sites", jobs: "Jobs", configurations: "Configurations", environments: { development: "Dev", staging: "Staging", production: "Prod" } };
 const names = (route: string, title = "Title") => v2RouteTrail(route, title, labels).map(item => item.label);
 const routes = (route: string) => v2RouteTrail(route, "Title", labels).map(item => item.route);
 

@@ -1,6 +1,7 @@
 import { BriefcaseBusiness, Camera, Code2, CreditCard, FileDown, Images, KeyRound, Library, MessageSquareWarning, Rocket, Settings, ShieldCheck, UserRoundCog, UsersRound, type LucideIcon } from "lucide-react";
 import type { AppSettings } from "../../shared/domain/models";
 import type { SelectOption } from "../../shared/ui/Select";
+import { environmentOfPath } from "../../shared/domain/environments";
 
 export type View = "v2" | "v2-web" | "v2-environment" | "v2-ios" | "v2-android" | "v2-configurations" | "v2-topics" | "v2-source-pdfs" | "v2-source-sites" | "topics" | "quizzes" | "feedbacks" | "jobs" | "development" | "deploy"
   | "amc-import" | "image-pdf" | "screenshots" | "designs" | "avatar-sets" | "payments" | "access" | "members" | "safe-words" | "settings" | "not-found";
@@ -37,8 +38,8 @@ export function deploymentTargetFromRoute(route: string): AppSettings["environme
   let pathname: string;
   try { pathname = new URL(route, "app://getgo").pathname; }
   catch { pathname = route.split("?")[0]; }
-  const environmentTarget = pathname.match(/^\/v2\/environments\/(development|staging|production)(?:\/|$)/)?.[1];
-  if (environmentTarget === "development" || environmentTarget === "staging" || environmentTarget === "production") return environmentTarget;
+  const environment = environmentOfPath(pathname);
+  if (environment) return environment.target;
   const target = pathname.match(/^\/(?:v2\/)?deploy\/(staging|production)\/?$/)?.[1];
   return target && deploymentTargets.includes(target as (typeof deploymentTargets)[number])
     ? target as (typeof deploymentTargets)[number]

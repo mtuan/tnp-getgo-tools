@@ -1,9 +1,10 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { Apple, BriefcaseBusiness, ChevronDown, Flame, Gauge, Globe2, Library, Settings, Smartphone, Wrench } from "lucide-react";
 import type { AppSettings } from "../../shared/domain/models";
 import en from "../../shared/localization/en.json";
 import vi from "../../shared/localization/vi.json";
 import { otherToolsNavigation, primaryNavigation, settingsNavigation, type NavigableView, type View } from "./navigation";
+import { environmentRoute, environments } from "../../shared/domain/environments";
 
 const expandedKey = "getgo-tools:other-tools-expanded";
 const isOtherTool = (view: View) => otherToolsNavigation.some((item) => item.id === view);
@@ -117,9 +118,7 @@ export function SidebarNavigation({ locale, view, collapsed, version = "v1", cur
         {renderRouteItem({ route: "/v2/topics/source-sites", label: sourceCopy.sourceSites.navigation, icon: Globe2 })}
       </>)}
       {renderSection("firebase", v2Copy.firebase, <>
-        {renderRouteItem({ route: "/v2/environments/development", label: v2Copy.development, icon: Flame })}
-        {renderRouteItem({ route: "/v2/environments/staging", label: v2Copy.staging, icon: Flame })}
-        {renderRouteItem({ route: "/v2/environments/production", label: v2Copy.production, icon: Flame })}
+        {environments.map(({ target }) => <Fragment key={target}>{renderRouteItem({ route: environmentRoute(target), label: v2Copy[target], icon: Flame })}</Fragment>)}
       </>)}
       {renderSection("system", v2Copy.systemSection, <>
         {renderRouteItem({ route: "/v2/jobs", label: v2Copy.jobs, icon: BriefcaseBusiness })}
