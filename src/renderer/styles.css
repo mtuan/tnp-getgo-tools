@@ -14684,19 +14684,25 @@ body {
 .question-preview-table { border-style: hidden; }
 /* The question table is content, not a list of rows: no row hover tint from the app-wide `tbody tr:hover` rules. */
 .question-preview-table tbody tr:hover { background: transparent; }
-/* Question table colours from theme tokens, so light mode reads like dark: content cells on the card surface in the
-   main text colour, header and row-label cells on the soft background, choices outlined, the correct one in success. */
-.question-preview-table td { background: var(--surface); color: var(--text); border-color: var(--line); }
-.question-preview-table thead th, .question-preview-table tbody th { background: var(--soft); border-color: var(--line); }
+/* Question table colours from the shared theme palette, so light mode reads like dark: content cells on the surface in
+   the main text colour, header and row-label cells on the muted surface, choices outlined, the correct one in green. */
+.question-preview-table { --question-table-correct: #047857; }
+@media (prefers-color-scheme: dark) { .question-preview-table { --question-table-correct: #6ee7b7; } }
+.question-preview-table td { background: var(--theme-surface); color: var(--theme-text); border-color: var(--theme-border); }
+.question-preview-table thead th, .question-preview-table tbody th {
+  background: var(--theme-surface-muted);
+  color: var(--theme-text-muted);
+  border-color: var(--theme-border);
+}
 .question-preview-table .question-preview-choices > div {
-  border: 1px solid var(--line);
+  border: 1px solid var(--theme-border);
   border-radius: 8px;
-  background: var(--surface);
-  color: var(--text);
+  background: var(--theme-surface);
+  color: var(--theme-text);
 }
 .question-preview.question-preview .question-preview-table .question-preview-choices > .is-correct {
-  border-color: var(--success);
-  color: var(--success);
-  background: color-mix(in srgb, var(--success) 12%, var(--surface));
+  border-color: var(--question-table-correct);
+  color: var(--question-table-correct);
+  background: color-mix(in srgb, var(--question-table-correct) 12%, var(--theme-surface));
   font-weight: 600;
 }
