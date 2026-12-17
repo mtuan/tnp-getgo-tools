@@ -6,7 +6,6 @@ import * as ui from "../../../shared/ui";
 import { useToast } from "../../../shared/ui/Toast";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
-import { useAuth } from "../../authentication/components/AuthContext";
 import { V2ActionList, V2ActionRow } from "./V2ActionList";
 import { confirmDeploy, deployButtonColor } from "../domain/deploy-confirm";
 
@@ -14,11 +13,12 @@ import { confirmDeploy, deployButtonColor } from "../domain/deploy-confirm";
  * The Configurations tab of the Firebase Dev and Prod pages: each configuration Tools keeps locally, its status
  * against what this environment last received (deploy state in git), and a sync action.
  */
-export function EnvironmentConfigurationsTab({ locale, target, onNavigate }: {
+export function EnvironmentConfigurationsTab({ locale, target, onNavigate, signedIn }: {
   locale: AppSettings["locale"]; target: "development" | "staging" | "production"; onNavigate(route: string): void;
+  /** Signed in to this environment: Sync shows only then (the page shows the sign-in status and banner). */
+  signedIn: boolean;
 }) {
   const copy = (locale === "vi" ? vi : en).v2Workflow;
-  const auth = useAuth();
   const toast = useToast();
   const [state, setState] = useState<ConfigDeployStateSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -27,7 +27,7 @@ export function EnvironmentConfigurationsTab({ locale, target, onNavigate }: {
   useEffect(() => { void load(); }, [load, target]);
   const sync = (id: ConfigDeployItemId, title: string) => {
     if (!confirmDeploy(target, copy.configProductionConfirm.replace("{name}", title), copy.configSyncConfirm.replace("{name}", title), { development: copy.environmentDev, staging: copy.environmentStaging })) return;
-    auth.requireAuth(() => void (async () => {
+    void (async () => {
       setSyncing(id); setError(null);
       try {
         const result = id === "paymentPackages" ? await window.getgo.syncPaymentPackages() : await window.getgo.syncPaymentEvents();
@@ -35,7 +35,7 @@ export function EnvironmentConfigurationsTab({ locale, target, onNavigate }: {
         await load();
       } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
       finally { setSyncing(null); }
-    })());
+    })();
   };
   const meta: Record<ConfigDeployItemId, { icon: ReactNode; title: string; description: string; route: string }> = {
     paymentPackages: { icon: <Package />, title: copy.configPaymentPackages, description: copy.configPaymentPackagesDescription, route: `/v2/environments/${target}/payment-packages?tab=configurations` },
@@ -64,8 +64,8 @@ export function EnvironmentConfigurationsTab({ locale, target, onNavigate }: {
           ]}
           actions={<ui.ControlGroup>
             <ui.Button icon={<Pencil />} onClick={() => onNavigate(route)}>{copy.configEdit}</ui.Button>
-            <ui.Button variant="solid" color={deployButtonColor(target)} icon={<UploadCloud />} loading={syncing === item.id} disabled={syncing !== null}
-              onClick={() => sync(item.id, title)}>{copy.configSync}</ui.Button>
+            {signedIn && <ui.Button variant="solid" color={deployButtonColor(target)} icon={<UploadCloud />} loading={syncing === item.id} disabled={syncing !== null}
+              onClick={() => sync(item.id, title)}>{copy.configSync}</ui.Button>}
           </ui.ControlGroup>} />;
       })}
       {([

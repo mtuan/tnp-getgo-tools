@@ -4,12 +4,12 @@ import type { AppSettings, BackgroundJobsSnapshot, DeploymentStateSnapshot, WebD
 import * as ui from "../../../shared/ui";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
-import { useAuth } from "../../authentication/components/AuthContext";
 import { V2ActionList, V2ActionRow } from "../components/V2ActionList";
 import { ContentV3DeployPanel } from "../components/ContentV3DeployPanel";
 import { EnvironmentConfigurationsTab } from "../components/EnvironmentConfigurationsTab";
 import { EnvironmentConfigurationPage, environmentConfigurationIds, type EnvironmentConfigurationId } from "../components/EnvironmentConfigurationPage";
 import { confirmDeploy, deployButtonColor } from "../domain/deploy-confirm";
+import { EnvironmentSignInBanner, NotSignedInStatus, useEnvironmentSignIn } from "../components/EnvironmentSignIn";
 
 type EnvironmentTab = "firebase" | "quizzes" | "quizzes-v2" | "configurations";
 /** Last backend status per environment, so coming back to the page shows it at once while it refreshes. */
@@ -25,7 +25,6 @@ export function V2EnvironmentPage({ locale, target, route, onNavigate }: {
   onNavigate(route: string): void;
 }) {
   const copy = (locale === "vi" ? vi : en).v2Workflow;
-  const auth = useAuth();
   const root = `/v2/environments/${target}`;
   // /v2/environments/<target>[/<content folder path>]?tab=firebase|quizzes|configurations. A folder path is the
   // Quizzes tab's folder, so without a tab param it opens that tab.
@@ -36,6 +35,9 @@ export function V2EnvironmentPage({ locale, target, route, onNavigate }: {
   const [state, setState] = useState<DeploymentStateSnapshot | null>(() => backendCache.get(target) ?? null);
   const [jobs, setJobs] = useState<BackgroundJobsSnapshot | null>(null);
   useEffect(() => { if (state) backendCache.set(target, state); }, [state, target]);
+  // Deploying needs this environment's sign-in: shown up front (header status and banner), never as a dialog on Deploy.
+  const signIn = useEnvironmentSignIn(target, state?.firebaseProject ?? null);
+  const signInBanner = <EnvironmentSignInBanner locale={locale} target={target} signIn={signIn} projectId={state?.firebaseProject ?? null} />;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const loadingRef = useRef(false);
@@ -72,12 +74,12 @@ export function V2EnvironmentPage({ locale, target, route, onNavigate }: {
   }, [active, loadState]);
   const deploy = () => {
     if (!confirmDeploy(target, copy.productionDeployConfirm.replace("{job}", copy.firebaseJob), copy.deployConfirm.replace("{job}", copy.firebaseJob), { development: copy.environmentDev, staging: copy.environmentStaging })) return;
-    auth.requireAuth(() => void (async () => {
-    setBusy(true); setError(null);
-    try { setJobs(await window.getgo.startDeployment("deploy", "firebase", target, "web")); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
-    finally { setBusy(false); }
-    })());
+    void (async () => {
+      setBusy(true); setError(null);
+      try { setJobs(await window.getgo.startDeployment("deploy", "firebase", target, "web")); }
+      catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
+      finally { setBusy(false); }
+    })();
   };
   const title = copy.environmentTitle.replace("{environment}", target);
   const tabs = <ui.Tabs<EnvironmentTab> variant="underline" ariaLabel={title} value={tab}
@@ -100,15 +102,17 @@ export function V2EnvironmentPage({ locale, target, route, onNavigate }: {
     ? folders[0] as EnvironmentConfigurationId : null;
   if (configId) return <EnvironmentConfigurationPage key={configId} locale={locale} target={target} configId={configId} route={route} onNavigate={onNavigate} />;
   if (tab === "configurations") return <section className="v2-job-page">
-    <ui.PageHeader title={title} />
+    <ui.PageHeader title={title} actions={signIn.signedInAs === null ? <NotSignedInStatus locale={locale} /> : undefined} />
     {tabs}
-    <EnvironmentConfigurationsTab locale={locale} target={target} onNavigate={onNavigate} />
+    {signInBanner}
+    <EnvironmentConfigurationsTab locale={locale} target={target} onNavigate={onNavigate} signedIn={signIn.signedIn} />
   </section>;
   // The row keeps its ready layout while the backend status loads.
   const backend = state?.rules;
   return <section className="v2-job-page">
-    <ui.PageHeader title={title} />
+    <ui.PageHeader title={title} actions={signIn.signedInAs === null ? <NotSignedInStatus locale={locale} /> : undefined} />
     {tabs}
+    {signInBanner}
     {error && <ui.ErrorFrame message={error} />}
     <V2ActionList><V2ActionRow icon={<CloudCog />} title={copy.firebaseJob} description={copy.firebaseJobDescription}
       loading={!state} loadingLabel={copy.loadingEnvironment} details={[
@@ -117,7 +121,7 @@ export function V2EnvironmentPage({ locale, target, route, onNavigate }: {
       { label: copy.deployedVersion, value: backend?.deployedVersion ?? "—" },
     ]} actions={state ? <ui.ControlGroup>
       <ui.Button icon={<ExternalLink />} onClick={() => void window.getgo.openExternal(state.firebaseConsoleUrl)}>{copy.openConsole}</ui.Button>
-      <ui.Button variant="solid" color={deployButtonColor(target)} icon={<Rocket />} loading={busy || active} onClick={deploy}>{copy.deploy}</ui.Button>
+      {signIn.signedIn && <ui.Button variant="solid" color={deployButtonColor(target)} icon={<Rocket />} loading={busy || active} onClick={deploy}>{copy.deploy}</ui.Button>}
     </ui.ControlGroup> : <ui.ControlGroup><ui.Skeleton shape="control" width="9em" /><ui.Skeleton shape="control" width="6em" /></ui.ControlGroup>} /></V2ActionList>
   </section>;
 }

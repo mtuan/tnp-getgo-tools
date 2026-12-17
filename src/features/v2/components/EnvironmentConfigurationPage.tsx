@@ -4,13 +4,13 @@ import type { AppSettings, PaymentPackage } from "../../../shared/domain/models"
 import * as ui from "../../../shared/ui";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
-import { useAuth } from "../../authentication/components/AuthContext";
 import { PaymentPackagesManager } from "../../payment-packages/components/PaymentPackagesManager";
 import { PaymentEventsManager } from "../../payment-packages/components/PaymentEventsManager";
 import { AccessPolicyManager } from "../../payment-packages/components/AccessPolicyManager";
 import { VietQrConfigurationPanel } from "../../payment-packages/components/VietQrConfigurationPanel";
 import { BillingOrdersPage } from "../../payment-orders/components/BillingOrdersPage";
 import { PaymentReviewsPage } from "../../payment-orders/components/PaymentReviewsPage";
+import { EnvironmentSignInBanner, NotSignedInStatus, useEnvironmentSignIn } from "./EnvironmentSignIn";
 import { confirmDeploy, deployButtonColor } from "../domain/deploy-confirm";
 
 export const environmentConfigurationIds = ["payment-packages", "sale-events", "access-policy", "orders", "payment-reviews", "vietqr"] as const;
@@ -29,7 +29,6 @@ export function EnvironmentConfigurationPage({ locale, target, configId, route, 
   onNavigate(route: string): void;
 }) {
   const copy = (locale === "vi" ? vi : en).v2Workflow;
-  const auth = useAuth();
   const toast = ui.useToast();
   const [packages, setPackages] = useState<PaymentPackage[] | null>(null);
   const [createRequest, setCreateRequest] = useState(0);
@@ -51,25 +50,28 @@ export function EnvironmentConfigurationPage({ locale, target, configId, route, 
     if (orderId) next.searchParams.set("order", orderId); else next.searchParams.delete("order");
     onNavigate(`${next.pathname}${next.search}`);
   };
+  // Syncing and the Firebase-only pages need this environment's sign-in: shown up front, never as a dialog on Sync.
+  const signIn = useEnvironmentSignIn(target, null);
   const sync = () => {
     if (!confirmDeploy(target, copy.configProductionConfirm.replace("{name}", title), copy.configSyncConfirm.replace("{name}", title), { development: copy.environmentDev, staging: copy.environmentStaging })) return;
-    auth.requireAuth(() => void (async () => {
+    void (async () => {
       setSyncing(true); setError(null);
       try {
         const result = configId === "payment-packages" ? await window.getgo.syncPaymentPackages() : await window.getgo.syncPaymentEvents();
         toast.show({ title: copy.configSynced.replace("{name}", title).replace("{count}", String(result.count)), description: result.stateNote, variant: "success" });
       } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
       finally { setSyncing(false); }
-    })());
+    })();
   };
   // Firebase-only pages save or act straight on Firebase themselves; the others edit local files, then sync.
-  const actions = firebaseOnly.includes(configId) ? undefined : <ui.ControlGroup>
+  const actions = signIn.signedInAs === null ? <NotSignedInStatus locale={locale} /> : firebaseOnly.includes(configId) ? undefined : <ui.ControlGroup>
     <ui.Button icon={<Plus />} disabled={!packages} onClick={() => setCreateRequest((value) => value + 1)}>{configId === "payment-packages" ? copy.configAddPackage : copy.configAddEvent}</ui.Button>
-    <ui.Button variant="solid" color={deployButtonColor(target)} icon={<UploadCloud />} loading={syncing} disabled={!packages} onClick={sync}>{copy.configSync}</ui.Button>
+    {signIn.signedIn && <ui.Button variant="solid" color={deployButtonColor(target)} icon={<UploadCloud />} loading={syncing} disabled={!packages} onClick={sync}>{copy.configSync}</ui.Button>}
   </ui.ControlGroup>;
   // The VietQR page puts its own actions (Set up, Disable) in the header.
   return <section className="v2-job-page">
     {configId !== "vietqr" && <ui.PageHeader title={title} actions={actions} />}
+    <EnvironmentSignInBanner locale={locale} target={target} signIn={signIn} projectId={null} />
     {error && <ui.ErrorFrame message={error} />}
     {configId === "access-policy" ? <AccessPolicyManager locale={locale} />
       : configId === "orders" ? <BillingOrdersPage locale={locale} selectedOrderId={url.searchParams.get("order")} onSelectedOrderChange={selectOrder} />
