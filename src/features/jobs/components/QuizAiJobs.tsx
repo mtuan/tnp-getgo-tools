@@ -70,7 +70,7 @@ export function QuizAiJobs({ route, topicId, locale, stage, onNavigate, canRefre
     || (job.input.route.endsWith("/dynamic") ? "dynamic" : "static") === stage);
   const activeCount = visibleJobs.filter(isActive).length;
   const triggerLabel = activeCount > 0 ? `${title} (${activeCount})` : title;
-  return <ui.Popover label={title} width={360} trigger={props => <ui.Button {...props} variant="icon" color="neutral"
+  return <ui.Popover label={title} width={480} trigger={props => <ui.Button {...props} variant="icon" color="neutral"
     className="quiz-ai-jobs-trigger" icon={<Sparkles size={17} />} title={triggerLabel} aria-label={triggerLabel}>
     {activeCount > 0 ? <span className="quiz-ai-jobs-badge" aria-hidden="true">{activeCount}</span> : undefined}
   </ui.Button>}>
