@@ -16,7 +16,7 @@ import { syncMarketplaceTopic } from "../../topics/main/marketplace-sync.js";
 import { withQuestionAssetDimensions } from "../../topics/main/question-asset-dimensions.js";
 import { contentTopicsRoot, withContentDataset } from "../../topics/repository/content-source.js";
 import { loadContentV2Assets, loadContentV2Question, loadContentV2Quiz, loadContentV2QuizResources, loadContentV2Topic, loadContentV2TopicAssets, loadContentV2WorkspaceFromFiles } from "../../topics/repository/content-v2-repository.js";
-import { loadContentV2TopicReviews } from "../../topics/repository/content-v2-review-repository.js";
+import { parseMarketplaceTopicReviewBackups } from "../../topics/domain/marketplace-reviews.js";
 import type { V2FormatTarget, V2FormatTopicStateFile } from "../domain/v2-format-deploy.js";
 import type { ContentV3DeployScope, ContentV3DeployState, ContentV3FolderRow, ContentV3ItemStatus, ContentV3QuizRow } from "../../content-v3-deploy/domain/content-v3-deploy.js";
 
@@ -98,7 +98,6 @@ export class V2FormatDeployService {
   private async topics(catalog: LocalCatalog): Promise<ScannedTopic[]> {
     const byFolder = new Map<string, LocalQuiz[]>();
     for (const quiz of catalog.quizzes) if (quiz.folderId) byFolder.set(quiz.folderId, [...(byFolder.get(quiz.folderId) ?? []), quiz]);
-    const root = await this.dependencies.repositoryRoot();
     return Promise.all(catalog.folders.filter((folder) => byFolder.has(folder.id)).map(async (folder) => {
       const fields = (folder.document.fields ?? {}) as JsonRecord;
       return {
@@ -108,25 +107,17 @@ export class V2FormatDeployService {
         path: folder.path,
         sourceHash: folder.deployHash,
         quizzes: byFolder.get(folder.id)!,
-        quizMarketplace: await this.quizMarketplace(root, folder.id, byFolder.get(folder.id)!),
+        quizMarketplace: V2FormatDeployService.quizMarketplace(byFolder.get(folder.id)!),
       };
     }));
   }
 
   /**
-   * V3 quizzes have no marketplace info. A quiz that is also in content-v2 keeps its V2 info, so its listing, price
-   * and preview stay exactly as before; a quiz new in V3 is listed with its topic's pricing. Read only.
+   * Each quiz's marketplace info for V2, from its V3 quiz.json only (the source is always content-v3). Listing is
+   * deprecated in V3, so every quiz goes to V2 listed; access follows the V3 info, else the topic's.
    */
-  private async quizMarketplace(root: string, topicId: string, quizzes: LocalQuiz[]) {
-    const result = new Map<string, JsonRecord>();
-    await Promise.all(quizzes.map(async (quiz) => {
-      const own = (quiz.document.fields as JsonRecord)?.marketplace as JsonRecord | undefined;
-      const v2 = await fs.readFile(path.join(contentTopicsRoot(root), topicId, "quizzes", quiz.id, "quiz.json"), "utf8")
-        .then((text) => (JSON.parse(text) as JsonRecord).marketplace as JsonRecord | undefined, () => undefined);
-      // V2's pricing and preview are kept; listing is deprecated in V3, so every quiz goes to V2 listed.
-      result.set(quiz.id, { ...own, ...v2, state: "listed", listed: true });
-    }));
-    return result;
+  private static quizMarketplace(quizzes: LocalQuiz[]) {
+    return new Map(quizzes.map((quiz) => [quiz.id, { ...((quiz.document.fields as JsonRecord)?.marketplace as JsonRecord | undefined), state: "listed", listed: true } as JsonRecord]));
   }
 
   /** Quizzes that go out in the V2 format: fully reviewed, as in Bài thi V3. Listing is deprecated in V3: all go listed. */
@@ -446,9 +437,10 @@ export class V2FormatDeployService {
       const marketTopic = { ...topic, marketplace: withMarketplaceTopicState(topic.marketplace, marketState) };
       const marketplaceHash = hashContentV2(sanitizeMarketplaceTopic(marketTopic));
       const freeQuizCount = listed.filter((quiz) => marketplaceContentAccess(scanned.quizMarketplace.get(quiz.id) as never, topicAccess) === "free").length;
-      // Reviews are restored from content-v2's backup of the topic with the same ID (read only), as the V2 publish does.
-      const marketplaceResult = await syncMarketplaceTopic(publishing, marketTopic, marketplaceHash, marketState, quizIds.length, freeQuizCount,
-        await loadContentV2TopicReviews(root, scanned.id).catch(() => []));
+      // Reviews come from the V3 topic folder's reviews.json, like everything else this sync sends.
+      const reviews = await fs.readFile(path.join(root, "content-v3", scanned.path, "reviews.json"), "utf8")
+        .then((text) => parseMarketplaceTopicReviewBackups(JSON.parse(text)), (cause: NodeJS.ErrnoException) => { if (cause.code === "ENOENT") return []; throw cause; });
+      const marketplaceResult = await syncMarketplaceTopic(publishing, marketTopic, marketplaceHash, marketState, quizIds.length, freeQuizCount, reviews);
       const topicDocument: ContentV2PublishedItem = { kind: "firestore-document", path: `/getgo-content-v2/catalog/topics/${encodeURIComponent(scanned.id)}`, hash: topicResult.contentHash };
       const marketplaceDocument: ContentV2PublishedItem = { kind: "firestore-document", path: `/getgo-marketplace-topics/${encodeURIComponent(scanned.id)}`, hash: marketplaceResult.contentHash };
       next.topic = {
