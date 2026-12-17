@@ -7,10 +7,11 @@ import vi from "../../../shared/localization/vi.json";
 import { useAuth } from "../../authentication/components/AuthContext";
 import { V2ActionList, V2ActionRow } from "../components/V2ActionList";
 import { ContentV3DeployPanel } from "../components/ContentV3DeployPanel";
+import { ContentV2FormatDeployPanel } from "../components/ContentV2FormatDeployPanel";
 import { EnvironmentConfigurationsTab } from "../components/EnvironmentConfigurationsTab";
 import { EnvironmentConfigurationPage, environmentConfigurationIds, type EnvironmentConfigurationId } from "../components/EnvironmentConfigurationPage";
 
-type EnvironmentTab = "firebase" | "quizzes" | "configurations";
+type EnvironmentTab = "firebase" | "quizzes" | "quizzes-v2" | "configurations";
 /** Last backend status per environment, so coming back to the page shows it at once while it refreshes. */
 const backendCache = new Map<string, DeploymentStateSnapshot>();
 const emptyJobs: BackgroundJobsSnapshot = { aiConcurrency: 0, jobs: [] };
@@ -31,7 +32,7 @@ export function V2EnvironmentPage({ locale, target, route, onNavigate }: {
   const url = new URL(route, "app://getgo");
   const folders = url.pathname.slice(root.length).split("/").filter(Boolean).map(decodeURIComponent);
   const tabParam = url.searchParams.get("tab");
-  const tab: EnvironmentTab = tabParam === "firebase" || tabParam === "quizzes" || tabParam === "configurations" ? tabParam : folders.length ? "quizzes" : "firebase";
+  const tab: EnvironmentTab = tabParam === "firebase" || tabParam === "quizzes" || tabParam === "quizzes-v2" || tabParam === "configurations" ? tabParam : folders.length ? "quizzes" : "firebase";
   const [state, setState] = useState<DeploymentStateSnapshot | null>(() => backendCache.get(target) ?? null);
   const [jobs, setJobs] = useState<BackgroundJobsSnapshot | null>(null);
   useEffect(() => { if (state) backendCache.set(target, state); }, [state, target]);
@@ -83,6 +84,7 @@ export function V2EnvironmentPage({ locale, target, route, onNavigate }: {
     onChange={(next) => onNavigate(`${root}?tab=${next}`)} items={[
       { id: "firebase", label: copy.environmentTabFirebase },
       { id: "quizzes", label: copy.environmentTabQuizzes },
+      { id: "quizzes-v2", label: copy.environmentTabQuizzesV2 },
       { id: "configurations", label: copy.environmentTabConfigurations },
     ]} />;
   // Only the Firebase tab waits for the backend status; the other tabs load their own data.
@@ -90,6 +92,9 @@ export function V2EnvironmentPage({ locale, target, route, onNavigate }: {
     {error && <ui.ErrorFrame message={error} />}
     <ContentV3DeployPanel locale={locale} target={target} jobs={jobs ?? emptyJobs} folderPath={folders.join("/")} quizId={url.searchParams.get("quiz")} rootRoute={root}
       onNavigate={onNavigate} title={title} tabs={tabs} />
+  </section>;
+  if (tab === "quizzes-v2") return <section className="v2-job-page">
+    <ContentV2FormatDeployPanel locale={locale} title={title} tabs={tabs} />
   </section>;
   // A configuration's editor is a page below the Configurations tab: /v2/environments/<env>/<id>?tab=configurations.
   const configId = tab === "configurations" && folders.length === 1 && (environmentConfigurationIds as readonly string[]).includes(folders[0])
