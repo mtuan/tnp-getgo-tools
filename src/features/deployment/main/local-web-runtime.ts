@@ -1,13 +1,13 @@
-import { execFile, type ChildProcess } from "node:child_process";
+import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { closeSync, openSync, promises as fs } from "node:fs";
+import { promises as fs } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import path from "node:path";
 import { promisify } from "node:util";
 import type { BackgroundJob, DeploymentProduct, LocalWebProtocol, LocalWebRuntimeSnapshot, WebDeploymentTarget } from "../../../shared/domain/models.js";
 import { findRelatedRepository } from "../../../shared/main/repository-locator.js";
-import { spawnCommand } from "../../../shared/main/spawn-command.js";
+import { spawnIndependent } from "../../../shared/main/spawn-independent.js";
 import { resolveLocalNetworkUrl } from "./local-network-address.js";
 import { stopWindowsProcessTree } from "./stop-windows-process-tree.js";
 
@@ -89,7 +89,8 @@ function runtimeFailureSummary(job: BackgroundJob, fallback: string) {
 }
 
 export class LocalWebRuntimeManager {
-  private child: ChildProcess | null = null;
+  /** The server started by this Tools run; a server from an earlier run is found through the saved pid. */
+  private watchedPid: number | null = null;
   private startedAt: string | null = null;
   private error: string | null = null;
   private readonly stateFile: string;
@@ -299,17 +300,17 @@ export class LocalWebRuntimeManager {
   private async clearExistingRuntime() {
     const persisted = await this.persistedRuntime();
     if (persisted?.protocol) this.protocol = persisted.protocol;
-    const managedPid = this.child?.pid ?? persisted?.pid;
+    const managedPid = this.watchedPid ?? persisted?.pid;
     const listenerPid = await this.listenerPid();
     const pid = listenerPid ?? managedPid;
     if (!pid) {
-      this.child = null;
+      this.watchedPid = null;
       await this.persist(null);
       return;
     }
 
     await this.signalRuntime(pid, "SIGTERM");
-    this.child = null;
+    this.watchedPid = null;
     await this.persist(null);
     if (await this.waitUntilPortFree(4_000)) return;
 
@@ -323,7 +324,7 @@ export class LocalWebRuntimeManager {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
       if (await this.isOnline()) return true;
-      if (!this.child && this.error) return false;
+      if (this.watchedPid === null && this.error) return false;
       await new Promise(resolve => setTimeout(resolve, 250));
     }
     return await this.isOnline();
@@ -350,8 +351,8 @@ export class LocalWebRuntimeManager {
     const persisted = await this.persistedRuntime();
     if (persisted?.protocol) this.protocol = persisted.protocol;
     const online = await this.isOnline();
-    const managed = Boolean(this.child || persisted);
-    const pid = this.child?.pid ?? persisted?.pid;
+    const managed = Boolean(this.watchedPid || persisted);
+    const pid = this.watchedPid ?? persisted?.pid;
     const startedAt = this.startedAt ?? persisted?.startedAt;
     const recentlyOnline = this.lastConfirmedOnlineAt > 0 && Date.now() - this.lastConfirmedOnlineAt < 6_000;
     return {
@@ -414,13 +415,14 @@ export class LocalWebRuntimeManager {
       fs.writeFile(this.stdoutFile, "", "utf8"),
       fs.writeFile(this.stderrFile, "", "utf8"),
     ]);
-    const stdoutFd = openSync(this.stdoutFile, "a");
-    const stderrFd = openSync(this.stderrFile, "a");
-    let child: ChildProcess;
+    let pid: number;
     try {
-      child = spawnCommand(this.config.executable ?? npmExecutable, command, {
+      // Not a child of Tools: quitting or restarting Tools (or the dev launcher killing its process tree)
+      // leaves localhost running, and the next Tools run re-attaches through the saved pid and port.
+      pid = await spawnIndependent({
+        executable: this.config.executable ?? npmExecutable,
+        args: command,
         cwd: repositoryRoot,
-        detached: process.platform !== "win32",
         env: {
           ...process.env,
           ...(this.config.id === "web" ? { GETGO_LOCAL_PROTOCOL: this.protocol } : {}),
@@ -430,14 +432,10 @@ export class LocalWebRuntimeManager {
             VITE_FIREBASE_MESSAGING_SENDER_ID: projectNumber!,
           } : {}),
         },
-        // File descriptors are inherited by the detached process and remain
-        // valid after Electron exits. Parent-owned pipes make localhost die when
-        // GetGo Tools closes or restarts.
-        stdio: ["ignore", stdoutFd, stderrFd],
+        stdoutFile: this.stdoutFile,
+        stderrFile: this.stderrFile,
       });
     } catch (cause) {
-      closeSync(stdoutFd);
-      closeSync(stderrFd);
       const message = cause instanceof Error ? cause.message : String(cause);
       const finishedAt = new Date().toISOString();
       this.error = message;
@@ -449,34 +447,8 @@ export class LocalWebRuntimeManager {
       await this.persistLastJob();
       throw cause;
     }
-    closeSync(stdoutFd);
-    closeSync(stderrFd);
-    this.child = child;
-    child.unref();
-    if (child.pid)
-      await this.persist({ pid: child.pid, startedAt: this.startedAt, protocol: this.protocol });
-    child.once("error", (cause) => {
-      if (this.child !== child) return;
-      this.error = cause.message;
-      this.child = null;
-      job.status = "failed";
-      job.error = cause.message;
-      job.finishedAt = new Date().toISOString();
-      job.logs?.push({ timestamp: job.finishedAt, stream: "system", message: cause.message });
-      void this.persistLastJob();
-      void this.persist(null);
-    });
-    child.once("close", (code) => {
-      if (this.child !== child) return;
-      this.child = null;
-      void this.persist(null);
-      job.status = code === 0 ? "completed" : "failed";
-      job.completed = job.total;
-      job.finishedAt = new Date().toISOString();
-      if (code !== 0) job.error = this.error = `${this.config.displayName} exited with code ${code ?? "unknown"}.`;
-      job.logs?.push({ timestamp: job.finishedAt, stream: "system", message: job.error ?? "Localhost stopped." });
-      void this.persistLastJob();
-    });
+    await this.persist({ pid, startedAt: this.startedAt!, protocol: this.protocol });
+    this.watchExit(pid, job);
     const startupTimeoutMs = this.config.startupTimeoutMs ?? 60_000;
     if (!await this.waitUntilOnline(startupTimeoutMs)) {
       const timeoutSeconds = Math.round(startupTimeoutMs / 1000);
@@ -525,12 +497,32 @@ export class LocalWebRuntimeManager {
     await this.persistLastJob();
   }
 
+  /** The server is not our child, so its exit is noticed by polling its pid. */
+  private watchExit(pid: number, job: BackgroundJob) {
+    const timer = setInterval(() => {
+      try { process.kill(pid, 0); return; } catch { /* exited */ }
+      clearInterval(timer);
+      if (this.watchedPid !== pid) return;
+      this.watchedPid = null;
+      void this.persist(null);
+      if (this.lastJob?.id !== job.id || job.finishedAt) return;
+      job.status = "failed";
+      job.completed = job.total;
+      job.finishedAt = new Date().toISOString();
+      job.error = this.error = `${this.config.displayName} stopped.`;
+      job.logs?.push({ timestamp: job.finishedAt, stream: "system", message: job.error });
+      void this.persistLastJob();
+    }, 1_000);
+    timer.unref();
+    this.watchedPid = pid;
+  }
+
   private async terminate() {
     const persisted = await this.persistedRuntime();
-    const pid = this.child?.pid ?? persisted?.pid;
+    const pid = this.watchedPid ?? persisted?.pid;
     if (!pid) return;
     await this.signalRuntime(pid, "SIGTERM");
-    this.child = null;
+    this.watchedPid = null;
     await this.persist(null);
   }
 

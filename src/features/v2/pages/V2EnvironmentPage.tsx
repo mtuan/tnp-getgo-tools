@@ -38,24 +38,37 @@ export function V2EnvironmentPage({ locale, target, route, onNavigate }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const loadingRef = useRef(false);
-  const loadRuntime = useCallback(async () => {
-    if (loadingRef.current) return;
+  // The backend status hashes the rules and Functions sources: read it when the Firebase tab opens, when the
+  // window regains focus and when a Firebase deploy finishes, never on a timer. The jobs list is cheap and polls.
+  const loadState = useCallback(async () => {
+    if (tab !== "firebase" || loadingRef.current) return;
     loadingRef.current = true;
-    try {
-      // The backend status hashes the rules and Functions sources, so only the Firebase tab polls it.
-      const [nextState, nextJobs] = await Promise.all([tab === "firebase" ? window.getgo.getDeploymentState(target) : null, window.getgo.getBackgroundJobs()]);
-      if (nextState) setState(nextState);
-      setJobs(nextJobs);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
+    try { setState(await window.getgo.getDeploymentState(target)); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
     finally { loadingRef.current = false; }
   }, [tab, target]);
+  const loadJobs = useCallback(async () => {
+    try { setJobs(await window.getgo.getBackgroundJobs()); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
+  }, []);
   useEffect(() => {
     setState(backendCache.get(target) ?? null);
     setError(null);
-    void loadRuntime();
-    const timer = window.setInterval(() => void loadRuntime(), 2000);
+    void loadState();
+    window.addEventListener("focus", loadState);
+    return () => window.removeEventListener("focus", loadState);
+  }, [loadState, target]);
+  useEffect(() => {
+    void loadJobs();
+    const timer = window.setInterval(() => void loadJobs(), 2000);
     return () => window.clearInterval(timer);
-  }, [loadRuntime, target]);
+  }, [loadJobs]);
+  const active = jobs?.jobs.some((job) => job.kind === "deploy" && job.component === "firebase" && job.target === target && ["queued", "running", "paused"].includes(job.status)) ?? false;
+  const wasActive = useRef(active);
+  useEffect(() => {
+    if (wasActive.current && !active) void loadState();
+    wasActive.current = active;
+  }, [active, loadState]);
   const deploy = () => {
     if (target === "production" && !window.confirm(copy.productionDeployConfirm.replace("{job}", copy.firebaseJob))) return;
     auth.requireAuth(() => void (async () => {
@@ -87,24 +100,20 @@ export function V2EnvironmentPage({ locale, target, route, onNavigate }: {
     {tabs}
     <EnvironmentConfigurationsTab locale={locale} target={target} onNavigate={onNavigate} />
   </section>;
-  if (!state || !jobs) return <section className="v2-job-page">
-    <ui.PageHeader title={title} />
-    {tabs}
-    {error ? <ui.ErrorFrame message={error} /> : <ui.PageLoading label={copy.loadingEnvironment} />}
-  </section>;
-  const active = jobs.jobs.some((job) => job.kind === "deploy" && job.component === "firebase" && job.target === target && ["queued", "running", "paused"].includes(job.status));
-  const backend = state.rules;
+  // The row keeps its ready layout while the backend status loads.
+  const backend = state?.rules;
   return <section className="v2-job-page">
     <ui.PageHeader title={title} />
     {tabs}
     {error && <ui.ErrorFrame message={error} />}
-    <V2ActionList><V2ActionRow icon={<CloudCog />} title={copy.firebaseJob} description={copy.firebaseJobDescription} details={[
-      { label: copy.status, value: backend.status },
-      { label: copy.localVersion, value: backend.buildVersion ?? "—" },
-      { label: copy.deployedVersion, value: backend.deployedVersion ?? "—" },
-    ]} actions={<ui.ControlGroup>
+    <V2ActionList><V2ActionRow icon={<CloudCog />} title={copy.firebaseJob} description={copy.firebaseJobDescription}
+      loading={!state} loadingLabel={copy.loadingEnvironment} details={[
+      { label: copy.status, value: backend?.status },
+      { label: copy.localVersion, value: backend?.buildVersion ?? "—" },
+      { label: copy.deployedVersion, value: backend?.deployedVersion ?? "—" },
+    ]} actions={state ? <ui.ControlGroup>
       <ui.Button icon={<ExternalLink />} onClick={() => void window.getgo.openExternal(state.firebaseConsoleUrl)}>{copy.openConsole}</ui.Button>
       <ui.Button variant="solid" color="primary" icon={<Rocket />} loading={busy || active} onClick={deploy}>{copy.deploy}</ui.Button>
-    </ui.ControlGroup>} /></V2ActionList>
+    </ui.ControlGroup> : <ui.ControlGroup><ui.Skeleton shape="control" width="9em" /><ui.Skeleton shape="control" width="6em" /></ui.ControlGroup>} /></V2ActionList>
   </section>;
 }

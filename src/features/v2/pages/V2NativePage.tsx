@@ -21,7 +21,7 @@ export function V2NativePage({ locale, platform }: {
 }) {
   const copy = (locale === "vi" ? vi : en).v2Workflow;
   const auth = useAuth();
-  const [jobs, setJobs] = useState<BackgroundJobsSnapshot | null>(null);
+  const [loadedJobs, setJobs] = useState<BackgroundJobsSnapshot | null>(null);
   const [busy, setBusy] = useState<NativeTask | "open" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const loadingRef = useRef(false);
@@ -57,11 +57,13 @@ export function V2NativePage({ locale, platform }: {
     catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
     finally { setBusy(null); }
   };
-  if (!jobs) return error ? <ui.ErrorFrame message={error} /> : <ui.PageLoading label={copy.loadingNative} />;
+  // The page shows at once: until the (cheap) jobs list arrives, its rows show their descriptions and the
+  // actions stay disabled, so nothing moves when it does.
+  const jobs = loadedJobs ?? { aiConcurrency: 0, jobs: [] };
 
   // iOS and Android builds share signing, Gradle and Xcode state, so while any native job runs, no other can start.
   const active = jobs.jobs.find((job) => (job.component === "mobile-ios" || job.component === "mobile-android") && activeStatuses.includes(job.status));
-  const locked = Boolean(active) || busy !== null;
+  const locked = Boolean(active) || busy !== null || !loadedJobs;
   const latest = (operation: DeploymentOperation, target: NativeTarget) => jobs.jobs
     .filter((job) => job.component === component && job.operation === operation && job.target === target)
     .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""))[0];
@@ -90,7 +92,7 @@ export function V2NativePage({ locale, platform }: {
   };
 
   return <section className="v2-job-page v2-platform-page">
-    <ui.PageHeader title={ios ? "iOS" : "Android"} actions={<ui.Button icon={<ExternalLink />} loading={busy === "open"} disabled={Boolean(active)} onClick={() => void openProject()}>{copy.openNativeProject}</ui.Button>} />
+    <ui.PageHeader title={ios ? "iOS" : "Android"} actions={<ui.Button icon={<ExternalLink />} loading={busy === "open"} disabled={Boolean(active) || !loadedJobs} onClick={() => void openProject()}>{copy.openNativeProject}</ui.Button>} />
     {error && <ui.ErrorFrame message={error} />}
     {active && active.component !== component && <div className="v2-active-job" role="status">{copy.otherNativeRunning}</div>}
     <h2 className="v2-section-title">{copy.stageLocal}</h2>

@@ -7,6 +7,7 @@ import { quizReady } from "../../content-v3-deploy/domain/deploy-plan";
 import { ContentV3QuizPreview } from "./ContentV3QuizPreview";
 import { V3FolderContentsTable } from "../../topics/pages/quiz-manager/V3FolderContentsTable";
 import type { V3FolderRow } from "../../topics/domain/v3-folder-rows";
+import { v3TopicRelativePath } from "../../topics/domain/content-v3-folders";
 import { relativeTime } from "../../../shared/domain/relative-time";
 import * as ui from "../../../shared/ui";
 import { useToast } from "../../../shared/ui/Toast";
@@ -67,6 +68,22 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, quizId,
     }, (cause) => { if (active) fail(cause); });
     return () => { active = false; };
   }, [target]);
+  // The folder overview carries topics only: a topic folder loads its own quizzes when it opens.
+  const openTopic = content?.contentV2.topics.find((topic) => v3TopicRelativePath(topic.filePath) === folderPath);
+  const openTopicMissing = Boolean(openTopic && openTopic.quizCount > 0
+    && !content?.contentV2.quizzes.some((quiz) => quiz.topicId === openTopic.id));
+  useEffect(() => {
+    if (!openTopic || !openTopicMissing) return;
+    let active = true;
+    void window.getgo.loadContentV2Route(openTopic.id, "v3").then((data) => {
+      if (!active) return;
+      setContent((current) => current && { ...current, contentV2: { ...current.contentV2,
+        topics: current.contentV2.topics.map((topic) => topic.id === openTopic.id ? data.content.topics[0] ?? topic : topic),
+        quizzes: [...current.contentV2.quizzes.filter((quiz) => quiz.topicId !== openTopic.id), ...data.content.quizzes],
+      } });
+    }, (cause) => { if (active) fail(cause); });
+    return () => { active = false; };
+  }, [openTopic?.id, openTopicMissing]); // eslint-disable-line react-hooks/exhaustive-deps
   const deployJob = jobs.jobs.find((job) => job.kind === "publish" && job.target === target && job.route?.startsWith(`/v2/environments/${target}`) && activeStatuses.includes(job.status));
   const [watchedJob, setWatchedJob] = useState<string | null>(null);
   // Refresh status when the deploy this page started finishes.
@@ -77,10 +94,23 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, quizId,
     void window.getgo.getContentV3DeployState(target).then(setState, () => undefined);
   }, [deployJob, target, watchedJob]);
   const deployed = useMemo(() => state ? deployRowsByPath(deployTree(state)) : new Map<string, DeployTreeRow>(), [state]);
+  const filterControl = <ui.SegmentedControl ariaLabel={copy.contentV3Filter} value={filter} onValueChange={(value) => setFilter(value as SyncFilter)} options={[
+      { value: "needs-sync", label: copy.contentV3FilterNeedsSync }, { value: "synced", label: copy.contentV3FilterSynced },
+      { value: "hidden", label: copy.contentV3FilterHidden }, { value: "all", label: copy.contentV3FilterAll },
+    ]} />;
+  // While the deploy state or the folder loads, the page keeps its ready layout: header actions, tabs, the
+  // filter and the folder table's columns, with skeletons where the values and buttons will go.
   if (!state || !content) return <>
-    <ui.PageHeader title={folderPath ? folderPath.split("/").at(-1) : title} />
+    <ui.PageHeader title={folderPath ? folderPath.split("/").at(-1) : title}
+      actions={<ui.ControlGroup><ui.Skeleton shape="control" width="9em" /><ui.Skeleton shape="control" width="11em" /></ui.ControlGroup>} />
     {tabs}
-    {error ? <ui.ErrorFrame message={error} /> : <ui.PageLoading label={copy.contentV3Loading} />}
+    {error && <ui.ErrorFrame message={error} />}
+    {!quizId && filterControl}
+    {!quizId && <V3FolderContentsTable locale={locale} snapshot={state ? content : null} currentPath={folderPath} rootRoute={rootRoute}
+      onRouteChange={(next) => onNavigate(`${next}?tab=quizzes`)} hiddenColumns={["review"]} extraColumns={[
+        { key: "firebase", title: copy.contentV3SyncColumn, width: 200, render: () => null },
+        { key: "deploy", title: "", width: 96, align: "right", render: () => null },
+      ]} />}
   </>;
 
   // The crumbs come from the route; this names its folders by their titles.
@@ -208,10 +238,7 @@ export function ContentV3DeployPanel({ locale, target, jobs, folderPath, quizId,
         quizIds: remoteOnly.filter((item) => item.kind === "quiz").map((item) => item.id),
       }, remoteOnly.length)}>{copy.removeFromFirebase}</ui.Button>}>
       {copy.contentV3RemoteOnlySummary.replace("{count}", String(remoteOnly.length))}</ui.Banner>}
-    <ui.SegmentedControl ariaLabel={copy.contentV3Filter} value={filter} onValueChange={(value) => setFilter(value as SyncFilter)} options={[
-      { value: "needs-sync", label: copy.contentV3FilterNeedsSync }, { value: "synced", label: copy.contentV3FilterSynced },
-      { value: "hidden", label: copy.contentV3FilterHidden }, { value: "all", label: copy.contentV3FilterAll },
-    ]} />
+    {filterControl}
     <V3FolderContentsTable locale={locale} snapshot={content} currentPath={folderPath} rootRoute={rootRoute}
       onRouteChange={(next) => onNavigate(`${next}?tab=quizzes`)} extraColumns={columns}
       hiddenColumns={["review"]}

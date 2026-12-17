@@ -36,7 +36,13 @@ export function JobDetailPage({ id, locale, onNavigate, routeBase = "/jobs" }: {
     const timer = window.setInterval(load, pollingActive ? 750 : 2500);
     return () => window.clearInterval(timer);
   }, [pollingActive, load]);
-  if (job === undefined) return <ui.PageLoading label={copy.loadingJob} />;
+  // While the job loads, the route header shows its name as a skeleton and the overview keeps its labels.
+  if (job === undefined) return <section className="job-detail-page" aria-busy="true">
+    <ui.AccordionSection preferenceKey="job-detail:overview" title={copy.overview} expanded><dl className="job-detail-summary">
+      {[copy.status, copy.started, copy.time, copy.description].map((label, index) => <div key={label}><dt>{label}</dt>
+        <dd><ui.Skeleton width={index === 3 ? "min(24em, 100%)" : "6em"} label={index === 0 ? copy.loadingJob : undefined} /></dd></div>)}
+    </dl></ui.AccordionSection>
+  </section>;
   if (job === null) return <ui.ErrorFrame message={copy.notFound} />;
   // The exact page (path and query) that started the job, recorded when it started. Jobs from before that was
   // recorded have none, so they show only "View result" rather than a guessed page.

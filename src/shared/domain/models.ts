@@ -4,6 +4,7 @@ import type { StartupEnvironmentDesktopApi } from "../../features/settings/domai
 import type { ContentV3DeployDesktopApi } from "../../features/content-v3-deploy/domain/content-v3-deploy.js";
 import type { ScreenshotManagerDesktopApi } from "../../features/screenshot-manager/domain/screenshot-project.js"; import type { DesignProjectsDesktopApi } from "../../features/design-projects/domain/design-project.js";
 import type { AmcImportDesktopApi } from "../../features/amc-import/domain/amc-import.js";
+import type { WebGitDesktopApi } from "../../features/deployment/domain/web-git.js";
 import type { PdfSourceBundleDesktopApi } from "../../features/topics/domain/pdf-source-bundle.js";
 import type { GetGoAccessPolicy } from "../../features/payment-packages/domain/access-policy.js";
 
@@ -739,7 +740,7 @@ export interface DynamicQuestionAiJob {
 }
 export interface DynamicQuestionAiJobsSnapshot { jobs: DynamicQuestionAiJob[]; }
 
-export type BackgroundJobKind = "ai-question" | "ai-migrate" | "publish" | "deploy" | "amc-import" | "source-pdf-sync"; export type DeploymentProduct = "web" | "app"; export type LocalRuntimeId = DeploymentProduct | "design"; export type WebDeploymentTarget = "development" | "staging" | "production"; export type DeploymentComponent = "firebase" | "web" | "mobile-ios" | "mobile-android" | "release"; export type DeploymentOperation = "run" | "run-device" | "build" | "deploy"; export type ReleaseScope = "all" | "web" | "ios" | "android";
+export type BackgroundJobKind = "ai-question" | "ai-migrate" | "publish" | "deploy" | "amc-import" | "source-pdf-sync" | "web-git"; export type DeploymentProduct = "web" | "app"; export type LocalRuntimeId = DeploymentProduct | "design"; export type WebDeploymentTarget = "development" | "staging" | "production"; export type DeploymentComponent = "firebase" | "web" | "mobile-ios" | "mobile-android" | "release"; export type DeploymentOperation = "run" | "run-device" | "build" | "deploy"; export type ReleaseScope = "all" | "web" | "ios" | "android";
 export type ReleaseStageOutcome = "deployed" | "up-to-date" | "warning";
 export type ReleaseDoctorCheckStatus = "checking" | "ready" | "warning" | "action-required"; export interface ReleaseDoctorCheck { id: "web" | "ios" | "android"; status: ReleaseDoctorCheckStatus; title: string; summary: string; details: string[]; }
 export interface ReleaseDoctorSnapshot { target: Exclude<WebDeploymentTarget, "development">; checkedAt: string; ready: boolean; checks: ReleaseDoctorCheck[]; webUrl?: string; lastDeployedAt?: Partial<Record<"web" | "ios" | "android", string>>; } export interface WebReleaseSummary { releaseId: string; createdAt: string; gitCommit: string; note?: string; stagingStatus: string; productionStatus: string; artifactBytes: number; stagingUrl: string; productionUrl: string; stagingDeployedAt?: string; productionDeployedAt?: string; activeStaging: boolean; activeProduction: boolean; }
@@ -1095,7 +1096,7 @@ export interface FirebaseCliAccessSnapshot {
   projects: FirebaseCliProjectAccess[];
 }
 
-export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDesktopApi, ContentV3DeployDesktopApi, ScreenshotManagerDesktopApi, DesignProjectsDesktopApi, AmcImportDesktopApi, PdfSourceBundleDesktopApi {
+export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDesktopApi, ContentV3DeployDesktopApi, ScreenshotManagerDesktopApi, DesignProjectsDesktopApi, AmcImportDesktopApi, PdfSourceBundleDesktopApi, WebGitDesktopApi {
   listContentV3FolderChildren(relativePath: string): Promise<Array<{ path: string; label: string; hasChildren: boolean; acceptsQuizzes: boolean }>>;
   createContentV3Folder(parentPath: string, name: string): Promise<{ path: string; label: string; hasChildren: boolean; acceptsQuizzes: boolean }>;
   createContentV3Topic(parentPath: string, topic: ContentV2Topic): Promise<void>;
@@ -1149,7 +1150,8 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   inspectContentSafety(value: unknown): Promise<ContentSafetyFinding[]>;
   onContentSafetyWarning(listener: (warning: ContentSafetyWarning) => void): () => void;
   loadContentV2Topic(topicId: string, dataset?: "v2" | "v3"): Promise<ContentV2Topic>;
-  loadContentV2Route(topicId?: string, dataset?: "v2" | "v3"): Promise<ContentV2RouteData>;
+  /** With `quizId`, reads only that quiz of the topic (a quiz or question page). */
+  loadContentV2Route(topicId?: string, dataset?: "v2" | "v3", quizId?: string): Promise<ContentV2RouteData>;
   loadContentV2SyncPreview(): Promise<ContentV2RouteData>;
   loadContentV2Quiz(topicId: string, quizId: string, dataset?: "v2" | "v3"): Promise<ContentV2Quiz>;
   loadContentV2Question(

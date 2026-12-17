@@ -3648,17 +3648,24 @@ main {
   width: 100%;
   min-width: 0;
 }
-.v2-app-breadcrumb-skeleton {
+/* ui.Skeleton: the geometry of what will replace it, so nothing shifts when the content loads. */
+.ui-skeleton {
   display: inline-block;
-  width: 96px;
-  height: 12px;
+  flex: none;
+  max-width: 100%;
   border-radius: 6px;
-  vertical-align: middle;
+  vertical-align: top;
   background: linear-gradient(90deg, color-mix(in srgb, var(--muted) 14%, transparent), color-mix(in srgb, var(--muted) 28%, transparent), color-mix(in srgb, var(--muted) 14%, transparent));
   background-size: 200% 100%;
-  animation: v2-breadcrumb-shimmer 1.2s ease-in-out infinite;
+  animation: ui-skeleton-shimmer 1.2s ease-in-out infinite;
 }
-@keyframes v2-breadcrumb-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+/* One line of the surrounding text. */
+.ui-skeleton-text { width: 8em; height: 1lh; }
+/* A button or select, at the shared control height. */
+.ui-skeleton-control { width: 7em; height: 38px; border-radius: 8px; }
+.ui-skeleton-icon { width: 38px; height: 38px; border-radius: 8px; }
+@keyframes ui-skeleton-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) { .ui-skeleton { animation: none; } }
 .v2-app-header .ui-route-header {
   width: 100%;
   align-items: center;
@@ -5635,13 +5642,16 @@ tbody tr:hover {
 }
 .v2-action-facts {
   display: flex;
+  flex-wrap: wrap;
   min-width: 0;
   align-items: center;
-  gap: 0;
+  gap: 4px 0;
   padding-top: 8px;
 }
 .v2-action-facts > div {
   display: flex;
+  flex: 0 0 auto;
+  max-width: 100%;
   min-width: 0;
   align-items: baseline;
   gap: 6px;
@@ -5685,6 +5695,17 @@ tbody tr:hover {
 .v2-job-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .v2-inline-error { color: var(--danger, #dc2626); }
 .v2-inline-warning { color: #b45309; }
+.v2-git-fact-push { color: var(--primary); font-weight: 600; }
+.v2-git-fact-none { color: var(--muted); }
+.v2-git-fact-ok { color: var(--success); font-weight: 600; }
+.crud-dialog.presentation-drawer.v2-git-commit-dialog { width: min(1080px, calc(100vw - 48px)); max-width: none; }
+.v2-git-path { overflow-wrap: anywhere; font-family: var(--font-mono, ui-monospace, monospace); font-size: calc(12px + var(--interface-font-size-increase)); }
+.v2-git-files td { vertical-align: top; white-space: normal; }
+.v2-git-files { display: grid; gap: 8px; }
+.v2-git-why { color: var(--muted); }
+.v2-git-summary-status { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: calc(12px + var(--interface-font-size-increase)); }
+.v2-git-files-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.v2-git-files-toolbar > span { flex: 1; color: var(--muted); font-size: calc(12px + var(--interface-font-size-increase)); }
 .v2-section-title { margin: 6px 0 -4px; color: var(--muted); font-size: calc(11px + var(--interface-font-size-increase)); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
 .v2-compact-list .v2-action-row { align-items: center; padding: 10px 18px; }
 .v2-compact-list .v2-action-icon { width: 30px; height: 30px; }
@@ -6218,6 +6239,12 @@ tbody tr:hover {
   font-size: calc(12px + var(--interface-font-size-increase));
 }
 .editor-loading span,
+/* A quiet background check on a V2 row: a small spinner right after the row's title. */
+.v2-title-spinner {
+  display: inline-block;
+  margin-left: 8px;
+  vertical-align: -1px;
+}
 .mini-spinner {
   width: 14px;
   height: 14px;
@@ -14591,6 +14618,15 @@ body {
 .content-v3-preview-questions {
   display: grid;
   gap: 16px;
+}
+/* Its loading state: the banner and three question cards as skeletons, in the same grid. */
+.content-v3-preview-loading { display: grid; gap: 16px; }
+.content-v3-preview-loading-question {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
 }
 .question-preview-language-columns {
   display: grid;

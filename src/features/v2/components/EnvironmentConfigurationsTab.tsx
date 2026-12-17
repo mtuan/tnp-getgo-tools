@@ -24,7 +24,6 @@ export function EnvironmentConfigurationsTab({ locale, target, onNavigate }: {
   const [syncing, setSyncing] = useState<ConfigDeployItemId | null>(null);
   const load = useCallback(() => window.getgo.getConfigDeployState().then(setState, (cause) => setError(cause instanceof Error ? cause.message : String(cause))), []);
   useEffect(() => { void load(); }, [load, target]);
-  if (!state) return error ? <ui.ErrorFrame message={error} /> : <ui.PageLoading label={copy.configLoading} />;
   const sync = (id: ConfigDeployItemId, title: string) => {
     if (target === "production" && !window.confirm(copy.configProductionConfirm.replace("{name}", title))) return;
     auth.requireAuth(() => void (async () => {
@@ -44,7 +43,12 @@ export function EnvironmentConfigurationsTab({ locale, target, onNavigate }: {
   return <>
     {error && <ui.ErrorFrame message={error} />}
     <V2ActionList>
-      {state.items.map((item) => {
+      {/* While the deploy state loads, the synced rows keep their layout with skeleton values and buttons. */}
+      {!state && !error && (Object.keys(meta) as ConfigDeployItemId[]).map((id) => <V2ActionRow key={id} icon={meta[id].icon} title={meta[id].title}
+        description={meta[id].description} loading loadingLabel={copy.configLoading}
+        details={[{ label: copy.status, value: null }, { label: copy.configItems, value: null }, { label: copy.configLastSync, value: null }]}
+        actions={<ui.ControlGroup><ui.Skeleton shape="control" width="6em" /><ui.Skeleton shape="control" width="6em" /></ui.ControlGroup>} />)}
+      {state?.items.map((item) => {
         const { icon, title, description, route } = meta[item.id];
         const status = !item.deployed ? "new" : item.deployed.hash === item.localHash ? "in-sync" : "changed";
         return <V2ActionRow key={item.id} icon={icon} title={title} description={description}

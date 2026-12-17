@@ -20,6 +20,8 @@ import { WebDeploymentJobManager } from "../../features/deployment/main/web-depl
 import { FullReleaseJobManager } from "../../features/deployment/main/full-release-jobs.js";
 import { firebaseCliAccess, openFirebaseCliLogin } from "../../features/deployment/main/firebase-cli-access.js";
 import { getGoAppRuntimeConfig, getGoDesignRuntimeConfig, LocalWebRuntimeManager } from "../../features/deployment/main/local-web-runtime.js";
+import { registerWebGitIpc, WebGitService } from "../../features/deployment/main/web-git.js";
+import { WebGitJobManager } from "../../features/deployment/main/web-git-jobs.js";
 import { getGoAppNativeConfig, NativeDeploymentJobManager } from "../../features/deployment/main/native-deployment-jobs.js";
 import { registerBackgroundJobsIpc } from "../../features/jobs/main/background-jobs-ipc.js";
 import { JobSourceRoutes } from "../../features/jobs/main/job-source-routes.js";
@@ -169,6 +171,9 @@ let rendererRecoveryTimer: NodeJS.Timeout | null = null;
 let rendererRecoveryAttempts: number[] = [];
 let relaunchScheduled = false;
 let pendingDeepLinkRoute = routeFromGetGoToolsArguments(process.argv);
+// Dev only: GETGO_TOOLS_CDP_PORT opens a DevTools protocol port so scripts can measure page loads.
+if (!app.isPackaged && process.env.GETGO_TOOLS_CDP_PORT)
+  app.commandLine.appendSwitch("remote-debugging-port", process.env.GETGO_TOOLS_CDP_PORT);
 
 const rendererRecoveryWindowMs = 60_000;
 const maxRendererRecoveryAttempts = 3;
@@ -523,6 +528,10 @@ app.whenReady().then(async () => {
     app.getAppPath(),
     getGoAppNativeConfig,
   );
+  const webGit = new WebGitService(app.getAppPath(), async () => (await settings.read()).aiCliProvider ?? "auto",
+    path.join(app.getPath("userData"), "web-git-summaries.json"));
+  const webGitJobs = new WebGitJobManager(app.getPath("userData"), webGit, localWebRuntime);
+  registerWebGitIpc(ipcMain, webGit, webGitJobs);
   const amcImportJobs = registerAmcImportIpc(ipcMain, { repositoryRoot, userDataPath: app.getPath("userData") });
   startupLog("Background services initialized");
   ipcMain.handle("app:restart", () => {
@@ -544,7 +553,7 @@ app.whenReady().then(async () => {
   const backgroundJobsSnapshot = registerBackgroundJobsIpc(
     ipcMain, aiMigrationJobs, dynamicQuestionAiJobs, publishJobs, webDeploymentJobs, nativeDeploymentJobs, fullReleaseJobs, localWebRuntime,
     appNativeRuntimeJobs, localAppRuntime, localDesignRuntime,
-    amcImportJobs, settings, sourcePdfSyncJobs, repositoryRoot,
+    amcImportJobs, settings, sourcePdfSyncJobs, repositoryRoot, webGitJobs,
   );
   ipcMain.handle(
     "publishing:quiz",

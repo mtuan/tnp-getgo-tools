@@ -36,8 +36,11 @@ export function BackgroundJobsTable({
   onOpenRoute,
   onOpenJob,
   openReportOnRowClick = false,
+  loading = false,
 }: {
   locale: AppSettings["locale"];
+  /** While the jobs load: the table's columns with skeleton rows. */
+  loading?: boolean;
   rows: BackgroundJob[];
   busyAction: BusyBackgroundJobAction;
   emptyText: string;
@@ -58,7 +61,7 @@ export function BackgroundJobsTable({
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, [hasActive]);
-  const jobKind = (job: BackgroundJob) => job.kind === "ai-question" || job.kind === "ai-migrate" ? copy.aiMigration : job.kind === "publish" ? copy.publishing : job.kind === "amc-import" ? copy.amcImport : job.kind === "source-pdf-sync" ? copy.sourcePdfSync : copy.webDeployment;
+  const jobKind = (job: BackgroundJob) => job.kind === "ai-question" || job.kind === "ai-migrate" ? copy.aiMigration : job.kind === "publish" ? copy.publishing : job.kind === "amc-import" ? copy.amcImport : job.kind === "source-pdf-sync" ? copy.sourcePdfSync : job.kind === "web-git" ? copy.webGit : copy.webDeployment;
   const columns: ui.DataColumn<BackgroundJob>[] = [
     { key: "name", title: copy.name, width: "22%", render: (job) => <div className="job-table-name"><strong>{job.name}</strong><small>{[jobKind(job), aiCliProvidersLabel(job.aiProviders)].filter(Boolean).join(" · ")}</small></div> },
     { key: "description", title: copy.description, render: (job) => <div className="job-table-description"><span>{job.description}</span>{["queued", "running", "paused"].includes(job.status) && job.progressLabel && <small className="job-table-current-step">{job.progressLabel}</small>}{job.error && <small className="job-table-error" title={job.error}>{(jobKind(job) === copy.aiMigration && aiProviderFailureSummary(job.error, locale)) || job.error}</small>}</div> },
@@ -67,5 +70,5 @@ export function BackgroundJobsTable({
     { key: "time", title: copy.time, width: 90, align: "right", render: (job) => <span className="job-table-time">{durationLabel(job, now)}</span> },
     { key: "actions", title: copy.action, width: openReportOnRowClick ? 190 : 230, align: "right", render: (job) => { const executionAction = job.status === "paused" ? "resume" : "pause"; return <div className="job-table-actions" onClick={openReportOnRowClick ? (event) => event.stopPropagation() : undefined}>{!openReportOnRowClick && <ui.TableActionButton color="neutral" icon={<Eye />} aria-label={copy.viewReport} title={copy.viewReport} onClick={() => setReportJobId(job.id)} />}{job.cancellable ? <>{job.pausable !== false && <ui.TableActionButton color="neutral" icon={job.status === "paused" ? <Play /> : <PauseIcon />} loading={isBusy(job, executionAction)} disabled={busyAction?.jobId === job.id} aria-label={job.status === "paused" ? copy.resume : copy.pause} title={job.status === "paused" ? copy.resume : copy.pause} onClick={() => onAction(job, executionAction)} />}<ui.TableActionButton color="danger" icon={<X />} loading={isBusy(job, "cancel")} disabled={busyAction?.jobId === job.id && !isBusy(job, "cancel")} aria-label={copy.cancel} title={copy.cancel} onClick={() => onAction(job, "cancel")} /></> : <>{job.retryable && <ui.TableActionButton color="primary" icon={<RotateCcw />} loading={isBusy(job, "retry")} disabled={busyAction?.jobId === job.id && !isBusy(job, "retry")} aria-label={copy.retry} title={copy.retry} onClick={() => onAction(job, "retry")} />}{job.route && onOpenRoute && <ui.TableActionButton color="neutral" icon={<ExternalLink />} aria-label={copy.open} title={copy.open} onClick={() => onOpenRoute(job.route!)} />}<ui.TableActionButton color="danger" icon={<Trash2 />} aria-label={copy.delete} title={copy.delete} loading={isBusy(job, "delete")} disabled={busyAction?.jobId === job.id && !isBusy(job, "delete")} onClick={() => onAction(job, "delete")} /></>}</div>; } },
   ];
-  return <><ui.DataTable preferenceKey="background-jobs" horizontalScroll ariaLabel={ariaLabel} rows={rows} columns={columns} rowKey={(job) => job.id} emptyText={emptyText} onRowClick={onOpenJob ?? (openReportOnRowClick ? (job) => setReportJobId(job.id) : undefined)} />{reportJob && <DeploymentJobReportDrawer locale={locale} job={reportJob} onClose={() => setReportJobId(null)} />}</>;
+  return <><ui.DataTable preferenceKey="background-jobs" horizontalScroll ariaLabel={ariaLabel} loading={loading} rows={rows} columns={columns} rowKey={(job) => job.id} emptyText={emptyText} onRowClick={onOpenJob ?? (openReportOnRowClick ? (job) => setReportJobId(job.id) : undefined)} />{reportJob && <DeploymentJobReportDrawer locale={locale} job={reportJob} onClose={() => setReportJobId(null)} />}</>;
 }

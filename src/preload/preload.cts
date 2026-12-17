@@ -129,8 +129,8 @@ const api: DesktopApi = {
   },
   loadContentV2Topic: (topicId, dataset) =>
     ipcRenderer.invoke("content-v2:topic:load", topicId, dataset),
-  loadContentV2Route: (topicId, dataset) =>
-    ipcRenderer.invoke("content-v2:route:load", topicId, dataset),
+  loadContentV2Route: (topicId, dataset, quizId) =>
+    ipcRenderer.invoke("content-v2:route:load", topicId, dataset, quizId),
   loadContentV2SyncPreview: () =>
     ipcRenderer.invoke("content-v2:sync-preview:load"),
   loadContentV2Quiz: (topicId, quizId, dataset) =>
@@ -401,6 +401,9 @@ const api: DesktopApi = {
   startLocalWebRuntime: (product, target, protocol) => ipcRenderer.invoke("local-web:start", product, target, protocol),
   restartLocalWebRuntime: (product, target, protocol) => ipcRenderer.invoke("local-web:restart", product, target, protocol),
   stopLocalWebRuntime: (product) => ipcRenderer.invoke("local-web:stop", product),
+  getWebGitStatus: () => ipcRenderer.invoke("web-git:status"),
+  getWebGitSummary: () => ipcRenderer.invoke("web-git:summary"),
+  startWebGitJob: (request) => ipcRenderer.invoke("web-git:start-job", request),
   cancelBackgroundJob: (jobId) => ipcRenderer.invoke("jobs:cancel", jobId),
   pauseBackgroundJob: (jobId) => ipcRenderer.invoke("jobs:pause", jobId),
   resumeBackgroundJob: (jobId) => ipcRenderer.invoke("jobs:resume", jobId),
