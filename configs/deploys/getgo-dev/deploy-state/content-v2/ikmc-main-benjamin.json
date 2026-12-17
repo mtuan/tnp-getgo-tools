@@ -1,6 +1,6 @@
 {
   "topicId": "ikmc-main-benjamin",
-  "deployedAt": "2026-12-17T03:55:28.925Z",
+  "deployedAt": "2026-12-17T04:09:31.204Z",
   "deployedFrom": "Tuans-MacBook-Pro-2",
   "sourceHash": "bdfec321629d0d9a5a2debd1",
   "topic": {
@@ -9,7 +9,7 @@
     "projectId": "tnp-getgo-dev",
     "contentHash": "4a272fc8b55d12d32d80d91a7f7700305ec1ca53d937147ad7ddd78f8f1727c6",
     "marketplaceContentHash": "d3fc566ce0b89ecfa6e94972b928d5284ee088f8cf8efe32b6991a26767d3076",
-    "publishedAt": "2026-12-17T03:55:27.876Z",
+    "publishedAt": "2026-12-17T04:09:30.188Z",
     "items": {
       "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin": {
         "kind": "firestore-document",
@@ -15342,6 +15342,388 @@
             "kind": "storage-object",
             "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2011-euro/assets/page-004-image-009.png",
             "hash": "1bf41dfd2ef2e8b58717273bc6851401c7194f1f6931dc56a8702b946feedf12"
+          }
+        }
+      }
+    },
+    "ikmc-benjamin-2024-euro": {
+      "sourceHash": "8ce5f81c7a24f999de0c46ef",
+      "state": {
+        "publishContractVersion": 17,
+        "environment": "development",
+        "projectId": "tnp-getgo-dev",
+        "contentHash": "86c9488ee953cce27ca01e8ea70f7dfbad820268b82950da45789d10d00871ea",
+        "publishedAt": "2026-12-17T04:09:25.914Z",
+        "items": {
+          "firestore-document:/getgo-marketplace-topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro": {
+            "kind": "firestore-document",
+            "path": "/getgo-marketplace-topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro",
+            "hash": "cf74d286fc101bd74bc0ef227dfadfa51df42b4d6176f4f19c06cc475776246e"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro",
+            "hash": "4816fd0c4f0ee4c020b56502649ea619ed5cf3b2ba4f5754bd9ffcdf14bc7345"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q1": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q1",
+            "hash": "3748373d700d9626f72a014919bfacb8f31b257ebab74258e7ad36bf85c409df"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q2": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q2",
+            "hash": "f2b2913ea7ed7f6f94101a6bc6f6b970b0ec94998c9da183443ba884a13a882b"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q3": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q3",
+            "hash": "f273f64ea4dfa888718d83917682aece1685ab2d99738f8d61f755ac77118e21"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q4": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q4",
+            "hash": "8fc3fe01fcaf55da9ed41a7392c1821d1da17157d6a68ff9705059204881aa73"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q5": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q5",
+            "hash": "9e51d03b2e3d62377f98436b0a158dd1149c14179153d72ed499e751435de0ed"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q6": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q6",
+            "hash": "42cf2a7025c8eae979d3a17f78112b45bc42ecc52145946e1f87cbc6070d1c89"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q7": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q7",
+            "hash": "459af596818e52a30062b5ce2416d5b21ed9aa2e8ce62e224c58135ca833c354"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q8": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q8",
+            "hash": "3077c6267df07b0ba15f7a48789cea5ae3b44d3ea13b9fe2b061f780609b09df"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q9": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q9",
+            "hash": "b0db0fc96d45312da924b03a3f0988900e635b1d71b259af4169e4349b04fe97"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q10": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q10",
+            "hash": "8e6844d170b758c469b9f870ef4bc49c48b79a1199e34c8052a6022201d85129"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q11": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q11",
+            "hash": "fe8b112a43ea527959265929a9eb44e0f65b07f850083ab8f70404e22afa0b8b"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q12": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q12",
+            "hash": "ccac5015611709db5ed6bb6a00428b03114df4082f641a5bc4677dbaa88547ff"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q13": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q13",
+            "hash": "84cd9f4eae16043d5ee719b09758b5b068bcfa05302215a0c4c8735ccf7c8ead"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q14": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q14",
+            "hash": "cd1536e0c9a25e14e072906905246bc81ff225dc213b691d5edea50dfd8bd242"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q15": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q15",
+            "hash": "ae6c1e1cfc8dde8c4ce32420864a95a05e647123d31ce0b54a76f14a38b4f5f2"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q16": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q16",
+            "hash": "1dc9784319a9fff13c498de2567747a841552ca0cb4e747ec70f3b7d44bbbb30"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q17": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q17",
+            "hash": "37b81a744019be75a6b7d612e039732b4bcb4dfdb825238a4621a8256ccc488f"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q18": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q18",
+            "hash": "cd4ed92cc3097ae90ca4563a9a8dc1b184cea14b39bb7ce34bb5b746c9a4eb36"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q19": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q19",
+            "hash": "d78c481cfe92d3b110fc2437580e6cc00c5b7304d761480df09741115a95df71"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q20": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q20",
+            "hash": "b95d9a2cad69f404051afc1e954518333750d240a0e8bc7ac7eb42c602ef0dd9"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q21": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q21",
+            "hash": "4b9c207a0f346ed41d2e056dd06f95540b1d12b0939d6234541da5a49554a42c"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q22": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q22",
+            "hash": "811f6cc5ae9ba52e68a9f3eb59fd62a8e0e26ac45bfd4a11472437d01b5efbdf"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q23": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q23",
+            "hash": "e6991eb7cdd73e04fc38203da698d89bf30c007e502ac6d01736ca322ab7f903"
+          },
+          "firestore-document:/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q24": {
+            "kind": "firestore-document",
+            "path": "/getgo-content-v2/catalog/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/questions/q24",
+            "hash": "454869d1f1589da7137b0857f1fe7a943758216f23dbfd2076d361579533d790"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-001.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-001.png",
+            "hash": "22e45043cdf29bbafceb9a41bd6b286570bf87a019d74ffe6aa62829f5e50dea"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-002.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-002.png",
+            "hash": "58d71611b91f7df15bf74fbf2347c889c87b8c708e74dab9ea1cf2324de83ec2"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-003.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-003.png",
+            "hash": "47dd451fd05667f1597d1387d31ef9cafa7254f38330de4f9125ddaec99695e5"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-004.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-004.png",
+            "hash": "eabb07ef6d04ed7c164ee9dad48d0e4af0a26e2975f015f84ab0a05b94dd23f6"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-005.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-005.png",
+            "hash": "7343a243f8490536b392aadee7e81433c5f2b0c164bdfe5a0fa5974f04204fb9"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-006.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-006.png",
+            "hash": "3f2bb6c5233f460790c23ecf0bde634f42781c785eb22eeb20d49d606e47037e"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-007.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-007.png",
+            "hash": "7e87a00740e991172fcbd02ccde5ab90be3f7a4796e9cedcaa13d6591b4fb6ef"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-008.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-008.png",
+            "hash": "570c18f187117dff1502ea48ba8a15de904b7cade5502270b8c094727b105a6b"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-009.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-009.png",
+            "hash": "3cc14079d7c2ef6ff6a08607e80527774191fabdf7d0b03b708b9712b588ce3e"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-010.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-010.png",
+            "hash": "0a1453eff622902c8393d570b48477d7702809976b481fbd539b1f332a34770a"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-011.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-011.png",
+            "hash": "acb839c93202e0c503ae158945aaded96328439ee965602414bb987985bd13ef"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-017.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-017.png",
+            "hash": "f5601584d3e1fa1f3a4527baeecb1a6763feaa3f46b065ea0bbe02fb12626e85"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-023.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-023.png",
+            "hash": "de7778cfb3963fdaebd2d8cb2930de2dae0caf9cb1db0ddff27b1a5bf0a82071"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-029.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-029.png",
+            "hash": "2370b0869d0c9ebfe73384987a14e83096b84de831015004e827765f84ea4163"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-033.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-033.png",
+            "hash": "a703e838561a493ed78b83f50a14bd6870db04eca933f1b0fefecd635cdba552"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-035.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-035.png",
+            "hash": "a703e838561a493ed78b83f50a14bd6870db04eca933f1b0fefecd635cdba552"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-036.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-036.png",
+            "hash": "a2dbcaafd29aabd049be075e4219d5f9b98f6d04e1ef0eba3efeb4ec419c2268"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-037.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-037.png",
+            "hash": "361187496469affa7b0b167021f336c73696a226b8b5ab0fb5116cd49c1e9daa"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-038.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-038.png",
+            "hash": "89df6fd1cd685af3c2990fce5d1735ae0cf1526c506e63800a1ab3090f12abf8"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-039.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-039.png",
+            "hash": "93f45a6c0fc63a05ab1dcf7126df28d63be7288279918c64cfa10ab953a68ead"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-040.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-040.png",
+            "hash": "548be3963db7ced44cb1f2005ff18012c06a2a7a6eb718d0042fd6075fb125de"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-041.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-041.png",
+            "hash": "dd0d3d0dd3f7dd86d1dbc57165a858a5b148152324afa24a02d7704484d93087"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-042.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-042.png",
+            "hash": "2b4ec57bbdc036be2887b40354bbe0be9ba970d965eab4dda6b22667553d94f2"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-044.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-002-image-044.png",
+            "hash": "35e315ceb3c8c38194e7335f90590906886d22eccce55af26dc4feb2776f907f"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-003-image-001.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-003-image-001.png",
+            "hash": "ced75bafacf5c3053b52cfc7f8317bad7505c9b7cbf6fc9495df43f27bb6c795"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-003-image-002.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-003-image-002.png",
+            "hash": "09451b4bfb6c01c662605fe3cec886a85f2c1dedef210d145b22bfbee6178447"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-003-image-003.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-003-image-003.png",
+            "hash": "a2256535f3c13aba1692d66bda87343c27eaa25a2f9c6c334841610b7d52eb39"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-003-image-004.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-003-image-004.png",
+            "hash": "196399500e2436c03eb3198eacaf31305f350a76b65bc9b943bf787d817fc80f"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-003-image-005.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-003-image-005.png",
+            "hash": "3137d5ff111caca6727f5644d698063d0d47e720c1d66d06a237bfe88ea5e2ff"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-003-image-006.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-003-image-006.png",
+            "hash": "dd1884c8951166a2c2bfe19ea717fa38a5278cb652933efe9af9fe960296fd94"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-003-image-007.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-003-image-007.png",
+            "hash": "f3fc2480d16908c362c98eceaf3f40ec99d2ee91328c106c864e37ae00f8ff8b"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-003-image-008.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-003-image-008.png",
+            "hash": "c8685a86c8a6668773c607444d56e7e79a03a002c1494146a2de5ea755ebbfa3"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-003-image-009.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-003-image-009.png",
+            "hash": "60f0911bd6326ed85b0b260d67bc3cc0ddc4afa305c0ac010187d8bf4a30cd23"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-003-image-010.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-003-image-010.png",
+            "hash": "071ec6e4a2073249693cb003a9c48fbb690f945c427fa8e7148ab3f899b2c298"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-003-image-011.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-003-image-011.png",
+            "hash": "609e5529d3d83652ee672bdf7c45214014ed8296a66b5e1579dbbd1d189c0296"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-003-image-012.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-003-image-012.png",
+            "hash": "190525a304423f6eac7102e01f60976077db5cd397a5c067ba7f743dc84db8ac"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-004-image-001.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-004-image-001.png",
+            "hash": "9b24a52cf640849df4bc519de61cc254a6797df9da27fc96119dafaef7ab5697"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-004-image-002.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-004-image-002.png",
+            "hash": "9a372a308497ce1c2a76eb514b270be1667da63bf1e398e9e482e677aca697ad"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-004-image-003.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-004-image-003.png",
+            "hash": "3367db6c05ead6c01e51be0a08a45905611de894b30275de8736a0c9a0c5d290"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-004-image-004.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-004-image-004.png",
+            "hash": "084e00bb36301f00369cc2f5ad5650361dea63e42fa046c929745d793af8a3b1"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-004-image-005.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-004-image-005.png",
+            "hash": "8612becd3a2888db8beb4b05e05523751c242731a9b04355e70e06f2ecbe2d60"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-004-image-006.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-004-image-006.png",
+            "hash": "6690333bbac0a5d7bd87326db82df7055ce13572c2a8379bc57d89b03150efde"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-004-image-007.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-004-image-007.png",
+            "hash": "1539184451208a23882618eeb5ce3b1d8b22f879760bcd5e4fcfb4f132d4be40"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-004-image-008.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-004-image-008.png",
+            "hash": "ed1fc9fc13a9b54516209717d31c48a7e3d417a3909f17c39a283e21ac128ec8"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-004-image-009.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-004-image-009.png",
+            "hash": "57b3e3566ead183b61d5400c48ad7d4915aa51090c91217a05d9e75019d937a8"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-004-image-010.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-004-image-010.png",
+            "hash": "86e2aceb53696a16a60e3b4c2593f3f82ae67febcc7c3e3bab83ef5472145214"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-004-image-011.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-004-image-011.png",
+            "hash": "d05abbb0a56e0808cfbce6fbdc99ce52585cab345b013ffcddf8a7651be51247"
+          },
+          "storage-object:getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-004-image-012.png": {
+            "kind": "storage-object",
+            "path": "getgo-content-v2/topics/ikmc-main-benjamin/quizzes/ikmc-benjamin-2024-euro/assets/page-004-image-012.png",
+            "hash": "1887e976a0d801f18c960812f9e87dad49c0f4218184b3990174922892adf5b1"
           }
         }
       }
