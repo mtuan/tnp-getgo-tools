@@ -15,9 +15,11 @@ export const downloadable = (file: SourceSiteFile) => file.status === "found";
 export const convertible = (file: SourceSiteFile) => file.status === "ready" || file.status === "failed";
 
 /** A site's found and downloaded files with their status, conversion target and actions. */
-export function SourceSiteFilesTable({ locale, files, onOpenFile, onNavigate }: {
+export function SourceSiteFilesTable({ locale, files, loading = false, onOpenFile, onNavigate }: {
   locale: AppSettings["locale"];
   files: SourceSiteFile[];
+  /** While the site loads: the filters and the table's columns with skeleton rows. */
+  loading?: boolean;
   onOpenFile(file: SourceSiteFile): void;
   onNavigate(route: string): void;
 }) {
@@ -42,7 +44,7 @@ export function SourceSiteFilesTable({ locale, files, onOpenFile, onNavigate }: 
         if (name === "query" && typeof value === "string") setQuery(value);
       }} />
     </div>
-    <ui.DataTable rows={rows} rowKey={file => file.key} ariaLabel={copy.filesLabel} preferenceKey="source-site-files"
+    <ui.DataTable rows={rows} loading={loading} loadingLabel={copy.loading} rowKey={file => file.key} ariaLabel={copy.filesLabel} preferenceKey="source-site-files"
       emptyText={files.length ? copy.noMatches : copy.noFiles} emptyDescription={files.length ? undefined : copy.noFilesDescription}
       emptyScope="section" onRowClick={onOpenFile} defaultSort={{ key: "year", direction: "desc" }} columns={[
         { key: "file", title: copy.file, sortValue: file => file.path || file.label || file.url, render: file => <div className="v3-folder-entry">

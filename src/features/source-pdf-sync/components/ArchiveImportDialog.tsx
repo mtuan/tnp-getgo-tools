@@ -62,6 +62,7 @@ export function ArchiveImportDialog({ locale, initialFolder = "", initialFiles, 
   const [levels, setLevels] = useState<string[]>([]);
   const [filename, setFilename] = useState("");
   const [provider, setProvider] = useState<AiCliProviderPreference>("auto");
+  const [dynamic, setDynamic] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -136,6 +137,8 @@ export function ArchiveImportDialog({ locale, initialFolder = "", initialFiles, 
             ]} /> : <ui.EmptyState scope="section" title={copy.noMatches} />}
         </div>,
     },
+    { type: "select", name: "dynamic", label: copy.dynamicLabel, helper: copy.dynamicHelp, disabled: busy, presentation: "segmented",
+      options: [{ value: "off", label: copy.dynamicOff }, { value: "on", label: copy.dynamicOn }] },
     { type: "select", name: "aiProvider", label: copy.providerLabel, disabled: busy, presentation: "dropdown",
       options: [
         { value: "auto", label: copy.auto },
@@ -150,7 +153,7 @@ export function ArchiveImportDialog({ locale, initialFolder = "", initialFiles, 
     setBusy(true);
     setError(null);
     try {
-      onStarted(await window.getgo.startArchiveV3Import({ includeFiles: chosen.map(paper => paper.path), aiProvider: provider }));
+      onStarted(await window.getgo.startArchiveV3Import({ includeFiles: chosen.map(paper => paper.path), aiProvider: provider, dynamic }));
     } catch (cause) {
       setError(`${copy.startFailed} ${cause instanceof Error ? cause.message : String(cause)}`.trim());
       setBusy(false);
@@ -165,11 +168,12 @@ export function ArchiveImportDialog({ locale, initialFolder = "", initialFiles, 
         event.preventDefault();
       }
     }}>
-      <ui.Form fields={fields} values={{ levels, filename, aiProvider: provider }} errors={{}}
+      <ui.Form fields={fields} values={{ levels, filename, aiProvider: provider, dynamic: dynamic ? "on" : "off" }} errors={{}}
         onChange={(name, value) => {
           if (name === "levels" && Array.isArray(value)) setLevels(value);
           if (name === "filename" && typeof value === "string") setFilename(value);
           if (name === "aiProvider" && isAiCliProviderPreference(value)) setProvider(value);
+          if (name === "dynamic") setDynamic(value === "on");
         }} />
     </div>
   </ui.DialogFrame>;

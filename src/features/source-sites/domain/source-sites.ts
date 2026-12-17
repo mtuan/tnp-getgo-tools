@@ -13,10 +13,18 @@ export interface SourceSiteScanSummary { at: string; found: number; notDownloade
 /** The files a site's last scan listed, kept in sources/site-scans/<site id>.json until the next scan. */
 export interface SourceSiteScanResult { siteId: string; scannedAt: string; files: FoundSourceFile[] }
 
+/**
+ * "web": a site Tools scans and downloads from. "folder": a local folder under sources/ that already holds the
+ * papers; it has no address, scan or download, and Refresh lists the PDFs put in it.
+ */
+export type SourceSiteKind = "web" | "folder";
+
 export interface SourceSite {
   id: string;
   name: string;
-  /** The page a scan starts from. */
+  /** "web" when absent. */
+  kind?: SourceSiteKind;
+  /** The page a scan starts from; "" for a local folder. */
   url: string;
   /** A regular expression; links on the start page whose URL matches are opened one level down and scanned too. */
   followPattern?: string;
@@ -39,7 +47,7 @@ export interface SourceSite {
   lastScan?: SourceSiteScanSummary;
 }
 
-export type SourceSiteInput = Pick<SourceSite, "name" | "url" | "followPattern" | "render" | "revealClick" | "downloadPattern" | "downloadDelaySeconds" | "fileTypes" | "folder" | "classification" | "notes">;
+export type SourceSiteInput = Pick<SourceSite, "kind" | "name" | "url" | "followPattern" | "render" | "revealClick" | "downloadPattern" | "downloadDelaySeconds" | "fileTypes" | "folder" | "classification" | "notes">;
 
 /** Sites present before sources/sites.json existed. Their index.json `site` values match the existing archive. */
 export const seededSourceSites: SourceSite[] = [
@@ -73,6 +81,9 @@ export interface SourceArchiveIndexEntry {
   alsoFrom?: string[];
   /** The contest a mixed-contest site lists the file under, e.g. "IKSC". */
   contest?: string;
+  /** The quiz title for a paper added by hand (e.g. "Grade 2 Exam 1"). Such a paper is its own quiz even when
+   * another paper has the same level and year. */
+  title?: string;
 }
 
 export interface FoundSourceFile {
@@ -189,6 +200,13 @@ export function parseSourceSiteInput(value: unknown): SourceSiteInput {
   const input = (value ?? {}) as Record<string, unknown>;
   const name = typeof input.name === "string" ? input.name.trim() : "";
   if (!name) throw new Error("Enter a name for the site.");
+  if (input.kind === "folder") {
+    const folder = typeof input.folder === "string" ? input.folder.trim().replace(/^\/+|\/+$/g, "") : "";
+    if (!/^[a-z0-9][a-z0-9._-]*$/i.test(folder)) throw new Error("The folder must be one folder name under sources/, such as seamo.");
+    if (folder === kangarooArchiveFolder) throw new Error(`sources/${kangarooArchiveFolder} belongs to the Kangaroo sites; choose another folder.`);
+    const notes = typeof input.notes === "string" && input.notes.trim() ? input.notes.trim() : undefined;
+    return { kind: "folder", name, url: "", fileTypes: ["pdf"], folder, classification: "generic", notes };
+  }
   const url = typeof input.url === "string" ? input.url.trim() : "";
   let parsed: URL;
   try { parsed = new URL(url); } catch { throw new Error("Enter the full address of the start page, starting with https://."); }
@@ -256,3 +274,20 @@ export type SourceSiteActivity = "scanning" | "downloading";
 /** `activity`: per site id, the scan or download a job is doing for it now. */
 export interface SourceSiteList { sites: SourceSiteOverview[]; activity: Record<string, SourceSiteActivity> }
 export interface SourceSiteDetail { site: SourceSite; files: SourceSiteFile[]; activity?: SourceSiteActivity }
+
+/** A local folder source: no address, scan or download. */
+export const isFolderSite = (site: Pick<SourceSite, "kind">) => site.kind === "folder";
+
+/**
+ * The index entry of a PDF found in a local folder source, from its path under the folder: the year is a
+ * "2019" folder or a year in the name, the level the name without the year and a trailing copy number
+ * ("paper-a-1.pdf" → "paper-a"), and the title the file name.
+ */
+export function folderFileEntry(file: string, indexSite: string): Omit<SourceArchiveIndexEntry, "bytes" | "sha256"> {
+  const parts = file.split("/");
+  const name = parts[parts.length - 1].replace(/\.pdf$/i, "");
+  const yearFolder = parts.slice(0, -1).map(Number).find(value => Number.isInteger(value) && value >= 1990 && value <= 2100);
+  const year = yearFolder ?? (Number(/(?:^|\D)((?:19|20)\d\d)(?:\D|$)/.exec(name)?.[1]) || undefined);
+  const level = slugify(name.replace(/(?:^|[-_\s])(?:19|20)\d\d(?=$|[-_\s])/g, " ").replace(/[-_\s]+\d{1,2}$/, "")) || undefined;
+  return { ...(year ? { year } : {}), ...(level ? { level } : {}), site: indexSite, url: "", file, label: name, title: name.replace(/[-_]+/g, " ").trim() };
+}

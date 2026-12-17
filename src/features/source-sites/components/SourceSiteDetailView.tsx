@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Download, FileInput, Pencil, RefreshCw } from "lucide-react";
 import type { AppSettings } from "../../../shared/domain/models";
-import type { SourceSiteDetail, SourceSiteFile } from "../domain/source-sites";
+import { isFolderSite, type SourceSiteDetail, type SourceSiteFile } from "../domain/source-sites";
 import { SourceSiteEditor } from "./SourceSiteEditor";
 import { convertible, downloadable, SourceSiteFilesTable } from "./SourceSiteFilesTable";
 import { errorMessage } from "./error-message";
@@ -19,6 +19,8 @@ export function SourceSiteDetailView({ locale, siteId, onNavigate }: { locale: A
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [starting, setStarting] = useState<"download" | "convert" | null>(null);
+  // Static only unless asked: bulk reparses want the Static questions first, Dynamic can follow per quiz.
+  const [dynamic, setDynamic] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -30,9 +32,16 @@ export function SourceSiteDetailView({ locale, siteId, onNavigate }: { locale: A
   useEffect(() => { void load(); }, [load]);
   const convertingFiles = Boolean(detail?.files.some(file => file.status === "converting"));
   const busy = Boolean(detail?.activity || convertingFiles);
+  // While a scan, download or conversion runs, watch the (cheap) jobs list and reload the site, which scans its
+  // folder, only when a job moves on (progress, status), not on a timer.
   useEffect(() => {
     if (!busy) return;
-    const timer = window.setInterval(() => void load(), 5000);
+    let last = "";
+    const timer = window.setInterval(() => void window.getgo.getBackgroundJobs().then(snapshot => {
+      const progress = snapshot.jobs.filter(job => ["queued", "running", "paused"].includes(job.status) || job.finishedAt && Date.now() - Date.parse(job.finishedAt) < 10_000)
+        .map(job => `${job.id}:${job.status}:${job.completed ?? 0}`).join("|");
+      if (progress !== last) { last = progress; void load(); }
+    }, () => undefined), 2000);
     return () => window.clearInterval(timer);
   }, [busy, load]);
 
@@ -51,15 +60,18 @@ export function SourceSiteDetailView({ locale, siteId, onNavigate }: { locale: A
   const convert = async () => {
     setStarting("convert");
     try {
-      await window.getgo.startArchiveV3Import({ includeFiles: toConvert.map(file => file.path), aiProvider: "auto" });
+      await window.getgo.startArchiveV3Import({ includeFiles: toConvert.map(file => file.path), aiProvider: "auto", dynamic });
       toast.show({ title: copy.convertStarted, description: copy.convertStartedDescription, job: true });
       await load();
     } catch (cause) { toast.show({ title: copy.convertFailed, description: errorMessage(cause), variant: "error" }); }
     finally { setStarting(null); }
   };
+  const folder = Boolean(detail && isFolderSite(detail.site));
   const rescan = async () => {
     try {
       await window.getgo.rescanSourceSites([siteId]);
+      // A local folder refreshes at once; a website scans in a job.
+      if (folder) { toast.show({ title: copy.folderRefreshed }); await load(); return; }
       setDetail(current => current && { ...current, activity: "scanning" });
       toast.show({ title: copy.rescanQueued, description: copy.rescanQueuedDescription, job: true });
     } catch (cause) { toast.show({ title: copy.rescanFailed, description: errorMessage(cause), variant: "error" }); }
@@ -76,19 +88,20 @@ export function SourceSiteDetailView({ locale, siteId, onNavigate }: { locale: A
       actions={<>
         <ui.Button icon={<Pencil />} disabled={!site} onClick={() => setEditing(true)}>{copy.edit}</ui.Button>
         <ui.Button icon={<RefreshCw />} loading={detail?.activity === "scanning"} disabled={!site} onClick={() => void rescan()}>
-          {detail?.activity === "scanning" ? copy.scanning : copy.rescan}</ui.Button>
-        <ui.Button icon={<Download />} loading={detail?.activity === "downloading" || starting === "download"}
+          {detail?.activity === "scanning" ? copy.scanning : folder ? copy.refreshFolder : copy.rescan}</ui.Button>
+        {!folder && <ui.Button icon={<Download />} loading={detail?.activity === "downloading" || starting === "download"}
           disabled={!toDownload.length || Boolean(starting)} title={copy.downloadAllHelp} onClick={() => void download()}>
           {detail?.activity === "downloading" ? copy.downloading : copy.downloadSelected.replace("{count}", String(toDownload.length))}
-        </ui.Button>
+        </ui.Button>}
+        <span title={copy.dynamicHelp}><ui.SegmentedControl ariaLabel={copy.dynamicCode} value={dynamic ? "on" : "off"} disabled={Boolean(starting)}
+          options={[{ value: "off", label: copy.dynamicOff }, { value: "on", label: copy.dynamicOn }]} onValueChange={value => setDynamic(value === "on")} /></span>
         <ui.Button variant="solid" icon={<FileInput />} loading={convertingFiles || starting === "convert"}
           disabled={!toConvert.length || Boolean(starting)} title={copy.convertAllHelp} onClick={() => void convert()}>
           {convertingFiles ? copy.convertingNow : copy.convertSelected.replace("{count}", String(toConvert.length))}
         </ui.Button>
       </>} />
     {error ? <ui.ErrorFrame message={error} />
-      : !detail ? <ui.PageLoading label={copy.loading} />
-      : <SourceSiteFilesTable locale={locale} files={detail.files} onOpenFile={openFile} onNavigate={onNavigate} />}
+      : <SourceSiteFilesTable locale={locale} files={detail?.files ?? []} loading={!detail} onOpenFile={openFile} onNavigate={onNavigate} />}
     {editing && site && <SourceSiteEditor locale={locale} site={site} onClose={() => setEditing(false)}
       onSaved={saved => { setDetail(current => current && { ...current, site: saved }); setEditing(false); }}
       onDeleted={() => { setEditing(false); onNavigate(sourceSitesRoute); }} />}

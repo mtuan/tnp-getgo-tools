@@ -17,7 +17,7 @@ import { generateV3DynamicQuestions, hasCompleteV3DynamicQuestions, validateV3Dy
 import {
   archiveContestFolder, archiveLevelTitle, archiveTopicId, kangarooLevels, planArchiveImport, type ArchivePaper, type ExistingV3Quiz, type KangarooLevel,
 } from "../domain/source-pdf-sync.js";
-import { archiveImportMatcher } from "../domain/source-pdf-browser.js";
+import { archiveImportMatcher, archiveImportWithDynamic } from "../domain/source-pdf-browser.js";
 import { readArchive } from "./archive-papers.js";
 
 const sha256 = async (file: string) => createHash("sha256").update(await fs.readFile(file)).digest("hex");
@@ -159,7 +159,9 @@ export async function importArchiveToV3(
   await persist();
 
   const staticPhases = pdfImportSteps();
-  const phaseCount = staticPhases.length + 2;
+  // A Static-only import stops after the Static quiz is saved: no Dynamic generation or validation.
+  const withDynamic = archiveImportWithDynamic(job.input.context);
+  const phaseCount = staticPhases.length + (withDynamic ? 2 : 0);
   type Entry = (typeof entries)[number];
   // Workers share topic creation and quiz ordering, so each topic is created once and orders stay unique.
   const topicCreation = new Map<string, Promise<string>>();
@@ -238,14 +240,22 @@ export async function importArchiveToV3(
       if (!running()) return stopped(entry, "Stopped; this paper starts again on resume.");
       if (entry.repair) {
         entry.staticDone = true;
-        await note("Static reimported. Continuing with Dynamic.");
+        await note(withDynamic ? "Static reimported. Continuing with Dynamic." : "Static reimported.");
         return;
       }
       task.resultRoute = groupedQuizQuestionsRoute(root, directory, quizId);
       entry.staticDone = true;
       updateProgress(staticPhases.length);
-      await note("Static import saved. Continuing with dynamic questions.");
+      await note(withDynamic ? "Static import saved. Continuing with dynamic questions." : "Static import saved.");
     } catch (error) { await failed(entry, error); }
+  };
+
+  /** Completes a paper of a Static-only import. */
+  const finishStatic = async (entry: Entry) => {
+    const destination = path.join(await topicDirectory(entry), "quizzes", entry.quizId);
+    entry.task.completed = entry.task.total = 100;
+    finishJobTask(entry.task, "completed", entry.task.details);
+    await noteFor(entry)(`Static only: saved to ${path.relative(root, destination)} without Dynamic code.`);
   };
 
   /** Generates and validates dynamic questions for a saved quiz. */
@@ -299,7 +309,7 @@ export async function importArchiveToV3(
   await runPool(queue, async (entry, codex) => {
     if (!entry.staticDone) await importStatic(entry, codex);
     if (running() && entry.staticDone && entry.task.status !== "failed")
-      await finishDynamic(entry, codex);
+      await (withDynamic ? finishDynamic(entry, codex) : finishStatic(entry));
   });
   if (!running()) return;
   const failedCount = entries.filter((entry) => entry.task.status === "failed").length;

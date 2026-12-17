@@ -86,7 +86,7 @@ test("filters archive papers by the folders chosen for an import", async () => {
   assert.equal(paperInFolders("sources/ikmc/2010/cadet-pakistan.pdf", undefined), true, "older jobs import everything");
   assert.deepEqual(collapseFolderSelection(["ikmc/2009", "ikmc", "ikmc/2010", "other/2001"]), ["ikmc", "other/2001"]);
   assert.deepEqual(parseArchiveImportRequest({ includeFolders: ["ikmc/2010", "ikmc\\2009", "ikmc/2010"], aiProvider: "codex" }),
-    { includeFolders: ["ikmc/2009", "ikmc/2010"], aiProvider: "codex" });
+    { includeFolders: ["ikmc/2009", "ikmc/2010"], aiProvider: "codex", dynamic: false });
   assert.throws(() => parseArchiveImportRequest({ includeFolders: [], aiProvider: "auto" }));
   assert.throws(() => parseArchiveImportRequest({ includeFolders: ["ikmc"], aiProvider: "gpt" }));
   assert.throws(() => normalizeSourceRelativePath("ikmc/../../secrets"));
@@ -97,7 +97,7 @@ test("persists an exact PDF selection without widening the archive job", async (
   const { archiveImportMatcher, folderSelectionKey, parseArchiveImportRequest } = await import("../src/features/source-pdf-sync/domain/source-pdf-browser.js");
   const chosen = "ikmc/2009/ecolier-pakistan.pdf";
   const request = parseArchiveImportRequest({ includeFiles: [chosen, chosen.replaceAll("/", "\\")], aiProvider: "codex" });
-  assert.deepEqual(request, { includeFiles: [chosen], aiProvider: "codex" });
+  assert.deepEqual(request, { includeFiles: [chosen], aiProvider: "codex", dynamic: false });
   const match = archiveImportMatcher(JSON.parse(JSON.stringify(request)));
   assert.equal(match(`sources/${chosen}`), true);
   assert.equal(match("sources/ikmc/2009/pre-ecolier-pakistan.pdf"), false);
@@ -110,4 +110,39 @@ test("persists an exact PDF selection without widening the archive job", async (
   }));
   assert.throws(() => parseArchiveImportRequest({ includeFiles: [chosen, "../extra.pdf"], aiProvider: "auto" }));
   assert.throws(() => parseArchiveImportRequest({ includeFiles: [], aiProvider: "auto" }));
+});
+
+test("an archive paper with its own title is a distinct quiz even when its level and year are taken", async () => {
+  const { planArchiveImport } = await import("../src/features/source-pdf-sync/domain/source-pdf-sync.js");
+  const existing = [{ topicId: "itmc-main-grade-2", quizId: "itmc-grade-2-2020", title: "Grade 2 Exam 1", year: 2020, sourceSha256: "a" }];
+  const taken = new Set(["itmc-main-grade-2/itmc-grade-2-2020"]);
+  const plan = planArchiveImport({ contest: "itmc", level: "grade-2", year: 2020, site: "kangaroo-pakistan", file: "f.pdf", sha256: "b", title: "Grade 2 Exam 2" }, existing, taken);
+  assert.deepEqual(plan, { import: { topicId: "itmc-main-grade-2", quizId: "itmc-grade-2-2020-2", title: "Grade 2 Exam 2" } });
+  const same = planArchiveImport({ contest: "itmc", level: "grade-2", year: 2020, site: "kangaroo-pakistan", file: "f.pdf", sha256: "a", title: "Grade 2 Exam 1" }, existing, taken);
+  assert.ok("skip" in same);
+});
+
+test("a local folder source needs no address and reads papers from their paths", async () => {
+  const { folderFileEntry, parseSourceSiteInput } = await import("../src/features/source-sites/domain/source-sites.js");
+  assert.deepEqual(parseSourceSiteInput({ kind: "folder", name: "SEAMO papers", folder: "seamo", url: "ignored" }),
+    { kind: "folder", name: "SEAMO papers", url: "", fileTypes: ["pdf"], folder: "seamo", classification: "generic", notes: undefined });
+  assert.throws(() => parseSourceSiteInput({ kind: "folder", name: "x", folder: "ikmc" }));
+  const entry = folderFileEntry("2019/paper-a-1.pdf", "seamo-papers");
+  assert.equal(entry.year, 2019);
+  assert.equal(entry.level, "paper-a");
+  assert.equal(folderFileEntry("Grade 5 2018.pdf", "itmc-papers").year, 2018);
+  assert.equal(folderFileEntry("Grade 5 2018.pdf", "itmc-papers").level, "grade-5");
+});
+
+test("an archive import is Static only unless Dynamic code is asked for", async () => {
+  const { parseArchiveImportRequest, archiveImportWithDynamic, archiveImportJobDescription, folderSelectionKey } = await import("../src/features/source-pdf-sync/domain/source-pdf-browser.js");
+  const plain = parseArchiveImportRequest({ includeFiles: ["seamo/2019/paper-a-1.pdf"], aiProvider: "auto" });
+  const dynamic = parseArchiveImportRequest({ includeFiles: ["seamo/2019/paper-a-1.pdf"], aiProvider: "auto", dynamic: true });
+  assert.equal(plain.dynamic, false);
+  assert.equal(dynamic.dynamic, true);
+  assert.notEqual(folderSelectionKey(plain), folderSelectionKey(dynamic));
+  assert.equal(archiveImportWithDynamic(plain), false);
+  // Jobs saved before the option existed keep generating Dynamic code.
+  assert.equal(archiveImportWithDynamic({ includeFiles: [] }), true);
+  assert.match(archiveImportJobDescription(plain), /Static only/);
 });

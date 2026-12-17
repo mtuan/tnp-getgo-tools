@@ -20,7 +20,11 @@ export interface SourcePdfFolderListing { path: string; entries: SourcePdfEntry[
 /** An importable paper from a contest archive index (sources/<contest>/index.json), relative to sources/. */
 export interface ArchiveImportPaper { path: string; contest: string; level?: string }
 
-export type ArchiveImportRequest = { aiProvider: AiCliProviderPreference } & (
+/**
+ * `dynamic`: also generate and validate Dynamic code after the Static import. Off unless asked: a Static import
+ * (EN/VI text, choices, answer, EN/VI explanations) takes about a third of the time.
+ */
+export type ArchiveImportRequest = { aiProvider: AiCliProviderPreference; dynamic: boolean } & (
   { includeFiles: string[]; includeFolders?: never } | { includeFolders: string[]; includeFiles?: never }
 );
 
@@ -35,18 +39,19 @@ export function normalizeSourceRelativePath(value: unknown): string {
 
 /** Validates and canonicalizes an import scope received from the renderer. */
 export function parseArchiveImportRequest(value: unknown): ArchiveImportRequest {
-  const input = (value ?? {}) as { includeFiles?: unknown; includeFolders?: unknown; aiProvider?: unknown };
+  const input = (value ?? {}) as { includeFiles?: unknown; includeFolders?: unknown; aiProvider?: unknown; dynamic?: unknown };
   if (!isAiCliProviderPreference(input.aiProvider)) throw new Error("Choose Auto, Codex or Claude Code.");
+  const dynamic = input.dynamic === true;
   if (input.includeFiles !== undefined) {
     if (input.includeFolders !== undefined || !Array.isArray(input.includeFiles) || !input.includeFiles.length)
       throw new Error("Select at least one source PDF.");
     const includeFiles = [...new Set(input.includeFiles.map(normalizeSourceRelativePath))].sort();
     if (includeFiles.some(file => !file.toLowerCase().endsWith(".pdf"))) throw new Error("Select only source PDFs.");
-    return { includeFiles, aiProvider: input.aiProvider };
+    return { includeFiles, aiProvider: input.aiProvider, dynamic };
   }
   if (!Array.isArray(input.includeFolders) || !input.includeFolders.length) throw new Error("Select at least one sources folder.");
   const includeFolders = [...new Set(input.includeFolders.map(normalizeSourceRelativePath))].sort();
-  return { includeFolders, aiProvider: input.aiProvider };
+  return { includeFolders, aiProvider: input.aiProvider, dynamic };
 }
 
 export function archiveImportMatcher(context: Record<string, unknown>): (file: string) => boolean {
@@ -81,7 +86,7 @@ export function collapseFolderSelection(folders: readonly string[]): string[] {
 /** A short, stable key for a selection, used to tell import jobs with different selections apart. */
 export function folderSelectionKey(request: ArchiveImportRequest): string {
   const scope = request.includeFiles ? `files|${JSON.stringify(request.includeFiles)}` : request.includeFolders.join(",");
-  const text = `${request.aiProvider}|${scope}`;
+  const text = `${request.aiProvider}|${request.dynamic ? "" : "static|"}${scope}`;
   let hash = 2166136261;
   for (let index = 0; index < text.length; index += 1) hash = Math.imul(hash ^ text.charCodeAt(index), 16777619);
   return (hash >>> 0).toString(36);
@@ -96,5 +101,8 @@ export function archiveImportJobDescription(context: Record<string, unknown>): s
   const scope = files ? `${files.length} selected source ${files.length === 1 ? "PDF" : "PDFs"}`
     : folders.length ? folders.map(folder => `sources/${folder}`).join(", ") : "All papers in sources";
   const provider = isAiCliProviderPreference(context.aiProvider) ? providerNames[context.aiProvider] : null;
-  return `${scope} not in V3 yet${provider ? ` · ${provider}` : ""}`;
+  return `${scope} not in V3 yet${archiveImportWithDynamic(context) ? "" : " · Static only"}${provider ? ` · ${provider}` : ""}`;
 }
+
+/** Whether an archive import job generates Dynamic code. Jobs queued before the option existed always did. */
+export const archiveImportWithDynamic = (context: Record<string, unknown>) => context.dynamic !== false;

@@ -158,7 +158,7 @@ export interface ExistingV3Quiz { topicId: string; quizId: string; title: string
  * "ikmc" when absent). `level` is a Kangaroo level or any other level slug; without one the paper goes to the
  * contest's single topic.
  */
-export interface ArchivePaper { contest?: string; year: number; level?: string; site: SourcePdfSite; file: string; sha256: string }
+export interface ArchivePaper { contest?: string; year: number; level?: string; site: SourcePdfSite; file: string; sha256: string; title?: string }
 
 /** The V3 topic a contest level goes to: "ikmc-main-benjamin", "iksc-main-cadet", or "hippo-main" without a level. */
 export function archiveTopicId(contest: string | undefined, level: string | undefined) {
@@ -189,12 +189,13 @@ export function planArchiveImport(paper: ArchivePaper, existing: ExistingV3Quiz[
   const sameFile = existing.find((quiz) => quiz.sourceSha256 === paper.sha256);
   if (sameFile) return { skip: `already in V3 as ${sameFile.topicId}/${sameFile.quizId} (same PDF)`, matches: [sameFile] };
   const euro = paper.site === "matematica-pt";
-  const sameSlot = existing.filter((quiz) => quiz.topicId === topicId && quiz.year === paper.year)
+  // A paper with its own title is a distinct paper (several exams of one level and year), never an edition of another.
+  const sameSlot = paper.title ? [] : existing.filter((quiz) => quiz.topicId === topicId && quiz.year === paper.year)
     .filter((quiz) => euro ? quizEdition(quiz.title) === "euro" : !otherEditions.has(quizEdition(quiz.title).split(" ")[0] ?? ""));
   if (sameSlot.length) return { skip: `V3 already has ${sameSlot.map((quiz) => `"${quiz.title}"`).join(", ")} for this level and year`, matches: sameSlot };
   // IKMC quizzes keep their established "Benjamin 2020" titles; other contests name the contest too.
   const name = [contest === "ikmc" ? "" : contest.toUpperCase(), paper.level ? archiveLevelTitle(paper.level) : ""].filter(Boolean).join(" ");
-  const title = `${name} ${paper.year}${euro ? " Euro" : ""}`.trim();
+  const title = paper.title?.trim() || `${name} ${paper.year}${euro ? " Euro" : ""}`.trim();
   const base = [contest, paper.level, String(paper.year)].filter(Boolean).join("-") + (euro ? "-euro" : "");
   let quizId = base;
   for (let suffix = 2; takenIds.has(`${topicId}/${quizId}`); suffix += 1) quizId = `${base}-${suffix}`;

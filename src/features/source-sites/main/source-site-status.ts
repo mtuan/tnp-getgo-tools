@@ -4,10 +4,11 @@ import type { DynamicQuestionAiJob } from "../../../shared/domain/models.js";
 import { groupedContentV3Folders, groupedQuizQuestionsRoute, withGroupedContentV3 } from "../../topics/repository/content-source.js";
 import { planArchiveImport, type ExistingV3Quiz } from "../../source-pdf-sync/domain/source-pdf-sync.js";
 import {
-  fileExtension, kangarooArchiveFolder, type SourceArchiveIndexEntry, type SourceSite, type SourceSiteDetail, type SourceSiteFile, type SourceSiteOverview, type SourceSiteQuizLink,
+  fileExtension, isFolderSite, kangarooArchiveFolder, type SourceArchiveIndexEntry, type SourceSite, type SourceSiteDetail, type SourceSiteFile, type SourceSiteOverview, type SourceSiteQuizLink,
 } from "../domain/source-sites.js";
 import { fileSha256 } from "./file-hash.js";
 import { archiveFolders, entryOfSite, indexedFile, readArchiveIndex, readScanResult, readSourceSites } from "./source-sites-repository.js";
+import { isBackupFolder } from "../../content-v3-deploy/main/v3-local-catalog.js";
 
 interface V3Quiz extends ExistingV3Quiz { route: string; canonicalSource?: string }
 const quizLink = (quiz: V3Quiz): SourceSiteQuizLink => ({ topicId: quiz.topicId, quizId: quiz.quizId, title: quiz.title, route: quiz.route });
@@ -20,6 +21,8 @@ async function v3Quizzes(root: string): Promise<V3Quiz[]> {
     const quizzes: V3Quiz[] = [];
     for (const node of groupedContentV3Folders()?.quizzes.values() ?? []) {
       if (!node.parentTopicId) continue;
+      // Quizzes in a "… (BACKUP)" folder are old copies: a paper they hold can still be converted again.
+      if (path.relative(path.join(root, "content-v3"), node.directory).split(path.sep).some(isBackupFolder)) continue;
       const fields = node.fields as { title?: unknown; year?: unknown };
       const bundle = JSON.parse(await fs.readFile(path.join(node.directory, "source-bundle.json"), "utf8").catch(() => "null"));
       const canonicalSource = typeof bundle?.canonicalSource === "string" ? bundle.canonicalSource.replace(/\\/g, "/") : undefined;
@@ -59,6 +62,9 @@ async function readIndexes(root: string): Promise<Indexes> {
 async function siteFiles(root: string, site: SourceSite, indexes: Indexes, quizzes: V3Quiz[], jobs: DynamicQuestionAiJob[]): Promise<SourceSiteFile[]> {
   const files: SourceSiteFile[] = [];
   const stored = new Set<string>();
+  // A local folder source lists every file in its own folder, whoever added it.
+  if (isFolderSite(site)) return (await downloadedFiles(root, site, site.folder, indexes.get(site.folder) ?? [], quizzes, jobs, true))
+    .sort((a, b) => (b.year ?? 0) - (a.year ?? 0) || a.path.localeCompare(b.path, undefined, { numeric: true }));
   for (const [folder, index] of indexes) {
     for (const entry of index) for (const url of [entry.url, ...entry.aliases ?? []]) stored.add(url);
     files.push(...await downloadedFiles(root, site, folder, index, quizzes, jobs));
@@ -74,7 +80,7 @@ async function siteFiles(root: string, site: SourceSite, indexes: Indexes, quizz
   return files.sort((a, b) => (b.year ?? 0) - (a.year ?? 0) || (a.path || a.url).localeCompare(b.path || b.url, undefined, { numeric: true }));
 }
 
-async function downloadedFiles(root: string, site: SourceSite, folder: string, index: SourceArchiveIndexEntry[], quizzes: V3Quiz[], jobs: DynamicQuestionAiJob[]): Promise<SourceSiteFile[]> {
+async function downloadedFiles(root: string, site: SourceSite, folder: string, index: SourceArchiveIndexEntry[], quizzes: V3Quiz[], jobs: DynamicQuestionAiJob[], allEntries = false): Promise<SourceSiteFile[]> {
   const bySha = new Map(quizzes.filter(quiz => quiz.sourceSha256).map(quiz => [quiz.sourceSha256!, quiz]));
   const byCanonical = new Map(quizzes.filter(quiz => quiz.canonicalSource).map(quiz => [quiz.canonicalSource!, quiz]));
   const contestQuizzes: ExistingV3Quiz[] = quizzes.filter(quiz => /-main(?:-|$)/.test(quiz.topicId));
@@ -82,7 +88,7 @@ async function downloadedFiles(root: string, site: SourceSite, folder: string, i
   const routes = new Map(quizzes.map(quiz => [`${quiz.topicId}/${quiz.quizId}`, quizLink(quiz)]));
   const tasks = importTasks(jobs);
   const files: SourceSiteFile[] = [];
-  for (const entry of index.filter(item => entryOfSite(site, item))) {
+  for (const entry of index.filter(item => allEntries || entryOfSite(site, item))) {
     const file = await indexedFile(root, folder, entry);
     if (!file) continue;
     const extension = fileExtension(`file:///${file}`);
@@ -103,7 +109,7 @@ async function downloadedFiles(root: string, site: SourceSite, folder: string, i
       : level === "other" ? "This file is not a question paper."
       : !entry.year ? "The file has no year, which a V3 paper needs. Scan the site again or rename it with its year." : undefined;
     if (reason) { row.reason = reason; continue; }
-    const plan = planArchiveImport({ contest: folder, year: entry.year!, level, site: /matematica/.test(entry.site) ? "matematica-pt" : "kangaroo-pakistan", file, sha256 }, contestQuizzes, takenIds);
+    const plan = planArchiveImport({ contest: folder, year: entry.year!, level, site: /matematica/.test(entry.site) ? "matematica-pt" : "kangaroo-pakistan", file, sha256, ...(entry.title ? { title: entry.title } : {}) }, contestQuizzes, takenIds);
     if ("skip" in plan) {
       const quizzes = plan.matches.map(match => routes.get(`${match.topicId}/${match.quizId}`)).filter((link): link is SourceSiteQuizLink => Boolean(link));
       Object.assign(row, { status: "covered", reason: plan.skip, quizzes });

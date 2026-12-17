@@ -4,7 +4,7 @@ import type { ArchivePaper, SourcePdfSite } from "../domain/source-pdf-sync.js";
 
 const exists = (file: string) => fs.access(file).then(() => true, () => false);
 
-interface IndexEntry { year: number; level?: string; site: string; file: string }
+interface IndexEntry { year: number; level?: string; site: string; file: string; title?: string }
 
 /** Levels that are not a question paper of their own. */
 const notPapers = new Set(["answers", "other"]);
@@ -41,7 +41,7 @@ export async function readArchive(root: string, allowMissing = false): Promise<A
         if (path.isAbsolute(candidate) || candidate.split(/[\\/]/).includes("..")) continue;
         const absolute = path.join(root, candidate);
         if (await exists(absolute)) {
-          papers.push({ contest, year: Number(entry.year), ...(level ? { level } : {}), site, file: candidate.split(path.sep).join("/"), absolute });
+          papers.push({ contest, year: Number(entry.year), ...(level ? { level } : {}), ...(typeof entry.title === "string" && entry.title.trim() ? { title: entry.title.trim() } : {}), site, file: candidate.split(path.sep).join("/"), absolute });
           break;
         }
       }

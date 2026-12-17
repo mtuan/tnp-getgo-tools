@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { ExternalLink, Globe2, Pencil, Plus, RefreshCw } from "lucide-react";
+import { ExternalLink, FolderOpen, Globe2, Pencil, Plus, RefreshCw } from "lucide-react";
 import type { AppSettings } from "../../../shared/domain/models";
-import type { SourceSite, SourceSiteActivity, SourceSiteOverview } from "../domain/source-sites";
+import { isFolderSite, type SourceSite, type SourceSiteActivity, type SourceSiteOverview } from "../domain/source-sites";
 import { SourceSiteEditor } from "../components/SourceSiteEditor";
 import { SourceSiteDetailView } from "../components/SourceSiteDetailView";
 import { errorMessage } from "../components/error-message";
@@ -46,18 +46,25 @@ function SourceSiteList({ locale, onNavigate }: { locale: AppSettings["locale"];
     } catch (cause) { setError(`${copy.loadFailed} ${errorMessage(cause)}`); }
   }, [copy.loadFailed]);
   useEffect(() => { void load(); }, [load]);
-  // While a rescan runs, refresh so new files and the last-scan summary show up when it finishes.
+  // While a rescan runs, watch the (cheap) jobs list and reload the sites, which scans their folders, once the
+  // scan jobs finish, so new files and the last-scan summary show up. Never re-read the sites on a timer.
   useEffect(() => {
     if (!Object.keys(activity).length) return;
-    const timer = window.setInterval(() => void load(), 4000);
+    const timer = window.setInterval(() => void window.getgo.getBackgroundJobs().then(snapshot => {
+      if (!snapshot.jobs.some(job => job.kind === "source-pdf-sync" && ["queued", "running", "paused"].includes(job.status))) void load();
+    }, () => undefined), 2000);
     return () => window.clearInterval(timer);
   }, [load, activity]);
 
   const rescan = async (targets: SourceSite[]) => {
     try {
       await window.getgo.rescanSourceSites(targets.map(site => site.id));
-      setActivity(current => ({ ...current, ...Object.fromEntries(targets.map(site => [site.id, "scanning" as const])) }));
-      toast.show({ title: copy.rescanQueued, description: copy.rescanQueuedDescription, job: true });
+      // Local folders refresh at once; websites scan in a job.
+      const web = targets.filter(site => !isFolderSite(site));
+      setActivity(current => ({ ...current, ...Object.fromEntries(web.map(site => [site.id, "scanning" as const])) }));
+      if (web.length) toast.show({ title: copy.rescanQueued, description: copy.rescanQueuedDescription, job: true });
+      else toast.show({ title: copy.folderRefreshed });
+      if (web.length < targets.length) await load();
     } catch (cause) { toast.show({ title: copy.rescanFailed, description: errorMessage(cause), variant: "error" }); }
   };
 
@@ -65,6 +72,9 @@ function SourceSiteList({ locale, onNavigate }: { locale: AppSettings["locale"];
     if (activity[site.id]) return <ui.StatusBadge tone="info">{activity[site.id] === "scanning" ? copy.scanning : copy.downloading}</ui.StatusBadge>;
     if (!site.lastScan) return copy.never;
     const summary = site.lastScan;
+    if (isFolderSite(site)) return <span className="source-site-target">
+      <strong>{formatDate(summary.at, locale)}</strong><span>{copy.folderSummary.replace("{found}", String(summary.found))}</span>
+    </span>;
     return <span className="source-site-target">
       <strong>{formatDate(summary.at, locale)}</strong>
       <span title={summary.error}>{summary.error ? `${copy.scanFailed}: ${summary.error}` : copy.lastScanSummary
@@ -77,13 +87,14 @@ function SourceSiteList({ locale, onNavigate }: { locale: AppSettings["locale"];
       <ui.Button icon={<RefreshCw />} disabled={!sites?.length} onClick={() => sites && void rescan(sites.map(item => item.site))}>{copy.rescanAll}</ui.Button>
       <ui.Button variant="solid" icon={<Plus />} onClick={() => setEditor({ site: null })}>{copy.addSite}</ui.Button>
     </>} />
+    {/* While the sites load, the table keeps its columns with skeleton rows. */}
     {error ? <ui.ErrorFrame message={error} />
-      : !sites ? <ui.PageLoading label={copy.loading} />
-      : <ui.DataTable rows={sites} rowKey={item => item.site.id} ariaLabel={copy.sitesLabel} emptyText={copy.noSites} emptyDescription={copy.noSitesDescription}
+      : <ui.DataTable rows={sites ?? []} loading={!sites} loadingLabel={copy.loading} rowKey={item => item.site.id} ariaLabel={copy.sitesLabel} emptyText={copy.noSites} emptyDescription={copy.noSitesDescription}
         onRowClick={item => onNavigate(`${sourceSitesRoute}/${encodeURIComponent(item.site.id)}`)} columns={[
           { key: "site", title: copy.site, sortValue: item => item.site.name, render: item => <div className="v3-folder-entry">
-            <span className="manager-list-icon manager-list-icon-default" aria-hidden="true"><Globe2 /></span>
-            <div className="v3-folder-entry-copy"><strong>{item.site.name}</strong><span title={item.site.notes}>{item.site.url}</span></div>
+            <span className="manager-list-icon manager-list-icon-default" aria-hidden="true">{isFolderSite(item.site) ? <FolderOpen /> : <Globe2 />}</span>
+            <div className="v3-folder-entry-copy"><strong>{item.site.name}</strong><span title={item.site.notes}>
+              {isFolderSite(item.site) ? `${copy.localFolder} · sources/${item.site.folder}` : item.site.url}</span></div>
           </div> },
           { key: "total", title: copy.total, width: 110, align: "right", sortValue: item => item.found + item.files, render: item => item.found + item.files },
           { key: "files", title: copy.files, width: 140, align: "right", sortValue: item => item.files, render: item => item.files },
@@ -91,9 +102,9 @@ function SourceSiteList({ locale, onNavigate }: { locale: AppSettings["locale"];
           { key: "ready", title: copy.ready, width: 100, align: "right", sortValue: item => item.ready, render: item => item.ready },
           { key: "lastScan", title: copy.lastScan, width: 260, sortValue: item => item.site.lastScan?.at ?? "", render: item => lastScan(item.site) },
           { key: "actions", title: "", role: "actions", width: 56, align: "right", render: item => <ui.ActionMenu label={copy.site} iconOnly compact items={[
-            { id: "rescan", label: copy.rescan, icon: RefreshCw, onSelect: () => void rescan([item.site]) },
+            { id: "rescan", label: isFolderSite(item.site) ? copy.refreshFolder : copy.rescan, icon: RefreshCw, onSelect: () => void rescan([item.site]) },
             { id: "edit", label: copy.edit, icon: Pencil, onSelect: () => setEditor({ site: item.site }) },
-            { id: "open", label: copy.openSite, icon: ExternalLink, onSelect: () => void window.getgo.openSourceSiteUrl(item.site.url) },
+            ...(isFolderSite(item.site) ? [] : [{ id: "open", label: copy.openSite, icon: ExternalLink, onSelect: () => void window.getgo.openSourceSiteUrl(item.site.url) }]),
           ]} /> },
         ]} />}
     {editor && <SourceSiteEditor locale={locale} site={editor.site} onClose={() => setEditor(null)}

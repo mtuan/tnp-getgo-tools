@@ -1,7 +1,8 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { fileSha256 } from "./file-hash.js";
 import {
-  parseSourceSiteInput, seededSourceSites, slugify, type SourceArchiveIndexEntry, type SourceSite, type SourceSiteScanResult, type SourceSiteScanSummary,
+  folderFileEntry, parseSourceSiteInput, seededSourceSites, slugify, type SourceArchiveIndexEntry, type SourceSite, type SourceSiteScanResult, type SourceSiteScanSummary,
 } from "../domain/source-sites.js";
 
 const sitesPath = (root: string) => path.join(root, "sources", "sites.json");
@@ -39,7 +40,7 @@ export function createSourceSite(root: string, value: unknown): Promise<SourceSi
   return serialized(async () => {
     const input = parseSourceSiteInput(value);
     const sites = await readSourceSites(root);
-    const base = slugify(input.name) || slugify(new URL(input.url).host) || "site";
+    const base = slugify(input.name) || (input.url ? slugify(new URL(input.url).host) : "") || "site";
     let id = base;
     for (let suffix = 2; sites.some(site => site.id === id); suffix += 1) id = `${base}-${suffix}`;
     const site: SourceSite = { id, ...input, indexSite: id };
@@ -54,6 +55,8 @@ export function updateSourceSite(root: string, id: unknown, value: unknown): Pro
     const index = sites.findIndex(site => site.id === id);
     if (index < 0) throw new Error("This site no longer exists.");
     const site: SourceSite = { ...sites[index], ...parseSourceSiteInput(value) };
+    if (site.kind !== "folder") delete site.kind;
+    else for (const key of ["followPattern", "render", "revealClick", "downloadPattern", "downloadDelaySeconds"] as const) delete site[key];
     if (!site.followPattern) delete site.followPattern;
     if (!site.notes) delete site.notes;
     sites[index] = site;
@@ -132,3 +135,43 @@ export async function indexedFile(root: string, folder: string, entry: Pick<Sour
 /** Whether an index entry belongs to a site. */
 export const entryOfSite = (site: Pick<SourceSite, "indexSite">, entry: Pick<SourceArchiveIndexEntry, "site" | "alsoFrom">) =>
   entry.site === site.indexSite || Boolean(entry.alsoFrom?.includes(site.indexSite));
+
+async function pdfFilesUnder(directory: string, prefix = ""): Promise<string[]> {
+  const entries = await fs.readdir(directory, { withFileTypes: true }).catch(() => []);
+  const files: string[] = [];
+  for (const entry of entries) {
+    if (entry.name.startsWith(".")) continue;
+    const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) files.push(...await pdfFilesUnder(path.join(directory, entry.name), relative));
+    else if (entry.isFile() && /\.pdf$/i.test(entry.name)) files.push(relative);
+  }
+  return files;
+}
+
+/**
+ * Refresh of a local folder source: lists every PDF under sources/<folder>, adds new ones to its index.json
+ * (year, level and title read from the path; see `folderFileEntry`) and drops entries whose file is gone. Entries
+ * that are already listed keep their year, level and title.
+ */
+export function refreshFolderSource(root: string, site: SourceSite): Promise<SourceSiteScanSummary> {
+  return serialized(async () => {
+    const base = path.join(root, "sources", site.folder);
+    await fs.mkdir(base, { recursive: true });
+    const files = await pdfFilesUnder(base);
+    const present = new Set(files);
+    const index = (await readArchiveIndex(root, site.folder)).filter(entry => present.has(entry.file) || !entry.file.toLowerCase().endsWith(".pdf"));
+    const listed = new Set(index.map(entry => entry.file));
+    const now = new Date().toISOString();
+    for (const file of files) {
+      if (listed.has(file)) continue;
+      const absolute = path.join(base, file);
+      index.push({ ...folderFileEntry(file, site.indexSite), bytes: (await fs.stat(absolute)).size, sha256: await fileSha256(absolute), downloadedAt: now });
+    }
+    await writeArchiveIndex(root, site.folder, index);
+    const summary: SourceSiteScanSummary = { at: now, found: files.length, notDownloaded: 0 };
+    const sites = await readSourceSites(root);
+    const stored = sites.find(item => item.id === site.id);
+    if (stored) { stored.lastScan = summary; await writeSourceSites(root, sites); }
+    return summary;
+  });
+}

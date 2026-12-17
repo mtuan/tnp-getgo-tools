@@ -65,11 +65,11 @@ export function SourcePdfsPage({ locale, route, onNavigate }: {
   return <section className="v2-job-page source-pdfs-page">
     <ui.PageHeader title={folder ? folder.split("/").at(-1) : copy.title}
       actions={<ui.Button variant="solid" icon={<FileInput />} disabled={!listing?.entries.length} onClick={() => setImporting(true)}>{copy.importToV3}</ui.Button>} />
+    {/* While the folder loads, the table keeps its columns with skeleton rows. */}
     {error ? <ui.ErrorFrame message={error} />
-      : !listing ? <ui.PageLoading label={copy.loading} />
-      : !listing.entries.length ? <ui.EmptyState icon={<FolderOpen />} title={folder ? copy.empty : copy.missing}
+      : listing && !listing.entries.length ? <ui.EmptyState icon={<FolderOpen />} title={folder ? copy.empty : copy.missing}
         description={folder ? copy.emptyDescription : copy.missingDescription} />
-      : <ui.DataTable rows={listing.entries} rowKey={entry => `${entry.kind}:${entry.path}`} ariaLabel={copy.folderContents}
+      : <ui.DataTable rows={listing?.entries ?? []} loading={!listing} loadingLabel={copy.loading} rowKey={entry => `${entry.kind}:${entry.path}`} ariaLabel={copy.folderContents}
         emptyText={copy.empty} onRowClick={open} columns={[
           { key: "name", title: copy.name, render: entry => <div className="v3-folder-entry">
             <span className="manager-list-icon manager-list-icon-default" aria-hidden="true">{entry.kind === "folder" ? <Folder /> : <FileText />}</span>

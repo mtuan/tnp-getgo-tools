@@ -2,19 +2,20 @@ import { shell, type IpcMain } from "electron";
 import type { DynamicQuestionAiJob } from "../../../shared/domain/models.js";
 import type { SourcePdfSyncJobManager } from "../../source-pdf-sync/main/source-pdf-sync-jobs.js";
 import {
-  archiveFolders, createSourceSite, deleteSourceSite, readArchiveIndex, readScanResult, readSourceSites, updateSourceSite,
+  archiveFolders, createSourceSite, deleteSourceSite, readArchiveIndex, readScanResult, readSourceSites, refreshFolderSource, updateSourceSite,
 } from "./source-sites-repository.js";
 
 /** Every link Tools found or stored for the source sites: start pages, scanned files and archived files' links. */
 async function knownSourceUrls(root: string) {
   const sites = await readSourceSites(root);
-  const urls = new Set(sites.map(site => site.url));
+  const urls = new Set(sites.map(site => site.url).filter(Boolean));
   for (const site of sites) for (const file of (await readScanResult(root, site.id))?.files ?? []) urls.add(file.url);
   for (const folder of await archiveFolders(root))
     for (const entry of await readArchiveIndex(root, folder)) for (const url of [entry.url, ...entry.aliases ?? []]) if (url) urls.add(url);
   return urls;
 }
 import { sourceSiteDetail, sourceSiteOverviews } from "./source-site-status.js";
+import { isFolderSite } from "../domain/source-sites.js";
 
 /** Source site list, editor, rescan jobs and per-file conversion status for /v2/topics/source-sites. */
 export function registerSourceSitesIpc(ipcMain: IpcMain, repositoryRoot: () => Promise<string>, scanJobs: SourcePdfSyncJobManager,
@@ -29,14 +30,20 @@ export function registerSourceSitesIpc(ipcMain: IpcMain, repositoryRoot: () => P
   ipcMain.handle("source-sites:update", async (_event, id: unknown, input: unknown) => updateSourceSite(await repositoryRoot(), id, input));
   ipcMain.handle("source-sites:delete", async (_event, id: unknown) => deleteSourceSite(await repositoryRoot(), id));
   ipcMain.handle("source-sites:rescan", async (_event, ids: unknown) => {
-    const sites = await readSourceSites(await repositoryRoot());
+    const root = await repositoryRoot();
+    const sites = await readSourceSites(root);
     const chosen = Array.isArray(ids) ? sites.filter(site => ids.includes(site.id)) : [];
     if (!chosen.length) throw new Error("Choose at least one site to rescan.");
-    await scanJobs.start({ scan: { siteIds: chosen.map(site => site.id), label: chosen.map(site => site.name).join(", ") } });
+    // A local folder has nothing to download: Refresh lists its PDFs right away.
+    for (const site of chosen.filter(isFolderSite)) await refreshFolderSource(root, site);
+    const web = chosen.filter(site => !isFolderSite(site));
+    if (!web.length) return;
+    await scanJobs.start({ scan: { siteIds: web.map(site => site.id), label: web.map(site => site.name).join(", ") } });
   });
   ipcMain.handle("source-sites:download", async (_event, id: unknown, urls: unknown) => {
     const site = (await readSourceSites(await repositoryRoot())).find(item => item.id === id);
     if (!site) throw new Error("This site no longer exists.");
+    if (isFolderSite(site)) throw new Error("A local folder has nothing to download.");
     if (!Array.isArray(urls) || !urls.length || urls.some(url => typeof url !== "string")) throw new Error("Choose at least one file to download.");
     const unique = [...new Set(urls as string[])];
     await scanJobs.start({ download: { siteId: site.id, urls: unique, label: `${unique.length} ${unique.length === 1 ? "file" : "files"} from ${site.name}` } });
