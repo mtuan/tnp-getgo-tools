@@ -26,7 +26,7 @@ export function EnvironmentConfigurationsTab({ locale, target, onNavigate, signe
   const load = useCallback(() => window.getgo.getConfigDeployState(target).then(setState, (cause) => setError(cause instanceof Error ? cause.message : String(cause))), [target]);
   useEffect(() => { void load(); }, [load, target]);
   const sync = (id: ConfigDeployItemId, title: string) => {
-    if (!confirmDeploy(target, copy.configProductionConfirm.replace("{name}", title), copy.configSyncConfirm.replace("{name}", title), { development: copy.environmentDev, staging: copy.environmentStaging })) return;
+    if (!confirmDeploy(target, copy.configProductionConfirm.replace("{name}", title), copy.configSyncConfirm.replace("{name}", title))) return;
     void (async () => {
       setSyncing(id); setError(null);
       try {

@@ -73,7 +73,7 @@ export function V2EnvironmentPage({ locale, target, route, onNavigate }: {
     wasActive.current = active;
   }, [active, loadState]);
   const deploy = () => {
-    if (!confirmDeploy(target, copy.productionDeployConfirm.replace("{job}", copy.firebaseJob), copy.deployConfirm.replace("{job}", copy.firebaseJob), { development: copy.environmentDev, staging: copy.environmentStaging })) return;
+    if (!confirmDeploy(target, copy.productionDeployConfirm.replace("{job}", copy.firebaseJob), copy.deployConfirm.replace("{job}", copy.firebaseJob))) return;
     void (async () => {
       setBusy(true); setError(null);
       try { setJobs(await window.getgo.startDeployment("deploy", "firebase", target, "web")); }

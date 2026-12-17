@@ -54,7 +54,7 @@ export function EnvironmentConfigurationPage({ locale, target, configId, route, 
   // Syncing and the Firebase-only pages need this environment's sign-in: shown up front, never as a dialog on Sync.
   const signIn = useEnvironmentSignIn(target, null);
   const sync = () => {
-    if (!confirmDeploy(target, copy.configProductionConfirm.replace("{name}", title), copy.configSyncConfirm.replace("{name}", title), { development: copy.environmentDev, staging: copy.environmentStaging })) return;
+    if (!confirmDeploy(target, copy.configProductionConfirm.replace("{name}", title), copy.configSyncConfirm.replace("{name}", title))) return;
     void (async () => {
       setSyncing(true); setError(null);
       try {

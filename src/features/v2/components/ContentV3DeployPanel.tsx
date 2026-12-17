@@ -20,11 +20,13 @@ const activeStatuses = ["queued", "running", "paused"];
 export type DeployFormat = "v3" | "v2";
 /**
  * How each format reads its status, verifies it, previews a synced quiz and starts its sync, and its tab on the
- * environment pages. Everything else on the page is shared; only V3 has hiding (V2 has no hidden flag).
+ * environment pages, with the few texts that name the target. Everything else on the page is shared: this map is the
+ * only place the two formats differ (only V3 has hiding: V2 has no hidden flag).
  */
 const formats = {
   v3: {
     tab: "quizzes", hiding: true,
+    texts: { productionConfirm: "contentV3ProductionConfirm", syncConfirm: "contentV3SyncConfirm", about: null },
     state: (target: ContentV3DeployTarget) => window.getgo.getContentV3DeployState(target),
     verify: (target: ContentV3DeployTarget) => window.getgo.verifyContentV3Deploy(target),
     preview: (target: ContentV3DeployTarget, quizId: string) => window.getgo.previewContentV3Quiz(target, quizId),
@@ -32,6 +34,7 @@ const formats = {
   },
   v2: {
     tab: "quizzes-v2", hiding: false,
+    texts: { productionConfirm: "contentV2FormatProductionConfirm", syncConfirm: "contentV2FormatSyncConfirm", about: "contentV2FormatAbout" },
     state: (target: ContentV3DeployTarget) => window.getgo.getV2FormatDeployState(target),
     verify: (target: ContentV3DeployTarget) => window.getgo.verifyV2Format(target),
     preview: (target: ContentV3DeployTarget, quizId: string) => window.getgo.previewV2FormatQuiz(target, quizId),
@@ -68,7 +71,7 @@ export function ContentV3DeployPanel({ format = "v3", locale, target, jobs, fold
   tabs: ReactNode;
 }) {
   const copy = (locale === "vi" ? vi : en).v2Workflow;
-  const { tab, hiding, state: loadState, verify: verifyState, preview: loadPreview, deploy: startDeploy } = formats[format];
+  const { tab, hiding, texts, state: loadState, verify: verifyState, preview: loadPreview, deploy: startDeploy } = formats[format];
   const cacheKey = `${format}:${target}`;
   const auth = useAuth();
   const toast = useToast();
@@ -174,8 +177,7 @@ export function ContentV3DeployPanel({ format = "v3", locale, target, jobs, fold
   const authTarget = { environment: target, projectId: state.projectId };
   const signIn = () => auth.requireEnvironmentAuth(authTarget, async () => setState(await loadState(target)));
   const deploy = (key: string, scope: ContentV3DeployScope, count: number) => {
-    if (!confirmDeploy(target, (format === "v2" ? copy.contentV2FormatProductionConfirm : copy.contentV3ProductionConfirm).replace("{count}", String(count)),
-      (format === "v2" ? copy.contentV2FormatSyncConfirm : copy.contentV3SyncConfirm).replace("{count}", String(count)), { development: copy.environmentDev, staging: copy.environmentStaging })) return;
+    if (!confirmDeploy(target, copy[texts.productionConfirm].replace("{count}", String(count)), copy[texts.syncConfirm].replace("{count}", String(count)))) return;
     auth.requireEnvironmentAuth(authTarget, async () => {
       setStarting(key); setError(null);
       try {
@@ -260,7 +262,7 @@ export function ContentV3DeployPanel({ format = "v3", locale, target, jobs, fold
     {!state.signedInAs && <ui.Banner tone="warning" action={<ui.Button icon={<LogIn />} onClick={signIn}>{copy.contentV3SignIn}</ui.Button>}>
       {copy.contentV3NotSignedInBanner.replace("{project}", state.projectId)}</ui.Banner>}
     {state.signedInAs && !state.verifiedAt && !state.verifyError && <ui.Banner tone="info">{copy.contentV3NeverVerifiedBanner}</ui.Banner>}
-    {format === "v2" && <ui.Banner tone="info">{copy.contentV2FormatAbout}</ui.Banner>}
+    {texts.about && <ui.Banner tone="info">{copy[texts.about]}</ui.Banner>}
     {drifted > 0 && <ui.Banner tone="warning">{copy.contentV3DriftBanner.replace("{count}", String(drifted))}</ui.Banner>}
     {deployJob?.status === "paused" && <ui.Banner tone="warning" action={<ui.ControlGroup>
       <ui.Button onClick={() => onNavigate(`/v2/jobs/${encodeURIComponent(deployJob.id)}`)}>{copy.contentV3OpenJob}</ui.Button>

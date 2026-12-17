@@ -1,11 +1,12 @@
 import type { WebDeploymentTarget } from "../../../shared/domain/models.js";
+import { environmentShortName } from "../../../shared/domain/environments.js";
 
 /**
  * Every deploy and sync asks first. Prod keeps its own stronger warning; Dev and Staging get a plain question
  * naming the environment. Returns whether to go on.
  */
-export function confirmDeploy(target: WebDeploymentTarget, productionText: string, otherText: string, environmentNames: { development: string; staging: string }) {
-  return window.confirm(target === "production" ? productionText : otherText.replace("{environment}", target === "staging" ? environmentNames.staging : environmentNames.development));
+export function confirmDeploy(target: WebDeploymentTarget, productionText: string, otherText: string) {
+  return window.confirm(target === "production" ? productionText : otherText.replace("{environment}", environmentShortName(target)));
 }
 
 /** The main deploy button: the safe primary colour on Dev and Staging, an alarming one on Prod. */
