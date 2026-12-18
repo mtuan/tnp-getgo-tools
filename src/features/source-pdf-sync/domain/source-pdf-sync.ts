@@ -46,9 +46,14 @@ export function levelFromTopicId(topicId: string): KangarooLevel | null {
   return match && (kangarooLevels as readonly string[]).includes(match[1]) ? match[1] as KangarooLevel : null;
 }
 
+/** Decodes %-escapes, keeping the text as it is when it holds a bare "%" ("miễn phí 100%"). */
+export function safeDecode(value: string): string {
+  try { return decodeURIComponent(value); } catch { return value; }
+}
+
 /** Reads a level from a label such as "Class 7-8_IKMC 2005", "CLASS 11, 12 & 13", "2025_Kadett.pdf" or "Pre-Ecolier". */
 export function levelFromLabel(value: string): KangarooLevel | null {
-  const text = decodeURIComponent(value).toLowerCase();
+  const text = safeDecode(value).toLowerCase();
   if (/answer|solution|key|result|poster|form|roll/.test(text.replace(/\.pdf.*$/, "").split("/").pop() ?? text)) return null;
   const grades = /(?:class|grade|klasse)\s*(\d{1,2})\s*(?:-|–|,|&|and|to)\s*(\d{1,2})/.exec(text);
   if (grades) {
@@ -70,7 +75,7 @@ export function levelFromLabel(value: string): KangarooLevel | null {
 }
 
 export function yearFromLabel(value: string): number | null {
-  const years = [...decodeURIComponent(value).matchAll(/(?<!\d)(20[0-4]\d|199\d)(?!\d)/g)].map((match) => Number(match[1]));
+  const years = [...safeDecode(value).matchAll(/(?<!\d)(20[0-4]\d|199\d)(?!\d)/g)].map((match) => Number(match[1]));
   return years.length ? years[0] : null;
 }
 
@@ -93,7 +98,7 @@ export function kangarooPakistanYearPages(html: string, baseUrl: string): Array<
 export function archiveRelativePath(paper: SourcePaper): string {
   const site = paper.site === "kangaroo-pakistan" ? "pakistan" : "matematica";
   const name = paper.level === "other"
-    ? `other-${site}-${(decodeURIComponent(new URL(paper.url).pathname.split("/").pop() ?? "file.pdf")).replace(/[^A-Za-z0-9._-]+/g, "_")}`
+    ? `other-${site}-${(safeDecode(new URL(paper.url).pathname.split("/").pop() ?? "file.pdf")).replace(/[^A-Za-z0-9._-]+/g, "_")}`
     : `${paper.level}-${site}.pdf`;
   return ["sources", "ikmc", String(paper.year), name].join("/");
 }

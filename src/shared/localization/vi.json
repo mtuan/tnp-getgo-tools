@@ -1211,6 +1211,8 @@
     "urlHelper": "Trang liệt kê đề hoặc có liên kết tới đề.",
     "createUrl": "Địa chỉ trang web",
     "createUrlHelper": "Tools tự tìm PDF trên trang này và các trang nó liên kết tới, cho mọi cuộc thi.",
+    "crawlDepth": "Số lần bấm sâu",
+    "crawlDepthHelper": "Tools đi theo liên kết trong trang bao nhiêu lần bấm từ trang này để tìm PDF. Mặc định 4.",
     "advanced": "Nâng cao",
     "advancedDescription": "Chỉ cần khi quét bị sót tệp.",
     "renderAuto": "Tự động",

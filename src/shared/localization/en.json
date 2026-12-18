@@ -1212,6 +1212,8 @@
     "urlHelper": "The page that lists the papers or links to them.",
     "createUrl": "Website address",
     "createUrlHelper": "Tools finds the PDFs on this page and the pages it links to, for any contest.",
+    "crawlDepth": "Clicks deep",
+    "crawlDepthHelper": "How many clicks from this page Tools follows the site's own links to find PDFs. Default 4.",
     "advanced": "Advanced",
     "advancedDescription": "Only needed when a scan misses files.",
     "renderAuto": "Automatic",

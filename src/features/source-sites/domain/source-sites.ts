@@ -1,4 +1,4 @@
-import { extractLinks, levelFromLabel, yearFromLabel, type SourcePaperKind } from "../../source-pdf-sync/domain/source-pdf-sync.js";
+import { extractLinks, levelFromLabel, safeDecode, yearFromLabel, type SourcePaperKind } from "../../source-pdf-sync/domain/source-pdf-sync.js";
 
 /**
  * How a site's links become archive files. "kangaroo" files are named and classified by Kangaroo level
@@ -42,6 +42,8 @@ export interface SourceSite {
   downloadPattern?: string;
   /** File extensions to download, lowercase, without the dot. */
   fileTypes: string[];
+  /** Clicks from the start page a scan follows the site's own links. Default `defaultCrawlDepth`. */
+  crawlDepth?: number;
   /** Seconds to wait between two downloads from this site, for sites that refuse fast requests. Default 1.5. */
   downloadDelaySeconds?: number;
   /** Archive folder relative to sources/, e.g. "ikmc". Its index.json lists every stored file. */
@@ -54,7 +56,7 @@ export interface SourceSite {
   lastScan?: SourceSiteScanSummary;
 }
 
-export type SourceSiteInput = Pick<SourceSite, "kind" | "name" | "url" | "followPattern" | "render" | "revealClick" | "downloadPattern" | "downloadDelaySeconds" | "fileTypes" | "folder" | "classification" | "notes">;
+export type SourceSiteInput = Pick<SourceSite, "kind" | "name" | "url" | "followPattern" | "render" | "revealClick" | "downloadPattern" | "downloadDelaySeconds" | "crawlDepth" | "fileTypes" | "folder" | "classification" | "notes">;
 
 /** Sites present before sources/sites.json existed. Their index.json `site` values match the existing archive. */
 export const seededSourceSites: SourceSite[] = [
@@ -123,9 +125,19 @@ export function siteDefaultsFromUrl(url: string): { name: string; folder: string
 }
 
 /** Pages a scan opens before it stops following a site's own links, so a large site is not crawled whole. */
-export const maxSameSitePages = 1000;
-/** Clicks from the start page a scan follows a site's own links: home → article list → article. */
-export const sameSiteDepth = 2;
+export const maxSameSitePages = 5000;
+/** Clicks from the start page a scan follows a site's own links when the site does not set its own depth. */
+export const defaultCrawlDepth = 4;
+export const maxCrawlDepth = 10;
+
+const trackingParameters = /^(utm_[a-z]+|fbclid|gclid|ref|share)$/i;
+/** A page's address without its #anchor and tracking parameters, so one page is read only once per scan. */
+export function normalizePageUrl(href: string): string {
+  const url = new URL(href);
+  url.hash = "";
+  for (const key of [...url.searchParams.keys()]) if (trackingParameters.test(key)) url.searchParams.delete(key);
+  return url.href;
+}
 
 /** Words in a link's text or address that suggest it leads to papers; such pages are opened first. */
 const paperWords = /đề|de-?thi|exam|paper|past|test|olymp|contest|competition|kangaroo|ikmc|math|toan|toán|tin-?tuc|news|download|tai-?lieu|tài liệu|giai|giải/i;
@@ -136,22 +148,21 @@ const paperWords = /đề|de-?thi|exam|paper|past|test|olymp|contest|competition
  * files, anchors, account pages and the start page are skipped.
  */
 export function sameSitePages(links: Array<{ href: string; text: string }>, pageUrl: string): Array<{ url: string; year?: number }> {
-  const start = new URL(pageUrl);
-  start.hash = "";
+  const start = new URL(normalizePageUrl(pageUrl));
   const folder = start.pathname.replace(/[^/]*$/, "");
   const pages = new Map<string, number | undefined>();
   for (const link of links) {
     let url: URL;
-    try { url = new URL(link.href); } catch { continue; }
-    url.hash = "";
+    try { url = new URL(normalizePageUrl(link.href)); } catch { continue; }
     if (!/^https?:$/.test(url.protocol) || url.host !== start.host || url.href === start.href) continue;
     const extension = fileExtension(url.href);
     if (extension && !/^(html?|php|aspx?|jsp)$/.test(extension)) continue;
     if (/\/(login|logout|sign-?in|sign-?up|register|cart|checkout|account|wp-admin|feed)\b/i.test(url.pathname)) continue;
     if (!pages.has(url.href)) pages.set(url.href, yearFromLabel(link.text) ?? undefined);
   }
-  const texts = new Map(links.map(link => [link.href.replace(/#.*$/, ""), link.text]));
-  const rank = (url: string) => (new URL(url).pathname.startsWith(folder) ? 0 : 2) + (paperWords.test(`${decodeURIComponent(url)} ${texts.get(url) ?? ""}`) ? 0 : 1);
+  const texts = new Map<string, string>();
+  for (const link of links) try { texts.set(normalizePageUrl(link.href), link.text); } catch { /* not an address */ }
+  const rank = (url: string) => (new URL(url).pathname.startsWith(folder) ? 0 : 2) + (paperWords.test(`${safeDecode(url)} ${texts.get(url) ?? ""}`) ? 0 : 1);
   return [...pages].map(([url, year]) => ({ url, year })).sort((a, b) => rank(a.url) - rank(b.url)).slice(0, maxSameSitePages);
 }
 
@@ -162,7 +173,7 @@ export const slugify = (value: string) => value.toLowerCase().normalize("NFKD").
 
 export function fileExtension(url: string): string {
   try {
-    const name = decodeURIComponent(new URL(url).pathname.split("/").pop() ?? "");
+    const name = safeDecode(new URL(url).pathname.split("/").pop() ?? "");
     return /\.([a-z0-9]{1,5})$/i.exec(name)?.[1].toLowerCase() ?? "";
   } catch { return ""; }
 }
@@ -186,7 +197,7 @@ export function findSiteFiles(html: string, pageUrl: string, site: ScanRule, def
   for (const link of extractLinks(html, pageUrl)) {
     const extension = downloadExtension(link.href, site);
     if (extension === null) continue;
-    const fileName = decodeURIComponent(new URL(link.href).pathname.split("/").pop() ?? "");
+    const fileName = safeDecode(new URL(link.href).pathname.split("/").pop() ?? "");
     const year = yearFromLabel(link.text) ?? defaultYear ?? yearFromLabel(fileName) ?? undefined;
     const level: SourcePaperKind | undefined = site.classification === "kangaroo"
       ? levelFromLabel(link.text) ?? levelFromLabel(fileName) ?? (/answer|solution|key/i.test(`${link.text} ${fileName}`) ? "answers" : "other")
@@ -209,7 +220,7 @@ export function findRenderedSiteFiles(links: RenderedLink[], site: ScanRule): Fo
     let extension: string | null;
     try { extension = downloadExtension(link.href, site); } catch { continue; }
     if (extension === null || found.has(link.href)) continue;
-    const fileName = decodeURIComponent(new URL(link.href).pathname.split("/").pop() ?? "");
+    const fileName = safeDecode(new URL(link.href).pathname.split("/").pop() ?? "");
     const year = yearFromLabel(link.text) ?? yearFromLabel(link.context) ?? yearFromLabel(link.section) ?? undefined;
     const contest = contestPattern.exec(link.context)?.[1].replace(/\s+/g, " ") ?? contestPattern.exec(link.text)?.[1];
     const answers = answerPattern.test(link.text);
@@ -250,7 +261,7 @@ const safeName = (value: string) => value.replace(/[^A-Za-z0-9._-]+/g, "_").repl
 
 /** Where a found file is stored, relative to sources/<folder>. */
 export function archiveFileName(file: FoundSourceFile, site: Pick<SourceSite, "classification" | "indexSite">, downloadName?: string): string {
-  const original = safeName(downloadName ?? decodeURIComponent(new URL(file.url).pathname.split("/").pop() ?? `file.${file.extension}`));
+  const original = safeName(downloadName ?? safeDecode(new URL(file.url).pathname.split("/").pop() ?? `file.${file.extension}`));
   const year = file.year ? String(file.year) : "undated";
   if (site.classification !== "kangaroo" || !file.level || file.level === "other") return `${year}/other-${site.indexSite}-${original}`;
   const kind = file.level === "answers" && file.answersFor ? `${file.answersFor}-answers` : file.level;
@@ -295,7 +306,9 @@ export function parseSourceSiteInput(value: unknown): SourceSiteInput {
   const delay = input.downloadDelaySeconds === undefined || input.downloadDelaySeconds === null || input.downloadDelaySeconds === "" ? undefined : Number(input.downloadDelaySeconds);
   if (delay !== undefined && !(delay >= 0 && delay <= 300)) throw new Error("The wait between downloads must be 0 to 300 seconds.");
   const downloadDelaySeconds = delay;
-  return { name, url: parsed.href, followPattern, render, revealClick, downloadPattern, ...(downloadDelaySeconds !== undefined ? { downloadDelaySeconds } : {}), fileTypes, folder, classification, notes };
+  const depth = input.crawlDepth === undefined || input.crawlDepth === null || input.crawlDepth === "" ? undefined : Number(input.crawlDepth);
+  if (depth !== undefined && !(Number.isInteger(depth) && depth >= 1 && depth <= maxCrawlDepth)) throw new Error(`The number of clicks must be a whole number from 1 to ${maxCrawlDepth}.`);
+  return { name, url: parsed.href, followPattern, render, revealClick, downloadPattern, ...(downloadDelaySeconds !== undefined ? { downloadDelaySeconds } : {}), ...(depth !== undefined ? { crawlDepth: depth } : {}), fileTypes, folder, classification, notes };
 }
 
 /* ---------- Download and conversion status ---------- */

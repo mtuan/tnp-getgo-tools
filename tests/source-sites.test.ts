@@ -221,16 +221,18 @@ test("tells Kangaroo papers from other files", () => {
 
 test("a site with no files on its start page has its own pages scanned, and its first scan picks the folder", async () => {
   const root = await tempRepository();
-  const site = await createSourceSite(root, { url: "https://codemath.vn/" });
-  assert.deepEqual([site.id, site.name, site.folder, site.classification], ["codemath-vn", "codemath.vn", "codemath-vn", undefined]);
+  const site = await createSourceSite(root, { url: "https://codemath.vn/", crawlDepth: 2 });
+  assert.deepEqual([site.id, site.name, site.folder, site.classification, site.crawlDepth], ["codemath-vn", "codemath.vn", "codemath-vn", undefined, 2]);
   const pages: Record<string, string> = {
-    "https://codemath.vn/": `<a href="/de-thi">Đề thi</a><a href="https://facebook.com/x">FB</a>`,
+    "https://codemath.vn/": `<a href="/de-thi">Đề thi</a><a href="/de-thi?utm_source=x#top">Đề thi again</a><a href="https://facebook.com/x">FB</a>`,
     "https://codemath.vn/de-thi": `<a href="/files/toan-5-2023.pdf">Toán 5 2023</a><a href="/tin-tuc/de-itmc">ITMC</a>`,
     "https://codemath.vn/tin-tuc/de-itmc": `<a href="https://cdn.codemath.vn/itmc-khoi-2.pdf">Tải xuống</a><a href="/tin-tuc/deeper">Deeper</a>`,
     "https://codemath.vn/tin-tuc/deeper": `<a href="/too-deep.pdf">Too deep</a>`,
   };
   const realFetch = globalThis.fetch;
+  const requested: string[] = [];
   globalThis.fetch = async (url: string | URL | Request) => {
+    requested.push(String(url));
     const body = pages[String(url)];
     return body === undefined ? new Response("missing", { status: 404 }) : new Response(body, { headers: { "content-type": "text/html" } });
   };
@@ -242,6 +244,12 @@ test("a site with no files on its start page has its own pages scanned, and its 
     assert.deepEqual([second.url, second.label], ["https://cdn.codemath.vn/itmc-khoi-2.pdf", "itmc-khoi-2.pdf"]);
     const saved = (await readSourceSites(root)).find(item => item.id === site.id)!;
     assert.deepEqual([saved.classification, saved.folder], ["generic", "codemath-vn"]);
+    assert.deepEqual(requested, ["https://codemath.vn/", "https://codemath.vn/de-thi", "https://codemath.vn/tin-tuc/de-itmc"], "each page once");
+    // A rerun fetches the start page again and reuses the pages the first scan saved.
+    requested.length = 0;
+    assert.deepEqual(await rescanSourceSites(root, [site.id], progress), { found: 2, notDownloaded: 2 });
+    assert.deepEqual(requested, ["https://codemath.vn/"]);
+    assert.equal(await fs.readFile(path.join(root, "sources", "site-scans", "pages", ".gitignore"), "utf8"), "*\n");
   } finally { globalThis.fetch = realFetch; }
 });
 
@@ -269,4 +277,8 @@ test("a file whose link only says Download is labelled by its file name", () => 
   const generic = { classification: "generic" as const, fileTypes: ["pdf"], indexSite: "cm" };
   const html = `<a href="https://cdn.codemath.vn/uploads/ikmc56-so-tay.pdf">Tải về (mở tab mới)</a><a href="/b.pdf">Download</a><a href="/c.pdf">Đề AIMO 2024</a>`;
   assert.deepEqual(findSiteFiles(html, "https://codemath.vn/", generic).map(file => file.label), ["ikmc56-so-tay.pdf", "b.pdf", "Đề AIMO 2024"]);
+});
+
+test("link text with a bare percent sign does not stop a scan", () => {
+  assert.deepEqual(sameSitePages([{ href: "https://codemath.vn/tin-tuc/a", text: "Đề thi thử 2026 miễn phí 100%" }], "https://codemath.vn/"), [{ url: "https://codemath.vn/tin-tuc/a", year: 2026 }]);
 });

@@ -2,9 +2,10 @@ import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { extractLinks } from "../../source-pdf-sync/domain/source-pdf-sync.js";
-import { fetchHtml, type SourcePdfSyncProgress } from "../../source-pdf-sync/main/source-pdf-sync-service.js";
+import type { SourcePdfSyncProgress } from "../../source-pdf-sync/main/source-pdf-sync-service.js";
+import { openPageFetcher, type PageFetcher } from "./page-cache.js";
 import {
-  archiveFileName, archiveFolderFor, fileExtension, findRenderedSiteFiles, findSiteFiles, followLinks, looksLikeKangaroo, maxSameSitePages, sameSiteDepth, sameSitePages, type FoundSourceFile, type SourceArchiveIndexEntry, type SourceSite, type SourceSiteScanSummary,
+  archiveFileName, archiveFolderFor, fileExtension, findRenderedSiteFiles, defaultCrawlDepth, findSiteFiles, followLinks, looksLikeKangaroo, maxSameSitePages, normalizePageUrl, sameSitePages, type FoundSourceFile, type SourceArchiveIndexEntry, type SourceSite, type SourceSiteScanSummary,
 } from "../domain/source-sites.js";
 import { fileSha256 } from "./file-hash.js";
 import type { DownloadFetch, RenderPageLinks } from "./browser-page-links.js";
@@ -49,22 +50,24 @@ export function downloadedFileType(data: Uint8Array, named: string, contentType:
 const crawlConcurrency = 4;
 
 /** The files on each of the given pages, read as HTML. A page that cannot be read is logged and skipped. */
-async function readLinkedPages(site: SourceSite, pages: Array<{ url: string; year?: number }>, progress: SourcePdfSyncProgress): Promise<FoundSourceFile[]> {
+async function readLinkedPages(site: SourceSite, pages: Array<{ url: string; year?: number }>, fetcher: PageFetcher, progress: SourcePdfSyncProgress): Promise<FoundSourceFile[]> {
   const files: FoundSourceFile[] = [];
   for (const [position, page] of pages.entries()) {
     await progress.checkpoint();
     if (position && position % 20 === 0) await progress.report(`${site.name}: ${position} of ${pages.length} linked pages read, ${files.length} files listed`);
-    try { files.push(...findSiteFiles(await fetchHtml(page.url), page.url, site, page.year)); }
+    try { files.push(...findSiteFiles(await fetcher.read(page.url), page.url, site, page.year)); }
     catch (cause) { await progress.warn(`${site.name}: ${page.url} could not be read: ${message(cause)}`); }
   }
   return files;
 }
 
 /**
- * Follows a site's own links breadth first, up to `sameSiteDepth` clicks from the start page and
- * `maxSameSitePages` pages, reading a few pages at a time, and lists the files on every page read.
+ * Follows a site's own links breadth first, up to the site's crawl depth (clicks from the start page) and
+ * `maxSameSitePages` pages, reading a few pages at a time, and lists the files on every page read. `read` holds
+ * every page already read in this scan, so no page is read twice.
  */
-async function crawlSameSite(site: SourceSite, startLinks: Array<{ href: string; text: string }>, read: Set<string>, progress: SourcePdfSyncProgress): Promise<FoundSourceFile[]> {
+async function crawlSameSite(site: SourceSite, startLinks: Array<{ href: string; text: string }>, read: Set<string>, fetcher: PageFetcher, progress: SourcePdfSyncProgress): Promise<FoundSourceFile[]> {
+  const sameSiteDepth = site.crawlDepth ?? defaultCrawlDepth;
   const files: FoundSourceFile[] = [];
   let frontier = sameSitePages(startLinks, site.url);
   for (let depth = 1; depth <= sameSiteDepth && frontier.length; depth += 1) {
@@ -79,7 +82,7 @@ async function crawlSameSite(site: SourceSite, startLinks: Array<{ href: string;
       for (let page = queue.shift(); page; page = queue.shift()) {
         await progress.checkpoint();
         try {
-          const html = await fetchHtml(page.url);
+          const html = await fetcher.read(page.url);
           files.push(...findSiteFiles(html, page.url, site, page.year));
           if (depth < sameSiteDepth) next.push(...extractLinks(html, page.url));
         } catch (cause) { await progress.warn(`${site.name}: ${page.url} could not be read: ${message(cause)}`); }
@@ -100,20 +103,20 @@ const unique = (files: FoundSourceFile[]) => [...new Map(files.map(file => [file
  * page) when the start page lists no files. Unless the
  * site is set to HTML only, a start page that lists no files (or cannot be read as HTML) is opened in a browser too.
  */
-async function findFiles(site: SourceSite, progress: SourcePdfSyncProgress, renderPage?: RenderPageLinks): Promise<FoundSourceFile[]> {
+async function findFiles(site: SourceSite, fetcher: PageFetcher, progress: SourcePdfSyncProgress, renderPage?: RenderPageLinks): Promise<FoundSourceFile[]> {
   await progress.report(`${site.name}: reading ${site.url}`);
   let files: FoundSourceFile[] = [];
-  const read = new Set([site.url]);
+  const read = new Set([normalizePageUrl(site.url)]);
   const follow = async (pages: Array<{ url: string; year?: number }>) => {
     const fresh = pages.filter(page => !read.has(page.url));
     for (const page of fresh) read.add(page.url);
     if (!fresh.length) return;
     await progress.report(`${site.name}: reading ${fresh.length} linked pages`);
-    files.push(...await readLinkedPages(site, fresh, progress));
+    files.push(...await readLinkedPages(site, fresh, fetcher, progress));
   };
   if (site.render !== "browser") {
     let html: string | undefined;
-    try { html = await fetchHtml(site.url); }
+    try { html = await fetcher.read(site.url, true); }
     catch (cause) {
       if (site.render === "html" || !renderPage) throw cause;
       await progress.warn(`${site.name}: ${site.url} could not be read as HTML (${message(cause)}); opening it in a browser.`);
@@ -121,7 +124,7 @@ async function findFiles(site: SourceSite, progress: SourcePdfSyncProgress, rend
     if (html !== undefined) {
       files = findSiteFiles(html, site.url, site);
       if (site.followPattern) await follow(followLinks(html, site.url, site.followPattern).slice(0, maxFollowedPages));
-      else if (!files.length) files.push(...await crawlSameSite(site, extractLinks(html, site.url), read, progress));
+      else if (!files.length) files.push(...await crawlSameSite(site, extractLinks(html, site.url), read, fetcher, progress));
     }
   }
   if (!files.length && site.render !== "html") {
@@ -131,11 +134,11 @@ async function findFiles(site: SourceSite, progress: SourcePdfSyncProgress, rend
       if (site.render !== "browser") await progress.report(`${site.name}: no files in the page's HTML; opening it in a browser`);
       const links = await renderPage(site.url, site.revealClick);
       files = findRenderedSiteFiles(links, site);
-      if (!files.length && !site.followPattern) files.push(...await crawlSameSite(site, links, read, progress));
+      if (!files.length && !site.followPattern) files.push(...await crawlSameSite(site, links, read, fetcher, progress));
     }
   }
   files = unique(files);
-  await progress.report(`${site.name}: ${read.size - 1} linked pages read, ${files.length} files listed`);
+  await progress.report(`${site.name}: ${read.size - 1} linked pages read (${fetcher.stats.reused} reused from the last scan), ${files.length} files listed`);
   return files;
 }
 
@@ -163,16 +166,19 @@ async function storedUrls(root: string, site: SourceSite, files: FoundSourceFile
 /** Phase 1: lists a site's files and keeps the list for the site page. Nothing is downloaded. */
 async function scanSite(root: string, site: SourceSite, progress: SourcePdfSyncProgress, renderPage?: RenderPageLinks): Promise<SourceSiteScanSummary> {
   let found: FoundSourceFile[];
-  if (site.classification) found = await findFiles(site, progress, renderPage);
-  else {
-    // The first scan decides how the site's files are named: read them as Kangaroo papers, then keep that only
-    // when they look like Kangaroo papers.
-    found = await findFiles({ ...site, classification: "kangaroo" }, progress, renderPage);
-    const kangaroo = looksLikeKangaroo(found, site);
-    if (!kangaroo) found = found.map(({ level: _level, answersFor: _answersFor, ...file }) => file);
-    site = await resolveSourceSiteClassification(root, site.id, kangaroo ? "kangaroo" : "generic");
-    await progress.report(`${site.name}: ${kangaroo ? "Kangaroo papers, stored in sources/ikmc" : `stored in sources/${site.folder}`}`);
-  }
+  const fetcher = await openPageFetcher(root, site.id);
+  try {
+    if (site.classification) found = await findFiles(site, fetcher, progress, renderPage);
+    else {
+      // The first scan decides how the site's files are named: read them as Kangaroo papers, then keep that only
+      // when they look like Kangaroo papers.
+      found = await findFiles({ ...site, classification: "kangaroo" }, fetcher, progress, renderPage);
+      const kangaroo = looksLikeKangaroo(found, site);
+      if (!kangaroo) found = found.map(({ level: _level, answersFor: _answersFor, ...file }) => file);
+      site = await resolveSourceSiteClassification(root, site.id, kangaroo ? "kangaroo" : "generic");
+      await progress.report(`${site.name}: ${kangaroo ? "Kangaroo papers, stored in sources/ikmc" : `stored in sources/${site.folder}`}`);
+    }
+  } finally { await fetcher.save(); }
   const at = new Date().toISOString();
   await writeScanResult(root, { siteId: site.id, scannedAt: at, files: found });
   const stored = await serialized(() => storedUrls(root, site, found));

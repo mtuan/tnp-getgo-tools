@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import type { AppSettings } from "../../../shared/domain/models";
-import { kangarooArchiveFolder, sourceSiteFileTypes, type SourceSite, type SourceSiteInput } from "../domain/source-sites";
+import { defaultCrawlDepth, kangarooArchiveFolder, maxCrawlDepth, sourceSiteFileTypes, type SourceSite, type SourceSiteInput } from "../domain/source-sites";
 
 /** The editor's values: "auto" stands for a render or classification left for the scan to decide. */
 type EditorValues = Omit<SourceSiteInput, "render" | "classification"> & { render: "auto" | "html" | "browser"; classification: "auto" | "kangaroo" | "generic" };
@@ -10,7 +10,7 @@ import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
 
 /** A new website needs only its address: its name and folder come from it, and the scan finds the files. */
-const emptySite: EditorValues = { kind: "web", name: "", url: "", followPattern: "", render: "auto", revealClick: "", downloadPattern: "", fileTypes: ["pdf"], folder: "", classification: "auto", notes: "" };
+const emptySite: EditorValues = { kind: "web", name: "", url: "", followPattern: "", render: "auto", revealClick: "", downloadPattern: "", crawlDepth: defaultCrawlDepth, fileTypes: ["pdf"], folder: "", classification: "auto", notes: "" };
 
 /**
  * Adds a source site from its address alone (or a local folder), or edits and removes one. Editing shows the scan's
@@ -27,7 +27,7 @@ export function SourceSiteEditor({ locale, site, onClose, onSaved, onDeleted }: 
   const copy = (locale === "vi" ? vi : en).sourceSites;
   const [values, setValues] = useState<EditorValues>(() => site ? {
     kind: site.kind ?? "web", name: site.name, url: site.url, followPattern: site.followPattern ?? "", render: site.render ?? "auto",
-    revealClick: site.revealClick ?? "", downloadPattern: site.downloadPattern ?? "", downloadDelaySeconds: site.downloadDelaySeconds, fileTypes: site.fileTypes, folder: site.folder,
+    revealClick: site.revealClick ?? "", downloadPattern: site.downloadPattern ?? "", downloadDelaySeconds: site.downloadDelaySeconds, crawlDepth: site.crawlDepth ?? defaultCrawlDepth, fileTypes: site.fileTypes, folder: site.folder,
     classification: site.classification ?? "auto", notes: site.notes ?? "",
   } : emptySite);
   const [busy, setBusy] = useState(false);
@@ -35,6 +35,8 @@ export function SourceSiteEditor({ locale, site, onClose, onSaved, onDeleted }: 
   const kangaroo = values.classification === "kangaroo";
   const folderKind = values.kind === "folder";
   const web = (current: ui.FormValues) => current.kind !== "folder";
+
+  const depthField: ui.FormRow = { type: "number", name: "crawlDepth", label: copy.crawlDepth, helper: copy.crawlDepthHelper, min: 1, max: maxCrawlDepth, step: 1, disabled: busy, when: web };
 
   const advanced: ui.FormSchema = { section: copy.advanced, description: copy.advancedDescription, when: web, fields: [
     { type: "select", name: "render", label: copy.render, helper: copy.renderHelper, disabled: busy, presentation: "segmented",
@@ -58,12 +60,14 @@ export function SourceSiteEditor({ locale, site, onClose, onSaved, onDeleted }: 
     { type: "url", name: "url", label: copy.url, helper: copy.urlHelper, placeholder: "https://", required: true, requiredMessage: copy.urlRequired, disabled: busy, when: web },
     { type: "text", name: "folder", label: copy.folder, helper: copy.folderHelperLocal, disabled: true, required: true, when: current => !web(current) },
     { type: "textarea", name: "notes", label: copy.notes, rows: 2, disabled: busy },
+    depthField,
     advanced,
   ] : [
     // The kind is chosen once: a website's downloads and a folder's PDFs live in different places.
     { type: "select", name: "kind", label: copy.kind, helper: folderKind ? copy.kindHelper : undefined, disabled: busy, presentation: "segmented",
       options: [{ value: "web", label: copy.kindWeb }, { value: "folder", label: copy.kindFolder }] },
     { type: "url", name: "url", label: copy.createUrl, helper: copy.createUrlHelper, placeholder: "https://", required: true, requiredMessage: copy.urlRequired, disabled: busy, when: web },
+    depthField,
     { type: "text", name: "name", label: copy.name, placeholder: copy.namePlaceholder, required: true, requiredMessage: copy.nameRequired, disabled: busy, when: current => !web(current) },
     { type: "text", name: "folder", label: copy.folder, helper: copy.folderHelperLocal, disabled: busy, required: true, when: current => !web(current) },
   ];

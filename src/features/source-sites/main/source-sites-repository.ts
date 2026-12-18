@@ -56,7 +56,7 @@ export function updateSourceSite(root: string, id: unknown, value: unknown): Pro
     if (index < 0) throw new Error("This site no longer exists.");
     const site: SourceSite = { ...sites[index], ...parseSourceSiteInput(value) };
     if (site.kind !== "folder") delete site.kind;
-    else for (const key of ["followPattern", "render", "revealClick", "downloadPattern", "downloadDelaySeconds"] as const) delete site[key];
+    else for (const key of ["followPattern", "render", "revealClick", "downloadPattern", "downloadDelaySeconds", "crawlDepth"] as const) delete site[key];
     if (!site.followPattern) delete site.followPattern;
     if (!site.notes) delete site.notes;
     sites[index] = site;
