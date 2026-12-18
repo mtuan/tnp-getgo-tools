@@ -261,3 +261,9 @@ test("a page whose links are built with JavaScript is opened in a browser when i
     assert.equal((await readScanResult(root, site.id))!.files[0].level, "cadet");
   } finally { globalThis.fetch = realFetch; }
 });
+
+test("a file whose link only says Download is labelled by its file name", () => {
+  const generic = { classification: "generic" as const, fileTypes: ["pdf"], indexSite: "cm" };
+  const html = `<a href="https://cdn.codemath.vn/uploads/ikmc56-so-tay.pdf">Tải về (mở tab mới)</a><a href="/b.pdf">Download</a><a href="/c.pdf">Đề AIMO 2024</a>`;
+  assert.deepEqual(findSiteFiles(html, "https://codemath.vn/", generic).map(file => file.label), ["ikmc56-so-tay.pdf", "b.pdf", "Đề AIMO 2024"]);
+});

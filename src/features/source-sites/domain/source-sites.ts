@@ -171,6 +171,9 @@ function downloadExtension(href: string, site: ScanRule): string | null {
   return null;
 }
 
+/** Link text that says nothing about the file ("Download", "Tải về (mở tab mới)", "PDF"); the file name is used instead. */
+const genericLinkText = /^\s*(?:download|t[ảa]i(?:\s*v[ềe])?|t[ảa]i xu[ốo]ng|xem|view|open|pdf|here|click here|link)?\s*(?:\([^)]*\))?\s*$/i;
+
 export function findSiteFiles(html: string, pageUrl: string, site: ScanRule, defaultYear?: number): FoundSourceFile[] {
   const found: FoundSourceFile[] = [];
   for (const link of extractLinks(html, pageUrl)) {
@@ -181,7 +184,7 @@ export function findSiteFiles(html: string, pageUrl: string, site: ScanRule, def
     const level: SourcePaperKind | undefined = site.classification === "kangaroo"
       ? levelFromLabel(link.text) ?? levelFromLabel(fileName) ?? (/answer|solution|key/i.test(`${link.text} ${fileName}`) ? "answers" : "other")
       : undefined;
-    found.push({ url: link.href, label: link.text || fileName, extension, year, level });
+    found.push({ url: link.href, label: genericLinkText.test(link.text) ? fileName : link.text || fileName, extension, year, level });
   }
   return [...new Map(found.map(file => [file.url, file])).values()];
 }
