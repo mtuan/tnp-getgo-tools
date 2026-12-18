@@ -109,6 +109,9 @@ function SourceSiteList({ locale, onNavigate }: { locale: AppSettings["locale"];
         ]} />}
     {editor && <SourceSiteEditor locale={locale} site={editor.site} onClose={() => setEditor(null)}
       onSaved={saved => {
+        // A new website is scanned right away: adding it is asking Tools to find its files.
+        const added = !sites?.some(item => item.site.id === saved.id);
+        if (added && !isFolderSite(saved)) void rescan([saved]);
         setSites(current => {
           const list = current ?? [];
           const existing = list.find(item => item.site.id === saved.id);

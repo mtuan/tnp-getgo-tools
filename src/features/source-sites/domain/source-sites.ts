@@ -26,9 +26,15 @@ export interface SourceSite {
   kind?: SourceSiteKind;
   /** The page a scan starts from; "" for a local folder. */
   url: string;
-  /** A regular expression; links on the start page whose URL matches are opened one level down and scanned too. */
+  /**
+   * A regular expression; links on the start page whose URL matches are opened one level down and scanned too.
+   * Without one, a start page that lists no files has its same-site links opened instead.
+   */
   followPattern?: string;
-  /** "browser" opens the start page in a hidden browser window, for pages that build their links with JavaScript. */
+  /**
+   * "browser" opens the start page in a hidden browser window, for pages that build their links with JavaScript.
+   * "html" only reads the HTML. Absent: the HTML first, then the browser when the HTML lists no files.
+   */
   render?: "html" | "browser";
   /** Browser pages only: a regular expression for the text of buttons to click before reading links, e.g. "^All years". */
   revealClick?: string;
@@ -40,7 +46,8 @@ export interface SourceSite {
   downloadDelaySeconds?: number;
   /** Archive folder relative to sources/, e.g. "ikmc". Its index.json lists every stored file. */
   folder: string;
-  classification: SourceSiteClassification;
+  /** Absent until the first scan decides it: "kangaroo" when the files look like Kangaroo papers, else "generic". */
+  classification?: SourceSiteClassification;
   /** The `site` value written in index.json entries; defaults to the id. */
   indexSite: string;
   notes?: string;
@@ -94,6 +101,51 @@ export interface FoundSourceFile {
   /** For an answer key, the level it answers. */
   answersFor?: SourcePaperKind;
   contest?: string;
+}
+
+/** Words that mark a Kangaroo site or paper, in the languages of the sites Tools reads. */
+const kangarooWords = /kangaroo|kangourou|k(?:ä|ae|a)nguru|canguro|kengur|ikmc/i;
+
+/**
+ * Whether a site whose classification is not chosen yet lists Kangaroo papers: Kangaroo is named in its address,
+ * name or file labels, and at least a third of its files name a Kangaroo level.
+ */
+export function looksLikeKangaroo(files: Array<Pick<FoundSourceFile, "url" | "label">>, site: Pick<SourceSite, "url" | "name">): boolean {
+  if (!files.length || !kangarooWords.test([site.url, site.name, ...files.map(file => `${file.label} ${file.url}`)].join(" "))) return false;
+  const levelled = files.filter(file => levelFromLabel(file.label) ?? levelFromLabel(new URL(file.url).pathname.split("/").pop() ?? "")).length;
+  return levelled * 3 >= files.length;
+}
+
+/** The name and archive folder of a site added with only its address: "codemath.vn" and "codemath-vn". */
+export function siteDefaultsFromUrl(url: string): { name: string; folder: string } {
+  const host = new URL(url).hostname.replace(/^www\./i, "");
+  return { name: host, folder: slugify(host) || "site" };
+}
+
+/** Pages a scan opens before it stops following a site's own links, so a large site is not crawled whole. */
+export const maxSameSitePages = 120;
+
+/**
+ * Same-site pages a start page links to, opened when the start page itself lists no files and the site has no
+ * follow pattern. Links below the start page's folder come first; files, anchors and the start page are skipped.
+ */
+export function sameSitePages(links: Array<{ href: string; text: string }>, pageUrl: string): Array<{ url: string; year?: number }> {
+  const start = new URL(pageUrl);
+  start.hash = "";
+  const folder = start.pathname.replace(/[^/]*$/, "");
+  const pages = new Map<string, number | undefined>();
+  for (const link of links) {
+    let url: URL;
+    try { url = new URL(link.href); } catch { continue; }
+    url.hash = "";
+    if (!/^https?:$/.test(url.protocol) || url.host !== start.host || url.href === start.href) continue;
+    const extension = fileExtension(url.href);
+    if (extension && !/^(html?|php|aspx?|jsp)$/.test(extension)) continue;
+    if (/\/(login|logout|sign-?in|sign-?up|register|cart|checkout|account|wp-admin|feed)\b/i.test(url.pathname)) continue;
+    if (!pages.has(url.href)) pages.set(url.href, yearFromLabel(link.text) ?? undefined);
+  }
+  const below = (url: string) => new URL(url).pathname.startsWith(folder) ? 0 : 1;
+  return [...pages].map(([url, year]) => ({ url, year })).sort((a, b) => below(a.url) - below(b.url)).slice(0, maxSameSitePages);
 }
 
 /** A link read from a page rendered in a browser, with the text of the card and the section around it. */
@@ -198,9 +250,9 @@ export function archiveFileName(file: FoundSourceFile, site: Pick<SourceSite, "c
 /** Validates a site from the editor; the id is derived from the name on create. */
 export function parseSourceSiteInput(value: unknown): SourceSiteInput {
   const input = (value ?? {}) as Record<string, unknown>;
-  const name = typeof input.name === "string" ? input.name.trim() : "";
-  if (!name) throw new Error("Enter a name for the site.");
+  let name = typeof input.name === "string" ? input.name.trim() : "";
   if (input.kind === "folder") {
+    if (!name) throw new Error("Enter a name for the site.");
     const folder = typeof input.folder === "string" ? input.folder.trim().replace(/^\/+|\/+$/g, "") : "";
     if (!/^[a-z0-9][a-z0-9._-]*$/i.test(folder)) throw new Error("The folder must be one folder name under sources/, such as seamo.");
     if (folder === kangarooArchiveFolder) throw new Error(`sources/${kangarooArchiveFolder} belongs to the Kangaroo sites; choose another folder.`);
@@ -211,6 +263,9 @@ export function parseSourceSiteInput(value: unknown): SourceSiteInput {
   let parsed: URL;
   try { parsed = new URL(url); } catch { throw new Error("Enter the full address of the start page, starting with https://."); }
   if (!/^https?:$/.test(parsed.protocol)) throw new Error("The start page must be an http or https address.");
+  // A site added with only its address takes its name and folder from the address.
+  const defaults = siteDefaultsFromUrl(parsed.href);
+  name ||= defaults.name;
   const followPattern = typeof input.followPattern === "string" && input.followPattern.trim() ? input.followPattern.trim() : undefined;
   if (followPattern) try { new RegExp(followPattern); } catch { throw new Error("The follow pattern is not a valid regular expression."); }
   const render = input.render === "browser" ? "browser" as const : undefined;
@@ -218,11 +273,12 @@ export function parseSourceSiteInput(value: unknown): SourceSiteInput {
   const downloadPattern = typeof input.downloadPattern === "string" && input.downloadPattern.trim() ? input.downloadPattern.trim() : undefined;
   for (const [pattern, label] of [[revealClick, "button text"], [downloadPattern, "download pattern"]] as const)
     if (pattern) try { new RegExp(pattern); } catch { throw new Error(`The ${label} is not a valid regular expression.`); }
-  const fileTypes = Array.isArray(input.fileTypes) ? [...new Set(input.fileTypes.map(String).map(type => type.toLowerCase().replace(/^\./, "")))] : [];
+  const fileTypes = Array.isArray(input.fileTypes) ? [...new Set(input.fileTypes.map(String).map(type => type.toLowerCase().replace(/^\./, "")))] : ["pdf"];
   if (!fileTypes.length || fileTypes.some(type => !/^[a-z0-9]{1,5}$/.test(type))) throw new Error("Choose at least one file type.");
-  const folder = typeof input.folder === "string" ? input.folder.trim().replace(/^\/+|\/+$/g, "") : "";
+  const classification: SourceSiteClassification | undefined = input.classification === "kangaroo" ? "kangaroo" : input.classification === "generic" ? "generic" : undefined;
+  const folder = (typeof input.folder === "string" ? input.folder.trim().replace(/^\/+|\/+$/g, "") : "")
+    || (classification === "kangaroo" ? kangarooArchiveFolder : defaults.folder);
   if (!/^[a-z0-9][a-z0-9._-]*$/i.test(folder)) throw new Error("The folder must be one folder name under sources/, such as ikmc.");
-  const classification: SourceSiteClassification = input.classification === "kangaroo" ? "kangaroo" : "generic";
   // The V3 archive import reads Kangaroo papers from sources/ikmc only.
   if (classification === "kangaroo" && folder !== kangarooArchiveFolder) throw new Error(`Kangaroo sites are stored in sources/${kangarooArchiveFolder}.`);
   const notes = typeof input.notes === "string" && input.notes.trim() ? input.notes.trim() : undefined;
