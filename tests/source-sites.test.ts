@@ -225,7 +225,9 @@ test("a site with no files on its start page has its own pages scanned, and its 
   assert.deepEqual([site.id, site.name, site.folder, site.classification], ["codemath-vn", "codemath.vn", "codemath-vn", undefined]);
   const pages: Record<string, string> = {
     "https://codemath.vn/": `<a href="/de-thi">Đề thi</a><a href="https://facebook.com/x">FB</a>`,
-    "https://codemath.vn/de-thi": `<a href="/files/toan-5-2023.pdf">Toán 5 2023</a>`,
+    "https://codemath.vn/de-thi": `<a href="/files/toan-5-2023.pdf">Toán 5 2023</a><a href="/tin-tuc/de-itmc">ITMC</a>`,
+    "https://codemath.vn/tin-tuc/de-itmc": `<a href="https://cdn.codemath.vn/itmc-khoi-2.pdf">Tải xuống</a><a href="/tin-tuc/deeper">Deeper</a>`,
+    "https://codemath.vn/tin-tuc/deeper": `<a href="/too-deep.pdf">Too deep</a>`,
   };
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (url: string | URL | Request) => {
@@ -234,9 +236,10 @@ test("a site with no files on its start page has its own pages scanned, and its 
   };
   const progress = { checkpoint: async () => {}, setTotal: async () => {}, report: async () => {}, advance: async () => {}, warn: async () => {} };
   try {
-    assert.deepEqual(await rescanSourceSites(root, [site.id], progress), { found: 1, notDownloaded: 1 });
-    const file = (await readScanResult(root, site.id))!.files[0];
+    assert.deepEqual(await rescanSourceSites(root, [site.id], progress), { found: 2, notDownloaded: 2 }, "two clicks deep, not three");
+    const [file, second] = (await readScanResult(root, site.id))!.files;
     assert.deepEqual([file.url, file.year, file.level], ["https://codemath.vn/files/toan-5-2023.pdf", 2023, undefined]);
+    assert.deepEqual([second.url, second.label], ["https://cdn.codemath.vn/itmc-khoi-2.pdf", "itmc-khoi-2.pdf"]);
     const saved = (await readSourceSites(root)).find(item => item.id === site.id)!;
     assert.deepEqual([saved.classification, saved.folder], ["generic", "codemath-vn"]);
   } finally { globalThis.fetch = realFetch; }

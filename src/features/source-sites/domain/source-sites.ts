@@ -123,11 +123,17 @@ export function siteDefaultsFromUrl(url: string): { name: string; folder: string
 }
 
 /** Pages a scan opens before it stops following a site's own links, so a large site is not crawled whole. */
-export const maxSameSitePages = 120;
+export const maxSameSitePages = 1000;
+/** Clicks from the start page a scan follows a site's own links: home → article list → article. */
+export const sameSiteDepth = 2;
+
+/** Words in a link's text or address that suggest it leads to papers; such pages are opened first. */
+const paperWords = /đề|de-?thi|exam|paper|past|test|olymp|contest|competition|kangaroo|ikmc|math|toan|toán|tin-?tuc|news|download|tai-?lieu|tài liệu|giai|giải/i;
 
 /**
- * Same-site pages a start page links to, opened when the start page itself lists no files and the site has no
- * follow pattern. Links below the start page's folder come first; files, anchors and the start page are skipped.
+ * Same-site pages a page links to, opened when the start page itself lists no files and the site has no follow
+ * pattern. Links below the start page's folder come first, then links whose text or address suggests papers;
+ * files, anchors, account pages and the start page are skipped.
  */
 export function sameSitePages(links: Array<{ href: string; text: string }>, pageUrl: string): Array<{ url: string; year?: number }> {
   const start = new URL(pageUrl);
@@ -144,8 +150,9 @@ export function sameSitePages(links: Array<{ href: string; text: string }>, page
     if (/\/(login|logout|sign-?in|sign-?up|register|cart|checkout|account|wp-admin|feed)\b/i.test(url.pathname)) continue;
     if (!pages.has(url.href)) pages.set(url.href, yearFromLabel(link.text) ?? undefined);
   }
-  const below = (url: string) => new URL(url).pathname.startsWith(folder) ? 0 : 1;
-  return [...pages].map(([url, year]) => ({ url, year })).sort((a, b) => below(a.url) - below(b.url)).slice(0, maxSameSitePages);
+  const texts = new Map(links.map(link => [link.href.replace(/#.*$/, ""), link.text]));
+  const rank = (url: string) => (new URL(url).pathname.startsWith(folder) ? 0 : 2) + (paperWords.test(`${decodeURIComponent(url)} ${texts.get(url) ?? ""}`) ? 0 : 1);
+  return [...pages].map(([url, year]) => ({ url, year })).sort((a, b) => rank(a.url) - rank(b.url)).slice(0, maxSameSitePages);
 }
 
 /** A link read from a page rendered in a browser, with the text of the card and the section around it. */

@@ -4,7 +4,7 @@ import path from "node:path";
 import { extractLinks } from "../../source-pdf-sync/domain/source-pdf-sync.js";
 import { fetchHtml, type SourcePdfSyncProgress } from "../../source-pdf-sync/main/source-pdf-sync-service.js";
 import {
-  archiveFileName, archiveFolderFor, fileExtension, findRenderedSiteFiles, findSiteFiles, followLinks, looksLikeKangaroo, sameSitePages, type FoundSourceFile, type SourceArchiveIndexEntry, type SourceSite, type SourceSiteScanSummary,
+  archiveFileName, archiveFolderFor, fileExtension, findRenderedSiteFiles, findSiteFiles, followLinks, looksLikeKangaroo, maxSameSitePages, sameSiteDepth, sameSitePages, type FoundSourceFile, type SourceArchiveIndexEntry, type SourceSite, type SourceSiteScanSummary,
 } from "../domain/source-sites.js";
 import { fileSha256 } from "./file-hash.js";
 import type { DownloadFetch, RenderPageLinks } from "./browser-page-links.js";
@@ -45,6 +45,9 @@ export function downloadedFileType(data: Uint8Array, named: string, contentType:
   return byType[contentType.split(";")[0].trim().toLowerCase()] ?? "bin";
 }
 
+/** Pages read at the same time while following a site's own links. */
+const crawlConcurrency = 4;
+
 /** The files on each of the given pages, read as HTML. A page that cannot be read is logged and skipped. */
 async function readLinkedPages(site: SourceSite, pages: Array<{ url: string; year?: number }>, progress: SourcePdfSyncProgress): Promise<FoundSourceFile[]> {
   const files: FoundSourceFile[] = [];
@@ -57,11 +60,44 @@ async function readLinkedPages(site: SourceSite, pages: Array<{ url: string; yea
   return files;
 }
 
+/**
+ * Follows a site's own links breadth first, up to `sameSiteDepth` clicks from the start page and
+ * `maxSameSitePages` pages, reading a few pages at a time, and lists the files on every page read.
+ */
+async function crawlSameSite(site: SourceSite, startLinks: Array<{ href: string; text: string }>, read: Set<string>, progress: SourcePdfSyncProgress): Promise<FoundSourceFile[]> {
+  const files: FoundSourceFile[] = [];
+  let frontier = sameSitePages(startLinks, site.url);
+  for (let depth = 1; depth <= sameSiteDepth && frontier.length; depth += 1) {
+    const pages = frontier.filter(page => !read.has(page.url)).slice(0, Math.max(0, maxSameSitePages + 1 - read.size));
+    if (!pages.length) break;
+    for (const page of pages) read.add(page.url);
+    await progress.report(`${site.name}: reading ${pages.length} pages ${depth} ${depth === 1 ? "click" : "clicks"} from the start page`);
+    const next: Array<{ href: string; text: string }> = [];
+    let done = 0;
+    const queue = [...pages];
+    await Promise.all(Array.from({ length: crawlConcurrency }, async () => {
+      for (let page = queue.shift(); page; page = queue.shift()) {
+        await progress.checkpoint();
+        try {
+          const html = await fetchHtml(page.url);
+          files.push(...findSiteFiles(html, page.url, site, page.year));
+          if (depth < sameSiteDepth) next.push(...extractLinks(html, page.url));
+        } catch (cause) { await progress.warn(`${site.name}: ${page.url} could not be read: ${message(cause)}`); }
+        done += 1;
+        if (done % 25 === 0) await progress.report(`${site.name}: ${done} of ${pages.length} pages read, ${files.length} files listed`);
+      }
+    }));
+    frontier = sameSitePages(next, site.url);
+  }
+  return files;
+}
+
 const unique = (files: FoundSourceFile[]) => [...new Map(files.map(file => [file.url, file])).values()];
 
 /**
- * Every file the start page links to, plus those on the pages one level down. A site with a follow pattern opens
- * the pages it matches; one without opens its own same-site links when the start page lists no files. Unless the
+ * Every file the start page links to, plus those on the pages below it. A site with a follow pattern opens the
+ * pages it matches, one level down; one without follows its own same-site links (up to two clicks from the start
+ * page) when the start page lists no files. Unless the
  * site is set to HTML only, a start page that lists no files (or cannot be read as HTML) is opened in a browser too.
  */
 async function findFiles(site: SourceSite, progress: SourcePdfSyncProgress, renderPage?: RenderPageLinks): Promise<FoundSourceFile[]> {
@@ -85,7 +121,7 @@ async function findFiles(site: SourceSite, progress: SourcePdfSyncProgress, rend
     if (html !== undefined) {
       files = findSiteFiles(html, site.url, site);
       if (site.followPattern) await follow(followLinks(html, site.url, site.followPattern).slice(0, maxFollowedPages));
-      else if (!files.length) await follow(sameSitePages(extractLinks(html, site.url), site.url));
+      else if (!files.length) files.push(...await crawlSameSite(site, extractLinks(html, site.url), read, progress));
     }
   }
   if (!files.length && site.render !== "html") {
@@ -95,7 +131,7 @@ async function findFiles(site: SourceSite, progress: SourcePdfSyncProgress, rend
       if (site.render !== "browser") await progress.report(`${site.name}: no files in the page's HTML; opening it in a browser`);
       const links = await renderPage(site.url, site.revealClick);
       files = findRenderedSiteFiles(links, site);
-      if (!files.length && !site.followPattern) await follow(sameSitePages(links, site.url));
+      if (!files.length && !site.followPattern) files.push(...await crawlSameSite(site, links, read, progress));
     }
   }
   files = unique(files);
