@@ -1201,6 +1201,8 @@
     "delete": "Xóa trang",
     "deleteConfirm": "Xóa trang này khỏi danh sách? Các tệp đã tải vẫn còn trong sources/.",
     "deleteConfirmLabel": "Xóa",
+    "deleteTitle": "Xóa {name}?",
+    "removing": "Đang xóa…",
     "saveFailed": "Không lưu được trang.",
     "deleteFailed": "Không xóa được trang.",
     "name": "Tên",

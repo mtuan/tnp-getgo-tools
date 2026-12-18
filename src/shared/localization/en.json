@@ -1202,6 +1202,8 @@
     "delete": "Remove site",
     "deleteConfirm": "Remove this site from the list? Its downloaded files stay in sources/.",
     "deleteConfirmLabel": "Remove",
+    "deleteTitle": "Remove {name}?",
+    "removing": "Removing…",
     "saveFailed": "Couldn't save the site.",
     "deleteFailed": "Couldn't remove the site.",
     "name": "Name",
