@@ -91,6 +91,9 @@ function copyDirectory(source, destination) {
 function assertReleasePayload(payload) {
   const required = [
     'web/index.html',
+    'web/app.html',
+    ...['staging', 'production'].flatMap(environment =>
+      ['index.html', 'robots.txt', 'sitemap.xml'].map(name => `environments/seo/${environment}/${name}`)),
     'firebase.json',
     'firebase/firestore.rules',
     'firebase/firestore.indexes.json',
@@ -193,7 +196,8 @@ function createRelease() {
   mkdirSync(firebaseDir, { recursive: true })
   mkdirSync(environmentsDir, { recursive: true })
 
-  copyDirectory(join(root, 'dist'), join(payload, 'web'))
+  copyDirectory(join(root, 'dist', 'hosting'), join(payload, 'web'))
+  copyDirectory(join(root, 'dist', 'release-seo'), join(environmentsDir, 'seo'))
   for (const name of ['firestore.rules', 'firestore.indexes.json', 'storage.rules'])
     cpSync(join(deploysDir, 'getgo', name), join(firebaseDir, name))
   for (const name of ['functions-account', 'functions-marketplace', 'functions-billing'])
@@ -289,7 +293,14 @@ function deployRelease(environment, releaseId, operation) {
   const workspace = mkdtempSync(join(tmpdir(), `getgo-${environment}-`))
   run('tar', ['-xzf', archive, '-C', workspace])
   releaseProgress(2, 'Release artifact extracted')
-  cpSync(join(workspace, 'environments', `${environment}.js`), join(workspace, 'web', 'runtime-config.js'))
+  const runtimeFile = join(workspace, 'environments', `${environment}.js`)
+  for (const name of readdirSync(join(workspace, 'web')).filter(name => /^runtime-config(-[\w-]+)?\.js$/.test(name)))
+    cpSync(runtimeFile, join(workspace, 'web', name))
+  const seo = join(workspace, 'environments', 'seo', environment)
+  if (existsSync(seo)) {
+    for (const name of ['index.html', 'robots.txt', 'sitemap.xml'])
+      cpSync(join(seo, name), join(workspace, 'web', name))
+  }
   const target = targetNames[environment]
   const targetConfig = JSON.parse(readFileSync(join(deploysDir, target, 'target.json'), 'utf8'))
   const runtimeSource = readFileSync(join(workspace, 'web', 'runtime-config.js'), 'utf8')

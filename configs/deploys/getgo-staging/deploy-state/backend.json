@@ -1,11 +1,20 @@
 {
   "firebase:inputs": "0d57f9f5aeacb1258bd1ede93eae0b479130cb3ce2610cec4b3ec83e56ad97b5",
-  "firestore:indexes": "a397113d25676a50135d3d2c9ba4e6cbf68e8fb10a3cf09f43e62a7ebae00526",
-  "firestore:rules": "f597c4d19301eb3d5dddcf20bca68fd9c89a5663b389e824027541da3977bac8",
-  "functions:getgo-account": "8a59c6344a4b01ac882896848f3b9f8c609eeb7c8d316b86e25b47abb836cc52",
-  "functions:getgo-marketplace": "0926c3cce7c49d5028d9dddbd469abc690316c9f6685b6b2a6477fa7b05c8d59",
-  "hosting": "3c7302e3d6b2e63fa1e6051b1af20a3b90d0049fedbaf467d02d8f0f0f0f310a",
-  "hosting:config": "371307a2a84a86951f0224aed5916259898f00a471fa38ff9dc3a571f84cefdf",
-  "hosting:inputs": "ef3bbbbb5aa600d95f9bbd452e22b9c8d030a55b29f7397a43dea96aab54bc27",
-  "storage": "77946dbb914592787508098b3616deb058ff17e7960e6bdf6886472dea40c815"
+  "firestore:indexes": "7f97dde638ebe23a349107af62c5af69b41204afa0b341cb5f2cd479b458211f",
+  "firestore:rules": "a3869d08d634d0a801418bbc8c7284c69b4e5de4f469c35507b110e8f54ee835",
+  "functions:getgo-account:adminBackfillGetGoStarLeaderboard": "6f8495710451a3bfd32466ac835ea77885749f1b250090938503f9c1c3c4d3e4",
+  "functions:getgo-account:adminDeleteGetGoMember": "80e11714dfab712d68fa193806a43519c9ea28d658898f2f8ea23d974aaf9af9",
+  "functions:getgo-account:adminManageGetGoUpgradeTestAccount": "628a213bdbbf64f62c8b670f6a47863eeeb18b8fc7ba3bfdad4e1ebc1e684da2",
+  "functions:getgo-account:clearGetGoWebData": "a163501521c8d592f4be33e144f5d46c2d0fb62a532abf0aab81ad6d8e7bcdc9",
+  "functions:getgo-account:deleteGetGoWebAccount": "fbb3fc30b199dc84c2b8af29868f8987eedf053201c9e23ae8f1f2add08c8478",
+  "functions:getgo-account:manageGetGoWebStudentData": "8b601663e6814d10b1230b194929c69b60cfde3b49bdfb0f4e59207daba418cc",
+  "functions:getgo-account:reconcileGetGoWebAccount": "226d99977cf3f9abc5fa9e7ecb3c32f657a7e5f136f704fd093ead8286e15fe6",
+  "functions:getgo-account:resolveGetGoAccountMigration": "5191d16405a8c3607f529e78213021d351e261ac4456b8d509c0f4514e670ef3",
+  "functions:getgo-account:updateGetGoStarLeaderboard": "d94d9a861c55739cbfc0817a948af49b66f485d377401af3f44b2284967fbe89",
+  "functions:getgo-marketplace:aggregateGetGoTopicReview": "ea018d66c984f9e37c3e7d1bc5615b1e4536c6119a9a86c27ceb998969470d21",
+  "functions:getgo-marketplace:trackGetGoParentTopic": "420eb81bd38c9d9a485f6fa4e23985c62df80778de8938cf9dc80c6d561ff8ed",
+  "hosting": "897b8fc321127eebe47709a6739ed686d2795d8816e0e1dfa9db7f6b7da38d53",
+  "hosting:config": "604289339ba512c9fe28549315fd4ad74b4eaa3e2d7c5f6d36541ce9f064b49e",
+  "hosting:inputs": "69ecb51a7d886e909627381000db90b99574e38109595f9eaf52d33022aff3c1",
+  "storage": "170dcf22130acc65220901e1871627ee3f8670920ffc43a3771f90fdf6917669"
 }

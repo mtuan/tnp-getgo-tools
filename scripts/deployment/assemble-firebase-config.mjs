@@ -20,7 +20,7 @@ export function assembleFirebaseConfig(targetName) {
   }))
   const config = {
     ...contract,
-    hosting: {...contract.hosting, public: slash(join(webRoot, 'dist'))},
+    hosting: {...contract.hosting, public: slash(join(webRoot, 'dist', 'hosting'))},
     firestore: {rules: 'firestore.rules', indexes: 'firestore.indexes.json'},
     storage: {rules: 'storage.rules'},
     functions,

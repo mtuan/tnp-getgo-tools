@@ -254,7 +254,12 @@ function applyTargetRuntimeConfig() {
   if (!runtimeSource.includes(`"projectId":"${firebaseProject}"`))
     fail(`Runtime configuration for ${environment} does not target ${firebaseProject}.`)
   const files = readdirSync(dist).filter(name => /^runtime-config(-[\w-]+)?\.js$/.test(name))
-  for (const name of files) writeFileSync(join(dist, name), runtimeSource)
+  const hosting = join(dist, 'hosting')
+  if (!existsSync(join(hosting, 'app.html'))) fail('Missing Hosting artifact. Rebuild the Web artifact.')
+  for (const name of files) writeFileSync(join(hosting, name), runtimeSource)
+  for (const name of ['index.html', 'robots.txt', 'sitemap.xml']) {
+    writeFileSync(join(hosting, name), readFileSync(join(dist, 'release-seo', environment, name)))
+  }
   console.log(`\n  🔧 Runtime config set to ${environment} (${firebaseProject}) in ${files.join(', ')}`)
 }
 
@@ -301,6 +306,7 @@ function hashHostingInputs() {
     'src',
     'public',
     'plugins',
+    'scripts',
     'shared',
   ]) {
     digest.update(hashDir(join(root, relativePath)) ?? '')
@@ -1148,7 +1154,7 @@ const shouldBuildHosting =
   !firebaseOnly && !skipHosting && !firebaseOnlyScope && !deployOnly &&
   (force ||
     hostingInputHash !== storedHashes['hosting:inputs'] ||
-    !existsSync(join(root, 'dist', 'index.html')))
+    !existsSync(join(root, 'dist', 'hosting', 'app.html')))
 if (shouldBuildHosting) {
   run('npx vite build --mode getgo', '📦 Building shared GetGo Web artifact…')
 } else if (!firebaseOnly && !skipHosting && !firebaseOnlyScope && !deployOnly) {
@@ -1392,7 +1398,7 @@ if (!buildOnly && (deployTargets.length > 0 || (buildFunctionsOnly && hasFunctio
   if (nonFunctionTargets.length > 0) {
     const only = nonFunctionTargets.join(',')
     runChecked(
-      `firebase deploy --project ${firebaseProject} --config "${toSlash(resolveDeploymentPath(firebaseConfig))}" --public "${toSlash(join(root, 'dist'))}" --only ${only}${nonFunctionTargets.includes('functions') ? functionDeletionFlag : forceFlag}`,
+      `firebase deploy --project ${firebaseProject} --config "${toSlash(resolveDeploymentPath(firebaseConfig))}" --public "${toSlash(join(root, 'dist', 'hosting'))}" --only ${only}${nonFunctionTargets.includes('functions') ? functionDeletionFlag : forceFlag}`,
       `🚀 Deploying: ${only}…`,
       fatalWarnings
     )
