@@ -1,4 +1,4 @@
-import { extractLinks, levelFromLabel, safeDecode, yearFromLabel, type SourcePaperKind } from "../../source-pdf-sync/domain/source-pdf-sync.js";
+import { extractLinks, levelFromLabel, safeDecode, yearFromLabel, type HtmlLink, type SourcePaperKind } from "../../source-pdf-sync/domain/source-pdf-sync.js";
 
 /**
  * How a site's links become archive files. "kangaroo" files are named and classified by Kangaroo level
@@ -192,9 +192,12 @@ function downloadExtension(href: string, site: ScanRule): string | null {
 /** Link text that says nothing about the file ("Download", "Tải về (mở tab mới)", "PDF"); the file name is used instead. */
 const genericLinkText = /^\s*(?:download|t[ảa]i(?:\s*v[ềe])?|t[ảa]i xu[ốo]ng|xem|view|open|pdf|here|click here|link)?\s*(?:\([^)]*\))?\s*$/i;
 
-export function findSiteFiles(html: string, pageUrl: string, site: ScanRule, defaultYear?: number): FoundSourceFile[] {
+/** A page's links: its HTML, or the links already read from it (a saved page). */
+const pageLinks = (page: string | HtmlLink[], pageUrl: string) => typeof page === "string" ? extractLinks(page, pageUrl) : page;
+
+export function findSiteFiles(page: string | HtmlLink[], pageUrl: string, site: ScanRule, defaultYear?: number): FoundSourceFile[] {
   const found: FoundSourceFile[] = [];
-  for (const link of extractLinks(html, pageUrl)) {
+  for (const link of pageLinks(page, pageUrl)) {
     const extension = downloadExtension(link.href, site);
     if (extension === null) continue;
     const fileName = safeDecode(new URL(link.href).pathname.split("/").pop() ?? "");
@@ -243,12 +246,12 @@ export function archiveFolderFor(file: Pick<FoundSourceFile, "contest">, site: P
 }
 
 /** Links on the start page to open and scan one level down, each with the year its text names. */
-export function followLinks(html: string, pageUrl: string, pattern: string | undefined): Array<{ url: string; year?: number }> {
+export function followLinks(page: string | HtmlLink[], pageUrl: string, pattern: string | undefined): Array<{ url: string; year?: number }> {
   if (!pattern) return [];
   const matcher = new RegExp(pattern, "i");
   const start = new URL(pageUrl);
   const pages = new Map<string, number | undefined>();
-  for (const link of extractLinks(html, pageUrl)) {
+  for (const link of pageLinks(page, pageUrl)) {
     const url = new URL(link.href);
     url.hash = "";
     if (url.host !== start.host || !matcher.test(url.pathname + url.search) || fileExtension(url.href)) continue;

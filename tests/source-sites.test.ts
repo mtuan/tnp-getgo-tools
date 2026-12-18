@@ -282,3 +282,26 @@ test("a file whose link only says Download is labelled by its file name", () => 
 test("link text with a bare percent sign does not stop a scan", () => {
   assert.deepEqual(sameSitePages([{ href: "https://codemath.vn/tin-tuc/a", text: "Đề thi thử 2026 miễn phí 100%" }], "https://codemath.vn/"), [{ url: "https://codemath.vn/tin-tuc/a", year: 2026 }]);
 });
+
+test("a busy site is waited out, and its start page falls back to the saved copy", async () => {
+  const { openPageFetcher } = await import("../src/features/source-sites/main/page-cache.js");
+  const root = await tempRepository();
+  let refusals = 2;
+  const waits: number[] = [];
+  let clock = Date.parse("2026-12-19T00:00:00Z");
+  const options = {
+    now: () => clock,
+    sleep: async (ms: number) => { waits.push(ms); clock += ms; },
+    fetchPage: async (url: string) => {
+      if (refusals > 0) { refusals -= 1; throw new Error(`${url}: HTTP 429`); }
+      return `<a href="/a.pdf">A</a>`;
+    },
+  };
+  const first = await openPageFetcher(root, "busy", options);
+  assert.deepEqual(await first.read("https://busy.org/", true), [{ href: "https://busy.org/a.pdf", text: "A" }]);
+  assert.deepEqual(waits, [15_000, 30_000]);
+  await first.save();
+  const second = await openPageFetcher(root, "busy", { ...options, fetchPage: async (url: string) => { throw new Error(`${url}: HTTP 500`); } });
+  assert.deepEqual(await second.read("https://busy.org/", true), [{ href: "https://busy.org/a.pdf", text: "A" }], "the saved start page");
+  await assert.rejects(second.read("https://busy.org/other"), /HTTP 500/);
+});

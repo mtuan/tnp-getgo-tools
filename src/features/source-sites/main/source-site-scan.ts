@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import { extractLinks } from "../../source-pdf-sync/domain/source-pdf-sync.js";
+import type { HtmlLink } from "../../source-pdf-sync/domain/source-pdf-sync.js";
 import type { SourcePdfSyncProgress } from "../../source-pdf-sync/main/source-pdf-sync-service.js";
 import { openPageFetcher, type PageFetcher } from "./page-cache.js";
 import {
@@ -47,7 +47,7 @@ export function downloadedFileType(data: Uint8Array, named: string, contentType:
 }
 
 /** Pages read at the same time while following a site's own links. */
-const crawlConcurrency = 4;
+const crawlConcurrency = 2;
 
 /** The files on each of the given pages, read as HTML. A page that cannot be read is logged and skipped. */
 async function readLinkedPages(site: SourceSite, pages: Array<{ url: string; year?: number }>, fetcher: PageFetcher, progress: SourcePdfSyncProgress): Promise<FoundSourceFile[]> {
@@ -82,9 +82,9 @@ async function crawlSameSite(site: SourceSite, startLinks: Array<{ href: string;
       for (let page = queue.shift(); page; page = queue.shift()) {
         await progress.checkpoint();
         try {
-          const html = await fetcher.read(page.url);
-          files.push(...findSiteFiles(html, page.url, site, page.year));
-          if (depth < sameSiteDepth) next.push(...extractLinks(html, page.url));
+          const links = await fetcher.read(page.url);
+          files.push(...findSiteFiles(links, page.url, site, page.year));
+          if (depth < sameSiteDepth) next.push(...links);
         } catch (cause) { await progress.warn(`${site.name}: ${page.url} could not be read: ${message(cause)}`); }
         done += 1;
         if (done % 25 === 0) await progress.report(`${site.name}: ${done} of ${pages.length} pages read, ${files.length} files listed`);
@@ -115,16 +115,16 @@ async function findFiles(site: SourceSite, fetcher: PageFetcher, progress: Sourc
     files.push(...await readLinkedPages(site, fresh, fetcher, progress));
   };
   if (site.render !== "browser") {
-    let html: string | undefined;
-    try { html = await fetcher.read(site.url, true); }
+    let start: HtmlLink[] | undefined;
+    try { start = await fetcher.read(site.url, true); }
     catch (cause) {
       if (site.render === "html" || !renderPage) throw cause;
       await progress.warn(`${site.name}: ${site.url} could not be read as HTML (${message(cause)}); opening it in a browser.`);
     }
-    if (html !== undefined) {
-      files = findSiteFiles(html, site.url, site);
-      if (site.followPattern) await follow(followLinks(html, site.url, site.followPattern).slice(0, maxFollowedPages));
-      else if (!files.length) files.push(...await crawlSameSite(site, extractLinks(html, site.url), read, fetcher, progress));
+    if (start !== undefined) {
+      files = findSiteFiles(start, site.url, site);
+      if (site.followPattern) await follow(followLinks(start, site.url, site.followPattern).slice(0, maxFollowedPages));
+      else if (!files.length) files.push(...await crawlSameSite(site, start, read, fetcher, progress));
     }
   }
   if (!files.length && site.render !== "html") {
@@ -166,7 +166,9 @@ async function storedUrls(root: string, site: SourceSite, files: FoundSourceFile
 /** Phase 1: lists a site's files and keeps the list for the site page. Nothing is downloaded. */
 async function scanSite(root: string, site: SourceSite, progress: SourcePdfSyncProgress, renderPage?: RenderPageLinks): Promise<SourceSiteScanSummary> {
   let found: FoundSourceFile[];
-  const fetcher = await openPageFetcher(root, site.id);
+  const fetcher = await openPageFetcher(root, site.id, {
+    onBusy: (url, waitMs) => progress.warn(`${site.name} is asking Tools to slow down (${url}); waiting ${Math.round(waitMs / 1000)}s.`),
+  });
   try {
     if (site.classification) found = await findFiles(site, fetcher, progress, renderPage);
     else {
