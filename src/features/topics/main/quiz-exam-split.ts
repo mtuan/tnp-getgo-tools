@@ -4,6 +4,7 @@ import {
   groupQuestionsByExam, splitQuestionNumber,
   type QuizExamSplitPlan, type QuizExamSplitQuestion, type QuizExamSplitResult,
 } from "../domain/quiz-exam-split.js";
+import { subsetQuizSource } from "./quiz-source-subset.js";
 
 type Json = Record<string, any>;
 const readJson = async (file: string) => JSON.parse(await fs.readFile(file, "utf8")) as Json;
@@ -107,7 +108,6 @@ export async function splitQuizByExam(root: string, manifestPathValue: unknown):
       const fields = { ...loaded.fields, id: exam.quizId, title: exam.title, order: baseOrder + position };
       await writeJson(path.join(directory, "manifest.json"),
         loaded.manifest.type === "quiz" ? { ...loaded.manifest, fields } : fields);
-      // Every exam keeps the whole source PDF and extraction, so source page numbers and element IDs stay valid.
       for (const file of ["source.pdf", "source-bundle.json"])
         if (await exists(path.join(loaded.directory, file))) await fs.copyFile(path.join(loaded.directory, file), path.join(directory, file));
       if (await exists(path.join(loaded.directory, "source-extract")))
@@ -131,6 +131,8 @@ export async function splitQuizByExam(root: string, manifestPathValue: unknown):
           questions: questionMap.questions.flatMap((entry: Json) => renamed.has(entry.questionId)
             ? [{ ...entry, questionId: renamed.get(entry.questionId) }] : []),
         });
+      // Each quiz keeps only its exam's PDF pages, renumbered from 1.
+      await subsetQuizSource(directory, exam.pages);
       quizzes.push({ quizId: exam.quizId, title: exam.title, questionCount: group.length, manifestPath: path.join(directory, "manifest.json") });
     }
   } catch (error) {

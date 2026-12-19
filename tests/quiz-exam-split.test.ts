@@ -3,6 +3,7 @@ import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { PDFDocument } from "pdf-lib";
 import { groupQuestionsByExam } from "../src/features/topics/domain/quiz-exam-split.js";
 import { planQuizExamSplit, splitQuizByExam } from "../src/features/topics/main/quiz-exam-split.js";
 
@@ -26,7 +27,19 @@ async function fixture() {
   await fs.mkdir(path.join(quiz, "source-extract"));
   await fs.writeFile(path.join(quiz, "manifest.json"), JSON.stringify({ schemaVersion: 1, type: "quiz",
     fields: { schemaVersion: 2, id: "paper", topicId: "topic-a", type: "competition-paper", title: "Paper", order: 0 }, configuration: {} }));
-  await fs.writeFile(path.join(quiz, "source.pdf"), "%PDF-1.4");
+  const pdf = await PDFDocument.create();
+  pdf.addPage([200, 100]);
+  pdf.addPage([300, 100]);
+  await fs.writeFile(path.join(quiz, "source.pdf"), await pdf.save());
+  await fs.mkdir(path.join(quiz, "source-extract", "assets"));
+  await fs.writeFile(path.join(quiz, "source-extract", "assets", "page-001-image-001.png"), "1");
+  await fs.writeFile(path.join(quiz, "source-extract", "assets", "page-002-image-001.png"), "2");
+  await fs.writeFile(path.join(quiz, "source-extract", "document.json"), JSON.stringify({ schemaVersion: 1,
+    source: { filename: "source.pdf", sha256: "x" }, summary: { pages: 2, text: 2, image: 2 },
+    pages: [1, 2].map(number => ({ number, elements: [
+      { id: `p${number}-text-1`, type: "text", page: number, bbox: [0, 0, 1, 1] },
+      { id: `p${number}-image-1`, type: "image", page: number, asset: `assets/page-00${number}-image-001.png` },
+    ] })) }));
   await fs.writeFile(path.join(quiz, "assets", "page-002-image-001.png"), "png");
   await fs.writeFile(path.join(quiz, "source-extract", "question-map.json"), JSON.stringify({ schemaVersion: 1,
     questions: [{ questionId: "q1", elementIds: ["p1-text-1"] }, { questionId: "q1-duplicate-2", elementIds: ["p2-text-1"] }] }));
@@ -61,6 +74,18 @@ test("a multi-exam quiz splits into one quiz per exam and the original is remove
   await assert.rejects(fs.access(path.join(path.dirname(quiz), "paper-de-1", "assets")));
   const map = JSON.parse(await fs.readFile(path.join(second, "source-extract", "question-map.json"), "utf8"));
   assert.deepEqual(map.questions.map((entry: { questionId: string }) => entry.questionId), ["q1"]);
+  assert.deepEqual(map.questions[0].elementIds, ["p1-text-1"]);
+  assert.equal((await PDFDocument.load(await fs.readFile(path.join(second, "source.pdf")))).getPage(0).getWidth(), 300);
+  const document = JSON.parse(await fs.readFile(path.join(second, "source-extract", "document.json"), "utf8"));
+  assert.deepEqual(document.pages.map((page: { number: number }) => page.number), [1]);
+  assert.deepEqual(document.pages[0].elements.map((element: { id: string }) => element.id), ["p1-text-1", "p1-image-1"]);
+  assert.deepEqual(document.summary, { pages: 1, text: 1, image: 1 });
+  assert.deepEqual(await fs.readdir(path.join(second, "source-extract", "assets")), ["page-001-image-001.png"]);
+  assert.equal(await fs.readFile(path.join(second, "source-extract", "assets", "page-001-image-001.png"), "utf8"), "2");
+  assert.deepEqual(q1.sourceContent.pages, [1]);
+  assert.equal(q1.sourceContent.elements[0].id, "p1-text-1");
+  const bundle = JSON.parse(await fs.readFile(path.join(second, "source-bundle.json"), "utf8"));
+  assert.deepEqual(bundle.originalPages, [2]);
   const fields = JSON.parse(await fs.readFile(path.join(second, "manifest.json"), "utf8")).fields;
   assert.deepEqual([fields.id, fields.title, fields.order], ["paper-de-2", "Paper – Đề 2", 1]);
   await fs.rm(root, { recursive: true, force: true });
