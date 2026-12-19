@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { promises as fs } from "node:fs";
+import { createReadStream, promises as fs } from "node:fs";
+import { pipeline } from "node:stream/promises";
 import path from "node:path";
 
 interface CachedHash { size: number; mtimeMs: number; sha256: string }
@@ -37,7 +38,10 @@ export async function fileSha256(file: string): Promise<string> {
   const stat = await fs.stat(file);
   const cached = cache.get(file);
   if (cached && cached.size === stat.size && cached.mtimeMs === stat.mtimeMs) return cached.sha256;
-  const sha256 = createHash("sha256").update(await fs.readFile(file)).digest("hex");
+  // Streamed, so a large PDF is never held in memory whole.
+  const hash = createHash("sha256");
+  await pipeline(createReadStream(file), hash);
+  const sha256 = hash.digest("hex");
   cache.set(file, { size: stat.size, mtimeMs: stat.mtimeMs, sha256 });
   dirty = true;
   return sha256;
