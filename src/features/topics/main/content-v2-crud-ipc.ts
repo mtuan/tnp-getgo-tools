@@ -23,6 +23,7 @@ import { contentTopicsRoot, withContentDataset } from "../repository/content-sou
 import { formatImageAssetReference, parseImageAssetReference, stripQuestionAssetDimensions } from "../../../shared/domain/image-asset-reference.js";
 import { addQuizAssetFromSourceExtract, ensureQuizSourceExtraction, readQuizSourceExtractImage, replaceQuizAssetFromSourceExtract, resolveQuizSourcePdfPath } from "./pdf-source-extraction.js";
 import { ensurePdfSourceBundleTopic, loadPdfSourceBundle } from "./pdf-source-bundle.js";
+import { planQuizExamSplit, splitQuizByExam } from "./quiz-exam-split.js";
 import { migrateContentV3FolderStructure, planContentV3FolderMigration } from "./content-v3-folder-migration.js";
 import { contentV2TopicSchema } from "../domain/content-v2.js";
 import { folderManifest } from "../domain/content-v3-folder-manifest.js";
@@ -272,6 +273,14 @@ export function registerContentV2CrudIpc(ipcMain: IpcMain, { repositoryRoot }: D
 
   ipcMain.handle("content-v2:quiz:source-bundle:ensure-topic", async (_event, manifestPathValue: unknown, sectionId: unknown) =>
     ensurePdfSourceBundleTopic(await repositoryRoot(), manifestPathValue, sectionId));
+
+  ipcMain.handle("content-v2:quiz:exam-split:plan", async (_event, manifestPathValue: unknown) => {
+    const { quizId, title, exams, reason } = await planQuizExamSplit(await repositoryRoot(), manifestPathValue);
+    return { quizId, title, exams, ...(reason ? { reason } : {}) };
+  });
+
+  ipcMain.handle("content-v2:quiz:exam-split:run", async (_event, manifestPathValue: unknown) =>
+    splitQuizByExam(await repositoryRoot(), manifestPathValue));
 
   ipcMain.handle("content-v2:quiz:source-extract:ensure", async (_event, manifestPathValue: unknown) =>
     ensureQuizSourceExtraction(await repositoryRoot(), manifestPathValue));

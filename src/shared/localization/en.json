@@ -2268,6 +2268,21 @@
     "skippedReopen": "Show {count} questions that need manual review"
   },
   "quizNormalize": {
+    "splitExams": {
+      "action": "Split into separate quizzes",
+      "help": "For a PDF with several exams that each restart at question 1. Makes one quiz per exam and removes this quiz.",
+      "title": "Split into separate quizzes",
+      "description": "Found {count} exams. Each becomes its own quiz with questions renumbered from 1. This quiz is removed afterwards (it stays in the content repo's git history).",
+      "loading": "Finding where each exam starts…",
+      "processing": "Splitting quiz…",
+      "cancel": "Cancel",
+      "submit": "Split quiz",
+      "quiz": "Quiz",
+      "pages": "Pages",
+      "questions": "Questions",
+      "failed": "Could not split the quiz.",
+      "done": "Split into {count} quizzes"
+    },
     "reimport": "Reimport",
     "reimportHelp": "Import again from the source PDF. Replaces every question that is not reviewed.",
     "reimportQueued": "Reimport added to Jobs",

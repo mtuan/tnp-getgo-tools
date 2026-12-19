@@ -7,6 +7,7 @@ import type { ScreenshotManagerDesktopApi } from "../../features/screenshot-mana
 import type { AmcImportDesktopApi } from "../../features/amc-import/domain/amc-import.js";
 import type { WebGitDesktopApi } from "../../features/deployment/domain/web-git.js";
 import type { PdfSourceBundleDesktopApi } from "../../features/topics/domain/pdf-source-bundle.js";
+import type { QuizExamSplitDesktopApi } from "../../features/topics/domain/quiz-exam-split.js";
 import type { GetGoAccessPolicy } from "../../features/payment-packages/domain/access-policy.js";
 
 export const contentStatuses = [
@@ -1114,7 +1115,7 @@ export interface FirebaseCliAccessSnapshot {
   projects: FirebaseCliProjectAccess[];
 }
 
-export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDesktopApi, ContentV3DeployDesktopApi, V2FormatDeployDesktopApi, ScreenshotManagerDesktopApi, DesignProjectsDesktopApi, AmcImportDesktopApi, PdfSourceBundleDesktopApi, WebGitDesktopApi {
+export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDesktopApi, ContentV3DeployDesktopApi, V2FormatDeployDesktopApi, ScreenshotManagerDesktopApi, DesignProjectsDesktopApi, AmcImportDesktopApi, PdfSourceBundleDesktopApi, QuizExamSplitDesktopApi, WebGitDesktopApi {
   listContentV3FolderChildren(relativePath: string): Promise<Array<{ path: string; label: string; hasChildren: boolean; acceptsQuizzes: boolean }>>;
   createContentV3Folder(parentPath: string, name: string): Promise<{ path: string; label: string; hasChildren: boolean; acceptsQuizzes: boolean }>;
   createContentV3Topic(parentPath: string, topic: ContentV2Topic): Promise<void>;

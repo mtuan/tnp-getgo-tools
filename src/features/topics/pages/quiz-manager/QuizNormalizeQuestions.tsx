@@ -1,11 +1,13 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { BrushCleaning, FileUp, ScanLine, Sigma, Wrench } from "lucide-react";
+import { BrushCleaning, FileUp, ScanLine, Sigma, SquareSplitHorizontal, Wrench } from "lucide-react";
 import type { AppSettings, ContestQuizQuestionRecord } from "../../../../shared/domain/models";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
 import * as ui from "../../../../shared/ui";
 import type { QuestionNormalization } from "../../../quiz-editor/domain/normalize-question";
 import { QuizNormalizationDialog } from "./QuizNormalizationDialog";
+import { QuizExamSplitDialog } from "./QuizExamSplitDialog";
+import type { QuizExamSplitResult } from "../../domain/quiz-exam-split";
 import { normalizeQuestionWithDynamic } from "../../../quiz-editor/domain/normalize-question-with-dynamic";
 import { withQuestionStatus } from "../../../quiz-editor/domain/question-status";
 import { contentValuesEqual } from "../../../quiz-editor/domain/question-comparison";
@@ -61,7 +63,7 @@ export function useQuizNormalizationTarget(targets: QuizNormalizationTargets | u
   useLayoutEffect(() => targets?.register(number, () => current.current()), [targets, number]);
 }
 
-export function QuizNormalizeQuestions({ targets, locale, questions, sharedCode, disabled, saveMany, reviewTab, queueArtwork, queueConvertLatex, listAssets }: {
+export function QuizNormalizeQuestions({ targets, locale, questions, sharedCode, disabled, saveMany, reviewTab, queueArtwork, queueConvertLatex, listAssets, splitExams }: {
   targets: QuizNormalizationTargets;
   locale: AppSettings["locale"];
   questions: ContestQuizQuestionRecord[];
@@ -74,6 +76,8 @@ export function QuizNormalizeQuestions({ targets, locale, questions, sharedCode,
   queueConvertLatex?: () => Promise<void>;
   /** File names under the quiz's assets folder, as used after `asset:`. */
   listAssets?: () => Promise<string[]>;
+  /** Splits a quiz holding several exams (numbering restarts) into one quiz per exam; offered when repeats exist. */
+  splitExams?: { manifestPath: string; done(result: QuizExamSplitResult): void };
 }) {
   const registered = useSyncExternalStore(targets.subscribe, targets.count);
   const ready = reviewTab === "dynamic" || registered === questions.length;
@@ -82,6 +86,7 @@ export function QuizNormalizeQuestions({ targets, locale, questions, sharedCode,
   const [busy, setBusy] = useState(false);
   const [queuing, setQueuing] = useState(false);
   const [open, setOpen] = useState(false);
+  const [splitOpen, setSplitOpen] = useState(false);
   const run = async (rules: QuestionNormalization) => {
     if (busy || queuing || disabled || !ready) return false;
     setBusy(true);
@@ -173,22 +178,27 @@ export function QuizNormalizeQuestions({ targets, locale, questions, sharedCode,
 
   return <>
     <ui.ActionMenu compact color="primary" label={copy.fix} triggerIcon={<Wrench size={16} />}
-      disabled={disabled || busy || queuing || !ready}
+      // Splitting stays available while editors are still loading: repeated numbers keep some editors from registering.
+      disabled={disabled || busy || queuing || (!ready && !splitExams)}
       items={[
         { id: "fix-section", type: "label", label: copy.fixSection },
-        { id: "normalize", label: copy.normalize, icon: BrushCleaning, onSelect: () => setOpen(true) },
+        { id: "normalize", label: copy.normalize, icon: BrushCleaning, disabled: !ready, onSelect: () => setOpen(true) },
         { id: "ai-separator", type: "separator" },
         { id: "ai-section", type: "label", label: copy.aiSection },
-        { id: "reextract-images", label: copy.artworkAction, icon: ScanLine, disabled: !queueArtwork,
+        { id: "reextract-images", label: copy.artworkAction, icon: ScanLine, disabled: !queueArtwork || !ready,
           description: queueArtwork ? copy.artworkHelp : copy.artworkUnavailable,
           onSelect: () => void queueImageRepair("ai") },
-        { id: "reimport", label: copy.reimportSource, icon: FileUp, disabled: !queueArtwork,
+        { id: "reimport", label: copy.reimportSource, icon: FileUp, disabled: !queueArtwork || !ready,
           description: queueArtwork ? copy.reimportHelp : copy.artworkUnavailable,
           onSelect: () => void queueImageRepair("reimport") },
-        { id: "convert-latex", label: copy.convertLatex, icon: Sigma, disabled: !queueConvertLatex,
+        { id: "convert-latex", label: copy.convertLatex, icon: Sigma, disabled: !queueConvertLatex || !ready,
           description: queueConvertLatex ? copy.convertLatexHelp : copy.convertLatexUnavailable,
           onSelect: () => void queueLatex() },
+        ...(splitExams ? [{ id: "split-exams", label: copy.splitExams.action, icon: SquareSplitHorizontal,
+          description: copy.splitExams.help, onSelect: () => setSplitOpen(true) }] : []),
       ]} />
+    {splitOpen && splitExams && <QuizExamSplitDialog locale={locale} manifestPath={splitExams.manifestPath}
+      close={() => setSplitOpen(false)} done={result => { setSplitOpen(false); splitExams.done(result); }} />}
     {open && <QuizNormalizationDialog locale={locale} count={questions.length} disabled={disabled || !ready}
       close={() => setOpen(false)} normalize={run} queueArtwork={queueArtwork ? () => queueImageRepair("reextract") : undefined} />}
   </>;

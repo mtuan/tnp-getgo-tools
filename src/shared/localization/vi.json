@@ -2267,6 +2267,21 @@
     "skippedReopen": "Xem {count} câu cần duyệt thủ công"
   },
   "quizNormalize": {
+    "splitExams": {
+      "action": "Tách thành các đề riêng",
+      "help": "Dành cho PDF có nhiều đề, mỗi đề đánh số lại từ câu 1. Tạo một bài cho mỗi đề và xoá bài này.",
+      "title": "Tách thành các đề riêng",
+      "description": "Tìm thấy {count} đề. Mỗi đề thành một bài riêng, câu hỏi được đánh số lại từ 1. Sau đó bài này bị xoá (vẫn còn trong lịch sử git của kho nội dung).",
+      "loading": "Đang tìm chỗ bắt đầu của từng đề…",
+      "processing": "Đang tách bài…",
+      "cancel": "Huỷ",
+      "submit": "Tách bài",
+      "quiz": "Bài",
+      "pages": "Trang",
+      "questions": "Câu hỏi",
+      "failed": "Không tách được bài.",
+      "done": "Đã tách thành {count} bài"
+    },
     "reimport": "Nhập lại",
     "reimportHelp": "Nhập lại từ PDF gốc. Thay thế mọi câu hỏi chưa được duyệt.",
     "reimportQueued": "Đã thêm tác vụ nhập lại",

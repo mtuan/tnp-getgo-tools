@@ -147,6 +147,10 @@ const api: DesktopApi = {
     ipcRenderer.invoke("content-v2:quiz:source-bundle:load", manifestPath),
   ensureQuizSourceBundleTopic: (manifestPath, sectionId) =>
     ipcRenderer.invoke("content-v2:quiz:source-bundle:ensure-topic", manifestPath, sectionId),
+  planQuizExamSplit: (manifestPath) =>
+    ipcRenderer.invoke("content-v2:quiz:exam-split:plan", manifestPath),
+  splitQuizByExam: (manifestPath) =>
+    ipcRenderer.invoke("content-v2:quiz:exam-split:run", manifestPath),
   ensureQuizSourceExtraction: (manifestPath) =>
     ipcRenderer.invoke("content-v2:quiz:source-extract:ensure", manifestPath),
   listQuizPickerAssets: (manifestPath) => ipcRenderer.invoke("content-v2:quiz:picker-assets", manifestPath),

@@ -318,6 +318,12 @@ export function renderQuizOverview(context: QuizOverviewContext) {
                     quizzes: [{ topicId: quiz.contest, quizId: quiz.id, title: quiz.title }] });
                 } : undefined}
                 listAssets={async () => (await window.getgo.listQuizPickerAssets(quiz.manifestPath)).map(image => image.id)}
+                splitExams={"splitQuizByExam" in window.getgo ? { manifestPath: quiz.manifestPath, done: async result => {
+                  toast.show({ title: (locale === "vi" ? vi : en).quizNormalize.splitExams.done.replace("{count}", String(result.quizzes.length)),
+                    description: result.quizzes.map(item => item.title).join(", "), variant: "success" });
+                  onSnapshotChange(await managerApi.loadTopicsOverview());
+                  onRouteChange(`${quizReviewRoute.replace(/\/quizzes\/[^/]+$/, "")}/quizzes/${encodeURIComponent(result.quizzes[0].quizId)}?tab=static`);
+                } } : undefined}
                 saveMany={async changes => {
                   const result = await managerApi.saveNormalizedQuestions(quiz.manifestPath, changes);
                   reconcileQuestionRecords(result.saved);
