@@ -6,7 +6,7 @@ import { planArchiveImport, type ExistingV3Quiz } from "../../source-pdf-sync/do
 import {
   fileExtension, isFolderSite, kangarooArchiveFolder, type SourceArchiveIndexEntry, type SourceSite, type SourceSiteDetail, type SourceSiteFile, type SourceSiteOverview, type SourceSiteQuizLink,
 } from "../domain/source-sites.js";
-import { fileSha256 } from "./file-hash.js";
+import { fileSha256, saveFileHashCache, useFileHashCache } from "./file-hash.js";
 import { archiveFolders, entryOfSite, indexedFile, readArchiveIndex, readScanResult, readSourceSites } from "./source-sites-repository.js";
 import { isBackupFolder } from "../../content-v3-deploy/main/v3-local-catalog.js";
 
@@ -121,7 +121,25 @@ async function downloadedFiles(root: string, site: SourceSite, folder: string, i
   return files;
 }
 
-export async function sourceSiteOverviews(root: string, jobs: DynamicQuestionAiJob[]): Promise<SourceSiteOverview[]> {
+/**
+ * File hashes are kept with the saved scan pages (local, out of git), so the pages below hash each V3 source PDF and
+ * archive file once, not on every load after a restart.
+ */
+async function withHashCache<T>(root: string, load: () => Promise<T>): Promise<T> {
+  const folder = path.join(root, "sources", "site-scans", "pages");
+  await useFileHashCache(path.join(folder, "file-hashes.json"));
+  try { return await load(); }
+  finally {
+    await saveFileHashCache();
+    await fs.writeFile(path.join(folder, ".gitignore"), "*\n", "utf8").catch(() => undefined);
+  }
+}
+
+export function sourceSiteOverviews(root: string, jobs: DynamicQuestionAiJob[]): Promise<SourceSiteOverview[]> {
+  return withHashCache(root, () => readOverviews(root, jobs));
+}
+
+async function readOverviews(root: string, jobs: DynamicQuestionAiJob[]): Promise<SourceSiteOverview[]> {
   const sites = await readSourceSites(root);
   const quizzes = await v3Quizzes(root);
   const indexes = await readIndexes(root);
@@ -134,8 +152,10 @@ export async function sourceSiteOverviews(root: string, jobs: DynamicQuestionAiJ
   return overviews;
 }
 
-export async function sourceSiteDetail(root: string, id: unknown, jobs: DynamicQuestionAiJob[]): Promise<SourceSiteDetail> {
-  const site = (await readSourceSites(root)).find(item => item.id === id);
-  if (!site) throw new Error("This site no longer exists.");
-  return { site, files: await siteFiles(root, site, await readIndexes(root), await v3Quizzes(root), jobs) };
+export function sourceSiteDetail(root: string, id: unknown, jobs: DynamicQuestionAiJob[]): Promise<SourceSiteDetail> {
+  return withHashCache(root, async () => {
+    const site = (await readSourceSites(root)).find(item => item.id === id);
+    if (!site) throw new Error("This site no longer exists.");
+    return { site, files: await siteFiles(root, site, await readIndexes(root), await v3Quizzes(root), jobs) };
+  });
 }
