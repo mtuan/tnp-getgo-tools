@@ -56,6 +56,12 @@ export async function openPageFetcher(root: string, siteId: string, options: Pag
     .then(text => (JSON.parse(text) as { pages?: Record<string, CachedPage> }).pages ?? {}, () => ({}));
   const stats = { fetched: 0, reused: 0 };
   let changed = false;
+  // Pages saved as full HTML by an earlier version are dropped: they are large, and their links are read again.
+  for (const [url, entry] of Object.entries(pages)) if (entry.file && !entry.file.endsWith(".json.gz")) {
+    await fs.rm(path.join(folder, entry.file), { force: true });
+    delete pages[url];
+    changed = true;
+  }
   // Every reader waits while the site is busy, so the scan slows down as a whole instead of retrying in parallel.
   let pausedUntil = 0;
 
@@ -103,7 +109,6 @@ export async function openPageFetcher(root: string, siteId: string, options: Pag
       const file = `${createHash("sha1").update(url).digest("hex")}.json.gz`;
       await fs.mkdir(folder, { recursive: true });
       await fs.writeFile(path.join(folder, file), gzipSync(JSON.stringify(links)));
-      if (entry?.file && entry.file !== file) await fs.rm(path.join(folder, entry.file), { force: true });
       pages[url] = { fetchedAt, file };
       return links;
     },

@@ -305,3 +305,15 @@ test("a busy site is waited out, and its start page falls back to the saved copy
   assert.deepEqual(await second.read("https://busy.org/", true), [{ href: "https://busy.org/a.pdf", text: "A" }], "the saved start page");
   await assert.rejects(second.read("https://busy.org/other"), /HTTP 500/);
 });
+
+test("pages saved as HTML by an earlier version are removed", async () => {
+  const { openPageFetcher, pageCacheFolder } = await import("../src/features/source-sites/main/page-cache.js");
+  const root = await tempRepository();
+  const folder = pageCacheFolder(root, "old");
+  await fs.mkdir(folder, { recursive: true });
+  await fs.writeFile(path.join(folder, "a.html"), "<html>");
+  await fs.writeFile(path.join(folder, "pages.json"), JSON.stringify({ pages: { "https://old.org/": { fetchedAt: new Date().toISOString(), file: "a.html" } } }));
+  const fetcher = await openPageFetcher(root, "old", { fetchPage: async () => `<a href="/x.pdf">X</a>` });
+  await fetcher.save();
+  assert.deepEqual(await fs.readdir(folder), ["pages.json"]);
+});
