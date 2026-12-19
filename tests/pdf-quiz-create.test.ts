@@ -62,7 +62,7 @@ test("V3 topic creation uses the shared form and existing PDF import pipeline", 
   assert.match(manager, /operation: "pdf-create"/);
   assert.match(quizManager, /return renderManagerPage\(\{[\s\S]*?contestRoute,/);
   assert.match(job, /createV3QuizFromPdf/);
-  assert.match(importer, /Apply the getgo-pdf-quiz-import skill/);
+  assert.match(importer, /Apply the GetGo AI import rules/);
   assert.doesNotMatch(importer, /throw new Error\(`Q\$\{row\.number\}: invalid scan figure mapping/);
   assert.doesNotMatch(importer, /throw new Error\(`\$\{questionId\}: incomplete scan question/);
   assert.match(importer, /files are being retained for manual repair/);

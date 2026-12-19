@@ -278,6 +278,16 @@ async function createWindow(): Promise<void> {
     });
     if (rendererRecoveryAttempts.length >= maxRendererRecoveryAttempts) {
       relaunchScheduled = true;
+      if (devUrl) {
+        // In development the renderer comes from the Vite dev server, which a relaunch cannot
+        // bring back. Relaunching here loops forever once dev:run is gone, so quit instead.
+        startupLog("Renderer recovery exhausted; quitting (dev server unreachable)", {
+          trigger,
+          attempts: rendererRecoveryAttempts.length,
+        });
+        setTimeout(() => app.exit(0), 500);
+        return;
+      }
       startupLog("Renderer recovery exhausted; relaunching application", {
         trigger,
         attempts: rendererRecoveryAttempts.length,

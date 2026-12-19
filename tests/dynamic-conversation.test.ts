@@ -1,7 +1,37 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { LocalAiService } from "../src/features/ai/main/local-ai.js";
+import { spotCheckDynamicVariants } from "../src/features/ai/main/dynamic-variant-spot-check.js";
 import { dynamicConversationCommands, findDynamicConversationCommand } from "../src/features/ai/domain/conversation-commands.js";
+
+test("random variant checks use one request and keep every sample's verdict", async () => {
+  const service = new LocalAiService({});
+  const variants = ["First draw", "Second draw", "Third draw"].map(text_en => ({
+    question_no: 1, text_en, explanation: { en: "Stored solution" },
+  }));
+  let calls = 0;
+  let verdicts = ["", "Two choices fit.", ""];
+  Object.defineProperty(service, "cliProvider", { value: {
+    async generate(request: { payload: { context: { sourceOnly: boolean; questions: unknown[] } } }) {
+      calls++;
+      assert.deepEqual(request.payload.context.questions, variants.map(({ question_no, text_en }) => ({ question_no, text_en })));
+      assert.equal(request.payload.context.sourceOnly, true);
+      return { output: { defects: verdicts }, model: "test" };
+    },
+  } });
+  const defects = await spotCheckDynamicVariants({
+    service, record: variants[0], quizSharedCode: "",
+    context: { contestId: "test", quizId: "test", title: "Test" },
+    validatePreview: async ({ sampleVariants }) => {
+      assert.equal(sampleVariants, 3);
+      return { status: "passed", diagnostics: [], variants };
+    },
+  });
+  assert.equal(calls, 1);
+  assert.deepEqual(defects, ["Random variant 2 (Second draw…): Two choices fit."]);
+  verdicts = [""];
+  await assert.rejects(service.checkQuestionAnswers({ questions: variants }));
+});
 
 test("dynamic AI exposes the supported commands", () => {
   assert.deepEqual(dynamicConversationCommands.map(command => command.name), [

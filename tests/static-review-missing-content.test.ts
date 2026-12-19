@@ -18,6 +18,13 @@ test("accepts multiline prompts and checks only the quiz's supported languages",
   assert.deepEqual(missingStaticReviewFields(record, ["vi"]), ["textVi", "explanationVi"]);
 });
 
+test("context questions require their supported prompts but no answer or explanation", () => {
+  const context = { question_no: 21.5, kind: "context" as const, text_en: "Shared rules", text_vn: "Luật chơi chung", answer: {} };
+  assert.deepEqual(missingStaticReviewFields(context, ["en", "vi"]), []);
+  assert.deepEqual(staticReviewAnswerIssues(context), { invalidAnswer: false, emptyChoices: [] });
+  assert.deepEqual(missingStaticReviewFields({ ...context, text_vn: "" }, ["en", "vi"]), ["textVi"]);
+});
+
 test("detects an unset or invalid answer and blank choices", () => {
   for (const correct of ["", "C"]) {
     const answer = { type: "text_choice", correct, choices: { A: "20", B: " " } };

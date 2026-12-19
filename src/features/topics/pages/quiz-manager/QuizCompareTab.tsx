@@ -7,6 +7,8 @@ import { QuizStaticReviewPanel } from "./QuizStaticReviewPanel";
 import type { QuizNormalizationTargets } from "./QuizNormalizeQuestions";
 import type { QuestionSearchPreview } from "./QuizSearchReplace";
 import { QuizDynamicReviewPanel } from "./QuizDynamicReviewPanel";
+import { ContextPassagePreview, ContextQuestionHeading, QuestionContextChip, QuestionSettingsAction, questionContextCopy, type QuizContextOption } from "./QuestionSettingsAction";
+import { contextLetter, questionRecordLabel } from "../../domain/shared-context";
 
 type CompareMode = "original" | "dynamic";
 export type CompareCopy = {
@@ -202,6 +204,7 @@ export function QuizCompareTab({
   onLocateStaticQuestion,
   staticSearchAction,
   onAdvanceToNextUnreviewed,
+  onCreateContextQuestion,
 }: {
   staticReview: boolean;
   normalizationTargets?: QuizNormalizationTargets;
@@ -226,7 +229,66 @@ export function QuizCompareTab({
   staticSearchAction?(record: ContestQuizQuestionRecord, onPreview: (preview: QuestionSearchPreview | null) => void): ReactNode;
   onAdvanceToNextUnreviewed(stage: "static" | "dynamic", questionNumber: string): void;
   dynamicEditRoute(record: ContestQuizQuestionRecord): string;
+  /** Adds an empty context question before the given question (competition quizzes); without it no context can be added. */
+  onCreateContextQuestion?(beforeQuestion: ContestQuizQuestionRecord): Promise<string>;
 }) {
+  const toast = ui.useToast();
+  const contextCopy = questionContextCopy(locale);
+  // The quiz's context questions, lettered in order, with the numbers of the questions that use each.
+  const contextOptions = useMemo<QuizContextOption[]>(() => {
+    const contexts = questions.filter(record => record.kind === "context")
+      .sort((left, right) => Number(left.question_no) - Number(right.question_no));
+    return contexts.map((context, index) => ({
+      id: context.contextId ?? "",
+      letter: contextLetter(index),
+      questionNo: context.question_no,
+      preview: String((locale === "vi" && typeof context.text_vn === "string" && context.text_vn ? context.text_vn : context.text_en) ?? "").replace(/\s+/g, " ").trim().slice(0, 280),
+    }));
+  }, [questions, locale]);
+  const [savingSettings, setSavingSettings] = useState(false);
+  const saveSettings = async (record: ContestQuizQuestionRecord) => {
+    setSavingSettings(true);
+    try {
+      await onSaveStaticQuestion(record);
+      toast.show({ title: contextCopy.saved, description: questionRecordLabel(record, questions, { question: copy.questionLabel, context: contextCopy.label }) });
+    } catch (cause) {
+      toast.show({ title: contextCopy.failed, description: cause instanceof Error ? cause.message : String(cause), variant: "error" });
+      throw cause;
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+  const openContextQuestion = (context: QuizContextOption) => {
+    staticList.current?.querySelector(`[data-question-number="${context.questionNo}"]`)?.scrollIntoView({ block: "start", inline: "nearest" });
+  };
+  // A context question is a text-only card headed "Context A"; any other question gets the settings gear and, when it
+  // uses a context, a chip that jumps to it.
+  const staticContextProps = (record: ContestQuizQuestionRecord) => {
+    if (!staticReview) return {};
+    if (record.kind === "context") {
+      const context = contextOptions.find(option => option.id === record.contextId);
+      return { textOnly: true, label: context ? contextCopy.label.replace("{letter}", context.letter) : undefined,
+        heading: context ? <ContextQuestionHeading context={context} locale={locale} /> : undefined };
+    }
+    return {
+      headingBadge: <QuestionContextChip contextRef={record.contextRef} contexts={contextOptions} locale={locale} onOpen={openContextQuestion}
+        renderContext={context => <ContextPassagePreview manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale}
+          record={questions.find(item => item.kind === "context" && String(item.question_no) === String(context.questionNo))} />} />,
+      settingsAction: <QuestionSettingsAction
+        record={record}
+        contexts={contextOptions}
+        locale={locale}
+        disabled={savingSettings}
+        onSave={saveSettings}
+        onCreateContext={async () => {
+          if (!onCreateContextQuestion) throw new Error(contextCopy.failed);
+          const id = await onCreateContextQuestion(record);
+          toast.show({ title: contextCopy.created });
+          return id;
+        }}
+      />,
+    };
+  };
   const [previews, setPreviews] = useState<PreviewResult[] | null>(null);
   const staticList = useRef<HTMLDivElement>(null);
   const selectedStaticCard = useRef<HTMLDivElement>(null);
@@ -430,6 +492,7 @@ export function QuizCompareTab({
                     );
                     onLocateStaticQuestion(item.record, card);
                   }}
+                  {...staticContextProps(item.record)}
                 />
               </div>
             ))}

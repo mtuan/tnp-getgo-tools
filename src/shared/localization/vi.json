@@ -1,4 +1,32 @@
 {
+  "inlineLatexEditor": {
+    "edit": "Chỉnh sửa LaTeX",
+    "source": "Mã LaTeX",
+    "preview": "Xem trước công thức",
+    "apply": "Áp dụng công thức",
+    "cancel": "Hủy",
+    "invalid": "Không thể hiển thị công thức LaTeX."
+  },
+  "markdownTableEditor": {
+    "edit": "Chỉnh sửa bảng",
+    "apply": "Áp dụng bảng",
+    "cancel": "Hủy",
+    "addRow": "Thêm hàng",
+    "addColumn": "Thêm cột",
+    "merge": "Gộp ô đã chọn",
+    "mergeColumns": "Gộp cột",
+    "split": "Tách ô",
+    "cell": "Hàng {row}, cột {column}",
+    "tools": "Công cụ bảng",
+    "undo": "Hoàn tác",
+    "redo": "Làm lại",
+    "row": "Chọn hàng {row}",
+    "column": "Chọn cột {column}",
+    "deleteRows": "Xóa hàng",
+    "deleteColumns": "Xóa cột",
+    "deleteSelection": "Xóa hàng hoặc cột đã chọn",
+    "clear": "Xóa nội dung các ô đã chọn"
+  },
   "contentV3Folders": {
     "loadingInfo": "Đang tải thông tin thư mục…",
     "folderKind": "Loại",
@@ -311,6 +339,11 @@
     "aiDynamicExplanationContentChanged": "Kết quả đã thay đổi mã ngoài lời giải. Lệnh /update-explanation chỉ được thay đổi explanationGeneratorTs.",
     "aiCodeView": "Mã",
     "aiConversationTitle": "Trò chuyện với AI",
+    "aiContextArtworkCommand": "Chọn lệnh, ví dụ /use-table hoặc /combine-question-image",
+    "aiLatexDraftReady": "Bản nháp LaTeX đã sẵn sàng.",
+    "aiLatexNoChanges": "Không có đề xuất thay đổi LaTeX.",
+    "aiTableDraftReady": "Bản nháp bảng Markdown đã sẵn sàng.",
+    "aiTableNoChanges": "Không có đề xuất thay đổi bảng.",
     "aiCommands": "Lệnh AI",
     "aiQuizJobsEmpty": "Chưa có tác vụ AI cho bài thi này",
     "aiDiscardDraft": "Bỏ thay đổi",
@@ -1300,6 +1333,7 @@
     "noSources": "Không có PDF nguồn để nhập"
   },
   "jobs": {
+    "autoResumeAt": "Đã hết hạn mức AI · tự chạy tiếp lúc {time}",
     "continueJob": "Ti\u1ebfp t\u1ee5c",
     "backToSource": "Về trang đã chạy",
     "aiProvider": "Nhà cung cấp AI",
@@ -2229,7 +2263,8 @@
     "nothingDescription": "Tất cả câu hỏi đã được duyệt.",
     "topicButton": "Duyệt tất cả bài",
     "topicProgress": "Bài {current}/{total}: {quiz}",
-    "topicConfirm": "Duyệt tất cả bài trong chủ đề này?"
+    "topicConfirm": "Duyệt tất cả bài trong chủ đề này?",
+    "skippedReopen": "Xem {count} câu cần duyệt thủ công"
   },
   "quizNormalize": {
     "reimport": "Nhập lại",
@@ -2241,6 +2276,14 @@
     "queue": "Thêm tác vụ",
     "fix": "Sửa bộ câu hỏi",
     "normalize": "Chuẩn hóa câu hỏi",
+    "fixSection": "Sửa",
+    "aiSection": "AI",
+    "reimportSource": "Nhập lại từ nguồn",
+    "convertLatex": "Chuyển sang LaTeX",
+    "convertLatexHelp": "Định dạng công thức trong mọi câu bằng LaTeX, rồi cập nhật phiên bản động. Câu bị thay đổi trở lại trạng thái chưa duyệt.",
+    "convertLatexQueued": "Đã thêm tác vụ chuyển sang LaTeX",
+    "convertLatexFailed": "Không thể thêm tác vụ chuyển sang LaTeX. Hãy thử lại.",
+    "convertLatexUnavailable": "Khởi động lại GetGo Tools để dùng chức năng chuyển sang LaTeX.",
     "remap": "Gắn lại hình ảnh",
     "remapHelp": "Khôi phục các liên kết hình ảnh từ bản trích xuất PDF đã lưu.",
     "remapQueued": "Đã thêm tác vụ gắn lại hình ảnh",
@@ -2272,7 +2315,8 @@
       "sharedFigure": "Chuyển hình chung ở cuối câu hỏi ra phần hình ảnh",
       "duplicateFigures": "Xóa hình ảnh trùng lặp",
       "dynamicFigures": "Đồng bộ hình ảnh câu động với câu tĩnh",
-      "invalidImages": "Sửa hoặc xóa ảnh dùng đường dẫn tệp không tải được"
+      "invalidImages": "Sửa hoặc xóa ảnh dùng đường dẫn tệp không tải được",
+      "sourceImageMarkers": "Đổi mã ảnh PDF còn sót (image:p1-image-4) thành ảnh"
     }
   },
   "quizSearchReplace": {
@@ -2378,5 +2422,20 @@
     "jobFailedLine": "{job} thất bại:",
     "latestBranch": "Nhánh mới nhất",
     "thisIsLatest": "✓ Nhánh này"
+  },
+  "questionContext": {
+    "label": "Ngữ cảnh {letter}",
+    "settings": "Cài đặt câu hỏi",
+    "settingsTitle": "Cài đặt câu {number}",
+    "requireSolution": "Bắt buộc trình bày lời giải",
+    "contextField": "Câu ngữ cảnh",
+    "noContext": "Không có",
+    "newContext": "+ Ngữ cảnh mới trước câu này",
+    "uses": "Dùng {label}",
+    "openContext": "Đến ngữ cảnh",
+    "saved": "Đã lưu cài đặt câu hỏi",
+    "created": "Đã thêm câu ngữ cảnh",
+    "failed": "Không thể lưu cài đặt câu hỏi",
+    "missing": "Thiếu câu ngữ cảnh “{id}”"
   }
 }

@@ -1,12 +1,46 @@
+import { useEffect, useState } from "react";
 import { Folder, FolderOpen } from "lucide-react";
-import type { AppSettings, QuizSummary, RepositoryViewData } from "../../../../shared/domain/models";
+import type { AppSettings, ContentV2QuizSummary, QuizSummary, RepositoryViewData } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
 import { TopicQuizIcon } from "../../components/TopicQuizTreeIdentity";
 import { v3ContentRoute, v3TopicRelativePath } from "../../domain/content-v3-folders";
-import { orderV3FolderRowsByRecent, v3FolderRows, type V3FolderRow } from "../../domain/v3-folder-rows";
+import { orderV3FolderRowsByRecent, v3FolderRows, v3QuizReviewSummary, type V3FolderRow } from "../../domain/v3-folder-rows";
 import type { TopicRecentActivity } from "../../domain/recent-activity";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
+
+const quizReviewCopy = {
+  en: { reviewed: "{reviewed}/{count} quizzes reviewed", label: "{reviewed} of {count} quizzes reviewed", loading: "Loading review status" },
+  vi: { reviewed: "{reviewed}/{count} bài đã duyệt", label: "{reviewed} trên {count} bài đã duyệt", loading: "Đang tải trạng thái duyệt" },
+};
+
+/**
+ * The folder overview lists topics without their quizzes. For a folder page, this loads the quizzes of the topics
+ * listed directly in it (not nested folders), all in parallel, so each topic row can show its quizzes' review status.
+ * Returns quizzes by topic ID; a topic that is still loading is missing from the map.
+ */
+function useDirectTopicQuizzes(enabled: boolean, snapshot: RepositoryViewData | null, currentPath: string) {
+  const [quizzesByTopic, setQuizzesByTopic] = useState<Record<string, ContentV2QuizSummary[]>>({});
+  const topicIds = enabled && snapshot ? snapshot.contentV2.topics
+    .filter(topic => topic.quizCount > 0 && topic.questionCount === undefined
+      && v3TopicRelativePath(topic.filePath).split("/").slice(0, -1).join("/") === currentPath)
+    .map(topic => topic.id).sort() : [];
+  const key = topicIds.join("|");
+  useEffect(() => {
+    setQuizzesByTopic({});
+    if (!key) return;
+    let active = true;
+    for (const topicId of key.split("|"))
+      void window.getgo.loadContentV2Route(topicId, "v3").then(result => {
+        if (active) setQuizzesByTopic(previous => ({ ...previous,
+          [topicId]: result.content.quizzes.filter(quiz => quiz.topicId === topicId) }));
+      }).catch(() => {
+        if (active) setQuizzesByTopic(previous => ({ ...previous, [topicId]: [] }));
+      });
+    return () => { active = false; };
+  }, [key]);
+  return quizzesByTopic;
+}
 
 /**
  * One level of the Content V3 folder tree. The Quizzes page and the Firebase Dev and Prod pages show the same
@@ -34,6 +68,8 @@ export function V3FolderContentsTable({ locale, snapshot, currentPath, query, re
   emptyText?: string;
 }) {
   const copy = (locale === "vi" ? vi : en).contentV3Folders;
+  const reviewCopy = quizReviewCopy[locale === "vi" ? "vi" : "en"];
+  const directTopicQuizzes = useDirectTopicQuizzes(!hiddenColumns.includes("review"), snapshot, currentPath);
   const normalizedQuery = query?.trim().toLocaleLowerCase() ?? "";
   const folderRows = snapshot ? v3FolderRows(snapshot, currentPath) : [];
   const allRows = recentActivity && snapshot ? orderV3FolderRowsByRecent(folderRows, snapshot, recentActivity) : folderRows;
@@ -45,6 +81,12 @@ export function V3FolderContentsTable({ locale, snapshot, currentPath, query, re
     setPage?.(row.topic ? { kind: "contest", contest: row.topic.id } : { kind: "contests" });
   };
   const reviewCounts = (row: V3FolderRow) => {
+    const loadedQuizzes = row.topic ? directTopicQuizzes[row.topic.id] : undefined;
+    if (loadedQuizzes) {
+      const summary = v3QuizReviewSummary(loadedQuizzes);
+      return { total: summary.questionCount, static: summary.staticReviewedQuestionCount,
+        dynamic: summary.dynamicReviewedQuestionCount, quizzes: { reviewed: summary.reviewedQuizCount, count: summary.quizCount } };
+    }
     const source = row.topic ?? row.contentQuiz ?? row.folderTotals;
     // Folder-level overviews skip question files: counts show once a topic's page has loaded them.
     if (!source || source.questionCount === undefined) return null;
@@ -78,19 +120,31 @@ export function V3FolderContentsTable({ locale, snapshot, currentPath, query, re
         row.kind === "quiz" ? copy.quiz : row.kind === "folder" ? copy.folder : copy.topic },
       { key: "items", title: copy.items, width: 100, align: "center", render: row =>
         row.topic?.quizCount ?? row.contentQuiz?.questionCount ?? row.quiz?.questionCount ?? row.folderTotals?.quizCount ?? "—" },
-      { key: "review", title: copy.review, width: 150, align: "right", render: row => {
+      { key: "review", title: copy.review, width: 170, align: "right", render: row => {
         const counts = reviewCounts(row);
+        if (!counts && row.topic && row.topic.quizCount > 0 && row.topic.questionCount === undefined
+          && !hiddenColumns.includes("review") && !directTopicQuizzes[row.topic.id])
+          return <ui.Skeleton width={90} label={reviewCopy.loading} />;
         if (!counts) return "—";
         const label = copy.reviewSummary
           .replace("{static}", String(counts.static))
           .replace("{dynamic}", String(counts.dynamic))
           .replace("{total}", String(counts.total));
-        return <span className="v3-review-counts" aria-label={label}>
+        const questionCounts = <span className="v3-review-counts" aria-label={label}>
           <span className={`is-${reviewCountTone(counts.static, counts.total)}`}>{counts.static}</span>
           <span aria-hidden="true">/</span>
           <span className={`is-${reviewCountTone(counts.dynamic, counts.total)}`}>{counts.dynamic}</span>
           <span aria-hidden="true">/</span>
           <span>{counts.total}</span>
+        </span>;
+        const quizzes = "quizzes" in counts ? counts.quizzes : undefined;
+        if (!quizzes) return questionCounts;
+        const fill = (text: string) => text.replace("{reviewed}", String(quizzes.reviewed)).replace("{count}", String(quizzes.count));
+        return <span style={{ display: "inline-flex", flexDirection: "column", alignItems: "flex-end", gap: 2 }}>
+          {questionCounts}
+          <span className="v3-review-counts" aria-label={fill(reviewCopy.label)} style={{ fontSize: "0.85em" }}>
+            <span className={`is-${reviewCountTone(quizzes.reviewed, quizzes.count)}`}>{fill(reviewCopy.reviewed)}</span>
+          </span>
         </span>;
       } },
       ...extraColumns,

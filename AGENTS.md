@@ -8,6 +8,7 @@
 
 This desktop repository follows the same engineering principles as `tnp-getgo-web`, adapted for Electron and local quiz repositories.
 
+- All AI rules for quiz content (import, solve, explain, translate, normalize, Dynamic) live in one skill, `.codex/skills/getgo-ai`: `SKILL.md` is the shared core and `references/` holds one module per task. Tools puts the core and the task's module into every AI request (`src/features/ai/main/ai-skill.ts`), for every provider. Change rules there, never as new prose in a prompt string, and keep prompt strings to the task's own contract.
 - Maintain Tools-owned Codex skills only under `.codex/skills`. Never create or update them in a user-private or machine-global skill directory. Do not duplicate a cross-project skill; establish an explicit repository-owned shared source when both Tools and Web genuinely own it.
 - For UI work, read and follow `.agents/ui-ux/AGENTS.md` and the task-specific files it links.
 - For background jobs (anything on the Jobs page), read and follow `.agents/jobs/AGENTS.md`: the job lifecycle, one task per item, and the job toast.

@@ -1,4 +1,5 @@
 import type { ContestQuizQuestionRecord, QuizSupportedLanguage } from "../../../shared/domain/models.js";
+import { isContextQuestion } from "./shared-context.js";
 
 const fields = {
   en: { prompt: "textEn", explanation: "explanationEn" },
@@ -16,16 +17,18 @@ export function missingStaticReviewFields(
   languages: readonly QuizSupportedLanguage[],
 ) {
   const explanation = record.explanation as Partial<Record<QuizSupportedLanguage, unknown>> | undefined;
+  const requiresExplanation = !isContextQuestion(record);
   return languages.flatMap(language => {
     const prompt = language === "en" ? record.text_en : record.text_vn;
     const missing: MissingField[] = [];
     if (!(Array.isArray(prompt) ? prompt.some(hasText) : hasText(prompt))) missing.push(fields[language].prompt);
-    if (!hasText(explanation?.[language])) missing.push(fields[language].explanation);
+    if (requiresExplanation && !hasText(explanation?.[language])) missing.push(fields[language].explanation);
     return missing;
   });
 }
 
 export function staticReviewAnswerIssues(record: ContestQuizQuestionRecord) {
+  if (isContextQuestion(record)) return { invalidAnswer: false, emptyChoices: [] };
   const answer = record.answer as { type?: string; correct?: unknown; value?: unknown; choices?: Record<string, unknown> } | undefined;
   const choices = answer?.choices;
   const hasValue = (value: unknown): boolean =>

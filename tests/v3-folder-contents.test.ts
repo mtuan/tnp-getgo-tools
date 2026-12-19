@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { v3FolderRows } from "../src/features/topics/domain/v3-folder-rows.js";
+import { v3FolderRows, v3QuizReviewSummary } from "../src/features/topics/domain/v3-folder-rows.js";
 
 const snapshot = {
   contentV2: {
@@ -126,4 +126,12 @@ test("V3 folder rows put the most recently opened or edited items first", async 
     orderV3FolderRowsByRecent(v3FolderRows(withQuizzes, "IKMC/ecolier"), withQuizzes, { ...activity, quizzes: { "ecolier/2010": 50 } }).map(row => row.title),
     ["2010", "2009"],
   );
+});
+
+test("quiz review summary counts a quiz as reviewed only when every question is static and dynamic reviewed", () => {
+  const quiz = (questionCount: number, staticReviewed: number, dynamicReviewed: number) =>
+    ({ questionCount, reviewedQuestionCount: 0, staticReviewedQuestionCount: staticReviewed, dynamicReviewedQuestionCount: dynamicReviewed }) as never;
+  assert.deepEqual(v3QuizReviewSummary([quiz(30, 30, 30), quiz(30, 30, 12), quiz(0, 0, 0)]), {
+    questionCount: 60, staticReviewedQuestionCount: 60, dynamicReviewedQuestionCount: 42, quizCount: 3, reviewedQuizCount: 1,
+  });
 });

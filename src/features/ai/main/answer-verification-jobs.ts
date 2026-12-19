@@ -1,4 +1,5 @@
 import { promises as fs } from "node:fs"
+import { loadAiSharedContext, sharedContextImageReferences, type AiSharedContext } from "./question-shared-context.js"
 import path from "node:path"
 import type { AiMigrationJob, ContestQuizQuestionRecord, QuizQuestionRecord } from "../../../shared/domain/models.js"
 import { isAiCliProviderPreference, type AiCliProviderPreference } from "../../../shared/domain/ai-cli-provider.js"
@@ -123,7 +124,8 @@ export function questionRecord(question: CompetitionQuestionV2): QuizQuestionRec
 }
 
 function isCheckable(question: ContentV2Question): question is CompetitionQuestionV2 {
-  if (question.type !== "competition-question" || question.src) return false
+  // A context question has no answer to check; its text reaches the questions that use it instead.
+  if (question.type !== "competition-question" || question.src || question.kind === "context") return false
   const answer = question.answer as Record<string, unknown> | undefined
   return Boolean(answer && typeof answer === "object" && !Array.isArray(answer))
 }
@@ -135,7 +137,7 @@ export async function quizQuestions(root: string, target: AnswerVerificationTarg
   return questions.sort((left, right) => left.order - right.order)
 }
 
-export async function questionImagePaths(root: string, target: AnswerVerificationTarget, record: QuizQuestionRecord) {
+export async function questionImagePaths(root: string, target: AnswerVerificationTarget, record: QuizQuestionRecord, sharedContext?: AiSharedContext) {
   const references: string[] = []
   const collect = (value: unknown) => {
     if (typeof value === "string") {
@@ -145,6 +147,8 @@ export async function questionImagePaths(root: string, target: AnswerVerificatio
     else if (value && typeof value === "object") Object.values(value).forEach(collect)
   }
   collect([record.image_datas, record.text_en, record.text_vn, (record.answer as { choices?: unknown } | undefined)?.choices])
+  // The shared context's images are part of the question too.
+  references.push(...sharedContextImageReferences(sharedContext))
   const directories = [
     path.join(contentQuizDirectory(root, target.topicId, target.quizId), "assets"),
     path.join(contentTopicDirectory(root, target.topicId), "assets"),
@@ -165,7 +169,7 @@ export async function questionImagePaths(root: string, target: AnswerVerificatio
 
 type QuestionOutcome = { status: "verified" | "fixed" | "restyled" | "needs_review" | "skipped" | "failed" | "cancelled"; message?: string; dynamic?: string }
 
-async function verifyQuestion(
+export async function verifyQuestion(
   root: string,
   target: AnswerVerificationTarget,
   questionId: string,
@@ -177,12 +181,16 @@ async function verifyQuestion(
   if (!isCheckable(before)) return { status: "skipped" }
   const record = questionRecord(before)
   try {
-    const imagePaths = await withGroupedContentV3(root, () => questionImagePaths(root, target, record))
+    const [imagePaths, sharedContext] = await withGroupedContentV3(root, async () => {
+      const sharedContext = await loadAiSharedContext(contentQuizDirectory(root, target.topicId, target.quizId), before)
+      return [await questionImagePaths(root, target, record, sharedContext), sharedContext] as const
+    })
     const result = await runtime.service.answerStaticQuestion({
       question: record,
       imagePaths,
       comment: verifyStaticAnswerCommand.name,
       context: {
+        ...(sharedContext ? { sharedContext } : {}),
         contestId: target.topicId,
         quizId: target.quizId,
         title: target.title,

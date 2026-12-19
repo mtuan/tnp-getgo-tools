@@ -1,7 +1,8 @@
 import type { AiMigrationJob, ContestQuizQuestionRecord } from "../../../shared/domain/models.js"
+import { loadAiSharedContext } from "./question-shared-context.js"
 import { currentQuizBuilderApiVersion } from "../../../shared/domain/models.js"
 import { isAiCliProviderPreference, type AiCliProviderPreference } from "../../../shared/domain/ai-cli-provider.js"
-import { dynamicConversationCommands, verifyStaticAnswerCommand } from "../domain/conversation-commands.js"
+import { dynamicConversationCommands } from "../domain/conversation-commands.js"
 import { questionHasDynamicParams } from "../../quiz-editor/domain/question-dynamics.js"
 import { normalizeOtherChoiceAnswer } from "../../quiz-editor/domain/question-other-choice.js"
 import { contentValuesEqual } from "../../quiz-editor/domain/question-comparison.js"
@@ -19,6 +20,7 @@ import type { DynamicPreviewValidator } from "./dynamic-preview-validation.js"
 import { staticExplanationGenerator } from "./dynamic-static-sync.js"
 import { spotCheckDynamicVariants } from "./dynamic-variant-spot-check.js"
 import { withQuizWriteLock } from "./quiz-write-lock.js"
+import { withConversionQuestionLock } from "./dynamic-conversion-coordination.js"
 
 export interface DynamicConversionTarget { topicId: string; quizId: string; title: string }
 
@@ -157,7 +159,7 @@ export function dynamicConversionCounts(job: AiMigrationJob): DynamicConversionC
 }
 
 function isCompetitionStatic(question: ContentV2Question): question is CompetitionQuestionV2 {
-  if (question.type !== "competition-question" || question.src || question.authoringMode === "reference") return false
+  if (question.type !== "competition-question" || question.src || question.authoringMode === "reference" || question.kind === "context") return false
   const answer = question.answer as Record<string, unknown> | undefined
   return Boolean(answer && typeof answer === "object" && !Array.isArray(answer))
 }
@@ -192,33 +194,24 @@ function sourceOf(code: DynamicCode): SourceCode {
   return { paramsGeneratorTs, questionGeneratorTs, originParamsTs, explanationGeneratorTs }
 }
 
-const staticSolveInstruction = [
-  "Solve this question independently from its own wording and images. Return verdict \"correct\" only when the stored answer is the one and only correct choice.",
-  "Return \"fixed\" when a different choice is correct, and \"needs_review\" when you cannot read what you need from the images or more than one choice (or none) is correct.",
-  "The stored explanation is left out on purpose. Keep the explanation short; it is not saved.",
-].join(" ")
-
 /**
  * The random-draw check is only as good as the AI solver. Before trusting its complaints, the solver solves the
  * reviewed Static question itself; if it cannot get the reviewed answer there (it misreads the picture, say), its
  * verdicts on the random draws are not evidence of a broken generator.
  */
-async function solverSolvesStatic(runtime: AiMigrationRuntime, record: ContestQuizQuestionRecord, imagePaths: string[], context: { contestId: string; quizId: string; title: string }) {
-  const result = await runtime.service.answerStaticQuestion({
-    question: { ...record, explanation: undefined } as ContestQuizQuestionRecord,
-    imagePaths,
-    comment: `${verifyStaticAnswerCommand.name} ${staticSolveInstruction}`,
-    context: { ...context, commandInstruction: staticSolveInstruction, conversationMode: false, questionDataOnly: true },
-  }).catch(cause => isAiServiceUnavailableError(cause) ? Promise.reject(cause) : undefined)
-  if (!result) return false
-  if (result.verdict === "correct" || !result.verdict) return true
-  const stored = (record.answer as { correct?: unknown } | undefined)?.correct
-  return result.verdict === "fixed" && "correctChoice" in result && result.correctChoice === stored
+async function solverSolvesStatic(runtime: AiMigrationRuntime, record: ContestQuizQuestionRecord, imagePaths: string[], sharedContext: unknown) {
+  try {
+    const [defect] = await runtime.service.checkQuestionAnswers({ questions: [record], imagePaths, sharedContext })
+    return !defect.trim()
+  } catch (cause) {
+    if (isAiServiceUnavailableError(cause)) throw cause
+    return false
+  }
 }
 
 type Outcome =
   | { status: "converted"; message?: string }
-  | { status: "already-dynamic" | "not-reviewed" | "cancelled" }
+  | { status: "already-dynamic" | "not-reviewed" | "cancelled" | "handled-by-other-job" }
   | { status: "not-possible" | "failed"; message: string }
 
 /**
@@ -270,12 +263,15 @@ async function convertQuestion(
     && !(await matchesStatic(validatePreview, record, sourceOf(before.dynamic), sharedCode)).length)
     return { status: "already-dynamic" }
   if (runtime.cancelled) return { status: "cancelled" }
-  const [imagePaths, quizDirectory] = await withGroupedContentV3(root, async () => [
-    await questionImagePaths(root, target, record), contentQuizDirectory(root, target.topicId, target.quizId),
-  ] as const)
+  const [imagePaths, quizDirectory, sharedContext] = await withGroupedContentV3(root, async () => {
+    const quizDirectory = contentQuizDirectory(root, target.topicId, target.quizId)
+    const sharedContext = await loadAiSharedContext(quizDirectory, before)
+    return [await questionImagePaths(root, target, record, sharedContext), quizDirectory, sharedContext] as const
+  })
   const hasImages = questionHasImages(record)
   const context = {
     contestId: target.topicId, quizId: target.quizId, title: target.title, questionId,
+    ...(sharedContext ? { sharedContext } : {}),
     ...(quiz.type === "competition-paper" ? { supportedLanguages: quiz.supportedLanguages } : {}),
     quizSharedCode: sharedCode,
     quizDirectory,
@@ -310,7 +306,9 @@ async function convertQuestion(
       reply = fix.explanation ?? ""
       // No code means the AI judged that the question cannot vary, or, after a failed attempt, that it gave up.
       if (!fix.changes.length) break
-      current = { ...current, ...Object.fromEntries(fix.changes.map(change => [change.field, change.source])) }
+      const candidate = { ...current, ...Object.fromEntries(fix.changes.map(change => [change.field, change.source])) }
+      if (diagnostics.length && contentValuesEqual(candidate, current)) break
+      current = candidate
       parameterized = questionHasDynamicParams(current)
       if (!parameterized) break
       diagnostics = await matchesStatic(validatePreview, record, current, sharedCode)
@@ -319,10 +317,10 @@ async function convertQuestion(
       diagnostics = await spotCheckDynamicVariants({
         service: runtime.service, validatePreview, imagePaths, quizSharedCode: sharedCode,
         record: { ...record, answer: normalizeOtherChoiceAnswer(record.answer), authoringMode: "advanced-dynamic", advancedDynamic: current } as ContestQuizQuestionRecord,
-        context: { contestId: target.topicId, quizId: target.quizId, title: target.title },
+        context: { contestId: target.topicId, quizId: target.quizId, title: target.title, ...(sharedContext ? { sharedContext } : {}) },
       })
       if (diagnostics.length && solverTrusted === undefined)
-        solverTrusted = await solverSolvesStatic(runtime, record, imagePaths, { contestId: target.topicId, quizId: target.quizId, title: target.title })
+        solverTrusted = await solverSolvesStatic(runtime, record, imagePaths, sharedContext)
       if (diagnostics.length && solverTrusted === false) {
         solverNote = "The AI solver could not solve the reviewed Static version from its picture either, so random draws were checked only by the automatic validator. Check a few draws when you review."
         diagnostics = []
@@ -403,6 +401,7 @@ export async function runDynamicConversion(
   root: string,
   persist: () => Promise<void>,
   validatePreview?: DynamicPreviewValidator,
+  handledByOtherJob?: (questionKey: string) => boolean,
 ) {
   if (!validatePreview) throw new Error("Dynamic preview validation is unavailable. Reopen GetGo Tools and retry.")
   const request = storedDynamicConversionRequest(job)
@@ -467,23 +466,29 @@ export async function runDynamicConversion(
     const pending = selected.filter(question => !done.has(keyOf(question.id)))
     let next = 0
     let stopped = false
-    const worker = async (workerIndex: number) => {
-      while (!stopped && !jobStopped && next < pending.length) {
-        await waitWhilePaused(runtime)
-        if (runtime.cancelled) { stopped = true; return }
-        const question = pending[next++]
+    const processQuestion = async (question: CompetitionQuestionV2, workerIndex: number) => {
+      const questionKey = keyOf(question.id)
+      return withConversionQuestionLock(root, questionKey, async () => {
+        if (runtime.cancelled || runtime.paused || stopped || jobStopped) return false
         active.add(question.id)
         showActive()
-        await persistSerially()
-        const outcome = await convertQuestion(root, target, question.id, runtime, validatePreview, workerIndex)
-          .catch(cause => {
-            if (runtime.cancelled) return { status: "cancelled" as const }
-            if (isAiServiceUnavailableError(cause)) throw cause
-            return { status: "failed" as const, message: cause instanceof Error ? cause.message : String(cause) }
-          })
-        active.delete(question.id)
-        showActive()
-        if (outcome.status === "cancelled") { stopped = true; return }
+        let outcome: Outcome
+        try {
+          await persistSerially()
+          outcome = handledByOtherJob?.(questionKey)
+            ? { status: "handled-by-other-job" }
+            : await convertQuestion(root, target, question.id, runtime, validatePreview, workerIndex)
+        } catch (cause) {
+          if (runtime.cancelled) return false
+          if (isAiServiceUnavailableError(cause)) throw cause
+          outcome = { status: "failed", message: cause instanceof Error ? cause.message : String(cause) }
+        } finally {
+          active.delete(question.id)
+          showActive()
+        }
+        if (outcome.status === "cancelled") return false
+        if (outcome.status === "handled-by-other-job")
+          details.push(`${question.id} already handled by an overlapping conversion job.`)
         if (outcome.status === "converted") {
           counts.converted += 1; tally.converted += 1
           details.push(`${question.id} converted${outcome.message ? `: ${outcome.message}` : "."}`)
@@ -493,21 +498,33 @@ export async function runDynamicConversion(
         if (outcome.status === "not-possible") {
           counts.notPossible += 1; tally.notPossible += 1
           details.push(`${question.id} flagged: ${outcome.message}`)
-          redo.add(keyOf(question.id))
+          redo.add(questionKey)
         }
         if (outcome.status === "failed") {
           counts.failed += 1; tally.failed += 1
           details.push(`${question.id} failed: ${outcome.message}`)
-          redo.add(keyOf(question.id))
+          redo.add(questionKey)
           job.errors.push({ questionNo: `${target.title} · ${question.id}`, message: outcome.message })
         }
         details.sort(byQuestionNumber)
-        done.add(keyOf(question.id))
+        done.add(questionKey)
         job.context.convertDone = [...done]
         job.context.convertRedo = [...redo]
         task.completed = (task.completed ?? 0) + 1
         task.details = details
         await persistSerially()
+        return true
+      })
+    }
+    const worker = async (workerIndex: number) => {
+      while (!stopped && !jobStopped && next < pending.length) {
+        await waitWhilePaused(runtime)
+        if (runtime.cancelled || stopped || jobStopped || next >= pending.length) return
+        const question = pending[next++]
+        while (!(await processQuestion(question, workerIndex))) {
+          if (runtime.cancelled || stopped || jobStopped) return
+          await waitWhilePaused(runtime)
+        }
       }
     }
     const results = await Promise.allSettled(Array.from({ length: Math.min(questionConcurrency, pending.length) },

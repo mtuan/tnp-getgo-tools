@@ -1,0 +1,4 @@
+interface:
+  display_name: "GetGo PDF Quiz Import"
+  short_description: "Import PDF papers into GetGo quizzes (part of GetGo AI)"
+  default_prompt: "Import this PDF into a GetGo quiz using the GetGo AI import rules."

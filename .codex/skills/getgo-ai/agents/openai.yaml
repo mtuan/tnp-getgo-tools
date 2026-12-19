@@ -1,0 +1,4 @@
+interface:
+  display_name: "GetGo AI"
+  short_description: "One rule set for every GetGo AI task: import, solve, explain, translate, normalize and Dynamic"
+  default_prompt: "Use the GetGo AI rules for this quiz task."

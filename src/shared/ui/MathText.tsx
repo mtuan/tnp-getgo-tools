@@ -1,7 +1,10 @@
 import { cloneElement, createContext, Fragment, isValidElement, useContext, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import katex from "katex";
 import "katex/dist/katex.min.css";
+import "@tnp/getgo-logics/styles/question-markdown.css";
 import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { markdownTableBorders, formatMarkdownTables } from "./markdownTableBorders";
 import { parseMathText } from "@tnp/getgo-logics/quiz-builder";
 import { calculateMathFitScale, normalizeInlineFractionStyle } from "./mathFit";
 import { protectMarkdownMath, type ProtectedMarkdownMath } from "./markdownMath";
@@ -88,6 +91,15 @@ const markdownComponents: Components = {
       : children;
     return <li {...props}>{context ? <MarkdownChildren {...context}>{normalizedChildren}</MarkdownChildren> : normalizedChildren}</li>;
   },
+  table: ({ node: _node, ...props }) => <div className="getgo-markdown-table-scroll"><table {...props} /></div>,
+  th: function MarkdownHeaderCell({ children, node: _node, ...props }) {
+    const context = useContext(MarkdownContext);
+    return <th {...props} scope="col">{context ? <MarkdownChildren {...context}>{children}</MarkdownChildren> : children}</th>;
+  },
+  td: function MarkdownCell({ children, node: _node, ...props }) {
+    const context = useContext(MarkdownContext);
+    return <td {...props}>{context ? <MarkdownChildren {...context}>{children}</MarkdownChildren> : children}</td>;
+  },
   img: function MarkdownImage({ node: _node, src, alt, ...props }) {
     const renderAssetImage = useContext(MarkdownContext)?.renderAssetImage;
     return renderAssetImage && typeof src === "string" && src.startsWith("asset:")
@@ -104,6 +116,8 @@ function MarkdownContent({ value, ...presentation }: { value: string } & Pick<Ma
       <ReactMarkdown
         urlTransform={(url, key) => key === "src" && presentation.renderAssetImage && url.startsWith("asset:") ? url : defaultUrlTransform(url)}
         components={markdownComponents}
+        remarkPlugins={[remarkGfm, markdownTableBorders]}
+        rehypePlugins={[formatMarkdownTables]}
       >{protectedMath.markdown}</ReactMarkdown>
     </MarkdownContext.Provider>
   </div>;

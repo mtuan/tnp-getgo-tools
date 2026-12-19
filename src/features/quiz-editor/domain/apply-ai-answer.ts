@@ -2,8 +2,17 @@ import { inlineImageAssetReferences } from "../../../shared/domain/inline-image-
 import { imageAssetPath } from "../../../shared/domain/image-asset-reference.js";
 import { normalizeQuestionText } from "@tnp/getgo-logics/quiz-builder";
 import type { ContestQuizQuestionRecord, StaticQuestionAnswerResult } from "../../../shared/domain/models.js";
+import { applyStaticLatexEdits } from "./static-latex-fields.js";
+import { isContextQuestion } from "../../topics/domain/shared-context.js";
 
 export function applyAiAnswer(record: ContestQuizQuestionRecord, result: StaticQuestionAnswerResult): ContestQuizQuestionRecord {
+  if (result.latexRevision) return applyStaticLatexEdits(record, result.latexRevision);
+  if (result.tableRevision) {
+    const { en, vi } = result.tableRevision;
+    return { ...record, ...(en === undefined ? {} : { text_en: en }), ...(vi === undefined ? {} : { text_vn: vi }) };
+  }
+  if (isContextQuestion(record) && (!result.imageRevision?.imageOnly || Object.keys(result.imageRevision.choices).length))
+    throw new Error("Only body artwork can be updated by AI on a context passage.");
   if (result.imageRevision) {
     const { body, choices: replacements, imageOnly, inlineText } = result.imageRevision;
     const answer = record.answer as Record<string, unknown> | undefined;

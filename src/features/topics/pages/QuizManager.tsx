@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { findQuestionIndexByRouteKey, questionRouteKey } from "../domain/shared-context";
 import type {
   AiMigrationJob,
   AlphabetDictionary,
@@ -163,9 +164,7 @@ export function QuizManager({
       requestedQuestionNo = restored.reviewQuestionNo;
     }
     if (!requestedQuestionNo) return;
-    const index = questionRecords.findIndex(
-      (record) => String(record.question_no) === requestedQuestionNo,
-    );
+    const index = findQuestionIndexByRouteKey(questionRecords, requestedQuestionNo);
     if (index >= 0)
       setCompareQuestionIndex((current) => current === index ? current : index);
   }, [compareQuizKey, initialRoute, questionRecords, singleQuestionTab, restored.reviewQuestionNo]);
@@ -583,7 +582,7 @@ export function QuizManager({
           ? `/questions/${encodeURIComponent(pendingQuestionNo)}?tab=${page.quiz.type === "alphabet" ? alphabetEditorTab : questionEditorTab}`
           : standaloneReview && reviewQuestionRouteId !== undefined
             ? `/${encodeURIComponent(reviewQuestionRouteId)}`
-          : `?tab=${dataset === "v3" && quizTab === "review" ? "static" : quizTab}${reviewQuestion !== undefined ? `&question=${encodeURIComponent(String(reviewQuestion))}` : ""}`}`,
+          : `?tab=${dataset === "v3" && quizTab === "review" ? "static" : quizTab}${reviewQuestion !== undefined ? `&question=${encodeURIComponent(questionRouteKey(questionRecords[compareQuestionIndex], questionRecords))}` : ""}`}`,
       );
     }
   }, [

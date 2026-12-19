@@ -5,7 +5,7 @@
  */
 
 /** Question fields the player uses. Everything else (sourceContent, reviews, AI history, feedback) stays local. */
-const playerQuestionFields = ["schemaVersion", "id", "order", "status", "type", "category", "text", "assets", "answer", "explanation"] as const;
+const playerQuestionFields = ["schemaVersion", "id", "order", "status", "type", "category", "text", "assets", "answer", "explanation", "sharedContexts"] as const;
 
 /** Of a dynamic question, the player runs the compiled module only; the TypeScript sources are authoring data. */
 const playerDynamicFields = ["compiledJs", "quizBuilderApiVersion"] as const;

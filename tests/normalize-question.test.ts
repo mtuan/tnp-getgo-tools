@@ -75,3 +75,36 @@ test("normalization trims duplicate options from a parameterized Vietnamese prom
   assert.equal(question.text_vn, "Betti và Dani, ai lớn tuổi hơn?");
   assert.deepEqual(question.answer.choices, { A: "Betti", B: "Dani" });
 });
+
+test("normalization turns leftover PDF image markers in choices into inline images and drops their gallery copies", async () => {
+  const { resolveSourceImageMarkers } = await import("../src/features/quiz-editor/domain/source-image-markers.js");
+  const circle = "asset:page-001-image-004.png?size=custom&width=28&height=27";
+  const square = "asset:page-001-image-008.png?size=custom&width=24&height=25";
+  const record = {
+    question_no: 2, text_en: "Which signs?", text_vn: "Dấu nào?", image_datas: [circle, square],
+    answer: { type: "text_choice", choices: { A: "+ for image:p1-image-4 and × for image:p1-image-8", B: "× for and – for image:p1-image-9" }, correct: "A" },
+  };
+  const draft = normalizeQuestionDraft(record);
+  const choices = (draft.answer as { choices: Record<string, string> }).choices;
+  assert.equal(choices.A, `\\+ for\u00a0![Figure](${circle}) and × for\u00a0![Figure](${square})`);
+  // No such file on the question: it stays for review, unless the quiz has it.
+  assert.equal(choices.B, "× for and – for image:p1-image-9");
+  assert.deepEqual(draft.image_datas, []);
+  assert.deepEqual(normalizeQuestionDraft(draft), draft);
+  const withAssets = resolveSourceImageMarkers(draft, ["page-001-image-009.png"]);
+  assert.equal((withAssets.draft.answer as { choices: Record<string, string> }).choices.B, "× for and – for ![Figure](asset:page-001-image-009.png)");
+  assert.deepEqual(withAssets.unresolved, []);
+  assert.equal(resolveSourceImageMarkers({ question_no: 1, text_en: "See image:p6-figure-ab12cd." }, ["page-006-figure-ab12cd.png"]).draft.text_en,
+    "See ![Figure](asset:page-006-figure-ab12cd.png).");
+});
+
+test("a choice is never a list and keeps its pictures with the word before them", async () => {
+  const { normalizeChoiceMarkdown } = await import("../src/shared/domain/choice-markdown.js");
+  assert.equal(normalizeChoiceMarkdown("+ for ![x](asset:a.png)"), "\\+ for\u00a0![x](asset:a.png)");
+  assert.equal(normalizeChoiceMarkdown("- 5"), "\\- 5");
+  assert.equal(normalizeChoiceMarkdown("* 3"), "\\* 3");
+  assert.equal(normalizeChoiceMarkdown("1. first"), "1\\. first");
+  assert.equal(normalizeChoiceMarkdown("-5"), "-5");
+  assert.equal(normalizeChoiceMarkdown("2 + 3"), "2 + 3");
+  assert.equal(normalizeChoiceMarkdown(normalizeChoiceMarkdown("+ for ![x](asset:a.png)")), "\\+ for\u00a0![x](asset:a.png)");
+});

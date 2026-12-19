@@ -1,6 +1,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import type { GetGoStructuredAiRequest } from "@tnp/getgo-logics/authoring";
+import { aiSkillModulesFor, aiSkillText, withoutSkillReferences } from "./ai-skill.js";
 
 export const onDemandValidationPolicy = [
   "Do not run tests, typechecks, builds, linters, repository-wide validators, catalog checks, publish dry-runs, or other broad verification commands unless the administrator explicitly requests that exact check in the latest instruction.",
@@ -82,7 +83,7 @@ export async function prepareCliAiPrompts(request: GetGoStructuredAiRequest, tem
     ...(isStaticAnswer && questionDataOnly ? [
       "Use only the question data in this prompt and the attached image files. Do not read skills, the source PDF, extraction files or other repository files, and do not run commands.",
     ] : isStaticAnswer ? ["$getgo-pdf-quiz-import",
-      "Read and follow the current PDF-import skill for this request. Its image completeness, sibling consistency, display geometry, provenance and Markdown requirements are mandatory acceptance criteria. A requested fix must be implemented in the returned proposal, not deferred in aiResponse. Inspect every sibling image choice, including unchanged choices; return all required dimensioned references. Preserve explicit user sizing. Keep author-facing responses concise and describe the actual proposal, not a hypothetical future correction."] : ["$getgo-convert-static-quiz"]),
+      "Read and follow the current import rules for this request. Its image completeness, sibling consistency, display geometry, provenance and Markdown requirements are mandatory acceptance criteria. A requested fix must be implemented in the returned proposal, not deferred in aiResponse. Inspect every sibling image choice, including unchanged choices; return all required dimensioned references. Preserve explicit user sizing. Keep author-facing responses concise and describe the actual proposal, not a hypothetical future correction."] : ["$getgo-convert-static-quiz"]),
     ...(isStaticAnswer ? [
       isStaticRevision
         ? "Revise this selected static quiz question according to the administrator instructions. Use the attached image files as source evidence."
@@ -106,11 +107,14 @@ export async function prepareCliAiPrompts(request: GetGoStructuredAiRequest, tem
     "",
     JSON.stringify(request.payload),
   ].join("\n");
-  const inlineSkill = conversationOnly && workspacePath
+  // The GetGo AI rules (core + this task's module) go into every prompt when the workspace has them; otherwise the
+  // older per-skill references below stay in effect.
+  const aiRules = await aiSkillText(workspacePath, aiSkillModulesFor(request.promptCacheKey, { questionDataOnly }));
+  const inlineSkill = !aiRules && conversationOnly && workspacePath
     && (payloadContext as Record<string, unknown> | undefined)?.inlineConversionSkill === true
     ? await inlinedConversionSkill(workspacePath).catch(() => "")
     : ""
-  const taskPrompt = withOnDemandValidationPolicy(conversationOnly
+  const basePrompt = (conversationOnly
     ? [...(inlineSkill ? [inlineSkill] : []), request.systemPrompt, "Answer directly from the supplied code and conversation when sufficient. Repository inspection and the conversion skill apply when implementing a requested code edit. For image questions, inspect the attached evidence. Return the JSON response.", JSON.stringify(request.payload)].join("\n")
     : interactiveDynamic
     ? [reviewInstructions, isFix ? "Make a focused edit to the current code." : "Regenerate from the supplied static question.", request.systemPrompt, JSON.stringify(request.payload)].join("\n")
@@ -121,6 +125,7 @@ export async function prepareCliAiPrompts(request: GetGoStructuredAiRequest, tem
     : request.promptCacheKey === "getgo-qb-v3-batch"
       ? ["$getgo-convert-static-quiz", "Generate one proposal per question in context.questions. Return only the batch JSON schema. Do not edit repository files.", request.systemPrompt, JSON.stringify(request.payload)].join("\n")
     : initialPrompt);
+  const taskPrompt = withOnDemandValidationPolicy(aiRules ? `${aiRules}\n\n${withoutSkillReferences(basePrompt)}` : basePrompt);
   const continuationPrompt = withOnDemandValidationPolicy(conversationOnly ? [
     "Continue this session with the next Dynamic conversation turn. It may be about a different question: treat it independently and use only the code and question below as its source. The conversion skill, helper code and repository findings you already read in this session still apply; do not read them again unless this turn needs something new.",
     request.systemPrompt,

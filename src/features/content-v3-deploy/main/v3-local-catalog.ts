@@ -4,6 +4,7 @@ import path from "node:path";
 import { contentV3FolderManifestSchema } from "../../topics/domain/content-v3-folder-manifest.js";
 import { contentV3FolderMetadataSchema } from "../../topics/domain/content-v3-folder-metadata.js";
 import { assetContentType, assetReferences, compareQuestionFiles, hashedAssetName, playerQuestion, type QuizPlayerContent } from "../domain/player-payload.js";
+import { isContextQuestion, withPublishedContexts } from "../../topics/domain/shared-context.js";
 import { contentV3InlineAssetBytes, contentV3Paths } from "../domain/content-v3-deploy.js";
 
 type JsonRecord = Record<string, unknown>;
@@ -165,11 +166,19 @@ function fullyReviewed(question: JsonRecord) {
 export async function buildQuizContent(directory: string, quizId: string): Promise<BuiltQuiz> {
   const questionDirectory = path.join(directory, "questions");
   const files = (await fs.readdir(questionDirectory).catch(() => [])).filter((file) => file.endsWith(".json"));
-  const loaded = await Promise.all(files.map(async (file) => {
+  const read = await Promise.all(files.map(async (file) => {
     const question = await readJson(path.join(questionDirectory, file));
-    return { file, order: Number(question.order ?? 0), question: playerQuestion(question), reviewed: fullyReviewed(question) };
+    return { file, order: Number(question.order ?? 0), raw: question };
   }));
-  loaded.sort(compareQuestionFiles);
+  read.sort(compareQuestionFiles);
+  // Context questions are not player questions: each question that uses one carries a copy (see shared-context.ts).
+  const published = withPublishedContexts(read.map((item) => ({ ...item.raw, id: String(item.raw.id), order: item.order }) as JsonRecord & {
+    id: string; order: number; kind?: string; contextRef?: string;
+  }));
+  const loaded = read.filter((item) => !isContextQuestion(item.raw)).map((item, index) => ({
+    question: playerQuestion(published[index]),
+    reviewed: fullyReviewed(item.raw),
+  }));
   const questions = loaded.map((item) => item.question);
   const assets: LocalQuizAsset[] = [];
   const missingAssets: string[] = [];

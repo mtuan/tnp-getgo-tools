@@ -83,3 +83,28 @@ export function orderV3FolderRowsByRecent(rows: readonly V3FolderRow[], snapshot
   const timestamps = Object.fromEntries(rows.map(row => [`${row.kind}:${row.path}`, v3FolderRowActivity(row, snapshot, activity)]));
   return orderByRecent(rows, timestamps, row => `${row.kind}:${row.path}`);
 }
+
+export type V3QuizReviewSummary = {
+  questionCount: number;
+  staticReviewedQuestionCount: number;
+  dynamicReviewedQuestionCount: number;
+  quizCount: number;
+  /** Quizzes whose every question is reviewed for both static and dynamic. */
+  reviewedQuizCount: number;
+};
+
+/** Review status of a topic's own quizzes (its direct children, not nested topics). */
+export function v3QuizReviewSummary(quizzes: readonly ContentV2QuizSummary[]): V3QuizReviewSummary {
+  const summary: V3QuizReviewSummary = { questionCount: 0, staticReviewedQuestionCount: 0, dynamicReviewedQuestionCount: 0, quizCount: 0, reviewedQuizCount: 0 };
+  for (const quiz of quizzes) {
+    const staticReviewed = quiz.staticReviewedQuestionCount ?? quiz.reviewedQuestionCount;
+    const dynamicReviewed = quiz.dynamicReviewedQuestionCount ?? quiz.reviewedQuestionCount;
+    summary.quizCount += 1;
+    summary.questionCount += quiz.questionCount;
+    summary.staticReviewedQuestionCount += staticReviewed;
+    summary.dynamicReviewedQuestionCount += dynamicReviewed;
+    if (quiz.questionCount > 0 && staticReviewed === quiz.questionCount && dynamicReviewed === quiz.questionCount)
+      summary.reviewedQuizCount += 1;
+  }
+  return summary;
+}

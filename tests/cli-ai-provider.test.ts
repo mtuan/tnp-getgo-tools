@@ -130,7 +130,8 @@ const prompt = fs.readFileSync(0, "utf8");
 process.stdout.write(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: "", session_id: "s", structured_output: { args, prompt } }) + "\\n");
 `, { mode: 0o755 });
     process.env.PATH = directory + path.delimiter + previousPath;
-    const response = await new ClaudeCodeCliAiProvider(directory).generate({
+    const provider = new ClaudeCodeCliAiProvider(directory);
+    const response = await provider.generate({
       promptCacheKey: "getgo-qb-fix-test", systemPrompt: "Use QuizBuilder.",
       payload: { task: "fix", context: { dynamicCodeConversation: true } }, outputSchema: { type: "object" },
     });
@@ -141,6 +142,24 @@ process.stdout.write(JSON.stringify({ type: "result", subtype: "success", is_err
     assert.doesNotMatch(prompt, /\$getgo-convert-static-quiz/);
     assert.match(prompt, /getgo-convert-static-quiz\/SKILL\.md/);
     assert.match(prompt, /Final answer format/);
+
+    const runQuizTurn = async (sessionKey: string) => {
+      const response = await provider.generate({
+        promptCacheKey: "getgo-qb-chat-v1", systemPrompt: "Use QuizBuilder.",
+        payload: { task: "fix", currentDate: "2026-12-18", administratorInstructions: "",
+          context: { dynamicCodeConversation: true, sessionKey } },
+        outputSchema: { type: "object" },
+      });
+      return response.output as { args: string[]; prompt: string };
+    };
+    const first = await runQuizTurn("quiz-a:0");
+    assert.ok(!first.args.includes("--resume"));
+    const next = await runQuizTurn("quiz-a:0");
+    assert.equal(next.args[next.args.indexOf("--resume") + 1], "s");
+    assert.match(next.prompt, /Continue this session/);
+    for (let turn = 3; turn <= 6; turn++) assert.ok((await runQuizTurn("quiz-a:0")).args.includes("--resume"));
+    assert.ok(!(await runQuizTurn("quiz-a:0")).args.includes("--resume"));
+    assert.ok(!(await runQuizTurn("quiz-a:1")).args.includes("--resume"));
   } finally {
     process.env.PATH = previousPath;
     await fs.rm(directory, { recursive: true, force: true });

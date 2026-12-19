@@ -150,6 +150,12 @@ export type QuizManagerApi = Pick<
   saveNormalizedQuestions?(manifestPath: string, changes: import("./QuizNormalizeQuestions").NormalizedQuestionChange[]):
     ReturnType<import("./QuizNormalizeQuestions").SaveNormalizedQuestions>;
   saveQuizQuestions?(manifestPath: string, questions: QuizQuestionRecord[]): Promise<QuizQuestionRecord[]>;
+  /** Adds an empty context question just before the given question (V3 competition quizzes). */
+  createContextQuestion?(manifestPath: string, beforeQuestionNo: string): Promise<{
+    contextId: string;
+    questions: QuizQuestionRecord[];
+    snapshot: RepositoryViewData;
+  }>;
   loadTopicsOverview?(): Promise<RepositoryViewData>;
   loadTopicQuizzes?(topicId: string): Promise<QuizSummary[]>;
   forceSyncContentV2Quiz?(topicId: string, quizId: string): Promise<void>;
@@ -168,6 +174,10 @@ export type ContestDetailTab =
 
 export interface QuestionListItem {
   number: string;
+  /** "Question 22", or "Context A" for a context question. */
+  label: string;
+  /** "#22", or "A" for a context question. */
+  marker: string;
   category: string;
   prompt: string;
   dynamic: boolean;

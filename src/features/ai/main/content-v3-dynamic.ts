@@ -11,6 +11,7 @@ import type { CliAiProvider } from "./cli-ai-provider.js";
 import { sanitizeQuestionForAi } from "../domain/ai-question-sanitizer.js";
 import { questionHasImages } from "./answer-verification-jobs.js";
 import { imageAssetPath } from "../../../shared/domain/image-asset-reference.js";
+import { loadAiSharedContext, sharedContextImageReferences } from "./question-shared-context.js";
 
 const fixedImageParams = "() => ({})";
 
@@ -115,7 +116,14 @@ export async function generateV3DynamicQuestions(
     const record = toRecord(question);
     // Picture choices always stay fixed. Other image questions go to the AI, which keeps them fixed unless the images are decorative.
     const images = questionHasImages(record);
-    return { file, raw, question, fixedImage: images && hasPictureChoices(record), imageFiles: images ? questionImageFiles(directory, record) : [] };
+    // A question that continues a shared context gets its text and images too.
+    const sharedContext = await loadAiSharedContext(directory, question);
+    const contextImageFiles = sharedContextImageReferences(sharedContext).flatMap(reference => {
+      const file = imageAssetPath(reference);
+      return file && file === path.basename(file) ? [path.join(directory, "assets", file)] : [];
+    });
+    return { file, raw, question, sharedContext, fixedImage: images && hasPictureChoices(record),
+      imageFiles: [...new Set([...(images ? questionImageFiles(directory, record) : []), ...contextImageFiles])] };
   }));
   // Pack the questions that need AI together. Fixed and already-generated questions use local work only.
   const eligible = loaded.filter(({ question }) => !blockedQuestionIds.has(question.id) && !needsPdfSourceReview(question));
@@ -139,6 +147,7 @@ export async function generateV3DynamicQuestions(
           ...request, promptCacheKey: "getgo-qb-v3-batch",
           payload: { ...request.payload, context: { ...context, questions: missing.map(entry => ({
             questionId: entry.question.id, ...sanitizeQuestionForAi(toRecord(entry.question), true),
+            ...(entry.sharedContext ? { sharedContext: entry.sharedContext } : {}),
             ...(entry.imageFiles.length ? { imageFiles: entry.imageFiles.map(file => path.basename(file)) } : {}),
           })), ...(missing.some(entry => entry.imageFiles.length) ? { imagePaths: [...new Set(missing.flatMap(entry => entry.imageFiles))] } : {}) } },
           outputSchema: {

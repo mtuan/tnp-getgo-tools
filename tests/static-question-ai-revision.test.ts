@@ -4,7 +4,7 @@ import { solveStaticQuestion } from "../src/features/ai/main/local-ai.js";
 import type { CliAiProvider } from "../src/features/ai/main/cli-ai-provider.js";
 import { onDemandValidationPolicy, withOnDemandValidationPolicy } from "../src/features/ai/main/codex-cli-ai.js";
 import { applyAiAnswer } from "../src/features/quiz-editor/domain/apply-ai-answer.js";
-import { dynamicConversationCommands, findConversationCommand, staticRevisionInstruction } from "../src/features/ai/domain/conversation-commands.js";
+import { contextArtworkCommands, dynamicConversationCommands, findContextConversationCommand, findConversationCommand, staticRevisionInstruction } from "../src/features/ai/domain/conversation-commands.js";
 import { setStaticAnswer } from "../src/features/ai/domain/set-static-answer.js";
 import { parseConversationImageRevision } from "../src/features/ai/main/conversation-image-revision.js";
 
@@ -14,6 +14,34 @@ test("spawned AI work runs broad validation only when explicitly requested", () 
   assert.match(prompt, /overrides automatic validation or completion checklists/);
   assert.match(prompt, /Do not probe a validation command with --help/);
   assert.equal(prompt.endsWith(onDemandValidationPolicy), true);
+});
+
+test("/use-table proposes a formatting-only draft and rejects changed scores", async () => {
+  const question = {
+    question_no: 22,
+    text_en: "Results:\nBelgium VS Panama Belgium won 3 – 0\nWhat was the total?",
+    answer: { type: "input", correct: "18" },
+    explanation: { en: "Six wins at three points each." },
+  };
+  const formatted = "Results:\n\n<!-- table-border: none -->\n\n| --- | --- |\n| Belgium VS Panama | Belgium won 3 – 0 |\n\nWhat was the total?";
+  let en: string | null = formatted;
+  let reply: string | null = "";
+  const provider = { generate: async request => {
+    assert.equal(request.payload.task, "format-static-table");
+    assert.deepEqual(request.payload.context, { sourceOnly: true });
+    assert.equal(request.payload.question?.answer, undefined);
+    return { model: "test", output: { reply, en, vi: null } };
+  } } as CliAiProvider;
+  const input = { question, formatTable: true, comment: "/use-table" };
+  assert.ok(findContextConversationCommand(input.comment));
+  const result = await solveStaticQuestion(provider, input);
+  assert.equal(result.aiResponse, undefined);
+  assert.deepEqual(applyAiAnswer(question, result), { ...question, text_en: formatted });
+  en = formatted.replace("3 – 0", "4 – 0");
+  await assert.rejects(solveStaticQuestion(provider, input), /changed the question content/);
+  en = null;
+  reply = null;
+  assert.deepEqual(applyAiAnswer(question, await solveStaticQuestion(provider, input)), question);
 });
 
 test("an explicit static answer command preserves the rest of the question", () => {
@@ -132,6 +160,26 @@ test("the combine command replaces standalone and inline art with one figure", (
   }, "test"), /exactly one combined/);
 });
 
+test("context passages can combine their body artwork without adding answers or explanations", async () => {
+  const question = {
+    question_no: 4.5, kind: "context" as const, contextId: "ctx-pictogram",
+    text_en: "Use the pictogram.", text_vn: "Dùng biểu đồ tranh.",
+    image_datas: ["asset:left.png", "asset:right.png"], answer: {},
+  };
+  const command = findContextConversationCommand("/combine-question-image Keep the diagram labels.")!;
+  assert.equal(command.imageAction, "combine-body");
+  assert.deepEqual(contextArtworkCommands.map(item => item.imageAction), ["combine-body", "re-extract", "clean"]);
+  assert.equal(findContextConversationCommand("/set-answer A"), undefined);
+  const provider = { generate: async request => {
+    assert.equal(request.payload.task, "combine-body");
+    return { model: "test", output: { aiResponse: "Combined the artwork.",
+      bodyImages: ["asset:combined.png"], textEn: null, textVi: null, choices: [] } };
+  } } as CliAiProvider;
+  const result = await solveStaticQuestion(provider, { question, imageAction: command.imageAction });
+  assert.deepEqual(applyAiAnswer(question, result), { ...question, image_datas: ["asset:combined.png"] });
+  assert.throws(() => applyAiAnswer(question, { ...result, imageRevision: undefined }), /Only body artwork/);
+});
+
 test("the option command replaces a combined sheet and preserves text-only and mixed choices", () => {
   const question = { question_no: 1, text_en: "Which figure?",
     image_datas: ["asset:options-sheet.png", "asset:body.png"],
@@ -195,4 +243,46 @@ test("keeps formula images from an ignored wording edit available for manual pla
   }, "test");
   assert.deepEqual(result.availableImages, ["asset:hundred.png", "asset:fifty.png", "asset:option.png"]);
   assert.deepEqual(applyAiAnswer(question, result), question);
+});
+
+test("/latex formats Static text while preserving grading data and artwork", async () => {
+  const question = {
+    question_no: 2,
+    text_en: ["Find 3^2.", "![Figure](asset:diagram.png)"],
+    text_vn: "Tính 3^2.",
+    answer: { type: "text_choice", correct: "A", choices: { A: "3 × 3", B: 8, C: "asset:figure.png" } },
+    explanation: { en: "Since 3^2 = 9.", images: ["asset:solution.png"] },
+    image_datas: ["asset:diagram.png"],
+  };
+  const original = structuredClone(question);
+  const edits = [
+    { id: "text_en.0", text: "Find $3^2$." },
+    { id: "text_vn", text: "Tính $3^2$." },
+    { id: "choices.A", text: "$3 \\times 3$" },
+    { id: "explanation.en", text: "Since $3^2 = 9$." },
+  ];
+  const provider = { generate: async request => {
+    assert.equal(request.payload.task, "format-static-latex");
+    assert.deepEqual(request.payload.context, { sourceOnly: true });
+    assert.equal(request.payload.question?.answer, undefined);
+    return { model: "test", output: { reply: "", edits } };
+  } } as CliAiProvider;
+  const input = { question, formatLatex: true, comment: "/latex" };
+  assert.ok(findConversationCommand(input.comment));
+  assert.ok(findContextConversationCommand(input.comment));
+  const result = await solveStaticQuestion(provider, input);
+  assert.deepEqual(applyAiAnswer(question, result), {
+    ...original,
+    text_en: [edits[0].text, original.text_en[1]],
+    text_vn: edits[1].text,
+    answer: { ...original.answer, choices: { ...original.answer.choices, A: edits[2].text } },
+    explanation: { ...original.explanation, en: edits[3].text },
+  });
+  assert.deepEqual(question, original);
+  edits.push({ id: "text_en.1", text: "$3^2$" });
+  await assert.rejects(solveStaticQuestion(provider, input), /preserve image references/);
+  edits.splice(0, edits.length, { id: "answer.correct", text: "$B$" });
+  await assert.rejects(solveStaticQuestion(provider, input), /invalid or duplicate field/);
+  edits.length = 0;
+  assert.deepEqual((await solveStaticQuestion(provider, input)).latexRevision, []);
 });

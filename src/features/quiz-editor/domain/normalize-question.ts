@@ -2,6 +2,8 @@ import { withoutVietnameseOptions } from "./vietnamese-prompt-options.js";
 import type { ContestQuizQuestionRecord } from "../../../shared/domain/models.js";
 import { inlineImageAssetReferences } from "../../../shared/domain/inline-image-asset.js";
 import { imageAssetPath } from "../../../shared/domain/image-asset-reference.js";
+import { resolveSourceImageMarkers } from "./source-image-markers.js";
+import { normalizeChoiceMarkdown } from "../../../shared/domain/choice-markdown.js";
 
 // Rule-based (no AI) clean-up for a static question draft. The text rules are
 // ported from the quiz repository's tested content tools:
@@ -10,7 +12,8 @@ import { imageAssetPath } from "../../../shared/domain/image-asset-reference.js"
 
 // Tables and number grids (numbers lined up with spaces) keep their layout.
 const MATH_SEGMENT = /(\$\$[\s\S]*?\$\$|\$[^$\n]*\$|\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]|`[^`\n]*`)/g;
-const isTableOrGridLine = (line: string) => /^\s*\|/.test(line)
+const isMarkdownTableLine = (line: string) => /^\s*\|/.test(line);
+const isTableOrGridLine = (line: string) => isMarkdownTableLine(line)
   || /^[\s\d.,+\-×x÷*/=?_]+$/u.test(line) && /\S {2,}\S/.test(line.trim());
 
 // ---- Line wraps: join lines that split one sentence (question-line-wraps.mjs) ----
@@ -29,7 +32,8 @@ export function joinSoftLineWraps(value: string): string {
     const line = raw.trim();
     if (!line) { paragraph = true; continue; }
     const boundary = paragraph || structuralLine(previous) || structuralLine(line) || /[.!?:;…][”’"')\]]*$/.test(previous);
-    result += result ? (paragraph && list ? "\n\n" : boundary ? "\n" : " ") : "";
+    const keepBlank = paragraph && (list || isMarkdownTableLine(previous) || isMarkdownTableLine(line));
+    result += result ? (keepBlank ? "\n\n" : boundary ? "\n" : " ") : "";
     if (paragraph) list = false;
     list ||= /^(?:[-+*]|\d{1,9}[.)])\s/.test(line);
     result += line; previous = line; paragraph = false;
@@ -66,7 +70,10 @@ export function normalizeBlankLines(value: string): string {
     if (line.trim()) { normalized.push(line); continue; }
     const previous = normalized.at(-1);
     const next = lines.slice(index + 1).find(candidate => candidate.trim());
-    if (previous && next && BULLET_LINE.test(previous) && !BULLET_LINE.test(next)) normalized.push("");
+    if (previous && next && (
+      isMarkdownTableLine(previous) || isMarkdownTableLine(next)
+      || (BULLET_LINE.test(previous) && !BULLET_LINE.test(next))
+    )) normalized.push("");
   }
   return normalized.join("\n");
 }
@@ -111,6 +118,8 @@ export const defaultQuestionNormalization = {
   sharedFigure: true,
   duplicateFigures: true,
   dynamicFigures: true,
+  // Raw `image:p1-image-4` markers a PDF import left in text or choices (source-image-markers.ts).
+  sourceImageMarkers: true,
   // Applied before the other rules, with the quiz's asset list (invalid-image-references.ts).
   invalidImages: true,
 };
@@ -125,16 +134,19 @@ export function normalizeQuestionText(value: string, { lineWraps = true, spacing
 }
 
 // ---- Unused images ----
-function withoutUnusedImages(images: unknown[], texts: unknown[]): unknown[] {
+function withoutUnusedImages(images: unknown[], texts: unknown[], choices: unknown[] = []): unknown[] {
   const localizedInline = texts.filter((text): text is string => typeof text === "string" && Boolean(text.trim()))
     .map(text => new Set(inlineImageAssetReferences(text).map(imageAssetPath)));
+  // Choices are shared by every language, so an image a choice shows is never a prompt figure.
+  const inChoices = new Set(choices.flatMap(choice => typeof choice !== "string" ? []
+    : choice.startsWith("asset:") ? [imageAssetPath(choice)] : inlineImageAssetReferences(choice).map(imageAssetPath)));
   const seen = new Set<string>();
   return images.filter(image => {
     if (typeof image !== "string") return true;
     if (!image.trim()) return false;
     const key = image.startsWith("asset:") ? imageAssetPath(image) : image;
     // Keep the gallery copy if any localized prompt still relies on it.
-    if (seen.has(key) || (localizedInline.length > 0 && localizedInline.every(inline => inline.has(key)))) return false;
+    if (seen.has(key) || inChoices.has(key) || (localizedInline.length > 0 && localizedInline.every(inline => inline.has(key)))) return false;
     seen.add(key);
     return true;
   });
@@ -159,7 +171,7 @@ function normalizeTrailingFigure(next: ContestQuizQuestionRecord) {
 }
 
 export function normalizeQuestionDraft(record: ContestQuizQuestionRecord, rules = defaultQuestionNormalization): ContestQuizQuestionRecord {
-  const next: ContestQuizQuestionRecord = structuredClone(record);
+  const next: ContestQuizQuestionRecord = structuredClone(rules.sourceImageMarkers ? resolveSourceImageMarkers(record).draft : record);
   const text = (value: unknown, options?: { lineWraps?: boolean }) =>
     typeof value === "string" && !isImageValue(value) ? normalizeQuestionText(value, { lineWraps: rules.lineBreaks && options?.lineWraps !== false, spacing: rules.spacing }) : value;
   const choices = (next.answer as { choices?: Record<string, unknown> } | undefined)?.choices;
@@ -168,7 +180,9 @@ export function normalizeQuestionDraft(record: ContestQuizQuestionRecord, rules 
   next.text_vn = text(next.text_vn);
   if (rules.sharedFigure) normalizeTrailingFigure(next);
   if (rules.duplicateFigures && Array.isArray(next.image_datas)) {
-    const images = withoutUnusedImages(next.image_datas, [next.text_en, next.text_vn]);
+    const answerChoices = (next.answer as { choices?: unknown } | undefined)?.choices;
+    const choiceValues = answerChoices && typeof answerChoices === "object" && !Array.isArray(answerChoices) ? Object.values(answerChoices) : [];
+    const images = withoutUnusedImages(next.image_datas, [next.text_en, next.text_vn], choiceValues);
     if (images.length !== next.image_datas.length) next.image_datas = images;
   }
   if (next.explanation && typeof next.explanation === "object" && !Array.isArray(next.explanation)) {
@@ -185,7 +199,10 @@ export function normalizeQuestionDraft(record: ContestQuizQuestionRecord, rules 
     const choices = (answer as Record<string, unknown>).choices;
     if (choices && typeof choices === "object" && !Array.isArray(choices)) {
       (answer as Record<string, unknown>).choices = Object.fromEntries(Object.entries(choices as Record<string, unknown>)
-        .map(([label, value]) => [label, text(value, { lineWraps: false })]));
+        .map(([label, value]) => {
+          const next = text(value, { lineWraps: false });
+          return [label, rules.spacing && typeof next === "string" && !isImageValue(next) ? normalizeChoiceMarkdown(next) : next];
+        }));
     }
   }
   return next;

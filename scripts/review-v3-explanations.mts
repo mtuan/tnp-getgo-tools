@@ -14,11 +14,14 @@ if ((selectedQuiz || importedCommit) && !process.env.REVIEW_OUTPUT)
   throw new Error('Set REVIEW_OUTPUT to a new backup directory for a scoped review.');
 const output = process.env.REVIEW_OUTPUT ?? '/Users/tuanma/Library/Application Support/GetGo Tools/backups/v3-explanation-review-20261208';
 await fs.mkdir(path.join(output, 'reviews'), { recursive: true });
-const skill = await fs.readFile(path.join(workspace, '.codex/skills/getgo-convert-static-quiz/SKILL.md'), 'utf8');
+const skillDirectory = path.join(workspace, '.codex/skills/getgo-ai');
+const core = await fs.readFile(path.join(skillDirectory, 'SKILL.md'), 'utf8');
+const skill = [core, await fs.readFile(path.join(skillDirectory, 'references/dynamic.md'), 'utf8')].join('\n\n');
 const index = await discoverContentV3Folders(root);
-const explanationGuidance = importedCommit ? skill.split('\n').filter(line =>
-  /^12\./.test(line) || /^    - (Use the current Static explanation|For newly authored|Keep English and Vietnamese|Format explanations)/.test(line),
-).join('\n') : skill;
+// A scoped review of imported questions needs only the explanation rules: the core's Explanations section.
+const explanationGuidance = importedCommit
+  ? core.slice(core.indexOf('## Explanations'), core.indexOf('\n## ', core.indexOf('## Explanations') + 3))
+  : skill;
 const schema = {
   type: 'object', additionalProperties: false, required: ['reviews'], properties: {
     reviews: { type: 'array', items: { type: 'object', additionalProperties: false,

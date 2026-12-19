@@ -8,6 +8,8 @@ import { assertRepositoryContentSafe } from "../../content-safety/repository/con
 import { isPdfQuizCreateRoute } from "../domain/pdf-quiz-create-input.js";
 import { parseAnswerVerificationRequest } from "./answer-verification-jobs.js";
 import { parseDynamicConversionRequest } from "./dynamic-conversion-jobs.js";
+import { parseDetectContextsRequest } from "./detect-contexts-jobs.js";
+import { parseConvertLatexRequest } from "./convert-latex-jobs.js";
 
 async function run<T>(operation: "generate" | "fix", action: () => Promise<T>): Promise<T> {
   try { return await action(); }
@@ -75,7 +77,7 @@ export function registerAiIpc(ipcMain: IpcMain, localAi: LocalAiService, jobs: A
       throw new Error("AI context must be an object.");
     const artworkMode = (value.context as Record<string, unknown>).artworkMode;
     if (value.operation === "pdf-reextract-images" && artworkMode !== undefined
-      && artworkMode !== "remap" && artworkMode !== "reextract")
+      && artworkMode !== "remap" && artworkMode !== "reextract" && artworkMode !== "ai")
       throw new Error("Invalid quiz image repair mode.");
     if (typeof value.instructions !== "string") throw new Error("AI instructions must be text.");
     if (typeof value.route !== "string" || !value.route.startsWith("/v2/")
@@ -138,6 +140,10 @@ export function registerAiIpc(ipcMain: IpcMain, localAi: LocalAiService, jobs: A
   });
   ipcMain.handle("ai-migration:verify-answers:start", (_event, input: unknown) =>
     jobs.startAnswerVerification(parseAnswerVerificationRequest(input)));
+  ipcMain.handle("ai-migration:detect-contexts:start", (_event, input: unknown) =>
+    jobs.startDetectContexts(parseDetectContextsRequest(input)));
+  ipcMain.handle("ai-migration:convert-latex:start", (_event, input: unknown) =>
+    jobs.startConvertLatex(parseConvertLatexRequest(input)));
   ipcMain.handle("ai-migration:convert-dynamic:start", (_event, input: unknown) =>
     jobs.startDynamicConversion(parseDynamicConversionRequest(input)));
   ipcMain.handle("ai-migration:list", () => jobs.list());

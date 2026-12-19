@@ -206,6 +206,8 @@ export function toManagerQuestion(question: ContentV2Question): QuizQuestionReco
     source: question.source,
     solutions: question.solutions,
     feedback: question.feedback,
+    ...(question.kind ? { kind: question.kind, contextId: question.id } : {}),
+    ...(question.contextRef ? { contextRef: question.contextRef } : {}),
     ...(question.authoringMode === "reference" && question.reference
       ? { authoringMode: "reference", reference: question.reference }
       : question.dynamic
@@ -268,6 +270,10 @@ export function fromManagerQuestion(
         ? "advanced-dynamic"
         : undefined,
     reference: question.authoringMode === "reference" ? question.reference : undefined,
+    // A record without the field (from an editor that does not know it) keeps the stored link; an undefined value unlinks.
+    contextRef: "contextRef" in question
+      ? (question as ContestQuizQuestionRecord).contextRef || undefined
+      : stored.contextRef,
     dynamic: question.authoringMode !== "reference" && dynamic
       ? {
           paramsGeneratorTs: isAiCliModel(question.aiResponse?.model) && !dynamic.paramsGeneratorTs.includes(codexQuestionGeneratorMarker)
@@ -530,6 +536,17 @@ export function ContentV2QuizManager(props: Props) {
             };
         await window.getgo.saveContentV2Question(quiz.topicId, quiz.id, record);
         return { question: toManagerQuestion(record), snapshot: await reloadFromFiles(quiz.topicId) };
+      },
+      createContextQuestion: async (manifestPath, beforeQuestionNo) => {
+        const quiz = findQuiz(props.snapshot, manifestPath);
+        const before = findQuestionSummary(props.snapshot, quiz.topicId, quiz.id, beforeQuestionNo);
+        const created = await window.getgo.createContentV2ContextQuestion(quiz.topicId, quiz.id, before.id, dataset);
+        const adapted = await reloadFromFiles(quiz.topicId);
+        const questions = await Promise.all(adapted.contentV2.questions
+          .filter((item) => item.topicId === quiz.topicId && item.quizId === quiz.id)
+          .sort((a, b) => a.order - b.order)
+          .map(async (item) => toManagerQuestion(await window.getgo.loadContentV2Question(quiz.topicId, quiz.id, item.id, dataset))));
+        return { contextId: created.id, questions, snapshot: adapted };
       },
       deleteQuizQuestion: async (manifestPath, number) => {
         const quiz = findQuiz(props.snapshot, manifestPath);

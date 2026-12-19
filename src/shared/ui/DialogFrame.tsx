@@ -62,6 +62,8 @@ export interface DialogFrameProps {
   cancelLabel?: string;
   presentation?: "drawer" | "modal" | "embedded";
   submitLabel?: string;
+  /** Icon on the submit button; defaults to Save. */
+  submitIcon?: ReactNode;
   submitColor?: "primary" | "success" | "danger" | "warning" | "neutral";
   submitDisabled?: boolean;
   saveShortcut?: boolean;
@@ -92,6 +94,7 @@ export function DialogFrame({
   presentation = "drawer",
   submitLabel = "Save",
   submitColor,
+  submitIcon,
   submitDisabled = false,
   saveShortcut = false,
   embeddedFooter = false,
@@ -246,7 +249,7 @@ export function DialogFrame({
                   </Button>
                 )}
                 <Button
-                  icon={<Save />}
+                  icon={submitIcon ?? <Save />}
                   loading={busy && !deleting}
                   disabled={submitDisabled}
                   type="submit"

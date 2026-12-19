@@ -5,6 +5,7 @@ import { AiProviderFailureNotice, AiProviderInUse, QuestionAiProcessingTime } fr
 import { conversationProcessingTime } from "../../../ai/domain/conversation-processing-time";
 import { applyAiAnswer } from "../../../quiz-editor/domain/apply-ai-answer";
 import { questionService } from "../../../quiz-editor/components/question-service";
+import { isContextQuestion } from "../../domain/shared-context";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
 
@@ -18,12 +19,17 @@ export function StaticQuestionAiTurns({ locale, jobs, manifestPath, supportedLan
   return <>
     {jobs.map(job => {
       const result = job.result as StaticQuestionAnswerResult | undefined;
-      const response = result?.aiResponse || result?.explanation?.[locale];
+      const response = result?.aiResponse || (result?.tableRevision
+        ? Object.keys(result.tableRevision).length ? copy.aiTableDraftReady : copy.aiTableNoChanges
+        : result?.latexRevision
+          ? result.latexRevision.length ? copy.aiLatexDraftReady : copy.aiLatexNoChanges
+          : result?.explanation?.[locale]);
       const pending = ["queued", "running", "paused"].includes(job.status);
       const durationMs = conversationProcessingTime(job.startedAt, job.finishedAt);
       let proposed: ContestQuizQuestionRecord | null = null;
       let proposalError: string | undefined;
-      if (result && job.status === "completed") {
+      const noChanges = (result?.tableRevision && !Object.keys(result.tableRevision).length) || result?.latexRevision?.length === 0;
+      if (result && job.status === "completed" && !noChanges) {
         try { proposed = applyAiAnswer(structuredClone(job.input.question) as ContestQuizQuestionRecord, result); }
         catch (cause) { proposalError = cause instanceof Error ? cause.message : String(cause); }
       }
@@ -44,7 +50,7 @@ export function StaticQuestionAiTurns({ locale, jobs, manifestPath, supportedLan
           <QuestionAiProcessingTime durationMs={durationMs} />
         </div>}
         {proposed && <details><summary>{copy.aiConversationProposal}</summary>
-          <ui.QuestionReviewPreview question={questionService.loadStatic(proposed).question} manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale} />
+          <ui.QuestionReviewPreview hideAnswer={isContextQuestion(proposed)} question={questionService.loadStatic(proposed).question} manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale} />
         </details>}
         {proposalError && <ui.ErrorFrame message={proposalError} detailsLabel={copy.aiErrorDetails} />}
         {result && <details><summary>{copy.aiResponseJson}</summary><pre>{JSON.stringify(result, null, 2)}</pre></details>}

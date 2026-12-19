@@ -1,3 +1,5 @@
+import { isContextQuestion } from "../../topics/domain/shared-context.js"
+
 export const questionStatuses = ["verified", "rejected"] as const
 export type BuiltInQuestionStatus = typeof questionStatuses[number]
 export type StoredQuestionStatus = string
@@ -12,9 +14,11 @@ export function questionIsVerified(question: { status?: unknown; verified?: unkn
 }
 
 export function questionReviewStageIsVerified(
-  question: { status?: unknown; verified?: unknown; reviewStages?: unknown },
+  question: { status?: unknown; verified?: unknown; reviewStages?: unknown; kind?: unknown },
   stage: "static" | "dynamic",
 ): boolean {
+  // A shared context passage has no dynamic version, so its Dynamic review is always done.
+  if (stage === "dynamic" && isContextQuestion(question)) return true;
   const stages = question.reviewStages;
   if (stages && typeof stages === "object" && !Array.isArray(stages)) {
     const value = (stages as Record<string, unknown>)[stage];

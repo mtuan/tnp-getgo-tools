@@ -46,7 +46,7 @@ export type FormField =
   | (FieldBase & { type: "file"; accept?: string; emptyLabel: string; browseLabel: string; onBrowse(): Promise<string | null>; resolveDroppedFile(file: File): Promise<string> | string; onError?(error: unknown): void })
   | (FieldBase & { type: "icon"; accept?: string; maxBytes?: number; previewSrc?: string; symbols?: string[] })
   | (FieldBase & { type: "number"; min?: number; max?: number; step?: number; placeholder?: string; presentation?: "default" | "row" })
-  | (FieldBase & { type: "select"; options: SelectOption[]; placeholder?: string; presentation?: "auto" | "dropdown" | "segmented" })
+  | (FieldBase & { type: "select"; options: SelectOption[]; placeholder?: string; presentation?: "auto" | "dropdown" | "segmented"; /** "row": label on the left, control on the right, like a toggle row. */ layout?: "default" | "row" })
   | (FieldBase & { type: "multi-select"; options: SelectOption[]; placeholder?: string })
   | (FieldBase & { type: "multi-tag"; placeholder?: string })
   | (FieldBase & { type: "asset-list"; manifestPath: string; suggestedName: string; itemLabel: string; addLabel: string })
@@ -55,12 +55,16 @@ export type FormField =
   | (FieldBase & { type: "custom"; render: (context: { value: unknown; values: FormValues; disabled: boolean; onChange(value: unknown): void }) => ReactNode })
 
 export type FormRow = FormField | FormField[]
-export interface FormSection { section: ReactNode; description?: ReactNode; fields: FormRow[]; when?: (values: FormValues) => boolean }
+/**
+ * A group of rows. `section` adds a heading; `boxed` draws the rows in one bordered box with dividers (settings
+ * toggles and dropdowns with the label on the left), as in the dynamic reset and question settings dialogs.
+ */
+export interface FormSection { section?: ReactNode; description?: ReactNode; boxed?: boolean; fields: FormRow[]; when?: (values: FormValues) => boolean }
 export type FormSchema = FormRow | FormSection
 export type FormValues = Record<string, unknown>
 export type FormErrors = Record<string, string>
 
-const isSection = (entry: FormSchema): entry is FormSection => !Array.isArray(entry) && "section" in entry
+const isSection = (entry: FormSchema): entry is FormSection => !Array.isArray(entry) && "fields" in entry && Array.isArray(entry.fields)
 const visible = (field: FormField, values: FormValues) => !field.when || field.when(values)
 
 export function flattenSchema(schema: FormSchema[], values?: FormValues): FormField[] {
@@ -261,6 +265,7 @@ function TextareaControl({ field, value, disabled, autoFocus, onChange }: {
     ref={ref}
     className={autoCompact ? "auto-compact" : undefined}
     name={field.name}
+    aria-label={typeof field.label === "string" ? field.label : undefined}
     rows={autoCompact ? 1 : field.rows}
     placeholder={field.placeholder}
     value={String(value ?? "")}
@@ -340,7 +345,7 @@ export function FormControl({ field, values, onChange, autoFocus = false }: { fi
 }
 
 function Field({ field, values, errors, onChange, autoFocus }: { field: FormField; values: FormValues; errors: FormErrors; onChange(name: string, value: unknown): void; autoFocus: boolean }) {
-  if ((field.type === "toggle" || field.type === "number") && field.presentation === "row") return <div className={`schema-field schema-setting-row ${field.type === "toggle" ? "schema-toggle-row" : "schema-number-row"} ${errors[field.name] ? "invalid" : ""}`}>
+  if (((field.type === "toggle" || field.type === "number") && field.presentation === "row") || (field.type === "select" && field.layout === "row")) return <div className={`schema-field schema-setting-row ${field.type === "toggle" ? "schema-toggle-row" : field.type === "select" ? "schema-select-row" : "schema-number-row"} ${errors[field.name] ? "invalid" : ""}`}>
     <div><label>{field.label}{field.required && <b>*</b>}</label>{errors[field.name] ? <small className="field-error">{errors[field.name]}</small> : field.helper ? <small>{field.helper}</small> : null}</div>
     <FormControl field={field} values={values} onChange={onChange} autoFocus={autoFocus} />
   </div>
@@ -402,6 +407,11 @@ export function Form({ fields, values, errors = {}, onChange, autoFocus = true, 
     return <div className={rowClass} key={key}>{rowFields.map(renderField)}</div>
   }
   return <div className="schema-form" ref={formRootRef}>{fields.map((entry, index) => isSection(entry)
-    ? (!entry.when || entry.when(values)) && <section className="schema-section" key={index}><header><h3>{entry.section}</h3>{entry.description && <p>{entry.description}</p>}</header>{entry.fields.map((row, rowIndex) => renderRow(row, `${index}-${rowIndex}`))}</section>
+    ? (!entry.when || entry.when(values)) && <section className={`schema-section${entry.boxed ? " is-boxed" : ""}`} key={index}>
+      {(entry.section || entry.description) && <header>{entry.section && <h3>{entry.section}</h3>}{entry.description && <p>{entry.description}</p>}</header>}
+      {entry.boxed
+        ? <div className="schema-row-group">{entry.fields.map((row, rowIndex) => renderRow(row, `${index}-${rowIndex}`))}</div>
+        : entry.fields.map((row, rowIndex) => renderRow(row, `${index}-${rowIndex}`))}
+    </section>
     : renderRow(entry, String(index)))}</div>
 }
