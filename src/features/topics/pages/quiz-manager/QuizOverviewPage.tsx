@@ -311,6 +311,15 @@ export function renderQuizOverview(context: QuizOverviewContext) {
                     instructions: "",
                   });
                 } : undefined}
+                queueFillMissing={quiz.hasSourcePdf && /\/manifest\.json$/.test(quiz.manifestPath) ? async () => {
+                  // A PDF create job on an existing quiz with the same source.pdf only backfills what is missing.
+                  await window.getgo.startDynamicQuestionAiJob({
+                    operation: "pdf-create", route: quizReviewRoute, question: { question_no: "" }, instructions: "",
+                    context: { sourcePdfPath: quiz.manifestPath.replace(/manifest\.json$/, "source.pdf"), quizId: quiz.id, title: quiz.title,
+                      description: quiz.description ?? "", year: quiz.year ?? "", grade: quiz.grade ?? "", round: quiz.round ?? "main",
+                      supportedLanguages: ["en", "vi"] },
+                  });
+                } : undefined}
                 queueConvertLatex={convertLatexAvailable() ? async () => {
                   const settings = await window.getgo.getSettings();
                   await window.getgo.startConvertLatexJob({ title: quiz.title, route: quizReviewRoute,

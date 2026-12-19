@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { BrushCleaning, FileUp, ScanLine, Sigma, SquareSplitHorizontal, Wrench } from "lucide-react";
+import { BrushCleaning, FileUp, Languages, ScanLine, Sigma, SquareSplitHorizontal, Wrench } from "lucide-react";
 import type { AppSettings, ContestQuizQuestionRecord } from "../../../../shared/domain/models";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
@@ -63,7 +63,7 @@ export function useQuizNormalizationTarget(targets: QuizNormalizationTargets | u
   useLayoutEffect(() => targets?.register(number, () => current.current()), [targets, number]);
 }
 
-export function QuizNormalizeQuestions({ targets, locale, questions, sharedCode, disabled, saveMany, reviewTab, queueArtwork, queueConvertLatex, listAssets, splitExams }: {
+export function QuizNormalizeQuestions({ targets, locale, questions, sharedCode, disabled, saveMany, reviewTab, queueArtwork, queueConvertLatex, queueFillMissing, listAssets, splitExams }: {
   targets: QuizNormalizationTargets;
   locale: AppSettings["locale"];
   questions: ContestQuizQuestionRecord[];
@@ -74,6 +74,8 @@ export function QuizNormalizeQuestions({ targets, locale, questions, sharedCode,
   queueArtwork?: (mode: "remap" | "reextract" | "reimport" | "ai") => Promise<void>;
   /** Queues the Convert LaTeX job for every question of this quiz; undefined until Tools restarts with that job. */
   queueConvertLatex?: () => Promise<void>;
+  /** Queues the job that translates the language the PDF did not print, then fills missing answers and explanations. */
+  queueFillMissing?: () => Promise<void>;
   /** File names under the quiz's assets folder, as used after `asset:`. */
   listAssets?: () => Promise<string[]>;
   /** Splits a quiz holding several exams (numbering restarts) into one quiz per exam; offered when repeats exist. */
@@ -162,6 +164,20 @@ export function QuizNormalizeQuestions({ targets, locale, questions, sharedCode,
     }
   }
 
+  async function queueFill() {
+    if (!queueFillMissing || disabled || busy || queuing || !ready) return;
+    setQueuing(true);
+    try {
+      await queueFillMissing();
+      toast.show({ title: copy.fillMissing.queued, job: true });
+    } catch (cause) {
+      console.error("Unable to queue missing content fill", cause);
+      toast.show({ title: copy.fillMissing.failed, variant: "error" });
+    } finally {
+      setQueuing(false);
+    }
+  }
+
   async function queueLatex() {
     if (!queueConvertLatex || disabled || busy || queuing || !ready) return;
     setQueuing(true);
@@ -191,6 +207,9 @@ export function QuizNormalizeQuestions({ targets, locale, questions, sharedCode,
         { id: "reimport", label: copy.reimportSource, icon: FileUp, disabled: !queueArtwork || !ready,
           description: queueArtwork ? copy.reimportHelp : copy.artworkUnavailable,
           onSelect: () => void queueImageRepair("reimport") },
+        { id: "fill-missing", label: copy.fillMissing.action, icon: Languages, disabled: !queueFillMissing || !ready,
+          description: queueFillMissing ? copy.fillMissing.help : copy.artworkUnavailable,
+          onSelect: () => void queueFill() },
         { id: "convert-latex", label: copy.convertLatex, icon: Sigma, disabled: !queueConvertLatex || !ready,
           description: queueConvertLatex ? copy.convertLatexHelp : copy.convertLatexUnavailable,
           onSelect: () => void queueLatex() },

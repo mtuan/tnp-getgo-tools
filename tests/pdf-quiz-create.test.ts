@@ -98,6 +98,8 @@ test("importing the same saved PDF backfills an unreviewed question and preserve
     cancel() {},
     async generate(request) {
       calls++;
+      // Translation runs before solving.
+      if (request.payload.task === "translate-pdf-question") return { output: { text: "2 + 3 bằng bao nhiêu?" } };
       return { output: { correct: "A", solvable: true, unresolvedReason: "", vi: "2 + 3 bằng bao nhiêu?",
         explanationEn: "- Add to obtain 2 + 3 = 5.\n\nThe answer is A.",
         explanationVi: "- Cộng hai số, ta được 2 + 3 = 5.\n\nĐáp án là A." } };
@@ -118,6 +120,7 @@ test("importing the same saved PDF backfills an unreviewed question and preserve
   assert.equal(await fs.readFile(path.join(questions, "q2.json"), "utf8"), reviewed);
   const [backup] = await fs.readdir(path.join(root, ".repair-backups"));
   assert.equal(await fs.readFile(path.join(root, ".repair-backups", backup, "q1.json"), "utf8"), JSON.stringify(question));
+  assert.equal(calls, 2, "one translation, then one solve");
   await run(pdf);
-  assert.equal(calls, 1, "a retry does not call AI for complete or reviewed questions");
+  assert.equal(calls, 2, "a retry does not call AI for complete or reviewed questions");
 });

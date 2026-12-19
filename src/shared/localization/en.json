@@ -2268,6 +2268,12 @@
     "skippedReopen": "Show {count} questions that need manual review"
   },
   "quizNormalize": {
+    "fillMissing": {
+      "action": "Fill missing translation & solutions",
+      "help": "Translates the language the PDF did not print, then adds missing answers and explanations. Reviewed questions are left alone.",
+      "queued": "Fill missing content added to Jobs",
+      "failed": "Could not queue the fill. Try again."
+    },
     "splitExams": {
       "action": "Split into separate quizzes",
       "help": "For a PDF with several exams that each restart at question 1. Makes one quiz per exam and removes this quiz.",

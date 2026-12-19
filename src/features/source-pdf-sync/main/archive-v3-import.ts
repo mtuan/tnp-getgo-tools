@@ -242,7 +242,7 @@ export async function importArchiveToV3(
           resultDataset: "v3",
           quiz: {
             schemaVersion: 2, id: quizId, topicId, type: "competition-paper", title, description: "", sharedCode: "",
-            grade: Array.isArray(topic.grades) && topic.grades.length ? topic.grades.join("–") : kangarooLevelGrade(paper.level),
+            grade: titleGrade(title) || (Array.isArray(topic.grades) && topic.grades.length ? topic.grades.join("–") : kangarooLevelGrade(paper.level)),
             round: "main", year: String(paper.year), supportedLanguages: ["en", "vi"], status: "draft", order,
           } as ContentV2Quiz,
         });
@@ -349,6 +349,11 @@ export async function unresolvedArchiveStaticQuestions(directory: string) {
       || needsPdfSourceReview(question) || question.feedback?.issues.includes("missing-image")) unresolved.add(question.id);
   }
   return unresolved;
+}
+
+/** The grade a paper's title states ("… lớp 5", "Grade 4", "Class 3"); it wins over the topic's grades. "" when none. */
+export function titleGrade(title: string): string {
+  return /\b(?:lớp|lop|grade|class)\s*(\d{1,2})\b/iu.exec(title)?.[1] ?? "";
 }
 
 /** Grades of a Kangaroo level; "" for other levels, whose topic grades are used instead. */

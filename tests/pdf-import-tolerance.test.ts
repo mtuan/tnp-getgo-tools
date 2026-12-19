@@ -118,6 +118,8 @@ test("PDF import solves, explains and translates each question for its grade", a
   const requests: string[] = [];
   const provider = {
     async generate(request: Parameters<Parameters<typeof normalizePdfQuestions>[2]["generate"]>[0]) {
+      // The translation pass runs first; dropping the image makes it fall back to the solve step's translation.
+      if (request.payload.task === "translate-pdf-question") return { output: { text: "2 × 3 + 4 bằng bao nhiêu?" } };
       const context = request.payload.context as { question: { id: string }; learners: string; imagePaths: string[] };
       assert.match(context.learners, /grades 1–2/);
       assert.deepEqual(context.imagePaths, [path.join(directory, "assets", "fig.png")]);
@@ -213,4 +215,36 @@ test("figure markers inside a text choice do not fail the source check", () => {
   const source = "2. What operation signs must replace the  \n   and   so that it holds? \nA. + for \n   and × for \nB. × for and – for ";
   assert.equal(pdfTranscriptionMatches("What operation signs must replace the image:p1-image-2 and image:p1-image-7 so that it holds?",
     ["+ for image:p1-image-4 and × for image:p1-image-8", "× for and – for image:p1-image-9"], source, 2), true);
+});
+
+test("a question printed only in Vietnamese is translated into English before it is solved", async t => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "getgo-pdf-vi-"));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  await fs.mkdir(path.join(directory, "questions"));
+  const vietnamese = "Tính 2 × 3 + 4. ![Hình](asset:fig.png?size=custom&width=10&height=10)";
+  await fs.writeFile(path.join(directory, "questions", "q1.json"), JSON.stringify({
+    id: "q1", text: { en: "", vi: vietnamese }, answer: { type: "input", correct: "" }, assets: [] }));
+  const tasks: string[] = [];
+  const provider = {
+    async generate(request: Parameters<Parameters<typeof normalizePdfQuestions>[2]["generate"]>[0]) {
+      tasks.push(String(request.payload.task));
+      if (request.payload.task === "translate-pdf-question") {
+        assert.equal((request.payload.context as { vietnamese: string }).vietnamese, vietnamese);
+        return { output: { text: "Compute 2 × 3 + 4. ![Figure](asset:other.png)" } };
+      }
+      const question = (request.payload.context as { question: { english: string; printedVietnamese: string; sourceLanguage: string } }).question;
+      assert.equal(question.english, "Compute 2 × 3 + 4. ![Figure](asset:fig.png?size=custom&width=10&height=10)");
+      assert.equal(question.printedVietnamese, vietnamese);
+      assert.equal(question.sourceLanguage, "vi");
+      return { output: { correct: "10", solvable: true, unresolvedReason: "", vi: "",
+        explanationEn: "- 2 × 3 = 6.\n- 6 + 4 = 10.", explanationVi: "- 2 × 3 = 6.\n- 6 + 4 = 10." } };
+    },
+  };
+  await normalizePdfQuestions(directory, ["q1"], provider as unknown as Parameters<typeof normalizePdfQuestions>[2], () => false,
+    { activity() {}, async update() {} } as unknown as Parameters<typeof normalizePdfQuestions>[4], undefined, { grade: "5" });
+  assert.deepEqual(tasks, ["translate-pdf-question", "solve-and-translate-pdf-question"]);
+  const q1 = JSON.parse(await fs.readFile(path.join(directory, "questions", "q1.json"), "utf8"));
+  assert.equal(q1.text.vi, vietnamese);
+  assert.equal(q1.answer.correct, "10");
+  assert.equal(q1.explanation.vi, "- 2 × 3 = 6.\n- 6 + 4 = 10.\n\nĐáp án là 10.");
 });

@@ -84,9 +84,12 @@ export async function backfillSavedPdfQuiz(
   const staging = await fs.mkdtemp(path.join(os.tmpdir(), "getgo-pdf-backfill-"));
   try {
     await fs.mkdir(path.join(staging, "questions"));
-    const solvable = targets.filter(({ question }) => hasText(question.text.en) && missingFields(question, languages).length);
+    // A question printed only in Vietnamese is translated into English first, then solved.
+    const vietnameseOnly = (question: CompetitionQuestionV2) => !hasPrompt(question.text.en) && hasPrompt(question.text.vi);
+    const solvable = targets.filter(({ question }) => (hasText(question.text.en) || vietnameseOnly(question)) && missingFields(question, languages).length);
     for (const { name, question } of solvable) {
-      const text = { en: question.text.en, ...(hasMappedVietnamesePrompt(question) ? { vi: question.text.vi } : {}) };
+      const text = vietnameseOnly(question) ? { en: "", vi: question.text.vi }
+        : { en: question.text.en, ...(hasMappedVietnamesePrompt(question) ? { vi: question.text.vi } : {}) };
       await fs.writeFile(path.join(staging, "questions", name), JSON.stringify({ ...question, text, explanation: undefined }));
     }
     await normalizePdfQuestions(staging, solvable.map(({ question }) => question.id), codex, cancelled, progress, path.join(directory, "assets"),
@@ -105,6 +108,10 @@ export async function backfillSavedPdfQuiz(
       const next = structuredClone(question);
       let updated = false;
       if (hasStaleSourceReview(question)) { clearSourceReview(next); updated = true; }
+      if (languages.includes("en") && !hasPrompt(question.text.en) && hasPrompt(proposal.text.en)) {
+        next.text.en = proposal.text.en;
+        updated = true;
+      }
       if (languages.includes("vi") && !hasMappedVietnamesePrompt(question) && hasMappedVietnamesePrompt(proposal)) {
         next.text.vi = proposal.text.vi;
         updated = true;

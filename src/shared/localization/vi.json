@@ -2267,6 +2267,12 @@
     "skippedReopen": "Xem {count} câu cần duyệt thủ công"
   },
   "quizNormalize": {
+    "fillMissing": {
+      "action": "Bổ sung bản dịch & lời giải",
+      "help": "Dịch ngôn ngữ mà PDF không có, rồi bổ sung đáp án và lời giải còn thiếu. Câu đã duyệt được giữ nguyên.",
+      "queued": "Đã thêm việc bổ sung nội dung vào Jobs",
+      "failed": "Không thể thêm việc bổ sung. Thử lại."
+    },
     "splitExams": {
       "action": "Tách thành các đề riêng",
       "help": "Dành cho PDF có nhiều đề, mỗi đề đánh số lại từ câu 1. Tạo một bài cho mỗi đề và xoá bài này.",
