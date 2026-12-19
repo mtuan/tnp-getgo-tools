@@ -359,6 +359,12 @@ export interface ContestQuizQuestionRecord extends QuestionRecordBase {
   reference?: {
     questionNo: number;
   };
+  /** `"context"`: a lead-in shared by later questions; text and images only (see shared-context.ts). */
+  kind?: "context";
+  /** A context question's own ID (what `contextRef` names); set on context questions only. */
+  contextId?: string;
+  /** The ID of the context question this question uses. */
+  contextRef?: string;
   advancedDynamic?: {
     paramsGeneratorTs: string;
     questionGeneratorTs: string;
@@ -661,7 +667,7 @@ export type AiMigrationJobStatus =
   "queued" | "running" | "paused" | "completed" | "cancelled" | "failed";
 export interface AiMigrationJob {
   id: string;
-  scope?: "quiz" | "topic" | "all-topics" | "verify-answers" | "convert-dynamic";
+  scope?: "quiz" | "topic" | "all-topics" | "verify-answers" | "convert-dynamic" | "detect-contexts" | "convert-latex";
   contestId: string;
   quizId: string;
   quizTitle: string;
@@ -679,6 +685,10 @@ export interface AiMigrationJob {
   createdAt: string;
   startedAt?: string;
   finishedAt?: string;
+  /** Set while the job waits for an AI usage limit to reset; it resumes on its own at this time. */
+  autoResumeAt?: string;
+  /** The usage-limit error that paused the job. */
+  autoResumeReason?: string;
 }
 
 export type QuizAiMigrationJob = Omit<
@@ -698,6 +708,9 @@ export interface StaticQuestionAnswerResult {
   answerOnly?: true;
   aiResponse?: string;
   availableImages?: string[];
+  /** Formatting-only draft for question wording. An empty object means there was no table to add. */
+  tableRevision?: { en?: string; vi?: string };
+  latexRevision?: Array<{ id: string; text: string }>;
   imageRevision?: { body?: string[]; choices: Record<string, string>; imageOnly: boolean; inlineText?: { en?: string; vi?: string } };
   revision?: { textEn: string; textVi: string; unit: string; bodyImages?: string[] | null; choices: Array<{ key: string; value: string }> };
   correctChoice: string;
@@ -738,6 +751,8 @@ export interface DynamicQuestionAiJob {
   logs?: BackgroundJobLog[];
   result?: DynamicQuestionProposalResult | DynamicQuestionFixResult | StaticQuestionAnswerResult;
   draftStatus?: "pending" | "saved" | "discarded" | "superseded";
+  /** Set while the job waits for an AI usage limit to reset; it resumes on its own at this time. */
+  autoResumeAt?: string;
 }
 export interface DynamicQuestionAiJobsSnapshot { jobs: DynamicQuestionAiJob[]; }
 
@@ -857,6 +872,8 @@ export interface BackgroundJob {
   aiQuizTitle?: string;
   retryable?: boolean;
   error?: string;
+  /** When a job paused by an AI usage limit resumes on its own. */
+  autoResumeAt?: string;
   logs?: BackgroundJobLog[];
   report?: DeploymentJobReport;
 }
@@ -1200,6 +1217,8 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
     question: ContentV2Question,
     dataset?: "v2" | "v3",
   ): Promise<ContentV2Question>;
+  /** Adds an empty context question just before the given question; returns it. */
+  createContentV2ContextQuestion(topicId: string, quizId: string, beforeQuestionId: string, dataset?: "v2" | "v3"): Promise<ContentV2Question>;
   saveContentV3QuizNormalization(
     topicId: string,
     quizId: string,
@@ -1357,6 +1376,20 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
     provider: "auto" | "codex" | "claude-code";
     /** Quizzes converted at the same time, 1 to 4. */
     quizConcurrency?: number;
+    quizzes: Array<{ topicId: string; quizId: string; title: string }>;
+  }): Promise<AiMigrationJob>;
+  /** Queues a job adding context questions to the chosen V3 quizzes and re-solving the questions that use them. */
+  startDetectContextsJob(input: {
+    title: string;
+    route: string;
+    provider: "auto" | "codex" | "claude-code";
+    quizzes: Array<{ topicId: string; quizId: string; title: string }>;
+  }): Promise<AiMigrationJob>;
+  /** Queues a job formatting the math in every question of the chosen V3 quizzes as LaTeX; changed questions become unreviewed. */
+  startConvertLatexJob(input: {
+    title: string;
+    route: string;
+    provider: "auto" | "codex" | "claude-code";
     quizzes: Array<{ topicId: string; quizId: string; title: string }>;
   }): Promise<AiMigrationJob>;
   getAiMigrationJobs(): Promise<AiMigrationJobsSnapshot>;

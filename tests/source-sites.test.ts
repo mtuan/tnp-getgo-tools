@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { extractLinks } from "../src/features/source-pdf-sync/domain/source-pdf-sync.js";
 import {
-  archiveFileName, archiveFolderFor, findRenderedSiteFiles, findSiteFiles, followLinks, parseSourceSiteInput, seededSourceSites,
+  archiveFileName, archiveFolderFor, findRenderedSiteFiles, findSiteFiles, followLinks, looksLikeKangaroo, parseSourceSiteInput, sameSitePages, seededSourceSites,
 } from "../src/features/source-sites/domain/source-sites.js";
 import {
   createSourceSite, deleteSourceSite, readArchiveIndex, readScanResult, readSourceSites, updateSourceSite, writeArchiveIndex,
@@ -187,4 +187,133 @@ test("every site downloads through the browser session, including sites with leg
     assert.deepEqual(browserRequests, ["https://legacy.org/p-2020.pdf", "https://current.org/p-2020.pdf"]);
     assert.deepEqual(plainRequests, []);
   } finally { globalThis.fetch = realFetch; }
+});
+
+test("a site added with only its address takes its name and folder from it and leaves the paper type to the scan", () => {
+  assert.deepEqual(parseSourceSiteInput({ url: "https://www.codemath.vn/" }),
+    { name: "codemath.vn", url: "https://www.codemath.vn/", followPattern: undefined, render: undefined, revealClick: undefined, downloadPattern: undefined, fileTypes: ["pdf"], folder: "codemath-vn", classification: undefined, notes: undefined });
+  assert.equal(parseSourceSiteInput({ url: "https://x.org", classification: "kangaroo" }).folder, "ikmc");
+  assert.throws(() => parseSourceSiteInput({ kind: "folder", folder: "seamo" }), /name/);
+});
+
+test("opens same-site pages first below the start page, skipping files, other hosts and account pages", () => {
+  const links = [
+    { href: "https://codemath.vn/", text: "Home" },
+    { href: "https://codemath.vn/blog/post", text: "Blog" },
+    { href: "https://codemath.vn/de-thi/ikmc-2023#top", text: "Đề thi 2023" },
+    { href: "https://codemath.vn/de-thi/a.pdf", text: "PDF" },
+    { href: "https://codemath.vn/login", text: "Login" },
+    { href: "https://other.vn/de-thi", text: "Other" },
+    { href: "mailto:a@b.c", text: "Mail" },
+  ];
+  assert.deepEqual(sameSitePages(links, "https://codemath.vn/de-thi/"), [
+    { url: "https://codemath.vn/de-thi/ikmc-2023", year: 2023 }, { url: "https://codemath.vn/", year: undefined }, { url: "https://codemath.vn/blog/post", year: undefined },
+  ]);
+});
+
+test("tells Kangaroo papers from other files", () => {
+  const site = { url: "https://example.org/papers", name: "example.org" };
+  const kangaroo = [{ url: "https://example.org/2020_Kadett.pdf", label: "Känguru 2020 Kadett" }, { url: "https://example.org/2020_Benjamin.pdf", label: "Känguru 2020" }];
+  assert.equal(looksLikeKangaroo(kangaroo, site), true);
+  assert.equal(looksLikeKangaroo([{ url: "https://example.org/de-1.pdf", label: "Đề thi toán lớp 5" }], site), false);
+  assert.equal(looksLikeKangaroo([{ url: "https://example.org/cadet.pdf", label: "Cadet" }], site), false, "a level alone is not Kangaroo");
+});
+
+test("a site with no files on its start page has its own pages scanned, and its first scan picks the folder", async () => {
+  const root = await tempRepository();
+  const site = await createSourceSite(root, { url: "https://codemath.vn/", crawlDepth: 2 });
+  assert.deepEqual([site.id, site.name, site.folder, site.classification, site.crawlDepth], ["codemath-vn", "codemath.vn", "codemath-vn", undefined, 2]);
+  const pages: Record<string, string> = {
+    "https://codemath.vn/": `<a href="/de-thi">Đề thi</a><a href="/de-thi?utm_source=x#top">Đề thi again</a><a href="https://facebook.com/x">FB</a>`,
+    "https://codemath.vn/de-thi": `<a href="/files/toan-5-2023.pdf">Toán 5 2023</a><a href="/tin-tuc/de-itmc">ITMC</a>`,
+    "https://codemath.vn/tin-tuc/de-itmc": `<a href="https://cdn.codemath.vn/itmc-khoi-2.pdf">Tải xuống</a><a href="/tin-tuc/deeper">Deeper</a>`,
+    "https://codemath.vn/tin-tuc/deeper": `<a href="/too-deep.pdf">Too deep</a>`,
+  };
+  const realFetch = globalThis.fetch;
+  const requested: string[] = [];
+  globalThis.fetch = async (url: string | URL | Request) => {
+    requested.push(String(url));
+    const body = pages[String(url)];
+    return body === undefined ? new Response("missing", { status: 404 }) : new Response(body, { headers: { "content-type": "text/html" } });
+  };
+  const progress = { checkpoint: async () => {}, setTotal: async () => {}, report: async () => {}, advance: async () => {}, warn: async () => {} };
+  try {
+    assert.deepEqual(await rescanSourceSites(root, [site.id], progress), { found: 2, notDownloaded: 2 }, "two clicks deep, not three");
+    const [file, second] = (await readScanResult(root, site.id))!.files;
+    assert.deepEqual([file.url, file.year, file.level], ["https://codemath.vn/files/toan-5-2023.pdf", 2023, undefined]);
+    assert.deepEqual([second.url, second.label], ["https://cdn.codemath.vn/itmc-khoi-2.pdf", "itmc-khoi-2.pdf"]);
+    const saved = (await readSourceSites(root)).find(item => item.id === site.id)!;
+    assert.deepEqual([saved.classification, saved.folder], ["generic", "codemath-vn"]);
+    assert.deepEqual(requested, ["https://codemath.vn/", "https://codemath.vn/de-thi", "https://codemath.vn/tin-tuc/de-itmc"], "each page once");
+    // A rerun fetches the start page again and reuses the pages the first scan saved.
+    requested.length = 0;
+    assert.deepEqual(await rescanSourceSites(root, [site.id], progress), { found: 2, notDownloaded: 2 });
+    assert.deepEqual(requested, ["https://codemath.vn/"]);
+    assert.equal(await fs.readFile(path.join(root, "sources", "site-scans", "pages", ".gitignore"), "utf8"), "*\n");
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test("a page whose links are built with JavaScript is opened in a browser when its HTML lists no files", async () => {
+  const root = await tempRepository();
+  const site = await createSourceSite(root, { url: "https://kangaroo.example/papers" });
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("<div id=app></div>", { headers: { "content-type": "text/html" } });
+  const progress = { checkpoint: async () => {}, setTotal: async () => {}, report: async () => {}, advance: async () => {}, warn: async () => {} };
+  const rendered: string[] = [];
+  const renderPage = async (url: string) => {
+    rendered.push(url);
+    return [{ href: "https://kangaroo.example/2024-cadet.pdf", text: "Cadet 2024", context: "", section: "" }];
+  };
+  try {
+    assert.deepEqual(await rescanSourceSites(root, [site.id], progress, renderPage), { found: 1, notDownloaded: 1 });
+    assert.deepEqual(rendered, ["https://kangaroo.example/papers"]);
+    const saved = (await readSourceSites(root)).find(item => item.id === site.id)!;
+    assert.deepEqual([saved.classification, saved.folder], ["kangaroo", "ikmc"]);
+    assert.equal((await readScanResult(root, site.id))!.files[0].level, "cadet");
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test("a file whose link only says Download is labelled by its file name", () => {
+  const generic = { classification: "generic" as const, fileTypes: ["pdf"], indexSite: "cm" };
+  const html = `<a href="https://cdn.codemath.vn/uploads/ikmc56-so-tay.pdf">Tải về (mở tab mới)</a><a href="/b.pdf">Download</a><a href="/c.pdf">Đề AIMO 2024</a>`;
+  assert.deepEqual(findSiteFiles(html, "https://codemath.vn/", generic).map(file => file.label), ["ikmc56-so-tay.pdf", "b.pdf", "Đề AIMO 2024"]);
+});
+
+test("link text with a bare percent sign does not stop a scan", () => {
+  assert.deepEqual(sameSitePages([{ href: "https://codemath.vn/tin-tuc/a", text: "Đề thi thử 2026 miễn phí 100%" }], "https://codemath.vn/"), [{ url: "https://codemath.vn/tin-tuc/a", year: 2026 }]);
+});
+
+test("a busy site is waited out, and its start page falls back to the saved copy", async () => {
+  const { openPageFetcher } = await import("../src/features/source-sites/main/page-cache.js");
+  const root = await tempRepository();
+  let refusals = 2;
+  const waits: number[] = [];
+  let clock = Date.parse("2026-12-19T00:00:00Z");
+  const options = {
+    now: () => clock,
+    sleep: async (ms: number) => { waits.push(ms); clock += ms; },
+    fetchPage: async (url: string) => {
+      if (refusals > 0) { refusals -= 1; throw new Error(`${url}: HTTP 429`); }
+      return `<a href="/a.pdf">A</a>`;
+    },
+  };
+  const first = await openPageFetcher(root, "busy", options);
+  assert.deepEqual(await first.read("https://busy.org/", true), [{ href: "https://busy.org/a.pdf", text: "A" }]);
+  assert.deepEqual(waits, [15_000, 30_000]);
+  await first.save();
+  const second = await openPageFetcher(root, "busy", { ...options, fetchPage: async (url: string) => { throw new Error(`${url}: HTTP 500`); } });
+  assert.deepEqual(await second.read("https://busy.org/", true), [{ href: "https://busy.org/a.pdf", text: "A" }], "the saved start page");
+  await assert.rejects(second.read("https://busy.org/other"), /HTTP 500/);
+});
+
+test("pages saved as HTML by an earlier version are removed", async () => {
+  const { openPageFetcher, pageCacheFolder } = await import("../src/features/source-sites/main/page-cache.js");
+  const root = await tempRepository();
+  const folder = pageCacheFolder(root, "old");
+  await fs.mkdir(folder, { recursive: true });
+  await fs.writeFile(path.join(folder, "a.html"), "<html>");
+  await fs.writeFile(path.join(folder, "pages.json"), JSON.stringify({ pages: { "https://old.org/": { fetchedAt: new Date().toISOString(), file: "a.html" } } }));
+  const fetcher = await openPageFetcher(root, "old", { fetchPage: async () => `<a href="/x.pdf">X</a>` });
+  await fetcher.save();
+  assert.deepEqual(await fs.readdir(folder), ["pages.json"]);
 });

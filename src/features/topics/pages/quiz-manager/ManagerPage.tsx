@@ -1,5 +1,5 @@
 import { contentCrumbLabels, v3FolderLabel, v3TopicRelativePath } from "../../domain/content-v3-folders";
-import { FileUp, FolderInput, FolderOpen, FolderPlus, Pencil, Trash2 } from "lucide-react";
+import { FolderInput, FolderOpen, Pencil, Trash2 } from "lucide-react";
 import type { QuizCrudInput, RepositoryViewData } from "../../../../shared/domain/models";
 import type { ContentV2Topic } from "../../domain/content-v2";
 import { QuizCrudDialog } from "../../components/CrudDialogs";
@@ -29,7 +29,7 @@ import { ActionMenu } from "../../../../shared/ui/ActionMenu";
 import { TopicDynamicBulkReview } from "./QuizDynamicBulkReview";
 import { V3TopicMoveDialog } from "../../components/V3TopicMoveDialog";
 import { V3FolderInfoDialog } from "../../components/V3FolderInfoDialog";
-import { V3ConvertDynamic } from "./V3ConvertDynamic";
+import { V3FolderToolbar } from "./V3FolderToolbar";
 
 type ManagerPageContext = Record<string, any> & {
   snapshot: RepositoryViewData;
@@ -206,6 +206,7 @@ export function renderManagerPage(context: ManagerPageContext) {
             {isV3 && <>
               {isContest && selectedContest && managerApi.loadTopicQuizzes && <TopicDynamicBulkReview
                 locale={locale}
+                topicId={selectedContest.id}
                 quizzes={selectedContest.quizzes}
                 disabled={Boolean(buttonAction) || !managerApi.saveQuizQuestions}
                 loadQuestions={managerApi.loadQuizQuestions}
@@ -219,23 +220,14 @@ export function renderManagerPage(context: ManagerPageContext) {
                   { reopen: true })}
                 notify={(title, description, error) => toast.show({ title, description, ...(error ? { variant: "error" } : {}) })}
               />}
-              <V3ConvertDynamic locale={locale} snapshot={snapshot} currentPath={currentV3Path}
+              <V3FolderToolbar locale={locale} snapshot={snapshot} currentPath={currentV3Path}
                 folderTitle={currentV3Path ? v3PathLabel(currentV3Path, v3Segments.at(-1) ?? currentV3Path) : v3RootLabel}
                 route={["/v2/topics/content-v3", ...v3Segments.map(encodeURIComponent)].join("/")}
-                disabled={Boolean(buttonAction)} toast={toast} />
-              <Button
-                color="neutral"
-                icon={<FolderPlus />}
-                onClick={() => setContestDialog("create")}
-              >{folderCopy.createTopic}</Button>
-              <Button
-                variant="solid"
-                color="primary"
-                icon={<FileUp />}
-                disabled={!isContest || !selectedContest}
-                title={!isContest || !selectedContest ? folderCopy.importRequiresTopic : undefined}
-                onClick={() => setQuizDialog("pdf-create")}
-              >{folderCopy.importQuiz}</Button>
+                disabled={Boolean(buttonAction)} toast={toast}
+                importRequiresTopic={folderCopy.importRequiresTopic}
+                canImport={Boolean(isContest && selectedContest)}
+                onCreateFolder={() => setContestDialog("create")}
+                onImportPdf={() => setQuizDialog("pdf-create")} />
             </>}
             {!isV3 && isContest && selectedContest && (
               <>

@@ -2,6 +2,33 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { parseDynamicConversionRequest, withConversionNote } from "../src/features/ai/main/dynamic-conversion-jobs.js";
 import type { CompetitionQuestionV2 } from "../src/features/topics/domain/content-v2.js";
+import type { AiMigrationJob } from "../src/shared/domain/models.js";
+import { overlappingConversionHandled, withConversionQuestionLock } from "../src/features/ai/main/dynamic-conversion-coordination.js";
+
+test("overlapping conversion workers share recorded progress before spending quota", async () => {
+  const question = "cadet/2020/q12";
+  const job = (id: string, createdAt: string) => ({
+    id, createdAt, scope: "convert-dynamic", manifestPath: "/repo/content-v3", context: { convertDone: [] },
+  }) as unknown as AiMigrationJob;
+  const first = job("first", "2026-12-18T00:00:00Z");
+  const second = job("second", "2026-12-18T00:01:00Z");
+  const jobs = [first, second];
+  let providerCalls = 0;
+  const run = (current: AiMigrationJob) => withConversionQuestionLock("/repo", question, async () => {
+    if (overlappingConversionHandled(current, jobs, question)) return;
+    providerCalls++;
+    await Promise.resolve();
+    current.context.convertDone = [question];
+  });
+  await Promise.all([run(first), run(second)]);
+  assert.equal(providerCalls, 1);
+  assert.deepEqual(first.context.convertDone, [question]);
+  assert.deepEqual(second.context.convertDone, []);
+  first.finishedAt = "2026-12-18T00:02:00Z";
+  const retry = job("retry", "2026-12-18T00:03:00Z");
+  await run(retry);
+  assert.equal(providerCalls, 2);
+});
 
 test("dynamic conversion requests need quizzes and a provider, and drop duplicate quizzes", () => {
   const request = parseDynamicConversionRequest({

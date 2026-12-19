@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { ExternalLink, FolderOpen, Globe2, Pencil, Plus, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { ExternalLink, FolderOpen, Globe2, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import type { AppSettings } from "../../../shared/domain/models";
 import { isFolderSite, type SourceSite, type SourceSiteActivity, type SourceSiteOverview } from "../domain/source-sites";
 import { SourceSiteEditor } from "../components/SourceSiteEditor";
@@ -36,6 +36,8 @@ function SourceSiteList({ locale, onNavigate }: { locale: AppSettings["locale"];
   const [error, setError] = useState<string | null>(null);
   const [activity, setActivity] = useState<Record<string, SourceSiteActivity>>({});
   const [editor, setEditor] = useState<{ site: SourceSite | null } | null>(null);
+  // The site whose removal is being confirmed from its row menu.
+  const [removing, setRemoving] = useState<{ site: SourceSite; busy: boolean; error: string | null } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -66,6 +68,17 @@ function SourceSiteList({ locale, onNavigate }: { locale: AppSettings["locale"];
       else toast.show({ title: copy.folderRefreshed });
       if (web.length < targets.length) await load();
     } catch (cause) { toast.show({ title: copy.rescanFailed, description: errorMessage(cause), variant: "error" }); }
+  };
+
+  const remove = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!removing || removing.busy) return;
+    setRemoving({ ...removing, busy: true, error: null });
+    try {
+      const id = await window.getgo.deleteSourceSite(removing.site.id);
+      setSites(current => (current ?? []).filter(item => item.site.id !== id));
+      setRemoving(null);
+    } catch (cause) { setRemoving(current => current && { ...current, busy: false, error: `${copy.deleteFailed} ${errorMessage(cause)}` }); }
   };
 
   const lastScan = (site: SourceSite) => {
@@ -105,10 +118,17 @@ function SourceSiteList({ locale, onNavigate }: { locale: AppSettings["locale"];
             { id: "rescan", label: isFolderSite(item.site) ? copy.refreshFolder : copy.rescan, icon: RefreshCw, onSelect: () => void rescan([item.site]) },
             { id: "edit", label: copy.edit, icon: Pencil, onSelect: () => setEditor({ site: item.site }) },
             ...(isFolderSite(item.site) ? [] : [{ id: "open", label: copy.openSite, icon: ExternalLink, onSelect: () => void window.getgo.openSourceSiteUrl(item.site.url) }]),
+            { id: "delete", label: copy.delete, icon: Trash2, color: "danger" as const, onSelect: () => setRemoving({ site: item.site, busy: false, error: null }) },
           ]} /> },
         ]} />}
+    {removing && <ui.DialogFrame presentation="modal" title={copy.deleteTitle.replace("{name}", removing.site.name)} description={copy.deleteConfirm}
+      busy={removing.busy} error={removing.error} submitLabel={copy.deleteConfirmLabel} submitColor="danger" cancelLabel={copy.cancel} processingLabel={copy.removing}
+      onClose={() => setRemoving(null)} onSubmit={event => void remove(event)}>{null}</ui.DialogFrame>}
     {editor && <SourceSiteEditor locale={locale} site={editor.site} onClose={() => setEditor(null)}
       onSaved={saved => {
+        // A new website is scanned right away: adding it is asking Tools to find its files.
+        const added = !sites?.some(item => item.site.id === saved.id);
+        if (added && !isFolderSite(saved)) void rescan([saved]);
         setSites(current => {
           const list = current ?? [];
           const existing = list.find(item => item.site.id === saved.id);

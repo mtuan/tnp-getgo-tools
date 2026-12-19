@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { BrushCleaning, FileUp, Images, ScanLine, Wrench } from "lucide-react";
+import { BrushCleaning, FileUp, ScanLine, Sigma, Wrench } from "lucide-react";
 import type { AppSettings, ContestQuizQuestionRecord } from "../../../../shared/domain/models";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
@@ -10,6 +10,7 @@ import { normalizeQuestionWithDynamic } from "../../../quiz-editor/domain/normal
 import { withQuestionStatus } from "../../../quiz-editor/domain/question-status";
 import { contentValuesEqual } from "../../../quiz-editor/domain/question-comparison";
 import { repairInvalidImageReferences } from "../../../quiz-editor/domain/invalid-image-references";
+import { resolveSourceImageMarkers } from "../../../quiz-editor/domain/source-image-markers";
 
 type GetTarget = () => boolean;
 export type NormalizedQuestionChange = {
@@ -60,7 +61,7 @@ export function useQuizNormalizationTarget(targets: QuizNormalizationTargets | u
   useLayoutEffect(() => targets?.register(number, () => current.current()), [targets, number]);
 }
 
-export function QuizNormalizeQuestions({ targets, locale, questions, sharedCode, disabled, saveMany, reviewTab, queueArtwork, listAssets }: {
+export function QuizNormalizeQuestions({ targets, locale, questions, sharedCode, disabled, saveMany, reviewTab, queueArtwork, queueConvertLatex, listAssets }: {
   targets: QuizNormalizationTargets;
   locale: AppSettings["locale"];
   questions: ContestQuizQuestionRecord[];
@@ -68,7 +69,9 @@ export function QuizNormalizeQuestions({ targets, locale, questions, sharedCode,
   reviewTab: "static" | "dynamic";
   sharedCode: string;
   disabled: boolean;
-  queueArtwork?: (mode: "remap" | "reextract" | "reimport") => Promise<void>;
+  queueArtwork?: (mode: "remap" | "reextract" | "reimport" | "ai") => Promise<void>;
+  /** Queues the Convert LaTeX job for every question of this quiz; undefined until Tools restarts with that job. */
+  queueConvertLatex?: () => Promise<void>;
   /** File names under the quiz's assets folder, as used after `asset:`. */
   listAssets?: () => Promise<string[]>;
 }) {
@@ -87,12 +90,14 @@ export function QuizNormalizeQuestions({ targets, locale, questions, sharedCode,
     const openEdits: string[] = [];
     const images = { rewritten: 0, removed: 0 };
     try {
-      const assets = rules.invalidImages ? await listAssets?.() ?? [] : [];
+      const assets = rules.invalidImages || rules.sourceImageMarkers ? await listAssets?.() ?? [] : [];
       for (const before of questions) {
         const number = String(before.question_no);
         try {
           const repaired = rules.invalidImages ? repairInvalidImageReferences(before, assets) : undefined;
-          const result = await normalizeQuestionWithDynamic(repaired?.draft ?? before, sharedCode, rules);
+          const markers = rules.sourceImageMarkers ? resolveSourceImageMarkers(repaired?.draft ?? before, assets) : undefined;
+          if (markers?.unresolved.length) review.push(number);
+          const result = await normalizeQuestionWithDynamic(markers?.draft ?? repaired?.draft ?? before, sharedCode, rules);
           if (result.dynamicNeedsReview) review.push(number);
           if (contentValuesEqual(before, result.draft)) continue;
           images.rewritten += repaired?.rewritten ?? 0;
@@ -136,7 +141,7 @@ export function QuizNormalizeQuestions({ targets, locale, questions, sharedCode,
     }
   };
 
-  async function queueImageRepair(mode: "remap" | "reextract" | "reimport") {
+  async function queueImageRepair(mode: "remap" | "reextract" | "reimport" | "ai") {
     if (!queueArtwork || disabled || busy || queuing || !ready) return false;
     setQueuing(true);
     try {
@@ -152,20 +157,37 @@ export function QuizNormalizeQuestions({ targets, locale, questions, sharedCode,
     }
   }
 
+  async function queueLatex() {
+    if (!queueConvertLatex || disabled || busy || queuing || !ready) return;
+    setQueuing(true);
+    try {
+      await queueConvertLatex();
+      toast.show({ title: copy.convertLatexQueued, job: true });
+    } catch (cause) {
+      console.error("Unable to queue LaTeX conversion", cause);
+      toast.show({ title: copy.convertLatexFailed, variant: "error" });
+    } finally {
+      setQueuing(false);
+    }
+  }
+
   return <>
     <ui.ActionMenu compact color="primary" label={copy.fix} triggerIcon={<Wrench size={16} />}
       disabled={disabled || busy || queuing || !ready}
       items={[
+        { id: "fix-section", type: "label", label: copy.fixSection },
         { id: "normalize", label: copy.normalize, icon: BrushCleaning, onSelect: () => setOpen(true) },
-        { id: "remap-images", label: copy.remap, icon: Images, disabled: !queueArtwork,
-          description: queueArtwork ? copy.remapHelp : copy.artworkUnavailable,
-          onSelect: () => void queueImageRepair("remap") },
+        { id: "ai-separator", type: "separator" },
+        { id: "ai-section", type: "label", label: copy.aiSection },
         { id: "reextract-images", label: copy.artworkAction, icon: ScanLine, disabled: !queueArtwork,
           description: queueArtwork ? copy.artworkHelp : copy.artworkUnavailable,
-          onSelect: () => void queueImageRepair("reextract") },
-        { id: "reimport", label: copy.reimport, icon: FileUp, disabled: !queueArtwork,
+          onSelect: () => void queueImageRepair("ai") },
+        { id: "reimport", label: copy.reimportSource, icon: FileUp, disabled: !queueArtwork,
           description: queueArtwork ? copy.reimportHelp : copy.artworkUnavailable,
           onSelect: () => void queueImageRepair("reimport") },
+        { id: "convert-latex", label: copy.convertLatex, icon: Sigma, disabled: !queueConvertLatex,
+          description: queueConvertLatex ? copy.convertLatexHelp : copy.convertLatexUnavailable,
+          onSelect: () => void queueLatex() },
       ]} />
     {open && <QuizNormalizationDialog locale={locale} count={questions.length} disabled={disabled || !ready}
       close={() => setOpen(false)} normalize={run} queueArtwork={queueArtwork ? () => queueImageRepair("reextract") : undefined} />}

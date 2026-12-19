@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Sparkles } from "lucide-react";
 import type { AppSettings, RepositoryViewData } from "../../../../shared/domain/models";
 import { aiCliProviderLabels, isAiCliProviderPreference, type AiCliProviderPreference } from "../../../../shared/domain/ai-cli-provider";
 import { v3FolderRows } from "../../domain/v3-folder-rows";
 import * as ui from "../../../../shared/ui";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
-import { v3RowQuizTargets } from "./V3VerifyAnswers";
+import { useV3FolderQuizzes, v3RowQuizTargets } from "./V3VerifyAnswers";
 
 const copies = {
   en: {
@@ -17,7 +16,9 @@ const copies = {
     items: "Items to convert",
     selectAll: "All items",
     quizCount: "{count} quizzes",
+    partlyReviewed: "{count} of {total} quizzes with all static reviewed",
     noQuizzes: "No quizzes",
+    noneReviewed: "No quiz has all static reviewed",
     provider: "AI provider",
     parallel: "Quizzes at once",
     auto: "Auto",
@@ -38,7 +39,9 @@ const copies = {
     items: "Mục cần chuyển",
     selectAll: "Tất cả mục",
     quizCount: "{count} bài",
+    partlyReviewed: "{count}/{total} bài đã duyệt hết câu tĩnh",
     noQuizzes: "Không có bài",
+    noneReviewed: "Chưa có bài nào duyệt hết câu tĩnh",
     provider: "Nhà cung cấp AI",
     parallel: "Số bài chạy cùng lúc",
     auto: "Tự động",
@@ -53,21 +56,31 @@ const copies = {
   },
 };
 
+/** Only quizzes whose every static question is reviewed are converted. */
+function staticFullyReviewed(snapshot: RepositoryViewData, target: { topicId: string; quizId: string }) {
+  const quiz = snapshot.contentV2.quizzes.find(item => item.topicId === target.topicId && item.id === target.quizId);
+  return Boolean(quiz && quiz.questionCount > 0 && (quiz.staticReviewedQuestionCount ?? quiz.reviewedQuestionCount) >= quiz.questionCount);
+}
+
 /** Folder-header button that queues one background job converting the chosen items' reviewed static questions to dynamic. */
-export function V3ConvertDynamic({ locale, snapshot, currentPath, folderTitle, route, disabled, toast }: {
+export function V3ConvertDynamic({ open, onClose, locale, snapshot, currentPath, folderTitle, route, toast }: {
+  open: boolean;
+  onClose(): void;
   locale: AppSettings["locale"];
   snapshot: RepositoryViewData;
   currentPath: string;
   folderTitle: string;
   route: string;
-  disabled?: boolean;
   toast: ReturnType<typeof ui.useToast>;
 }) {
   const copy = copies[locale === "vi" ? "vi" : "en"];
-  const [open, setOpen] = useState(false);
-  const rows = useMemo(() => open
-    ? v3FolderRows(snapshot, currentPath).map(row => ({ row, quizzes: v3RowQuizTargets(snapshot, row) }))
-    : [], [open, snapshot, currentPath]);
+  const { loaded, loadError } = useV3FolderQuizzes(open, snapshot, currentPath);
+  const rows = useMemo(() => loaded
+    ? v3FolderRows(loaded, currentPath).map(row => {
+      const all = v3RowQuizTargets(loaded, row);
+      return { row, total: all.length, quizzes: all.filter(quiz => staticFullyReviewed(loaded, quiz)) };
+    })
+    : [], [loaded, currentPath]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [provider, setProvider] = useState<AiCliProviderPreference>("auto");
   const [quizConcurrency, setQuizConcurrency] = useState("2");
@@ -76,13 +89,17 @@ export function V3ConvertDynamic({ locale, snapshot, currentPath, folderTitle, r
   // Select every item with quizzes each time the dialog opens, not when the snapshot refreshes while open.
   useEffect(() => {
     if (!open) return;
-    setSelected(new Set(v3FolderRows(snapshot, currentPath)
-      .filter(row => v3RowQuizTargets(snapshot, row).length).map(row => row.path)));
     setError(null);
     void window.getgo.getSettings().then(settings => {
       if (isAiCliProviderPreference(settings.aiCliProvider)) setProvider(settings.aiCliProvider);
     }).catch(() => undefined);
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Select every item with quizzes once the dialog's quizzes are loaded.
+  useEffect(() => {
+    if (!loaded) return;
+    setSelected(new Set(v3FolderRows(loaded, currentPath)
+      .filter(row => v3RowQuizTargets(loaded, row).some(quiz => staticFullyReviewed(loaded, quiz))).map(row => row.path)));
+  }, [loaded]); // eslint-disable-line react-hooks/exhaustive-deps
   const selectable = rows.filter(item => item.quizzes.length);
   const allSelected = selectable.length > 0 && selectable.every(item => selected.has(item.row.path));
   const targets = rows.filter(item => selected.has(item.row.path)).flatMap(item => item.quizzes);
@@ -98,7 +115,7 @@ export function V3ConvertDynamic({ locale, snapshot, currentPath, folderTitle, r
     setError(null);
     try {
       const job = await window.getgo.startDynamicConversionJob({ title: folderTitle, route, provider, quizConcurrency: Number(quizConcurrency), quizzes: targets });
-      setOpen(false);
+      onClose();
       toast.show({
         title: copy.queued,
         description: copy.queuedDescription.replace("{count}", String(job.total)),
@@ -116,14 +133,10 @@ export function V3ConvertDynamic({ locale, snapshot, currentPath, folderTitle, r
     { value: "codex", label: aiCliProviderLabels.codex },
     { value: "claude-code", label: aiCliProviderLabels["claude-code"] },
   ];
-  // The preload API only appears after Tools restarts with the new main process.
-  const available = typeof window.getgo.startDynamicConversionJob === "function";
   return <>
-    <ui.Button color="neutral" icon={<Sparkles />} disabled={disabled || !available}
-      title={available ? undefined : copy.restartRequired} onClick={() => setOpen(true)}>{copy.button}</ui.Button>
     {open && <ui.DialogFrame presentation="modal" title={copy.title} description={copy.description}
       submitLabel={copy.submit} cancelLabel={copy.cancel} processingLabel={copy.starting}
-      submitDisabled={!targets.length} busy={busy} error={error} onClose={() => setOpen(false)} onSubmit={submit}
+      submitDisabled={!targets.length} busy={busy} error={error ?? loadError} onClose={() => onClose()} onSubmit={submit}
       className="v3-verify-answers-dialog">
       <div className="v3-verify-answers">
         <section>
@@ -135,11 +148,14 @@ export function V3ConvertDynamic({ locale, snapshot, currentPath, folderTitle, r
                 onCheckedChange={checked => setSelected(checked ? new Set(selectable.map(item => item.row.path)) : new Set())} />
             </label>
           </div>
+          {!loaded && !loadError && <ui.PageLoading label={locale === "vi" ? "Đang tải bài thi" : "Loading quizzes"} />}
           <ul className="v3-verify-answers-items">
-            {rows.map(({ row, quizzes }) => <li key={`${row.kind}:${row.path}`} className={quizzes.length ? "" : "is-empty"}>
+            {rows.map(({ row, quizzes, total }) => <li key={`${row.kind}:${row.path}`} className={quizzes.length ? "" : "is-empty"}>
               <div>
                 <strong>{row.title}</strong>
-                <span>{quizzes.length ? copy.quizCount.replace("{count}", String(quizzes.length)) : copy.noQuizzes}</span>
+                <span>{!total ? copy.noQuizzes : !quizzes.length ? copy.noneReviewed
+                  : quizzes.length < total ? copy.partlyReviewed.replace("{count}", String(quizzes.length)).replace("{total}", String(total))
+                  : copy.quizCount.replace("{count}", String(quizzes.length))}</span>
               </div>
               <ui.Toggle checked={selected.has(row.path)} disabled={!quizzes.length} ariaLabel={row.title}
                 onCheckedChange={checked => toggle(row.path, checked)} />
@@ -161,3 +177,6 @@ export function V3ConvertDynamic({ locale, snapshot, currentPath, folderTitle, r
     </ui.DialogFrame>}
   </>;
 }
+
+/** The preload API only appears after Tools restarts with the new main process. */
+export const convertDynamicAvailable = () => typeof window.getgo.startDynamicConversionJob === "function";

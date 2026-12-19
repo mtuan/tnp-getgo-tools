@@ -181,6 +181,7 @@ export function AdvancedQuestionEditor({
   aiLeadingActions,
   aiTrailingActions,
   dynamicHeaderActions,
+  previewBadge,
   aiRoute,
   onAiDraftJobChange,
   onDiscardAiDraft,
@@ -210,6 +211,8 @@ export function AdvancedQuestionEditor({
   aiLeadingActions?: ReactNode;
   aiTrailingActions?: ReactNode;
   dynamicHeaderActions?: ReactNode;
+  /** Shown above the dynamic preview, such as the chip of the shared context the question uses. */
+  previewBadge?: ReactNode;
   aiRoute?: string;
   onDiscardAiDraft?(): Promise<void>;
   aiReviewActions?: { reset(): Promise<boolean>; verify(): Promise<boolean> };
@@ -761,17 +764,23 @@ export function AdvancedQuestionEditor({
           >
             {record.dynamicValidation?.status === "error" &&
               <ui.ErrorFrame message={record.dynamicValidation.diagnostics.join("\n")} />}
-            <Preview
-              heading={layout === "comparison"
-                ? compareCopy.questionLabel.replace("{number}", String(record.question_no))
-                : undefined}
-              question={preview.question}
-              supportedLanguages={supportedLanguages}
-              locale={locale}
-              params={preview.params}
-              generationPerformance={previewIsCurrent ? previewPerformance : undefined}
-              manifestPath={manifestPath}
-            />
+            {/* With a context chip, the chip and the preview share one scroll area, laid out as on the Static tab. */}
+            {(() => {
+              const shown = <Preview
+                heading={layout === "comparison"
+                  ? compareCopy.questionLabel.replace("{number}", String(record.question_no))
+                  : undefined}
+                question={preview.question}
+                supportedLanguages={supportedLanguages}
+                locale={locale}
+                params={preview.params}
+                generationPerformance={previewIsCurrent ? previewPerformance : undefined}
+                manifestPath={manifestPath}
+              />;
+              return previewBadge
+                ? <div className="quiz-review-panel-content question-preview-with-context">{previewBadge}{shown}</div>
+                : shown;
+            })()}
             {currentErrors.length > 0 && (
               <div className="question-editor-errors">
                 <strong>Type or generation error</strong>
@@ -795,6 +804,7 @@ export function AdvancedQuestionEditor({
                 hasSourcePdf={false} aiContext={context} aiRoute={(aiRoute ?? "").replace(/\/dynamic$/, "")}
                 copy={compareCopy} reviewPending={staticReviewPending} reviewDisabled={staticReviewPending}
                 onToggleReviewed={onToggleStaticReviewed}
+                headingBadge={previewBadge}
                 noteAction={<>
                   {onResetStatic && <ResetStaticQuestionAction locale={locale} disabled={staticReviewPending} onReset={onResetStatic} />}
                   {onSavePanelNote && <QuestionPanelNote locale={locale}

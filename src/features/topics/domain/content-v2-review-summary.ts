@@ -1,4 +1,5 @@
 import type { ContentV2Question } from "./content-v2.js";
+import { isContextQuestion } from "./shared-context.js";
 import type { RepositoryViewData } from "../../../shared/domain/models.js";
 
 type ReviewCounts = { static: number; dynamic: number; total: number };
@@ -10,7 +11,8 @@ export function questionReviewCounts(question: ContentV2Question): ReviewCounts 
   }
   return {
     static: (question.reviewStages?.static ?? question.status === "reviewed") ? 1 : 0,
-    dynamic: (question.reviewStages?.dynamic ?? question.status === "reviewed") ? 1 : 0,
+    // A shared context passage has no dynamic version, so it counts as reviewed for Dynamic.
+    dynamic: (isContextQuestion(question) || (question.reviewStages?.dynamic ?? question.status === "reviewed")) ? 1 : 0,
     total: 1,
   };
 }

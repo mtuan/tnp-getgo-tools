@@ -1,4 +1,5 @@
 import { pdfArtworkDisplaySize, scannedPageWidths } from "../../topics/domain/pdf-display-geometry.js";
+import { sharedContextImageReferences, withAiSharedContext } from "./question-shared-context.js";
 import { fixStaticQuestionImages } from "./fix-static-question-images.js";
 import { questionHasDynamicParams } from "../../quiz-editor/domain/question-dynamics.js";
 import { spotCheckDynamicVariants } from "./dynamic-variant-spot-check.js";
@@ -7,8 +8,10 @@ import { reviewedQuestionReferences } from "./reviewed-question-references.js";
 import { completeAiImageDimensions, completeAiSiblingChoiceDimensions, questionImageFilenames } from "../domain/ai-image-dimensions.js";
 import { setStaticAnswer } from "../domain/set-static-answer.js";
 import { validateDynamicProposalSource } from "../domain/dynamic-proposal-source-validation.js";
-import { findConversationCommand, findDynamicConversationCommand, staticRevisionInstruction } from "../domain/conversation-commands.js";
+import { contextConversationCommands, findConversationCommand, findDynamicConversationCommand, staticLatexCommand, staticRevisionInstruction, useTableCommand } from "../domain/conversation-commands.js";
+import { isContextQuestion } from "../../topics/domain/shared-context.js";
 import { createHash, randomUUID } from "node:crypto";
+import { AutoResumeTimers, autoResumeAdoptWindowMs, liveUsageLimitResumeAt, usageLimitResumeAt } from "./usage-limit-auto-resume.js";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import type {
@@ -43,6 +46,17 @@ import { parsePdfQuizCreateInput } from "../domain/pdf-quiz-create-input.js";
 import { createV3QuizFromPdf } from "./pdf-quiz-create.js";
 import { importArchiveToV3, unresolvedArchiveStaticQuestions } from "../../source-pdf-sync/main/archive-v3-import.js";
 import { readSourceAssetRegistry } from "../../topics/main/source-asset-registry.js";
+import type { CompetitionQuestionV2 } from "../../topics/domain/content-v2.js";
+import { contentQuizManifestPath, loadContentV2Question, loadContentV2Quiz, loadContentV2Topic, saveContentV2Question } from "../../topics/repository/content-v2-repository.js";
+import { contentValuesEqual } from "../../quiz-editor/domain/question-comparison.js";
+import { questionRecord, quizQuestions } from "./answer-verification-jobs.js";
+import { withQuizWriteLock } from "./quiz-write-lock.js";
+import { isAiServiceUnavailableError } from "./ai-service-availability.js";
+type ConversationCommandMatch = ReturnType<typeof findConversationCommand>;
+
+/** How a Static conversation may create and register source artwork. */
+const conversationAssetWorkflow = "Follow the latest request as a conversation. Answer questions directly in aiResponse; only propose changes when requested. You may inspect the PDF and extraction manifest and create needed image assets in this quiz's assets/ and source-extract/ directories. Render actual PDF artwork using the extraction scripts; do not invent images or placeholders. Register derived assets in source-extract/derived-assets.json with source IDs, page, pixel dimensions, PDF display dimensions at 96/72 scale, and SHA-256. Return real Markdown ![label](asset:filename.png) in mixed text choices. Preserve question JSON files; return changes through the result schema. Do not ask the user to extract assets for you. Preserve existing fields when answering a conversational question.";
+
 async function readSourceDisplayDimensions(manifestPath: string) {
   const directory = path.join(path.dirname(manifestPath), "source-extract");
   const document = await fs.readFile(path.join(directory, "document.json"), "utf8").then(JSON.parse).catch(() => null);
@@ -85,6 +99,7 @@ export class DynamicQuestionAiJobManager {
   private persistChain = Promise.resolve();
   private pdfStartChain = Promise.resolve();
   private runtimes = new Map<string, () => void>();
+  private readonly autoResumeTimers = new AutoResumeTimers(id => this.autoResume(id));
 
   constructor(
     private readonly userDataPath: string,
@@ -113,6 +128,10 @@ export class DynamicQuestionAiJobManager {
     } catch {
       this.jobs = [];
     }
+    for (const job of this.jobs) {
+      this.adoptUsageLimitFailure(job);
+      if (job.status === "paused" && job.autoResumeAt) this.autoResumeTimers.set(job.id, job.autoResumeAt);
+    }
     if (this.repositoryRoot && this.jobs.length) {
       const root = await this.repositoryRoot().catch(() => undefined);
       if (root) {
@@ -123,7 +142,8 @@ export class DynamicQuestionAiJobManager {
     }
     await Promise.all(this.jobs.map(async job => {
       if (job.status !== "completed" || job.draftStatus !== "pending" || !job.result || !job.input.manifestPath
-        || (job.result as StaticQuestionAnswerResult).answerOnly
+        || (job.result as StaticQuestionAnswerResult).answerOnly || (job.result as StaticQuestionAnswerResult).tableRevision
+        || (job.result as StaticQuestionAnswerResult).latexRevision
         || !job.input.context.conversationMode || !findConversationCommand(job.input.instructions)) return;
       const dimensions = await readSourceDisplayDimensions(job.input.manifestPath);
       job.result = completeAiImageDimensions(job.result, dimensions, questionImageFilenames(job.input.question as ContestQuizQuestionRecord));
@@ -200,6 +220,7 @@ export class DynamicQuestionAiJobManager {
   }
 
   async start(input: DynamicQuestionAiJobInput) {
+    this.conversationCommand(input);
     if (input.operation === "pdf-create") {
       parsePdfQuizCreateInput(input.context);
       return this.enqueue(input);
@@ -219,6 +240,16 @@ export class DynamicQuestionAiJobManager {
     });
     this.pdfStartChain = start.then(() => undefined, () => undefined);
     return start;
+  }
+
+  private conversationCommand(input: DynamicQuestionAiJobInput) {
+    const command = input.context.conversationMode ? findConversationCommand(input.instructions) : undefined;
+    if ((input.operation === "answer" || input.operation === "revise-static")
+      && isContextQuestion(input.question as ContestQuizQuestionRecord)) {
+      if (input.operation !== "answer" || !command || !contextConversationCommands.includes(command))
+        throw new Error("Use a context formatting or image command, such as /use-table or /combine-question-image.");
+    }
+    return command;
   }
 
   private async enqueue(input: DynamicQuestionAiJobInput) {
@@ -259,6 +290,7 @@ export class DynamicQuestionAiJobManager {
     await this.ensureLoaded();
     const job = this.jobs.find((item) => item.id === id);
     if (!job || !["queued", "running", "paused"].includes(job.status)) return this.snapshot();
+    this.clearAutoResume(job);
     this.runtimes.get(id)?.();
     job.status = "cancelled";
     job.finishedAt = new Date().toISOString();
@@ -281,6 +313,12 @@ export class DynamicQuestionAiJobManager {
   async resume(id: string) {
     await this.ensureLoaded();
     const job = this.jobs.find((item) => item.id === id);
+    if (job?.status === "paused" && job.autoResumeAt) {
+      this.clearAutoResume(job);
+      (job.logs ??= []).push({ timestamp: new Date().toISOString(), stream: "system", message: "Resuming after the AI usage limit." });
+      // Other AI jobs pick up again like a retry, from their saved checkpoints.
+      if (job.operation !== "archive-v3-import") { job.status = "failed"; return this.retry(id); }
+    }
     if (job?.operation === "archive-v3-import" && job.status === "paused") {
       job.status = "queued";
       job.finishedAt = undefined;
@@ -377,7 +415,8 @@ export class DynamicQuestionAiJobManager {
     const progress = ["pdf-create", "pdf-reimport"].includes(job.operation) ? trackPdfImport(job, () => this.persist(), job.operation === "pdf-reimport") : undefined;
     await this.persist();
     try {
-      const input = job.input;
+      // A question that continues a shared context (Q22–24 after a lead-in) gets it in every AI request below.
+      const input = await this.withSharedContext(job.input);
       const interactiveContext = input.context.dynamicCodeConversation === true
         ? {
             ...input.context,
@@ -391,7 +430,10 @@ export class DynamicQuestionAiJobManager {
             }, true),
           }
         : input.context;
-      const command = input.context.conversationMode ? findConversationCommand(input.instructions) : undefined;
+      const command = this.conversationCommand(input);
+      const formatTable = input.operation === "answer" && command === useTableCommand;
+      const formatLatex = input.operation === "answer" && command === staticLatexCommand;
+      const formattingOnly = formatTable || formatLatex;
       if (input.operation === "content-v3-migration") {
         const match = /^\/v2\/topics\/content(?:\/([a-z][a-z0-9_-]*)|\?scope=filtered)?$/.exec(input.route);
         if (!match || !this.repositoryRoot) throw new Error("The source topic route is invalid.");
@@ -415,6 +457,14 @@ export class DynamicQuestionAiJobManager {
           (job.logs ??= []).push({ timestamp: new Date().toISOString(), stream: "system", message });
           await this.persist();
         };
+        if (input.context.artworkMode === "ai") {
+          await this.reextractImagesWithAi(job, { ...input, manifestPath: input.manifestPath }, match[1], match[2], new Set(skipped), service, log);
+          if (job.status === "running") {
+            job.resultRoute = input.route + "?tab=static";
+            job.status = "completed";
+          }
+          return;
+        }
         const result = await reextractQuizArtwork(await this.repositoryRoot(), match[1], match[2], input.manifestPath,
           new Set(skipped), () => job.status !== "running", log, input.context.artworkMode === "remap" ? "remap" : "reextract");
         await log(`Updated artwork in ${result.changed} questions. ${result.unresolved.length ? `Review: ${result.unresolved.join(", ")}.` : "All mapped images verified."}`);
@@ -486,7 +536,7 @@ export class DynamicQuestionAiJobManager {
       const localAnswer = input.operation === "answer" && command?.name === "/set-answer"
         ? setStaticAnswer(input) : undefined;
       let imageResult: StaticQuestionAnswerResult | undefined;
-      if (!localAnswer && input.operation === "answer" && input.fixImages && !command?.imageAction) {
+      if (!localAnswer && input.operation === "answer" && input.fixImages && !command?.imageAction && !formattingOnly) {
         if (!this.repositoryRoot) throw new Error("Quiz repository is unavailable.");
         imageResult = await fixStaticQuestionImages(await this.repositoryRoot(), input, createCodex(), () => job.status !== "running", message => {
           (job.logs ??= []).push({ timestamp: new Date().toISOString(), stream: "system", message });
@@ -500,16 +550,11 @@ export class DynamicQuestionAiJobManager {
         : input.operation === "answer" || input.operation === "revise-static"
         ? await service.answerStaticQuestion({
             question: answerInput.question,
+            formatTable,
+            formatLatex,
             imageAction: command?.imageAction,
-            context: { ...input.context, commandInstruction: command?.instruction, ...(command?.questionDataOnly ? {
-              // Question-only commands run read-only, with no PDF or asset workflow to explore.
-              conversationMode: false, questionDataOnly: true,
-            } : input.context.conversationMode && input.manifestPath ? {
-              quizDirectory: path.dirname(input.manifestPath),
-              sourcePdf: await resolveQuizSourcePdfPath(await this.repositoryRoot!(), input.manifestPath).catch(() => undefined),
-              assetWorkflow: "Follow the latest request as a conversation. Answer questions directly in aiResponse; only propose changes when requested. You may inspect the PDF and extraction manifest and create needed image assets in this quiz's assets/ and source-extract/ directories. Render actual PDF artwork using the extraction scripts; do not invent images or placeholders. Register derived assets in source-extract/derived-assets.json with source IDs, page, pixel dimensions, PDF display dimensions at 96/72 scale, and SHA-256. Return real Markdown ![label](asset:filename.png) in mixed text choices. Preserve question JSON files; return changes through the result schema. Do not ask the user to extract assets for you. Preserve existing fields when answering a conversational question.",
-            } : {}) },
-            imagePaths: await this.resolveQuestionImages(answerInput, Boolean(command?.imageAction), Boolean(command?.questionDataOnly)),
+            context: await this.answerContext(input, command),
+            imagePaths: formattingOnly ? [] : await this.resolveQuestionImages(answerInput, Boolean(command?.imageAction), Boolean(command?.questionDataOnly)),
             comment: input.operation === "answer" ? input.instructions : undefined,
             revisionInstruction: input.operation === "revise-static"
               ? input.regenerateStatic
@@ -580,37 +625,8 @@ export class DynamicQuestionAiJobManager {
       }
       if (imageResult?.imageRevision && (input.solveQuestion !== false || input.updateText === true))
         job.result = { ...job.result as StaticQuestionAnswerResult, imageRevision: { ...imageResult.imageRevision, imageOnly: false } };
-      if (!localAnswer && input.manifestPath && job.result) {
-        const dimensions = await readSourceDisplayDimensions(input.manifestPath);
-        job.result = !command?.imageAction && (input.operation === "answer" || input.operation === "revise-static")
-          ? completeAiSiblingChoiceDimensions(job.result as StaticQuestionAnswerResult, input.question as ContestQuizQuestionRecord, dimensions)
-          : completeAiImageDimensions(job.result, dimensions, command?.imageAction
-            ? questionImageFilenames(input.question as ContestQuizQuestionRecord) : undefined);
-        const references = [...JSON.stringify(job.result, (key, value) => key === "aiResponse" ? undefined : value).matchAll(/asset:([^\s"'`?\\)\]}]+)/g)].map(match => match[1]);
-        const extraction = path.join(path.dirname(input.manifestPath), "source-extract");
-        const registered = command?.imageAction ? await readSourceAssetRegistry(extraction) : [];
-        for (const asset of new Set(references)) {
-          if (path.isAbsolute(asset) || asset.split(/[\\/]/).includes(".."))
-            throw new Error("AI returned an invalid image asset path.");
-          const candidates = [path.join(path.dirname(input.manifestPath), "assets", asset),
-            path.join(path.dirname(path.dirname(path.dirname(input.manifestPath))), "assets", asset)];
-          const exists = await Promise.all(candidates.map(candidate => fs.stat(candidate).then(stat => stat.isFile()).catch(() => false)));
-          if (!exists.some(Boolean)) throw new Error(`AI referenced an image asset that does not exist: ${asset}`);
-          const entry = registered.find(item => item.asset === "assets/" + asset);
-          if (entry) {
-            const pickerFile = path.join(extraction, entry.asset);
-            if (!await fs.stat(pickerFile).then(stat => stat.isFile(), () => false)) {
-              const bytes = await fs.readFile(candidates[exists.indexOf(true)]);
-              if (createHash("sha256").update(bytes).digest("hex") !== entry.sha256)
-                throw new Error("AI artwork does not match the registered source hash: " + asset);
-              await fs.mkdir(path.dirname(pickerFile), { recursive: true });
-              await fs.writeFile(pickerFile, bytes, { flag: "wx" }).catch(error => {
-                if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-              });
-            }
-          }
-        }
-      }
+      if (!localAnswer && !formattingOnly && input.manifestPath && job.result)
+        job.result = await this.completeAnswerAssets(input, input.manifestPath, job.result, command);
       const staticQuestionChanges = (job.result as DynamicQuestionFixResult).staticQuestionChanges;
       if (staticQuestionChanges?.length) {
         validateStaticQuestionChanges(input.question as ContestQuizQuestionRecord, staticQuestionChanges);
@@ -666,7 +682,8 @@ export class DynamicQuestionAiJobManager {
               authoringMode: "advanced-dynamic", advancedDynamic: candidateDynamic } as ContestQuizQuestionRecord,
             quizSharedCode: typeof input.context.quizSharedCode === "string" ? input.context.quizSharedCode : "",
             imagePaths: await this.resolveQuestionImages(input, false, true),
-            context: { contestId: String(input.context.contestId ?? ""), quizId: String(input.context.quizId ?? ""), title: String(input.context.title ?? "") },
+            context: { contestId: String(input.context.contestId ?? ""), quizId: String(input.context.quizId ?? ""), title: String(input.context.title ?? ""),
+              ...(input.context.sharedContext ? { sharedContext: input.context.sharedContext } : {}) },
           });
           if (defects.length)
             job.previewConflicts = [...(job.previewConflicts ?? []), "The proposal makes invalid random variants, so its parameters need fixing:", ...defects];
@@ -677,7 +694,9 @@ export class DynamicQuestionAiJobManager {
         const conversationalResult = job.result as { changes?: unknown[]; staticQuestionChanges?: unknown[] };
         const answerOnly = input.context.dynamicCodeConversation === true && input.operation === "fix"
           && conversationalResult.changes?.length === 0 && conversationalResult.staticQuestionChanges?.length === 0;
-        if (answerOnly) {
+        const tableRevision = (job.result as StaticQuestionAnswerResult).tableRevision;
+        const latexRevision = (job.result as StaticQuestionAnswerResult).latexRevision;
+        if (answerOnly || (tableRevision && !Object.keys(tableRevision).length) || latexRevision?.length === 0) {
           await this.persist();
           return;
         }
@@ -689,25 +708,222 @@ export class DynamicQuestionAiJobManager {
       }
     } catch (cause) {
       if (!["cancelled", "paused"].includes(job.status as string)) {
-        job.status = "failed";
         job.error = cause instanceof Error ? cause.message : String(cause);
+        const resumeAt = liveUsageLimitResumeAt(job.error);
+        if (resumeAt !== undefined) this.waitForUsageLimit(job, resumeAt);
+        else job.status = "failed";
       }
     } finally {
       if (job.status !== "completed" && ["pdf-create", "pdf-reimport"].includes(job.operation))
         progress?.stop(job.error ? "failed" : "cancelled", job.error ?? "PDF import cancelled.");
-      job.finishedAt ??= new Date().toISOString();
+      if ((job.status as string) === "paused" && job.autoResumeAt) {
+        // An archive import pauses itself when a paper hits the limit; the timer resumes it.
+        job.finishedAt = undefined;
+        this.autoResumeTimers.set(job.id, job.autoResumeAt);
+      } else job.finishedAt ??= new Date().toISOString();
       this.runtimes.delete(job.id);
       await this.persist();
       this.schedule();
     }
   }
 
+  /**
+   * "Re-extract images" from the quiz Fix menu: runs the /re-extract-images conversation command on every Static
+   * question in turn, through the same request, asset checks and apply step as the conversation, and saves each
+   * changed question as unreviewed. Questions with open edits, linked source questions and failures are skipped.
+   */
+  private async reextractImagesWithAi(
+    job: DynamicQuestionAiJob, input: DynamicQuestionAiJobInput & { manifestPath: string }, topicLocator: string, quizId: string,
+    skip: ReadonlySet<string>, service: Awaited<ReturnType<typeof createJobAiRuntime>>["service"], log: (message: string) => Promise<void>,
+  ) {
+    if (!this.repositoryRoot) throw new Error("Quiz repository is unavailable.");
+    const root = await this.repositoryRoot();
+    const resolvedTopicId = await withGroupedContentV3(root, async () => {
+      const topicId = groupedContentV3TopicId(topicLocator);
+      if (!topicId) throw new Error("The quiz topic could not be found.");
+      if (contentQuizManifestPath(root, topicId, quizId) !== input.manifestPath) throw new Error("The quiz path does not match its route.");
+      return topicId;
+    });
+    const target = { topicId: resolvedTopicId, quizId, title: String(input.context.title ?? quizId) };
+    const questions = (await withGroupedContentV3(root, () => quizQuestions(root, target)))
+      .filter((question): question is CompetitionQuestionV2 => question.type === "competition-question" && !question.src);
+    const cancelled = () => job.status !== "running";
+    const tally = { changed: 0, unchanged: 0, skipped: [] as string[], failed: [] as string[] };
+    await log(`Re-extracting images with /re-extract-images for ${questions.length} questions.`);
+    for (const [index, before] of questions.entries()) {
+      if (cancelled()) return;
+      if (skip.has(before.id)) { tally.skipped.push(before.id); continue; }
+      await log(`${before.id}: re-extracting images (${index + 1}/${questions.length}).`);
+      try {
+        const record = questionRecord(before) as ContestQuizQuestionRecord;
+        if (isContextQuestion(before as { kind?: unknown })) (record as Record<string, unknown>).kind = (before as { kind?: unknown }).kind;
+        if (before.contextRef) (record as Record<string, unknown>).contextRef = before.contextRef;
+        const questionInput = await this.withSharedContext({
+          ...input, operation: "answer", question: record, instructions: "/re-extract-images",
+          context: { ...input.context, conversationMode: true, manifestPath: input.manifestPath, artworkMode: undefined, skip: undefined },
+        });
+        const command = this.conversationCommand(questionInput);
+        if (!command?.imageAction) throw new Error("The /re-extract-images command is unavailable.");
+        const answer = await service.answerStaticQuestion({
+          question: record,
+          imageAction: command.imageAction,
+          context: await this.answerContext(questionInput, command),
+          imagePaths: await this.resolveQuestionImages(questionInput, true, false),
+          comment: questionInput.instructions,
+        });
+        if (cancelled()) return;
+        const completed = await this.completeAnswerAssets(questionInput, input.manifestPath, answer, command) as StaticQuestionAnswerResult;
+        const applied = applyAiAnswer(record, completed);
+        const proposed: CompetitionQuestionV2 = {
+          ...before,
+          text: { ...before.text, en: applied.text_en as CompetitionQuestionV2["text"]["en"],
+            ...(applied.text_vn === undefined ? {} : { vi: applied.text_vn as CompetitionQuestionV2["text"]["en"] }) },
+          assets: applied.image_datas as CompetitionQuestionV2["assets"],
+          answer: applied.answer as CompetitionQuestionV2["answer"],
+        };
+        const snapshot = (question: CompetitionQuestionV2) => ({ text: question.text, assets: question.assets, answer: question.answer });
+        if (contentValuesEqual(snapshot(before), snapshot(proposed))) { tally.unchanged += 1; continue; }
+        const saved = await withQuizWriteLock(target.topicId, target.quizId, () => withGroupedContentV3(root, async () => {
+          const latest = await loadContentV2Question(root, target.topicId, target.quizId, before.id);
+          if (!contentValuesEqual(before, latest) || latest.type !== "competition-question") return false;
+          const [topic, quiz] = await Promise.all([loadContentV2Topic(root, target.topicId), loadContentV2Quiz(root, target.topicId, target.quizId)]);
+          // Same review reset as the deterministic re-extraction: Static is checked again, Dynamic keeps its state.
+          await saveContentV2Question(root, topic, quiz, {
+            ...latest, text: proposed.text, assets: proposed.assets, answer: proposed.answer,
+            status: latest.status === "reviewed" ? "pending" : latest.status,
+            reviewStages: { static: false, dynamic: latest.reviewStages?.dynamic ?? latest.status === "reviewed" },
+          } as CompetitionQuestionV2);
+          return true;
+        }));
+        if (saved) { tally.changed += 1; await log(`${before.id}: images updated.${completed.aiResponse ? ` ${completed.aiResponse}` : ""}`); }
+        else { tally.skipped.push(before.id); await log(`${before.id}: edited while its images were re-extracted, so nothing was saved.`); }
+      } catch (cause) {
+        if (cancelled()) return;
+        if (isAiServiceUnavailableError(cause) || liveUsageLimitResumeAt(cause instanceof Error ? cause.message : String(cause)) !== undefined) throw cause;
+        tally.failed.push(before.id);
+        await log(`${before.id}: failed. ${cause instanceof Error ? cause.message : String(cause)}`);
+      }
+    }
+    await log([`Updated images in ${tally.changed} questions, ${tally.unchanged} unchanged.`,
+      tally.skipped.length ? `Skipped: ${tally.skipped.join(", ")}.` : "",
+      tally.failed.length ? `Failed: ${tally.failed.join(", ")}.` : ""].filter(Boolean).join(" "));
+  }
+
+  /** The context of a Static answer request, including the PDF asset workflow for conversation commands. */
+  private async answerContext(input: DynamicQuestionAiJobInput, command: ConversationCommandMatch): Promise<Record<string, unknown>> {
+    return { ...input.context, commandInstruction: isContextQuestion(input.question as ContestQuizQuestionRecord) && command?.imageAction
+      ? `${command.instruction} The selected record is a shared context passage. Work only on its body artwork. Exclude figures from the questions that follow it and leave the answer choices array empty.`
+      : command?.instruction, ...(command?.questionDataOnly ? {
+      // Question-only commands run read-only, with no PDF or asset workflow to explore.
+      conversationMode: false, questionDataOnly: true,
+    } : input.context.conversationMode && input.manifestPath ? {
+      quizDirectory: path.dirname(input.manifestPath),
+      sourcePdf: await resolveQuizSourcePdfPath(await this.repositoryRoot!(), input.manifestPath).catch(() => undefined),
+      assetWorkflow: conversationAssetWorkflow,
+    } : {}) };
+  }
+
+  /** Fills in image display sizes and checks that every asset the AI referenced exists and matches its registration. */
+  private async completeAnswerAssets<T extends DynamicQuestionAiJob["result"]>(input: DynamicQuestionAiJobInput, manifestPath: string, result: T, command: ConversationCommandMatch): Promise<T> {
+    let current = result as NonNullable<DynamicQuestionAiJob["result"]>;
+    const dimensions = await readSourceDisplayDimensions(manifestPath);
+    current = !command?.imageAction && (input.operation === "answer" || input.operation === "revise-static")
+      ? completeAiSiblingChoiceDimensions(current as StaticQuestionAnswerResult, input.question as ContestQuizQuestionRecord, dimensions)
+      : completeAiImageDimensions(current, dimensions, command?.imageAction
+        ? questionImageFilenames(input.question as ContestQuizQuestionRecord) : undefined);
+    const references = [...JSON.stringify(current, (key, value) => key === "aiResponse" ? undefined : value).matchAll(/asset:([^\s"'`?\\)\]}]+)/g)].map(match => match[1]);
+    const extraction = path.join(path.dirname(manifestPath), "source-extract");
+    const registered = command?.imageAction ? await readSourceAssetRegistry(extraction) : [];
+    for (const asset of new Set(references)) {
+      if (path.isAbsolute(asset) || asset.split(/[\\/]/).includes(".."))
+        throw new Error("AI returned an invalid image asset path.");
+      const candidates = [path.join(path.dirname(manifestPath), "assets", asset),
+        path.join(path.dirname(path.dirname(path.dirname(manifestPath))), "assets", asset)];
+      const exists = await Promise.all(candidates.map(candidate => fs.stat(candidate).then(stat => stat.isFile()).catch(() => false)));
+      if (!exists.some(Boolean)) throw new Error(`AI referenced an image asset that does not exist: ${asset}`);
+      const entry = registered.find(item => item.asset === "assets/" + asset);
+      if (entry) {
+        const pickerFile = path.join(extraction, entry.asset);
+        if (!await fs.stat(pickerFile).then(stat => stat.isFile(), () => false)) {
+          const bytes = await fs.readFile(candidates[exists.indexOf(true)]);
+          if (createHash("sha256").update(bytes).digest("hex") !== entry.sha256)
+            throw new Error("AI artwork does not match the registered source hash: " + asset);
+          await fs.mkdir(path.dirname(pickerFile), { recursive: true });
+          await fs.writeFile(pickerFile, bytes, { flag: "wx" }).catch(error => {
+            if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+          });
+        }
+      }
+    }
+    return current as T;
+  }
+
+  private waitForUsageLimit(job: DynamicQuestionAiJob, resumeAt: number) {
+    job.status = "paused";
+    job.autoResumeAt = new Date(resumeAt).toISOString();
+    job.finishedAt = undefined;
+    (job.logs ??= []).push({ timestamp: new Date().toISOString(), stream: "system",
+      message: `AI usage limit reached. Resumes on its own at ${new Date(resumeAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}.` });
+    this.autoResumeTimers.set(job.id, resumeAt);
+  }
+
+  private clearAutoResume(job: DynamicQuestionAiJob) {
+    this.autoResumeTimers.clear(job.id);
+    job.autoResumeAt = undefined;
+  }
+
+  /** Resumes a job paused by a usage limit once the limit has reset. */
+  private async autoResume(id: string) {
+    await this.ensureLoaded();
+    const job = this.jobs.find(item => item.id === id);
+    if (!job || job.status !== "paused" || !job.autoResumeAt) return;
+    if (Date.parse(job.autoResumeAt) > Date.now() + 1000) { this.autoResumeTimers.set(job.id, job.autoResumeAt); return; }
+    await this.resume(id);
+  }
+
+  /**
+   * A job that failed on a usage limit shortly before Tools started waits for the reset too. An archive import
+   * counts when one of its papers failed on the limit; it redoes failed papers and keeps finished ones on resume.
+   */
+  private adoptUsageLimitFailure(job: DynamicQuestionAiJob) {
+    if (job.status !== "failed" || job.autoResumeAt || !job.finishedAt) return;
+    const failedAt = Date.parse(job.finishedAt);
+    if (!(Date.now() - failedAt < autoResumeAdoptWindowMs)) return;
+    const reasons = job.operation === "archive-v3-import"
+      ? (job.steps ?? []).filter(step => step.status === "failed").map(step => step.details.at(-1))
+      : [job.error];
+    const resumeAt = reasons.map(reason => usageLimitResumeAt(reason, failedAt)).find(at => at !== undefined);
+    if (resumeAt !== undefined) this.waitForUsageLimit(job, Math.max(resumeAt, Date.now() + 60_000));
+  }
+
   /** includeInline attaches images placed inside the wording and mixed text choices too, as answer verification needs every image. */
+  /** The job's input with `context.sharedContext` added when its question continues a context question. */
+  private async withSharedContext(input: DynamicQuestionAiJobInput): Promise<DynamicQuestionAiJobInput> {
+    if (!["generate", "regenerate", "fix", "answer", "revise-static"].includes(input.operation)
+      || typeof (input.question as { contextRef?: unknown } | undefined)?.contextRef !== "string") return input;
+    return { ...input, context: await withAiSharedContext(input.context, await this.questionQuizDirectory(input), input.question as { contextRef?: unknown; kind?: unknown }) };
+  }
+
+  private async questionQuizDirectory(input: DynamicQuestionAiJobInput): Promise<string | undefined> {
+    if (input.operation === "revise-static") {
+      const route = v2StaticQuestionEditRoute(input.route);
+      if (!route || !this.repositoryRoot || !/^[a-z][a-z0-9_-]*$/.test(route.quizId))
+        throw new Error("The static question quiz is unavailable.");
+      const root = await this.repositoryRoot();
+      return withContentDataset(root, route.dataset, async () =>
+        path.join(contentTopicDirectory(root, route.topicId), "quizzes", route.quizId));
+    }
+    const manifest = input.manifestPath ?? (typeof input.context.manifestPath === "string" ? input.context.manifestPath : undefined);
+    return manifest ? path.dirname(manifest) : undefined;
+  }
+
   private async resolveQuestionImages(input: DynamicQuestionAiJobInput, repairingArtwork = false, includeInline = repairingArtwork): Promise<string[]> {
     if (!input.manifestPath) return [];
     const references = Array.isArray(input.question.image_datas)
       ? input.question.image_datas.filter((value): value is string => typeof value === "string" && value.startsWith("asset:"))
       : [];
+    // The shared context's images are part of the question.
+    references.push(...sharedContextImageReferences(input.context.sharedContext));
     if (input.operation === "revise-static" || input.operation === "answer") {
       const answer = input.question.answer as { choices?: Record<string, unknown> } | undefined;
       for (const value of Object.values(answer?.choices ?? {})) {

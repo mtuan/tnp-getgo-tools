@@ -19,6 +19,7 @@ import {
 } from "../domain/source-pdf-sync.js";
 import { archiveImportMatcher, archiveImportWithDynamic } from "../domain/source-pdf-browser.js";
 import { readArchive } from "./archive-papers.js";
+import { liveUsageLimitResumeAt } from "../../ai/main/usage-limit-auto-resume.js";
 
 const sha256 = async (file: string) => createHash("sha256").update(await fs.readFile(file)).digest("hex");
 const exists = (file: string) => fs.access(file).then(() => true, () => false);
@@ -187,6 +188,15 @@ export async function importArchiveToV3(
   const failed = async (entry: Entry, error: unknown) => {
     const message = error instanceof Error ? error.message : String(error);
     if (!running()) return stopped(entry, `Stopped: ${message}`);
+    // A usage limit with a known reset pauses the whole import instead of failing every paper after this one.
+    const resumeAt = liveUsageLimitResumeAt(message);
+    if (resumeAt !== undefined) {
+      job.status = "paused";
+      job.autoResumeAt = new Date(resumeAt).toISOString();
+      log(`${entry.topicId}/${entry.quizId}: ${message}`, "stderr");
+      log(`AI usage limit reached. Paused; resumes on its own at ${new Date(resumeAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}.`);
+      return stopped(entry, `Paused by the AI usage limit: ${message}`);
+    }
     finishJobTask(entry.task, "failed", [...entry.task.details, message]);
     log(`${entry.topicId}/${entry.quizId}: ${message}`, "stderr");
     await persist();

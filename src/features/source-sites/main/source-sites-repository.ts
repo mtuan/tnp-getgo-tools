@@ -2,7 +2,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { fileSha256 } from "./file-hash.js";
 import {
-  folderFileEntry, parseSourceSiteInput, seededSourceSites, slugify, type SourceArchiveIndexEntry, type SourceSite, type SourceSiteScanResult, type SourceSiteScanSummary,
+  folderFileEntry, kangarooArchiveFolder, parseSourceSiteInput, seededSourceSites, slugify, type SourceArchiveIndexEntry, type SourceSite, type SourceSiteClassification, type SourceSiteScanResult, type SourceSiteScanSummary,
 } from "../domain/source-sites.js";
 
 const sitesPath = (root: string) => path.join(root, "sources", "sites.json");
@@ -56,10 +56,26 @@ export function updateSourceSite(root: string, id: unknown, value: unknown): Pro
     if (index < 0) throw new Error("This site no longer exists.");
     const site: SourceSite = { ...sites[index], ...parseSourceSiteInput(value) };
     if (site.kind !== "folder") delete site.kind;
-    else for (const key of ["followPattern", "render", "revealClick", "downloadPattern", "downloadDelaySeconds"] as const) delete site[key];
+    else for (const key of ["followPattern", "render", "revealClick", "downloadPattern", "downloadDelaySeconds", "crawlDepth"] as const) delete site[key];
     if (!site.followPattern) delete site.followPattern;
     if (!site.notes) delete site.notes;
     sites[index] = site;
+    await writeSourceSites(root, sites);
+    return site;
+  });
+}
+
+/**
+ * Records what a site's first scan decided its files are. Kangaroo papers always go to sources/ikmc, where the
+ * V3 archive import reads them. Returns the updated site.
+ */
+export function resolveSourceSiteClassification(root: string, id: string, classification: SourceSiteClassification): Promise<SourceSite> {
+  return serialized(async () => {
+    const sites = await readSourceSites(root);
+    const site = sites.find(item => item.id === id);
+    if (!site) throw new Error("This site no longer exists.");
+    site.classification = classification;
+    if (classification === "kangaroo") site.folder = kangarooArchiveFolder;
     await writeSourceSites(root, sites);
     return site;
   });

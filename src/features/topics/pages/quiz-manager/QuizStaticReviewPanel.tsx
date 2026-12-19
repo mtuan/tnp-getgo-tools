@@ -17,7 +17,7 @@ import { StaticQuestionAiTurns } from "./QuestionAiConversation";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
 import { readPreference, writePreference } from "../../../../shared/ui/preferences";
-import { clearConversationCommand, clearsConversation, conversationCommands } from "../../../ai/domain/conversation-commands";
+import { clearConversationCommand, clearsConversation, contextConversationCommands, conversationCommands, findContextConversationCommand } from "../../../ai/domain/conversation-commands";
 import { StaticReviewHistoryDialog } from "../../../quiz-editor/components/StaticReviewHistoryDialog";
 import { undoStaticReviewFields } from "../../../quiz-editor/domain/static-review-undo";
 import { normalizeQuestionText } from "@tnp/getgo-logics/quiz-builder";
@@ -84,6 +84,11 @@ export function QuizStaticReviewPanel({
   onLocateQuestion,
   noteAction,
   searchAction,
+  headingBadge,
+  label,
+  settingsAction,
+  heading,
+  textOnly = false,
 }: {
   locale: "en" | "vi";
   record: ContestQuizQuestionRecord;
@@ -107,9 +112,20 @@ export function QuizStaticReviewPanel({
   noteAction?: import("react").ReactNode;
   /** Search-and-replace header action (shown while not editing inline); its preview replaces the panel's question. */
   searchAction?(onPreview: (preview: QuestionSearchPreview | null) => void): import("react").ReactNode;
+  /** Above the question text: the context question this question uses. */
+  /** A slim line at the top of the content, e.g. the context a question uses. */
+  headingBadge?: import("react").ReactNode;
+  /** Replaces "Question N" in toasts and titles (a context question is "Context A"). */
+  label?: string;
+  /** The header's question settings action (the gear), shown while not editing inline. */
+  settingsAction?: import("react").ReactNode;
+  /** Replaces the "Question N" heading (a context question is "Context A"). */
+  heading?: import("react").ReactNode;
+  /** Text and images only: no answer area and no AI actions (a context question). */
+  textOnly?: boolean;
 }) {
   const toast = ui.useToast();
-  const questionHeading = copy.questionLabel.replace("{number}", String(record.question_no));
+  const questionHeading = label ?? copy.questionLabel.replace("{number}", String(record.question_no));
   const [draft, setDraft] = useState<ContestQuizQuestionRecord | null>(null);
   const [searchPreview, setSearchPreview] = useState<QuestionSearchPreview | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -126,12 +142,14 @@ export function QuizStaticReviewPanel({
   const visibleConversationJobs = conversationJobs.filter(job => Date.parse(job.createdAt) > clearedAt);
   const activeConversationJob = conversationJobs.filter(job => ["queued", "running", "paused"].includes(job.status)).at(-1);
   const conversationCopy = (locale === "vi" ? vi : en).quizCompare;
+  const conversationLabel = textOnly ? conversationCopy.aiConversationTitle : copy.aiAnswer;
   const pendingStaticReviewHistory = record.staticReviewHistory?.filter(entry => !entry.reviewedAt) ?? [];
   const appliedJobs = useRef(new Set<string>());
   const [reviewHistoryOpen, setReviewHistoryOpen] = useState(false);
   const commandText = String(aiOptions?.comment ?? "");
   const availableConversationCommands = clearsConversation(commandText)
-    ? [] : [...conversationCommands, clearConversationCommand];
+    ? [] : [...(textOnly ? contextConversationCommands : conversationCommands), clearConversationCommand];
+  const canSubmitContextCommand = Boolean(findContextConversationCommand(commandText)) || clearsConversation(commandText);
   const requestHistory = visibleConversationJobs.map(job => job.input.instructions).filter(Boolean);
   useEffect(() => {
     let active = true;
@@ -243,8 +261,9 @@ export function QuizStaticReviewPanel({
       return;
     }
     const instructions = String(comment ?? "").trim() || (attachments.length ? "Please inspect the attached images in the context of this conversation." : "");
-    const reviseText = updateText === true || (!solveQuestion && !fixImages && Boolean(instructions));
-    if (!solveQuestion && !reviseText && !fixImages) return;
+    if (textOnly && !findContextConversationCommand(instructions)) return;
+    const reviseText = !textOnly && (updateText === true || (!solveQuestion && !fixImages && Boolean(instructions)));
+    if (!textOnly && !solveQuestion && !reviseText && !fixImages) return;
     const action = { label: copy.goToQuestion.replace("{question}", questionHeading), onSelect: onLocateQuestion };
     setAnswering(true);
     setError(null);
@@ -257,9 +276,9 @@ export function QuizStaticReviewPanel({
           request: job.input.instructions, status: job.status, response: job.result, error: job.error,
         })) },
         instructions,
-        solveQuestion: solveQuestion === true,
+        solveQuestion: !textOnly && solveQuestion === true,
         updateText: reviseText,
-        fixImages: fixImages === true,
+        fixImages: !textOnly && fixImages === true,
         route: aiRoute,
         manifestPath,
       });
@@ -270,6 +289,8 @@ export function QuizStaticReviewPanel({
       if (completed.status === "cancelled") return;
       if (completed.status !== "completed" || !completed.result)
         throw new Error(completed.error ?? "AI answer job failed without a result.");
+      setConversationJobs(current => [...current.filter(job => job.id !== completed.id), completed]);
+      if (completed.draftStatus !== "pending") return;
       const next = applyAiAnswer(base, completed.result as StaticQuestionAnswerResult);
       if (!appliedJobs.current.has(completed.id)) {
         appliedJobs.current.add(completed.id);
@@ -277,7 +298,6 @@ export function QuizStaticReviewPanel({
         toast.show({ title: `${questionHeading} · ${(locale === "vi" ? vi : en).quizCompare.aiConversationDraftReady}`, action });
       }
       setAnswerJobId(completed.id);
-      setConversationJobs(current => [...current.filter(job => job.id !== completed.id), completed]);
     } catch (cause) {
       const description = cause instanceof Error ? cause.message : String(cause);
       setError(description);
@@ -303,14 +323,14 @@ export function QuizStaticReviewPanel({
   return (
     <section className="quiz-review-panel">
       <header>
-        <h2>{listMode ? questionHeading : copy.staticQuestion}{(answering || conversationJobs.some(job => ["queued", "running"].includes(job.status))) && <span className="question-ai-heading-progress" role="status" aria-label={(locale === "vi" ? vi : en).quizCompare.aiConversationWorking}><span className="mini-spinner" aria-hidden="true" /></span>}</h2>
+        <h2>{heading ?? (listMode ? questionHeading : copy.staticQuestion)}{(answering || conversationJobs.some(job => ["queued", "running"].includes(job.status))) && <span className="question-ai-heading-progress" role="status" aria-label={(locale === "vi" ? vi : en).quizCompare.aiConversationWorking}><span className="mini-spinner" aria-hidden="true" /></span>}</h2>
         <span className="question-preview-actions">
           {noteAction}
           {draft ? (
             <>
               <InlineSymbolHeaderAction />
               {onAdvancedEdit && <ui.Button variant="icon" title={copy.advancedEdit} aria-label={copy.advancedEdit} icon={<SlidersHorizontal size={16} />} disabled={saving} onClick={() => onAdvancedEdit(draft)} />}
-              <ui.Button variant="icon" color="primary" title={copy.aiAnswer} aria-label={copy.aiAnswer} icon={<Sparkles size={16} />} disabled={saving} onClick={() => setAiOptions({ comment: "" })} />
+              <ui.Button variant="icon" color="primary" title={conversationLabel} aria-label={conversationLabel} icon={<Sparkles size={16} />} disabled={saving} onClick={() => setAiOptions({ comment: "" })} />
               <ui.Button variant="icon" title={copy.normalizeQuestion} aria-label={copy.normalizeQuestion} icon={<BrushCleaning size={16} />} disabled={saving} onClick={() => {
                 const normalized = normalizeQuestionDraft(draft);
                 if (JSON.stringify(normalized) === JSON.stringify(draft)) toast.show({ title: copy.normalizeQuestionNoChanges });
@@ -328,6 +348,7 @@ export function QuizStaticReviewPanel({
           ) : (
             <>
               {searchAction?.(setSearchPreview)}
+              {settingsAction}
               {!record.reviewStages?.static && pendingStaticReviewHistory.length > 0 && <ui.Button
                 variant="icon"
                 color="warning"
@@ -344,9 +365,10 @@ export function QuizStaticReviewPanel({
       </header>
       <div ref={contentRef} className={`quiz-review-panel-content${searchPreview && !draft ? " is-search-preview" : ""}`}>
         {error && <ui.ErrorFrame message={error} />}
+        {headingBadge}
         {draft
-          ? <QuestionInlinePreviewEditor showHeading={!listMode} draft={draft} setDraft={setDraft} manifestPath={manifestPath} hasSourcePdf={hasSourcePdf} supportedLanguages={supportedLanguages} locale={locale} copy={copy} />
-          : <ui.QuestionReviewPreview heading={listMode ? undefined : questionHeading} explanationPreferenceKey={listMode ? `static-review-explanation:${aiRoute}` : undefined} question={shownPreview.question} params={shownPreview.params} manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale} />}
+          ? <QuestionInlinePreviewEditor showHeading={!listMode && !heading} hideAnswer={textOnly} draft={draft} setDraft={setDraft} manifestPath={manifestPath} hasSourcePdf={hasSourcePdf} supportedLanguages={supportedLanguages} locale={locale} copy={copy} />
+          : <ui.QuestionReviewPreview hideAnswer={textOnly} heading={listMode || heading ? undefined : questionHeading} explanationPreferenceKey={listMode ? `static-review-explanation:${aiRoute}` : undefined} question={shownPreview.question} params={shownPreview.params} manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale} />}
       </div>
       {aiOptions && <ui.DialogFrame className="question-ai-chat" presentation="drawer" title={`${questionHeading} · ${(locale === "vi" ? vi : en).quizCompare.aiConversationTitle}`} busy={false} error={error}
         hideFooter submitDisabled onClose={() => setAiOptions(null)} onSubmit={() => undefined}>
@@ -356,10 +378,10 @@ export function QuizStaticReviewPanel({
           history={requestHistory}
           commands={availableConversationCommands}
           busy={answering || Boolean(activeConversationJob)}
-          canSubmit={Boolean(aiOptions.solveQuestion || aiOptions.updateText || aiOptions.fixImages || commandText.trim() || attachments.length)}
+          canSubmit={textOnly ? canSubmitContextCommand : Boolean(aiOptions.solveQuestion || aiOptions.updateText || aiOptions.fixImages || commandText.trim() || attachments.length)}
           disabled={stoppingJob}
           stopDisabled={stoppingJob || !activeConversationJob}
-          placeholder={copy.aiOptionalComment}
+          placeholder={textOnly ? conversationCopy.aiContextArtworkCommand : copy.aiOptionalComment}
           submitLabel={copy.aiRun}
           stopLabel={conversationCopy.aiConversationStop}
           logLabel={copy.aiResponsePayload}

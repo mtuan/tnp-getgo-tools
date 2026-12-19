@@ -16,6 +16,11 @@ const writeTools = ["Edit", "Write", "Bash"];
 const blockedReadOnlyTools = ["Edit", "Write", "NotebookEdit", "Bash", "WebFetch", "WebSearch"];
 
 type ClaudeRunResult = { output: unknown; sessionId?: string };
+const maxQuizSessionTurns = 6;
+
+function missingClaudeSession(cause: unknown): boolean {
+  return cause instanceof Error && /no conversation found|session[^\n]*(?:not found|does not exist|could not be resumed)/i.test(cause.message);
+}
 
 let jsonSchemaSupport: Promise<boolean> | undefined;
 
@@ -65,6 +70,7 @@ function claudePrompt(prompt: string, schema: unknown, imagePaths: string[]): st
 export class ClaudeCodeCliAiProvider {
   /** Every running CLI process; parallel jobs can run several at once. */
   private readonly activeProcesses = new Set<ChildProcessWithoutNullStreams>();
+  private readonly quizSessions = new Map<string, { id: string; turns: number }>();
 
   constructor(private readonly workspacePath: string) {}
 
@@ -75,7 +81,12 @@ export class ClaudeCodeCliAiProvider {
   async generate(request: GetGoStructuredAiRequest, onActivity?: (message: string) => void): Promise<GetGoStructuredAiResponse> {
     const temporaryDirectory = await fs.mkdtemp(path.join(os.tmpdir(), "getgo-claude-question-"));
     try {
-      const { focusedFix, imagePaths, taskPrompt } = await prepareCliAiPrompts(request, temporaryDirectory);
+      const { focusedFix, imagePaths, taskPrompt, continuationPrompt } = await prepareCliAiPrompts(request, temporaryDirectory, this.workspacePath);
+      const context = request.payload.context;
+      const key = context?.dynamicCodeConversation === true && typeof context.sessionKey === "string" ? context.sessionKey : undefined;
+      const previous = key ? this.quizSessions.get(key) : undefined;
+      let sessionId = previous && previous.turns < maxQuizSessionTurns ? previous.id : undefined;
+      let turns = sessionId ? previous!.turns : 0;
       const skills = await withClaudeSkillReferences(taskPrompt, this.workspacePath);
       const directories = [...skills.directories, temporaryDirectory];
       const writable = taskPrompt.includes('"conversationMode":true');
@@ -84,17 +95,30 @@ export class ClaudeCodeCliAiProvider {
         await fs.copyFile(file, destination);
         return destination;
       })) : imagePaths;
-      const prompt = claudePrompt(skills.prompt, request.outputSchema, scopedImages);
-      let result = await this.runClaude(prompt, request.outputSchema, directories, writable, onActivity);
+      const run = (prompt: string, resume?: string) => this.runClaude(
+        claudePrompt(prompt, request.outputSchema, scopedImages), request.outputSchema, directories, writable, onActivity, resume,
+      );
+      let result: ClaudeRunResult;
+      try {
+        result = await run(sessionId ? continuationPrompt : skills.prompt, sessionId);
+      } catch (cause) {
+        if (!sessionId || !missingClaudeSession(cause)) throw cause;
+        this.quizSessions.delete(key!);
+        sessionId = undefined;
+        turns = 0;
+        result = await run(skills.prompt);
+      }
+      turns++;
       try { validateAiAssetFormat(result.output); }
       catch (cause) {
         onActivity?.("Repairing invalid AI image references before accepting the result.");
-        result = await this.runClaude(
-          claudePrompt(`${skills.prompt}\n\nThe previous output failed validation: ${String(cause)}\nReturn corrected complete JSON. Only use existing asset files. Never substitute descriptive placeholders for images.`, request.outputSchema, scopedImages),
-          request.outputSchema, directories, writable, onActivity, focusedFix ? undefined : result.sessionId,
-        );
+        const resume = (!focusedFix || key) && turns < maxQuizSessionTurns ? result.sessionId : undefined;
+        const repair = `The previous output failed validation: ${String(cause)}\nReturn corrected complete JSON. Only use existing asset files. Never substitute descriptive placeholders for images.`;
+        result = await run(resume ? repair : `${skills.prompt}\n\n${repair}`, resume);
+        turns = resume ? turns + 1 : 1;
         validateAiAssetFormat(result.output);
       }
+      if (key && result.sessionId) this.quizSessions.set(key, { id: result.sessionId, turns });
       return {
         output: result.output,
         model: aiCliProviderModels["claude-code"],

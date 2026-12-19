@@ -13,6 +13,7 @@ import {
   sanitizeContentV2Topic,
 } from "../../../features/topics/domain/content-v2.js";
 import { marketplaceTopicState } from "../../../features/topics/domain/marketplace-topic-state.js";
+import { withPublishedContexts } from "../../../features/topics/domain/shared-context.js";
 import type { ContentV2PublishResult, ContentV2QuizPublishPreview, ContentV2TopicPublishPreview } from "../../../shared/domain/models.js";
 import {
   contentV2PublishedItems,
@@ -126,11 +127,23 @@ function firestoreReferenceValue(projectId: string, relativePath: string): Fires
 export function buildContentV2QuestionsCode(
   questions: ContentV2Question[],
 ): string {
-  return JSON.stringify(
-    [...questions]
-      .sort((left, right) => left.order - right.order || left.id.localeCompare(right.id))
-      .map(sanitizeContentV2Question),
-  );
+  return JSON.stringify(publishedQuestionData(
+    [...questions].sort((left, right) => left.order - right.order || left.id.localeCompare(right.id)),
+  ));
+}
+
+/**
+ * The published questions: runtime fields only, context questions left out and copied into each question that uses
+ * them (see shared-context.ts). Throws on a broken context reference.
+ */
+function publishedQuestionData(questions: ContentV2Question[]): Array<Record<string, unknown> & { id: string }> {
+  return withPublishedContexts(questions.map(question => ({
+    ...sanitizeContentV2Question(question),
+    id: question.id,
+    order: question.order,
+    ...(question.type === "competition-question" && question.kind ? { kind: question.kind } : {}),
+    ...(question.type === "competition-question" && question.contextRef ? { contextRef: question.contextRef } : {}),
+  })));
 }
 
 export function contentV2QuizBuilderApiVersion(
@@ -238,10 +251,10 @@ export function createContentV2QuizPublishPreview(
     contentHash,
     publishedAt: "<generated at publish time>",
   };
-  const questionDocuments = questions.map((question) => ({
+  const questionDocuments = publishedQuestionData(questions).map((question) => ({
     operation: "upsert" as const,
     path: `${quizPath}/questions/${encodeURIComponent(question.id)}`,
-    data: sanitizeContentV2Question(question),
+    data: question,
   }));
   assertPublishableFirestoreDocument(`Quiz ${topicId}/${quiz.id}`, quizDocumentData);
   for (const document of questionDocuments)

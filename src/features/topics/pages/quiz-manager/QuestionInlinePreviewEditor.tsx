@@ -4,6 +4,7 @@ import type { ContestQuizQuestionRecord } from "../../../../shared/domain/models
 import * as ui from "../../../../shared/ui";
 import { questionService, type GeneratedQuestion } from "../../../quiz-editor/components/question-service";
 import { withTrailingEmptyInlineChoice } from "../../../quiz-editor/domain/inline-choice-editor";
+import { editInlineQuestionText } from "../../../quiz-editor/domain/inline-question-text";
 import { PdfExtractedImagePickerDialog, type PdfImagePickerCopy } from "./PdfExtractedImagePickerDialog";
 import { formatImageAssetReference, imageAssetLabel, imageAssetPath, parseImageAssetReference, withImageAssetLabel } from "../../../../shared/domain/image-asset-reference";
 
@@ -104,6 +105,7 @@ export function QuestionInlinePreviewEditor({
   copy,
   showHeading = true,
   preserveDynamicLogic = false,
+  hideAnswer = false,
 }: {
   draft: ContestQuizQuestionRecord;
   setDraft: Dispatch<SetStateAction<ContestQuizQuestionRecord | null>>;
@@ -114,6 +116,8 @@ export function QuestionInlinePreviewEditor({
   copy: InlineQuestionEditorCopy;
   showHeading?: boolean;
   preserveDynamicLogic?: boolean;
+  /** Edit text and images only (a shared context has no answer). */
+  hideAnswer?: boolean;
 }) {
   const [extractedImageTarget, setExtractedImageTarget] = useState<DraftImageTarget | null>(null);
   const [imageProperties, setImageProperties] = useState<{ target: ImagePropertiesTarget; path: string; values: ui.FormValues } | null>(null);
@@ -128,9 +132,12 @@ export function QuestionInlinePreviewEditor({
     setImageProperties(null);
   }, [draft.question_no]);
 
-  const updateText = (language: "en" | "vi", value: string) => setDraft((current) => current
-    ? { ...current, [language === "en" ? "text_en" : "text_vn"]: value }
-    : current);
+  const updateText = (language: "en" | "vi", value: string) => setDraft((current) => {
+    if (!current) return current;
+    return preserveDynamicLogic
+      ? { ...current, [language === "en" ? "text_en" : "text_vn"]: value }
+      : editInlineQuestionText(current, language, value);
+  });
   const updateExplanation = (language: "en" | "vi", value: string) => setDraft((current) => current
     ? { ...current, explanation: { ...explanationOf(current), [language]: value } }
     : current);
@@ -283,6 +290,7 @@ export function QuestionInlinePreviewEditor({
       manifestPath={manifestPath}
       supportedLanguages={supportedLanguages}
       locale={locale}
+      hideAnswer={hideAnswer}
       editor={{
         labels: { ...copy, insertInlineImage: preserveDynamicLogic ? undefined : copy.insertInlineImage },
         onQuestionTextChange: updateText,

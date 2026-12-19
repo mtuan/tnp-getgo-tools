@@ -1,15 +1,19 @@
 import { imagesOutsideText, inlineImageSizing } from "@tnp/getgo-logics/runtime";
 import { inlineImageAssetReferences } from "../domain/inline-image-asset";
-import { Component, createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
+import { normalizeChoiceMarkdown } from "../domain/choice-markdown";
+import { Component, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Asterisk, Check, CheckCircle2, ImageMinus, ImagePlus, Images, SlidersHorizontal, Tag, Type } from "lucide-react";
 import {
   formatAuthoringChoice,
   type RuntimeQuestion,
 } from "../../features/quiz-editor/components/question-service";
-import { parseMathText } from "@tnp/getgo-logics/quiz-builder";
+import { mathTextSourceRanges } from "@tnp/getgo-logics/quiz-builder";
 import { choiceDisplayValue, displayQuestionValue } from "../../features/quiz-editor/domain/question-value-display";
 import { MathText } from "./MathText";
+import { InlineMarkdownTable } from "./InlineMarkdownTable";
+import { InlineLatex } from "./InlineLatex";
+import { markdownTableRanges } from "./markdown-table-editor-model";
 import { localizedPreviewText } from "./question-preview-language";
 import type { GenerationPerformance } from "../../features/quiz-editor/domain/generation-performance";
 import { imageAssetLabel, imageAssetPath, parseImageAssetReference } from "../domain/image-asset-reference";
@@ -70,6 +74,9 @@ export type QuestionPreviewEditor = {
 
 const INLINE_IMAGE_MARKDOWN = /!\[([^\]\r\n]*)\]\(((?:asset:|data:image\/)[^\s)]+)\)/g;
 const INLINE_IMAGE_CLASS = "question-preview-inline-image";
+const INLINE_TABLE_CLASS = "question-preview-inline-table-slot";
+const INLINE_LATEX_CLASS = "question-preview-inline-latex-slot";
+const INLINE_MATH_MARKER = /(\uE000math-\d+\uE001)/g;
 
 /** A non-editable chip that stands for one `![label](reference)` inside editable text. */
 export function createInlineImageNode(markdown: string): HTMLSpanElement {
@@ -109,21 +116,62 @@ function appendInlineText(parent: Node, text: string) {
   if (last < text.length) appendEscapedText(parent, text.slice(last));
 }
 
-function setInlineEditableValue(element: HTMLDivElement, value: string, spacedLines: boolean) {
+function setInlineEditableValue(
+  element: HTMLDivElement, value: string, spacedLines: boolean, tables: ReturnType<typeof markdownTableRanges>,
+  formulas: ReturnType<typeof mathTextSourceRanges>,
+) {
   element.replaceChildren();
-  if (!spacedLines || !value.includes("\n")) {
-    const lines = value.split("\n");
+  const snippets = new Map<string, string>();
+  const tableSnippets = tables.map((range, index) => {
+    // Store the Markdown boundary on the table without rendering empty editable rows around it.
+    const previous = tables[index - 1];
+    const followsTable = previous && !value.slice(previous.end, range.start).trim();
+    const before = followsTable ? "" : value.slice(0, range.start).match(/(?:\r?\n[ \t]*)+$/)?.[0] ?? "";
+    const after = value.slice(range.end).match(/^(?:[ \t]*\r?\n)+/)?.[0] ?? "";
+    return {
+      start: range.start - before.replace(/^\r?\n/, "").length,
+      end: range.end + after.replace(/\r?\n$/, "").length,
+      marker: `\uE000table-${index}\uE001`,
+    };
+  });
+  const mathSnippets = formulas
+    .filter(formula => !tableSnippets.some(table => formula.start < table.end && formula.end > table.start))
+    .map(({ start, end }, index) => ({ start, end, marker: `\uE000math-${index}\uE001` }));
+  let editable = value;
+  for (const { start, end, marker } of [...tableSnippets, ...mathSnippets].sort((left, right) => right.start - left.start)) {
+    snippets.set(marker, value.slice(start, end));
+    editable = editable.slice(0, start) + marker + editable.slice(end);
+  }
+  const appendSnippet = (parent: Node, markdown: string, className: string) => {
+    const node = document.createElement("span");
+    node.className = className;
+    node.contentEditable = "false";
+    node.dataset.markdown = markdown;
+    parent.appendChild(node);
+  };
+  const appendLine = (parent: Node, line: string) => {
+    const table = snippets.get(line.trim());
+    if (table !== undefined && line.trim().startsWith("\uE000table-"))
+      return appendSnippet(parent, table, INLINE_TABLE_CLASS);
+    for (const part of line.split(INLINE_MATH_MARKER)) {
+      const formula = snippets.get(part);
+      if (formula !== undefined) appendSnippet(parent, formula, INLINE_LATEX_CLASS);
+      else appendInlineText(parent, part);
+    }
+  };
+  const lines = editable.split(/\r?\n/);
+  if (!spacedLines || lines.length === 1) {
     lines.forEach((line, index) => {
       if (index) element.appendChild(document.createElement("br"));
-      appendInlineText(element, line);
+      appendLine(element, line);
     });
     return;
   }
-  const [firstLine, ...remainingLines] = value.split("\n");
-  appendInlineText(element, firstLine ?? "");
-  remainingLines.forEach((line) => {
+  const [firstLine, ...remainingLines] = lines;
+  appendLine(element, firstLine ?? "");
+  remainingLines.forEach(line => {
     const lineElement = document.createElement("div");
-    if (line) appendInlineText(lineElement, line);
+    if (line) appendLine(lineElement, line);
     else lineElement.append(document.createElement("br"));
     element.append(lineElement);
   });
@@ -162,11 +210,12 @@ type QuestionTextCaret = {
   range: Range;
 };
 
-type InlineImageChip = { node: HTMLSpanElement; markdown: string };
+type InlinePreviewChip = { node: HTMLSpanElement; markdown: string };
 
-function InlineEditableText({ value, label, className = "", spacedLines = false, onChange, onCaret, renderAssetImage, renderInlineImage }: {
+function InlineEditableText({ value, label, locale = "en", className = "", spacedLines = false, onChange, onCaret, renderAssetImage, renderInlineImage }: {
   value: string;
   label: string;
+  locale?: "en" | "vi";
   className?: string;
   spacedLines?: boolean;
   onChange(value: string): void;
@@ -176,9 +225,11 @@ function InlineEditableText({ value, label, className = "", spacedLines = false,
   renderInlineImage?: (reference: string, alt: string, update: (markdown: string | null) => void) => ReactNode;
 }) {
   const element = useRef<HTMLDivElement>(null);
-  const [chips, setChips] = useState<InlineImageChip[]>([]);
+  const [chips, setChips] = useState<InlinePreviewChip[]>([]);
+  const tables = useMemo(() => value.includes("|") ? markdownTableRanges(value) : [], [value]);
+  const formulas = useMemo(() => mathTextSourceRanges(value), [value]);
   const refreshChips = () => {
-    const nodes = element.current ? Array.from(element.current.querySelectorAll<HTMLSpanElement>(`.${INLINE_IMAGE_CLASS}`)) : [];
+    const nodes = element.current ? Array.from(element.current.querySelectorAll<HTMLSpanElement>(`.${INLINE_IMAGE_CLASS}, .${INLINE_TABLE_CLASS}, .${INLINE_LATEX_CLASS}`)) : [];
     setChips(current => current.length === nodes.length && current.every((chip, index) => chip.node === nodes[index] && chip.markdown === nodes[index]!.dataset.markdown)
       ? current : nodes.map(node => ({ node, markdown: node.dataset.markdown ?? "" })));
   };
@@ -188,8 +239,6 @@ function InlineEditableText({ value, label, className = "", spacedLines = false,
     onChange(serializeInlineEditable(element.current));
   };
   const preserveSelectionOnMouseUp = useRef(false);
-  const [editing, setEditing] = useState(false);
-  const hasMath = parseMathText(value).some(segment => segment.type === "math");
   const rememberCaret = (field: HTMLDivElement) => {
     const selection = window.getSelection();
     if (!onCaret || !selection?.focusNode || !field.contains(selection.focusNode)) return;
@@ -201,26 +250,10 @@ function InlineEditableText({ value, label, className = "", spacedLines = false,
   useLayoutEffect(() => {
     if (!element.current) return;
     if (document.activeElement !== element.current && serializeInlineEditable(element.current) !== value)
-      setInlineEditableValue(element.current, value, spacedLines);
+      setInlineEditableValue(element.current, value, spacedLines, tables, formulas);
     refreshChips();
   });
-  useLayoutEffect(() => {
-    if (editing && element.current && document.activeElement !== element.current) element.current.focus();
-  }, [editing]);
   const classes = `question-preview-inline-editable${spacedLines ? " is-spaced-lines" : ""} ${className}`.trim();
-  if (hasMath && !editing) return <div
-    key="rendered-math"
-    className={classes}
-    role="textbox"
-    aria-label={label}
-    aria-multiline="true"
-    data-placeholder={label}
-    tabIndex={0}
-    onClick={() => setEditing(true)}
-    onFocus={() => setEditing(true)}
-  >
-    <MathText value={value} markdown spacedLines={spacedLines} renderAssetImage={renderAssetImage} />
-  </div>;
   return <div
     ref={element}
     className={classes}
@@ -231,10 +264,11 @@ function InlineEditableText({ value, label, className = "", spacedLines = false,
     aria-multiline="true"
     data-placeholder={label}
     onPointerDown={(event) => {
+      if (!event.currentTarget.contains(event.target as Node)) return;
       preserveSelectionOnMouseUp.current = document.activeElement !== event.currentTarget;
     }}
     onFocus={(event) => {
-      setEditing(true);
+      if (event.target !== event.currentTarget) return;
       if (onCaret && preserveSelectionOnMouseUp.current) return;
       const selection = window.getSelection();
       if (!selection) return;
@@ -245,23 +279,34 @@ function InlineEditableText({ value, label, className = "", spacedLines = false,
       rememberCaret(event.currentTarget);
     }}
     onMouseUp={(event) => {
+      if (!event.currentTarget.contains(event.target as Node)) return;
       if (!onCaret && preserveSelectionOnMouseUp.current) event.preventDefault();
       preserveSelectionOnMouseUp.current = false;
       rememberCaret(event.currentTarget);
     }}
-    onKeyUp={(event) => rememberCaret(event.currentTarget)}
+    onKeyUp={(event) => {
+      if (event.currentTarget.contains(event.target as Node)) rememberCaret(event.currentTarget);
+    }}
     onBlur={(event) => {
+      if (event.target !== event.currentTarget) return;
       rememberCaret(event.currentTarget);
       preserveSelectionOnMouseUp.current = false;
-      const next = event.relatedTarget;
-      // Keep the field and its saved Range mounted while an image action can use it.
-      if (!onCaret && !(next instanceof Node && event.currentTarget.contains(next))) setEditing(false);
     }}
     onInput={(event) => {
+      if (!event.currentTarget.contains(event.target as Node)) return;
       rememberCaret(event.currentTarget);
       emitChange();
     }}
   >{chips.map((chip, index) => {
+    if (chip.node.classList.contains(INLINE_TABLE_CLASS))
+      return createPortal(<InlineMarkdownTable markdown={chip.markdown.trim()} locale={locale} renderAssetImage={renderAssetImage}
+        onSave={markdown => {
+          chip.node.dataset.markdown = chip.markdown.replace(chip.markdown.trim(), () => markdown);
+          emitChange();
+        }} />, chip.node, `table-${index}-${chip.markdown}`);
+    if (chip.node.classList.contains(INLINE_LATEX_CLASS))
+      return createPortal(<InlineLatex markdown={chip.markdown} locale={locale}
+        onSave={markdown => { chip.node.dataset.markdown = markdown; emitChange(); }} />, chip.node, `latex-${index}-${chip.markdown}`);
     const match = /^!\[([^\]]*)\]\(([^)]+)\)$/.exec(chip.markdown);
     if (!match) return null;
     const [, alt = "", reference = ""] = match;
@@ -309,6 +354,7 @@ function LocalizedPreviewText({
   textEn,
   textVn,
   supportedLanguages,
+  locale = "en",
   editor,
   manifestPath,
   onQuestionCaret,
@@ -316,13 +362,14 @@ function LocalizedPreviewText({
   textEn: unknown;
   textVn: unknown;
   supportedLanguages: Array<"en" | "vi">;
+  locale?: "en" | "vi";
   editor?: QuestionPreviewEditor;
   manifestPath: string;
   onQuestionCaret?(caret: QuestionTextCaret): void;
 }) {
   if (editor) return <>
-    {supportedLanguages.includes("en") && <InlineEditableText spacedLines value={questionText(textEn)} label={editor.labels.englishQuestion} onChange={(value) => editor.onQuestionTextChange("en", value)} onCaret={onQuestionCaret ? (element, range) => onQuestionCaret({ language: "en", element, range }) : undefined} renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} renderInlineImage={(reference, alt, update) => <InlineImageChipContent manifestPath={manifestPath} reference={reference} alt={alt} editor={editor} update={update} />} />}
-    {supportedLanguages.includes("vi") && <InlineEditableText spacedLines className="question-preview-translation" value={questionText(textVn)} label={editor.labels.vietnameseQuestion} onChange={(value) => editor.onQuestionTextChange("vi", value)} onCaret={onQuestionCaret ? (element, range) => onQuestionCaret({ language: "vi", element, range }) : undefined} renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} renderInlineImage={(reference, alt, update) => <InlineImageChipContent manifestPath={manifestPath} reference={reference} alt={alt} editor={editor} update={update} />} />}
+    {supportedLanguages.includes("en") && <InlineEditableText locale={locale} spacedLines value={questionText(textEn)} label={editor.labels.englishQuestion} onChange={(value) => editor.onQuestionTextChange("en", value)} onCaret={onQuestionCaret ? (element, range) => onQuestionCaret({ language: "en", element, range }) : undefined} renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} renderInlineImage={(reference, alt, update) => <InlineImageChipContent manifestPath={manifestPath} reference={reference} alt={alt} editor={editor} update={update} />} />}
+    {supportedLanguages.includes("vi") && <InlineEditableText locale={locale} spacedLines className="question-preview-translation" value={questionText(textVn)} label={editor.labels.vietnameseQuestion} onChange={(value) => editor.onQuestionTextChange("vi", value)} onCaret={onQuestionCaret ? (element, range) => onQuestionCaret({ language: "vi", element, range }) : undefined} renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} renderInlineImage={(reference, alt, update) => <InlineImageChipContent manifestPath={manifestPath} reference={reference} alt={alt} editor={editor} update={update} />} />}
   </>;
   const text = localizedPreviewText(textEn, textVn, supportedLanguages);
   if (!text.primary) return null;
@@ -643,6 +690,8 @@ type QuestionPreviewProps = {
   explanationPreferenceKey?: string;
   /** English and Vietnamese side by side (question text and explanation); the answer area stays shared. */
   languageColumns?: boolean;
+  /** Text and images only, no answer area: a shared context, which has no answer. */
+  hideAnswer?: boolean;
 };
 
 class QuestionPreviewErrorBoundary extends Component<{
@@ -693,6 +742,7 @@ function QuestionPreviewContent({
   editor,
   explanationPreferenceKey,
   languageColumns = false,
+  hideAnswer = false,
 }: QuestionPreviewProps) {
   const columns = (content: ReactNode) => languageColumns ? <div className="question-preview-language-columns">{content}</div> : content;
   const questionCaret = useRef<QuestionTextCaret | null>(null);
@@ -784,11 +834,11 @@ function QuestionPreviewContent({
     explanationImages.length > 0;
   const explanationContent = hasExplanation ? <>
     {columns(<>{showEnglish && englishExplanation.trim() && (editor
-      ? <InlineEditableText className="question-preview-explanation-text" value={englishExplanation} label={editor.labels.englishExplanation} onChange={(value) => editor.onExplanationChange("en", value)} onCaret={explanationCaretHandler ? (element, range) => explanationCaretHandler({ language: "en", element, range }) : undefined} renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} renderInlineImage={(reference, alt, update) => <InlineImageChipContent manifestPath={manifestPath} reference={reference} alt={alt} editor={editor} update={update} />} />
+      ? <InlineEditableText locale={locale} className="question-preview-explanation-text" value={englishExplanation} label={editor.labels.englishExplanation} onChange={(value) => editor.onExplanationChange("en", value)} onCaret={explanationCaretHandler ? (element, range) => explanationCaretHandler({ language: "en", element, range }) : undefined} renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} renderInlineImage={(reference, alt, update) => <InlineImageChipContent manifestPath={manifestPath} reference={reference} alt={alt} editor={editor} update={update} />} />
       : <div className="question-preview-explanation-text"><MathText value={englishExplanation} markdown renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} /></div>
     )}
     {showVietnameseExplanation && (editor
-      ? <InlineEditableText className={showEnglish && englishExplanation.trim() ? "question-preview-explanation-text question-preview-translation" : "question-preview-explanation-text"} value={vietnameseExplanation} label={editor.labels.vietnameseExplanation} onChange={(value) => editor.onExplanationChange("vi", value)} onCaret={explanationCaretHandler ? (element, range) => explanationCaretHandler({ language: "vi", element, range }) : undefined} renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} renderInlineImage={(reference, alt, update) => <InlineImageChipContent manifestPath={manifestPath} reference={reference} alt={alt} editor={editor} update={update} />} />
+      ? <InlineEditableText locale={locale} className={showEnglish && englishExplanation.trim() ? "question-preview-explanation-text question-preview-translation" : "question-preview-explanation-text"} value={vietnameseExplanation} label={editor.labels.vietnameseExplanation} onChange={(value) => editor.onExplanationChange("vi", value)} onCaret={explanationCaretHandler ? (element, range) => explanationCaretHandler({ language: "vi", element, range }) : undefined} renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} renderInlineImage={(reference, alt, update) => <InlineImageChipContent manifestPath={manifestPath} reference={reference} alt={alt} editor={editor} update={update} />} />
       : (
       <div className={showEnglish && englishExplanation.trim()
         ? "question-preview-explanation-text question-preview-translation"
@@ -863,7 +913,9 @@ function QuestionPreviewContent({
               const editableChoice = Boolean(editor && !imageChoice && (editor.canEditChoice?.(label, value) ?? true));
               const showChoiceMenu = Boolean(editor && (imageChoice || editor.allowChoiceStateChanges !== false));
               const canPickChoiceImage = imageChoice || (!otherChoice && editor?.allowChoiceStateChanges !== false);
-              const choiceValue = otherChoice ? value : formatAuthoringChoice(question.answer, value);
+              const authoredChoice = otherChoice ? value : formatAuthoringChoice(question.answer, value);
+              // Not a list, and pictures stay with their words, even before Normalize runs.
+              const choiceValue = typeof authoredChoice === "string" && !imageChoice ? normalizeChoiceMarkdown(authoredChoice) : authoredChoice;
               const unit = otherChoice ? undefined : question.answer.unit;
               const displayChoice = choiceDisplayValue(choiceValue, unit);
               return (
@@ -923,7 +975,7 @@ function QuestionPreviewContent({
   </>;
   // Wide read-only previews: a table with English and Vietnamese columns (question row, explanation row) and the shared
   // answer on the right, spanning both rows. Choices are always a vertical list there. Narrow widths stack the cells.
-  const threeColumns = languageColumns && !editor && showEnglish && showVietnamese;
+  const threeColumns = languageColumns && !editor && showEnglish && showVietnamese && !hideAnswer;
   const questionGallery = <EditableImageGallery
           items={[
             ...questionImages.map((image, index) => ({ image, index, inline: false })),
@@ -954,11 +1006,12 @@ function QuestionPreviewContent({
           textEn={question.text_en}
           textVn={question.text_vn}
           supportedLanguages={supportedLanguages}
+          locale={locale}
           editor={editor}
           onQuestionCaret={editor?.labels.insertInlineImage ? rememberQuestionCaret : undefined}
         />)}
         {!threeColumns && (Boolean(questionImages.length) || editor) && questionGallery}
-        {!threeColumns && answerArea}
+        {!threeColumns && !hideAnswer && answerArea}
         {threeColumns && <table className="question-preview-table">
           <thead><tr><th /><th>English</th><th>Tiếng Việt</th><th>{previewCopy.answerColumn}</th></tr></thead>
           <tbody>

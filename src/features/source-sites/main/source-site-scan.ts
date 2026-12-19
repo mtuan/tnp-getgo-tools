@@ -1,14 +1,16 @@
 import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import { fetchHtml, type SourcePdfSyncProgress } from "../../source-pdf-sync/main/source-pdf-sync-service.js";
+import type { HtmlLink } from "../../source-pdf-sync/domain/source-pdf-sync.js";
+import type { SourcePdfSyncProgress } from "../../source-pdf-sync/main/source-pdf-sync-service.js";
+import { openPageFetcher, type PageFetcher } from "./page-cache.js";
 import {
-  archiveFileName, archiveFolderFor, fileExtension, findRenderedSiteFiles, findSiteFiles, followLinks, type FoundSourceFile, type SourceArchiveIndexEntry, type SourceSite, type SourceSiteScanSummary,
+  archiveFileName, archiveFolderFor, fileExtension, findRenderedSiteFiles, defaultCrawlDepth, findSiteFiles, followLinks, looksLikeKangaroo, maxSameSitePages, normalizePageUrl, sameSitePages, type FoundSourceFile, type SourceArchiveIndexEntry, type SourceSite, type SourceSiteScanSummary,
 } from "../domain/source-sites.js";
 import { fileSha256 } from "./file-hash.js";
 import type { DownloadFetch, RenderPageLinks } from "./browser-page-links.js";
 import {
-  indexedFile, readArchiveIndex, readScanResult, readSourceSites, recordSourceSiteScan, serialized, writeArchiveIndex, writeScanResult,
+  indexedFile, readArchiveIndex, readScanResult, readSourceSites, recordSourceSiteScan, resolveSourceSiteClassification, serialized, writeArchiveIndex, writeScanResult,
 } from "./source-sites-repository.js";
 
 /** Pages opened below the start page in one scan, so a broad follow pattern cannot crawl a whole site. */
@@ -44,25 +46,100 @@ export function downloadedFileType(data: Uint8Array, named: string, contentType:
   return byType[contentType.split(";")[0].trim().toLowerCase()] ?? "bin";
 }
 
-/** Every file the start page links to, plus those on the pages its follow pattern opens. */
-async function findFiles(site: SourceSite, progress: SourcePdfSyncProgress, renderPage?: RenderPageLinks): Promise<FoundSourceFile[]> {
-  await progress.report(`${site.name}: reading ${site.url}`);
-  if (site.render === "browser") {
-    if (!renderPage) throw new Error("This site needs a browser window to read, which is only available inside GetGo Tools.");
-    const files = findRenderedSiteFiles(await renderPage(site.url, site.revealClick), site);
-    await progress.report(`${site.name}: ${files.length} files listed`);
-    return files;
-  }
-  const html = await fetchHtml(site.url);
-  const files = findSiteFiles(html, site.url, site);
-  const pages = followLinks(html, site.url, site.followPattern).slice(0, maxFollowedPages);
-  for (const page of pages) {
+/** Pages read at the same time while following a site's own links. */
+const crawlConcurrency = 2;
+
+/** The files on each of the given pages, read as HTML. A page that cannot be read is logged and skipped. */
+async function readLinkedPages(site: SourceSite, pages: Array<{ url: string; year?: number }>, fetcher: PageFetcher, progress: SourcePdfSyncProgress): Promise<FoundSourceFile[]> {
+  const files: FoundSourceFile[] = [];
+  for (const [position, page] of pages.entries()) {
     await progress.checkpoint();
-    try { files.push(...findSiteFiles(await fetchHtml(page.url), page.url, site, page.year)); }
+    if (position && position % 20 === 0) await progress.report(`${site.name}: ${position} of ${pages.length} linked pages read, ${files.length} files listed`);
+    try { files.push(...findSiteFiles(await fetcher.read(page.url), page.url, site, page.year)); }
     catch (cause) { await progress.warn(`${site.name}: ${page.url} could not be read: ${message(cause)}`); }
   }
-  await progress.report(`${site.name}: ${pages.length} linked pages read, ${files.length} files listed`);
-  return [...new Map(files.map(file => [file.url, file])).values()];
+  return files;
+}
+
+/**
+ * Follows a site's own links breadth first, up to the site's crawl depth (clicks from the start page) and
+ * `maxSameSitePages` pages, reading a few pages at a time, and lists the files on every page read. `read` holds
+ * every page already read in this scan, so no page is read twice.
+ */
+async function crawlSameSite(site: SourceSite, startLinks: Array<{ href: string; text: string }>, read: Set<string>, fetcher: PageFetcher, progress: SourcePdfSyncProgress): Promise<FoundSourceFile[]> {
+  const sameSiteDepth = site.crawlDepth ?? defaultCrawlDepth;
+  const files: FoundSourceFile[] = [];
+  let frontier = sameSitePages(startLinks, site.url);
+  for (let depth = 1; depth <= sameSiteDepth && frontier.length; depth += 1) {
+    const pages = frontier.filter(page => !read.has(page.url)).slice(0, Math.max(0, maxSameSitePages + 1 - read.size));
+    if (!pages.length) break;
+    for (const page of pages) read.add(page.url);
+    await progress.report(`${site.name}: reading ${pages.length} pages ${depth} ${depth === 1 ? "click" : "clicks"} from the start page`);
+    const next: Array<{ href: string; text: string }> = [];
+    let done = 0;
+    const queue = [...pages];
+    await Promise.all(Array.from({ length: crawlConcurrency }, async () => {
+      for (let page = queue.shift(); page; page = queue.shift()) {
+        await progress.checkpoint();
+        try {
+          const links = await fetcher.read(page.url);
+          files.push(...findSiteFiles(links, page.url, site, page.year));
+          if (depth < sameSiteDepth) next.push(...links);
+        } catch (cause) { await progress.warn(`${site.name}: ${page.url} could not be read: ${message(cause)}`); }
+        done += 1;
+        if (done % 25 === 0) await progress.report(`${site.name}: ${done} of ${pages.length} pages read, ${files.length} files listed`);
+      }
+    }));
+    frontier = sameSitePages(next, site.url);
+  }
+  return files;
+}
+
+const unique = (files: FoundSourceFile[]) => [...new Map(files.map(file => [file.url, file])).values()];
+
+/**
+ * Every file the start page links to, plus those on the pages below it. A site with a follow pattern opens the
+ * pages it matches, one level down; one without follows its own same-site links (up to two clicks from the start
+ * page) when the start page lists no files. Unless the
+ * site is set to HTML only, a start page that lists no files (or cannot be read as HTML) is opened in a browser too.
+ */
+async function findFiles(site: SourceSite, fetcher: PageFetcher, progress: SourcePdfSyncProgress, renderPage?: RenderPageLinks): Promise<FoundSourceFile[]> {
+  await progress.report(`${site.name}: reading ${site.url}`);
+  let files: FoundSourceFile[] = [];
+  const read = new Set([normalizePageUrl(site.url)]);
+  const follow = async (pages: Array<{ url: string; year?: number }>) => {
+    const fresh = pages.filter(page => !read.has(page.url));
+    for (const page of fresh) read.add(page.url);
+    if (!fresh.length) return;
+    await progress.report(`${site.name}: reading ${fresh.length} linked pages`);
+    files.push(...await readLinkedPages(site, fresh, fetcher, progress));
+  };
+  if (site.render !== "browser") {
+    let start: HtmlLink[] | undefined;
+    try { start = await fetcher.read(site.url, true); }
+    catch (cause) {
+      if (site.render === "html" || !renderPage) throw cause;
+      await progress.warn(`${site.name}: ${site.url} could not be read as HTML (${message(cause)}); opening it in a browser.`);
+    }
+    if (start !== undefined) {
+      files = findSiteFiles(start, site.url, site);
+      if (site.followPattern) await follow(followLinks(start, site.url, site.followPattern).slice(0, maxFollowedPages));
+      else if (!files.length) files.push(...await crawlSameSite(site, start, read, fetcher, progress));
+    }
+  }
+  if (!files.length && site.render !== "html") {
+    if (!renderPage) {
+      if (site.render === "browser") throw new Error("This site needs a browser window to read, which is only available inside GetGo Tools.");
+    } else {
+      if (site.render !== "browser") await progress.report(`${site.name}: no files in the page's HTML; opening it in a browser`);
+      const links = await renderPage(site.url, site.revealClick);
+      files = findRenderedSiteFiles(links, site);
+      if (!files.length && !site.followPattern) files.push(...await crawlSameSite(site, links, read, fetcher, progress));
+    }
+  }
+  files = unique(files);
+  await progress.report(`${site.name}: ${read.size - 1} linked pages read (${fetcher.stats.reused} reused from the last scan), ${files.length} files listed`);
+  return files;
 }
 
 /** The SHA-256 of every indexed file, computing and storing the ones the index does not have yet. */
@@ -88,7 +165,22 @@ async function storedUrls(root: string, site: SourceSite, files: FoundSourceFile
 
 /** Phase 1: lists a site's files and keeps the list for the site page. Nothing is downloaded. */
 async function scanSite(root: string, site: SourceSite, progress: SourcePdfSyncProgress, renderPage?: RenderPageLinks): Promise<SourceSiteScanSummary> {
-  const found = await findFiles(site, progress, renderPage);
+  let found: FoundSourceFile[];
+  const fetcher = await openPageFetcher(root, site.id, {
+    onBusy: (url, waitMs) => progress.warn(`${site.name} is asking Tools to slow down (${url}); waiting ${Math.round(waitMs / 1000)}s.`),
+  });
+  try {
+    if (site.classification) found = await findFiles(site, fetcher, progress, renderPage);
+    else {
+      // The first scan decides how the site's files are named: read them as Kangaroo papers, then keep that only
+      // when they look like Kangaroo papers.
+      found = await findFiles({ ...site, classification: "kangaroo" }, fetcher, progress, renderPage);
+      const kangaroo = looksLikeKangaroo(found, site);
+      if (!kangaroo) found = found.map(({ level: _level, answersFor: _answersFor, ...file }) => file);
+      site = await resolveSourceSiteClassification(root, site.id, kangaroo ? "kangaroo" : "generic");
+      await progress.report(`${site.name}: ${kangaroo ? "Kangaroo papers, stored in sources/ikmc" : `stored in sources/${site.folder}`}`);
+    }
+  } finally { await fetcher.save(); }
   const at = new Date().toISOString();
   await writeScanResult(root, { siteId: site.id, scannedAt: at, files: found });
   const stored = await serialized(() => storedUrls(root, site, found));

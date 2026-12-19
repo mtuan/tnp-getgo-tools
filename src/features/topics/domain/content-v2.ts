@@ -436,6 +436,8 @@ export type CompetitionStaticReviewSnapshot = z.infer<typeof competitionStaticRe
 
 export const competitionQuestionV2Schema = z.object({
   ...questionBase,
+  // A context question sits between two questions with a fractional order (20.5) so no question is renumbered.
+  order: z.number().nonnegative(),
   type: z.literal("competition-question"),
   aiResponse: z.custom<NonNullable<import("../../../shared/domain/models.js").ContestQuizQuestionRecord["aiResponse"]>>().optional(),
   aiFixHistory: z.custom<NonNullable<import("../../../shared/domain/models.js").ContestQuizQuestionRecord["aiFixHistory"]>>().optional(),
@@ -508,6 +510,10 @@ export const competitionQuestionV2Schema = z.object({
   ]).optional(),
   authoringMode: z.enum(["advanced-dynamic", "reference"]).optional(),
   reference: z.object({ questionNo: z.number().int().positive() }).optional(),
+  /** `"context"`: a lead-in shared by later questions; text and images only, no number and no score (see shared-context.ts). */
+  kind: z.literal("context").optional(),
+  /** The ID of the context question this question uses (see shared-context.ts). */
+  contextRef: z.string().trim().min(1).optional(),
 });
 export type CompetitionQuestionV2 = z.infer<typeof competitionQuestionV2Schema>;
 

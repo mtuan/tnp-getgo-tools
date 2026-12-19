@@ -208,3 +208,9 @@ test("AI text never keeps picture file paths", async () => {
   assert.equal(localImageReferences("Xem ![](/tmp/other.png) đây.", en), "Xem  đây.");
   assert.equal(localImageReferences(en, en), en);
 });
+
+test("figure markers inside a text choice do not fail the source check", () => {
+  const source = "2. What operation signs must replace the  \n   and   so that it holds? \nA. + for \n   and × for \nB. × for and – for ";
+  assert.equal(pdfTranscriptionMatches("What operation signs must replace the image:p1-image-2 and image:p1-image-7 so that it holds?",
+    ["+ for image:p1-image-4 and × for image:p1-image-8", "× for and – for image:p1-image-9"], source, 2), true);
+});

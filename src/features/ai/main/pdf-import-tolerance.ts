@@ -28,13 +28,15 @@ export function pdfTranscriptionMatches(body: string, choices: string[], source:
     // Hyphens are dropped on both sides: PDF lines break words as "back-" + "wards".
     .replace(/[“”]/g, '"').replace(/[-\u00ad\u2010\u2011]/g, "").replace(/\s+/g, "");
   const raw = normalize(source);
-  const chunks = body.split(/image:p\d+-[a-z0-9_-]+|!\[[^\]]*\]\([^)]*\)/gi).map(normalize).filter(Boolean);
+  const figures = /image:p\d+-[a-z0-9_-]+|!\[[^\]]*\]\([^)]*\)/gi;
+  const chunks = body.split(figures).map(normalize).filter(Boolean);
   if (!raw || !chunks.length) return false;
   const firstNumber = /(?:^|\n)\s*(?:[A-Z])?(\d{1,3})[.)]\s/i.exec(source)?.[1];
   if (number !== undefined && firstNumber !== undefined && Number(firstNumber) !== number) return false;
   let offset = 0;
   const textChoices = choices.filter((choice, index) => !/^(?:image:|asset:)/i.test(choice) && !matchesStackedFraction(choice, index, elements));
-  const parts = [...chunks, ...textChoices.map(normalize).filter(Boolean)];
+  // A figure inside a choice ("+ for image:p1-image-4") is checked as the text around it.
+  const parts = [...chunks, ...textChoices.flatMap(choice => choice.split(figures)).map(normalize).filter(Boolean)];
   let exact = true;
   for (const part of parts) {
     const at = raw.indexOf(part, offset);

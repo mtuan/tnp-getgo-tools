@@ -12,6 +12,8 @@ import {
   saveContentV2Question,
   saveContentV2Quiz,
   saveContentV2Topic,
+  createContentV2ContextQuestion,
+  assertContextQuestionUnused,
 } from "../repository/content-v2-repository.js";
 import { saveQuizNormalization } from "../repository/content-v3-quiz-normalization.js";
 import { reviewAllContentV2Questions } from "../repository/content-v2-question-review.js";
@@ -433,6 +435,17 @@ export function registerContentV2CrudIpc(ipcMain: IpcMain, { repositoryRoot }: D
     });
   });
 
+  ipcMain.handle("content-v2:context-question:create", async (_event, topicIdValue: unknown, quizIdValue: unknown, beforeValue: unknown, dataset: unknown) => {
+    const topicId = validId(topicIdValue, "topic ID");
+    const quizId = validId(quizIdValue, "quiz ID");
+    const beforeQuestionId = validId(beforeValue, "question ID");
+    const root = await repositoryRoot();
+    return withContentDataset(root, dataset, async () => {
+      const [topic, quiz] = await Promise.all([loadContentV2Topic(root, topicId), loadContentV2Quiz(root, topicId, quizId)]);
+      return createContentV2ContextQuestion(root, topic, quiz, beforeQuestionId);
+    });
+  });
+
   ipcMain.handle("content-v3:questions:save-normalization", async (_event, topicIdValue: unknown, quizIdValue: unknown, changes: unknown) => {
     const topicId = validId(topicIdValue, "topic ID");
     const quizId = validId(quizIdValue, "quiz ID");
@@ -478,6 +491,7 @@ export function registerContentV2CrudIpc(ipcMain: IpcMain, { repositoryRoot }: D
     const questionId = validId(questionIdValue, "question ID");
     const filePath = path.join(contentTopicsRoot(await repositoryRoot()), topicId, "quizzes", quizId, "questions", `${questionId}.json`);
     await fs.access(filePath);
+    await assertContextQuestionUnused(await repositoryRoot(), topicId, quizId, questionId);
     await shell.trashItem(filePath);
     return { topicId, quizId, id: questionId };
   });

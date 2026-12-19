@@ -10,6 +10,7 @@ import * as ui from "../../../../shared/ui";
 import type { DataColumn } from "../../../../shared/ui/DataTable";
 import { TableActionButton } from "../../../../shared/ui/TableActionButton";
 import { preferredQuestionPrompt, type QuestionListItem } from "./shared";
+import { questionRecordLabel, questionRecordMarker } from "../../domain/shared-context";
 import { renderActiveQuestion } from "./ActiveQuestionPage";
 import { renderQuizOverview } from "./QuizOverviewPage";
 import { wasGeneratedByCurrentCodexSkill } from "../../../ai/domain/bulk-question-generation";
@@ -101,6 +102,8 @@ export function renderQuizPage(context: QuizPageContext) {
       const validation = (record as ContestQuizQuestionRecord).dynamicValidation;
       return {
         number: String(record.question_no),
+        label: questionRecordLabel(record, questionRecords, { question: compareCopy.questionLabel, context: (locale === "vi" ? vi : en).questionContext.label }),
+        marker: questionRecordMarker(record, questionRecords),
         category: typeof record.category === "string" ? record.category : "—",
         prompt: record.authoringMode === "reference" && record.reference
           ? `References question ${record.reference.questionNo}`
@@ -223,7 +226,7 @@ export function renderQuizPage(context: QuizPageContext) {
         key: "number",
         title: "Question",
         width: 100,
-        render: (item) => <strong>#{item.number}</strong>,
+        render: (item) => <strong>{item.marker}</strong>,
       },
       {
         key: "prompt",

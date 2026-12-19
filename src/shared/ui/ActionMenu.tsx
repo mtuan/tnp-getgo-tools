@@ -209,7 +209,10 @@ export function ActionMenu({
                   className={item.color === "danger" ? "ui-action-menu-item-danger" : ""}
                   disabled={item.disabled}
                   key={item.id}
-                  onClick={() => {
+                  onClick={event => {
+                    // The menu is portaled, but React still bubbles its clicks to the trigger's ancestors: a
+                    // clickable table row must not also open when one of its menu items is chosen.
+                    event.stopPropagation();
                     dropdown.close(true);
                     item.onSelect?.();
                   }}

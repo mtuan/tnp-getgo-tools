@@ -12,7 +12,7 @@ const issueFields: Array<{ name: QuestionIssue; label: string; description: stri
 ]
 
 const schema: FormSchema[] = [
-  ...issueFields.map(issue => ({ name: issue.name, label: issue.label, helper: issue.description, type: "toggle" as const, presentation: "row" as const })),
+  { boxed: true, fields: issueFields.map(issue => ({ name: issue.name, label: issue.label, helper: issue.description, type: "toggle" as const, presentation: "row" as const })) },
   { name: "note", label: "Note", helper: "Optional context that will help resolve the issue.", type: "textarea", rows: 5, placeholder: "Describe what needs attention…" },
 ]
 

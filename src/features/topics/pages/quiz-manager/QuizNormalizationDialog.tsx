@@ -21,10 +21,10 @@ export function QuizNormalizationDialog({ locale, count, disabled, close, normal
   const busy = phase !== "editing";
   const selected = Object.values(rules).some(Boolean);
   const fields: ui.FormSchema[] = [
-    { section: copy.cleanupSection, fields: ruleKeys.map(name => ({
+    { section: copy.cleanupSection, boxed: true, fields: ruleKeys.map(name => ({
       name, type: "toggle", presentation: "row", label: copy.options[name], disabled: busy,
     })) },
-    { section: copy.artworkSection, fields: [{
+    { section: copy.artworkSection, boxed: true, fields: [{
       name: "artwork", type: "toggle", presentation: "row", label: copy.artworkAll,
       helper: queueArtwork ? copy.artworkHelp : copy.artworkUnavailable, disabled: busy || !queueArtwork,
     }] },

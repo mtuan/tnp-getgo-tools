@@ -16,9 +16,13 @@ import { ensureAiQuestionTasks, storedAiQuestionTasks } from "./ai-question-job-
 import { discoverTopicAiTargets, eligibleTopicAiTargets, quizAiTarget, runQuizAiMigration, runTopicAiMigration, storedTopicAiTargets, topicQuizTaskId, type AiMigrationRuntime, type AiQuizTarget, type AiQuestionProcessResult } from "./ai-migration-runner.js"
 import { isAiServiceUnavailableError } from "./ai-service-availability.js"
 import { createJobAiRuntime } from "./ai-job-cli-providers.js"
+import { AutoResumeTimers, autoResumeAdoptWindowMs, liveUsageLimitResumeAt, usageLimitResumeAt } from "./usage-limit-auto-resume.js"
 import type { DynamicPreviewValidator } from "./dynamic-preview-validation.js"
 import { answerVerificationContext, refreshAnswerVerificationRoutes, runAnswerVerification, storedAnswerVerificationRequest, type AnswerVerificationRequest } from "./answer-verification-jobs.js"
+import { detectContextsContext, runDetectContexts, storedDetectContextsRequest, type DetectContextsRequest } from "./detect-contexts-jobs.js"
+import { convertLatexContext, runConvertLatex, storedConvertLatexRequest, type ConvertLatexRequest } from "./convert-latex-jobs.js"
 import { dynamicConversionContext, dynamicConversionRetryRequest, hasDynamicConversionRedo, refreshDynamicConversionRoutes, runDynamicConversion, storedDynamicConversionRequest, type DynamicConversionRequest } from "./dynamic-conversion-jobs.js"
+import { overlappingConversionHandled } from "./dynamic-conversion-coordination.js"
 
 interface StoredState { concurrency: number; jobs: AiMigrationJob[] }
 
@@ -28,6 +32,7 @@ export class AiMigrationJobManager {
   private runtimes = new Map<string, AiMigrationRuntime>()
   private loadPromise: Promise<void> | null = null
   private persistChain: Promise<void> = Promise.resolve()
+  private readonly autoResumeTimers = new AutoResumeTimers(id => this.autoResume(id))
   constructor(
     private readonly userDataPath: string,
     private readonly aiConfiguration: LocalAiConfiguration,
@@ -54,6 +59,10 @@ export class AiMigrationJobManager {
         return { ...job, status: "queued" as const, currentQuestion: undefined, finishedAt: undefined }
       }) : []
     } catch { this.jobs = [] }
+    for (const job of this.jobs) {
+      this.adoptUsageLimitFailure(job)
+      if (job.status === "paused" && job.autoResumeAt) this.autoResumeTimers.set(job.id, job.autoResumeAt)
+    }
     if (this.repositoryRoot) {
       const root = await this.repositoryRoot().catch(() => undefined)
       if (root) for (const job of this.jobs.filter(item => item.scope === "verify-answers"))
@@ -78,7 +87,7 @@ export class AiMigrationJobManager {
   }
 
   private jobArtifactPath(job: AiMigrationJob) {
-    if (job.scope === "verify-answers" || job.scope === "convert-dynamic") return null
+    if (job.scope === "verify-answers" || job.scope === "convert-dynamic" || job.scope === "detect-contexts" || job.scope === "convert-latex") return null
     if (job.scope === "all-topics") return path.join(job.manifestPath, "ai-migration-all-topics-job.json")
     return path.join(
       path.dirname(job.manifestPath),
@@ -310,6 +319,42 @@ export class AiMigrationJobManager {
     return structuredClone(job)
   }
 
+  /** Queues one job that adds context questions to the chosen V3 quizzes and re-solves the questions that use them. */
+  async startDetectContexts(request: DetectContextsRequest) {
+    await this.ensureLoaded()
+    if (!this.repositoryRoot) throw new Error("The content repository is not available.")
+    const root = await this.repositoryRoot()
+    const job: AiMigrationJob = {
+      id: randomUUID(), scope: "detect-contexts", contestId: request.quizzes[0].topicId, quizId: "", quizTitle: request.title,
+      manifestPath: path.join(root, "content-v3"),
+      context: detectContextsContext(request),
+      status: "queued", total: request.quizzes.length, processed: 0, succeeded: 0, failed: 0,
+      skippedImages: 0, skippedVerified: 0, errors: [], createdAt: new Date().toISOString(),
+    }
+    this.jobs.unshift(job)
+    await this.persistJob(job)
+    this.schedule()
+    return structuredClone(job)
+  }
+
+  /** Queues one job that formats the math in every question of the chosen V3 quizzes as LaTeX. */
+  async startConvertLatex(request: ConvertLatexRequest) {
+    await this.ensureLoaded()
+    if (!this.repositoryRoot) throw new Error("The content repository is not available.")
+    const root = await this.repositoryRoot()
+    const job: AiMigrationJob = {
+      id: randomUUID(), scope: "convert-latex", contestId: request.quizzes[0].topicId, quizId: "", quizTitle: request.title,
+      manifestPath: path.join(root, "content-v3"),
+      context: convertLatexContext(request),
+      status: "queued", total: request.quizzes.length, processed: 0, succeeded: 0, failed: 0,
+      skippedImages: 0, skippedVerified: 0, errors: [], createdAt: new Date().toISOString(),
+    }
+    this.jobs.unshift(job)
+    await this.persistJob(job)
+    this.schedule()
+    return structuredClone(job)
+  }
+
   /** Queues one job that converts every reviewed static question in the chosen V3 quizzes to a truly dynamic one. */
   async startDynamicConversion(request: DynamicConversionRequest) {
     await this.ensureLoaded()
@@ -332,6 +377,7 @@ export class AiMigrationJobManager {
     await this.ensureLoaded()
     const job = this.jobs.find(item => item.id === id)
     if (!job || !["queued", "running", "paused"].includes(job.status)) return this.snapshot()
+    this.clearAutoResume(job)
     const runtime = this.runtimes.get(id)
     if (runtime) { runtime.cancelled = true; runtime.paused = false; runtime.resume?.(); runtime.service.cancelDynamicQuestionAi() }
     job.status = "cancelled"; job.currentQuestion = undefined; job.finishedAt = new Date().toISOString()
@@ -356,6 +402,7 @@ export class AiMigrationJobManager {
     await this.ensureLoaded()
     const job = this.jobs.find(item => item.id === id)
     if (!job || job.status !== "paused") return this.snapshot()
+    if (job.autoResumeAt) this.clearAutoResume(job)
     const runtime = this.runtimes.get(id)
     if (runtime) { runtime.paused = false; job.status = "running"; runtime.resume?.() }
     else job.status = "queued"
@@ -369,6 +416,8 @@ export class AiMigrationJobManager {
       || (job?.scope === "convert-dynamic" && job.status === "completed" && hasDynamicConversionRedo(job))
     if (!job || !retryable) return this.snapshot()
     if (job.scope === "verify-answers") await this.startAnswerVerification(storedAnswerVerificationRequest(job))
+    else if (job.scope === "detect-contexts") await this.startDetectContexts(storedDetectContextsRequest(job))
+    else if (job.scope === "convert-latex") await this.startConvertLatex(storedConvertLatexRequest(job))
     else if (job.scope === "convert-dynamic") await this.startDynamicConversion(dynamicConversionRetryRequest(job))
     else if (job.scope === "all-topics") {
       const topics = Array.isArray(job.context.topics) ? job.context.topics : []
@@ -453,8 +502,10 @@ export class AiMigrationJobManager {
 
   private async run(job: AiMigrationJob, _context: Record<string, unknown>) {
     const provider = job.scope === "verify-answers" ? storedAnswerVerificationRequest(job).provider
-      : job.scope === "convert-dynamic" ? storedDynamicConversionRequest(job).provider : undefined
-    const { service } = createJobAiRuntime(job,
+      : job.scope === "convert-dynamic" ? storedDynamicConversionRequest(job).provider
+      : job.scope === "detect-contexts" ? storedDetectContextsRequest(job).provider
+      : job.scope === "convert-latex" ? storedConvertLatexRequest(job).provider : undefined
+    const { service, createCliProvider } = createJobAiRuntime(job,
       provider ? { ...this.aiConfiguration, cliProvider: () => provider } : this.aiConfiguration,
       () => this.persistJob(job))
     const runtime: AiMigrationRuntime = { service, cancelled: false, paused: false }
@@ -467,7 +518,12 @@ export class AiMigrationJobManager {
         persist: () => this.persistJob(job),
       }
       if (job.scope === "convert-dynamic")
-        await runDynamicConversion(job, runtime, await this.repositoryRoot!(), dependencies.persist, this.validatePreview)
+        await runDynamicConversion(job, runtime, await this.repositoryRoot!(), dependencies.persist, this.validatePreview,
+          questionKey => overlappingConversionHandled(job, this.jobs, questionKey))
+      else if (job.scope === "convert-latex")
+        await runConvertLatex(job, runtime, await this.repositoryRoot!(), dependencies.persist, this.validatePreview)
+      else if (job.scope === "detect-contexts")
+        await runDetectContexts(job, runtime, await this.repositoryRoot!(), createCliProvider(), dependencies.persist, this.validatePreview)
       else if (job.scope === "verify-answers")
         await runAnswerVerification(job, runtime, await this.repositoryRoot!(), dependencies.persist, this.validatePreview)
       else if (job.scope === "topic" || job.scope === "all-topics")
@@ -478,15 +534,70 @@ export class AiMigrationJobManager {
     } catch (cause) {
       if (!runtime.cancelled) {
         const message = cause instanceof Error ? cause.message : String(cause)
+        const resumeAt = liveUsageLimitResumeAt(message)
         const activeTask = storedAiQuestionTasks(job).find(task => task.status === "running")
-        if (activeTask) finishJobTask(activeTask, "failed", [message])
-        job.status = "failed"; job.errors.push({ questionNo: job.currentQuestion ?? "—", message })
+        if (resumeAt !== undefined) {
+          // A usage limit with a known reset pauses the job: the quiz in progress and the rest stay to do.
+          resetInterruptedJobTasks(storedAiQuestionTasks(job))
+          this.waitForUsageLimit(job, resumeAt, message)
+        } else {
+          if (activeTask) finishJobTask(activeTask, "failed", [message])
+          job.status = "failed"; job.errors.push({ questionNo: job.currentQuestion ?? "—", message })
+        }
       }
     } finally {
       const activeTask = storedAiQuestionTasks(job).find(task => task.status === "running")
       if (runtime.cancelled && activeTask) finishJobTask(activeTask, "cancelled")
       if (["completed", "failed", "cancelled"].includes(job.status)) finishPendingJobTasks(storedAiQuestionTasks(job), "skipped")
-      job.currentQuestion = undefined; job.finishedAt ??= new Date().toISOString(); this.runtimes.delete(job.id); await this.persistJob(job); this.schedule()
+      job.currentQuestion = undefined
+      if ((job.status as string) !== "paused") job.finishedAt ??= new Date().toISOString()
+      this.runtimes.delete(job.id); await this.persistJob(job); this.schedule()
     }
+  }
+
+  private waitForUsageLimit(job: AiMigrationJob, resumeAt: number, message: string) {
+    job.status = "paused"
+    job.autoResumeAt = new Date(resumeAt).toISOString()
+    job.autoResumeReason = message
+    job.finishedAt = undefined
+    this.autoResumeTimers.set(job.id, resumeAt)
+  }
+
+  private clearAutoResume(job: AiMigrationJob) {
+    this.autoResumeTimers.clear(job.id)
+    job.autoResumeAt = undefined
+    job.autoResumeReason = undefined
+  }
+
+  /** Resumes a job paused by a usage limit once the limit has reset. */
+  private async autoResume(id: string) {
+    await this.ensureLoaded()
+    const job = this.jobs.find(item => item.id === id)
+    if (!job || job.status !== "paused" || !job.autoResumeAt) return
+    if (Date.parse(job.autoResumeAt) > Date.now() + 1000) { this.autoResumeTimers.set(job.id, job.autoResumeAt); return }
+    await this.resume(id)
+  }
+
+  /**
+   * A job that failed on a usage limit shortly before Tools started (before it could pause itself) waits for the
+   * reset too: the quiz that hit the limit and the quizzes it never reached go back to pending.
+   */
+  private adoptUsageLimitFailure(job: AiMigrationJob) {
+    if (job.status !== "failed" || job.autoResumeAt || !job.finishedAt) return
+    const failedAt = Date.parse(job.finishedAt)
+    if (!(Date.now() - failedAt < autoResumeAdoptWindowMs)) return
+    const last = job.errors.at(-1)
+    const resumeAt = usageLimitResumeAt(last?.message, failedAt)
+    if (!last || resumeAt === undefined) return
+    const tasks = storedAiQuestionTasks(job)
+    for (const task of tasks) {
+      const hitLimit = task.status === "failed" && task.details?.length === 1 && task.details[0] === last.message
+      const neverStarted = task.status === "skipped" && !task.startedAt
+      if (!hitLimit && !neverStarted) continue
+      task.status = "pending"; task.details = []
+      delete task.startedAt; delete task.finishedAt; delete task.durationMs
+    }
+    job.errors.pop()
+    this.waitForUsageLimit(job, Math.max(resumeAt, Date.now() + 60_000), last.message)
   }
 }

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { aiSkillModulesFor, aiSkillText } from "./ai-skill.js"
 import { requestsStaticQuestionEdit } from "../domain/static-question-edit-intent.js";
 import { validateAiAssetFormat } from "../domain/validate-ai-assets.js";
 import {
@@ -13,6 +14,8 @@ import { CliAiProviderRouter, type CliAiProvider, type CliAiProviderEvent, type 
 import type { ConversationImageAction } from "../domain/conversation-commands.js"
 import { conversationImageSchema, parseConversationImageRevision } from "./conversation-image-revision.js"
 import { verifyStaticAnswer } from "./static-answer-verification.js"
+import { formatStaticQuestionLatex } from "./conversation-latex-revision.js"
+import { formatStaticQuestionTable } from "./conversation-table-revision.js"
 
 const FAST_GENERATION_PROMPT = `You generate a GetGo QuizBuilder dynamic question from the supplied saved question. Preserve its meaning, correct answer, locales, and original values while introducing only safe, useful variation.
 
@@ -128,6 +131,9 @@ class LocalOpenAiProvider {
     const fast = this.profile === "fast"
     const isFix = request.promptCacheKey.startsWith("getgo-qb-fix")
     const operation = isFix ? "fix" : "generate"
+    // The thorough profile gets the same GetGo AI rules as the CLI providers; the fast profile stays a short prompt.
+    const aiRules = fast ? undefined : await aiSkillText(this.configuration.workspacePath ?? process.cwd(), aiSkillModulesFor(request.promptCacheKey)).catch(() => undefined)
+    const systemText = fast && !isFix ? FAST_GENERATION_PROMPT : aiRules ? `${request.systemPrompt}\n\n${aiRules}` : request.systemPrompt
     const controller = new AbortController()
     this.activeController = controller
     const startedAt = Date.now()
@@ -139,7 +145,7 @@ class LocalOpenAiProvider {
       body: JSON.stringify({
         model,
         reasoning: { effort: fast ? "low" : "medium" },
-        input: [{ role: "system", content: [{ type: "input_text", text: fast && !isFix ? FAST_GENERATION_PROMPT : request.systemPrompt }] }, { role: "user", content: [{ type: "input_text", text: JSON.stringify(request.payload) }] }],
+        input: [{ role: "system", content: [{ type: "input_text", text: systemText }] }, { role: "user", content: [{ type: "input_text", text: JSON.stringify(request.payload) }] }],
         text: { format: { type: "json_schema", name: "getgo_dynamic_question_proposal", strict: true, schema: request.outputSchema }, verbosity: "low" },
         prompt_cache_key: `${request.promptCacheKey}-${this.profile}`,
       }),
@@ -272,7 +278,7 @@ export class LocalAiService {
       });
       const response = await this.cliProvider.generate({
         promptCacheKey: "getgo-qb-chat-v1",
-        systemPrompt: "Respond naturally to the latest user message. Apply context.dynamicConversationInstruction as a mandatory command contract when it is present. Questions asking why, how, or for explanations require an answer with empty changes and staticQuestionChanges arrays. Propose changes only if the latest message explicitly requests an update, fix, or generation, or invokes an edit command. Suggestions in your own answer are not authorization to edit. Treat ordinary intent-level requests such as 'fix the static question', 'fix the static question with the correct answer', or 'make the static answer correct' as complete edit instructions: independently solve the supplied question, inspect its choices and current dynamic code as supporting evidence, determine the correct stored answer representation, and return the necessary staticQuestionChanges without asking the user for a field path, choice label, or value. A request naming only the static question authorizes static changes only; keep already-correct dynamic generator code unchanged. Use changes only for explicitly requested dynamic generator edits. Each static path is an RFC 6901 JSON pointer. Put the JSON-encoded replacement value in valueJson for set operations and use null for remove operations. Whenever wording, images, choices, answer values, answer type, unit, or correct key changes, return the complete final answer object as one /answer set patch and return non-empty /explanation/en and /explanation/vi set patches for every supported locale. Re-solve the revised question, re-evaluate every choice, and update every dependent value even when the correct letter remains unchanged. Return complete wording-locale patches whenever wording changes. Explanation-only edits may leave the question and answer unchanged. Never patch advancedDynamic, aiResponse, aiFixHistory, or authoringMode. You may return static and dynamic changes together when both are requested. For requested generator edits, follow the existing getgo-convert-static-quiz skill, repository conventions, examples, and QuizBuilder APIs. Explain every applied change in reply. Never claim that anything was updated, fixed, corrected, changed, or applied unless at least one corresponding structured edit is present. When both edit arrays are empty, explicitly say that no changes were applied. Never edit files directly.",
+        systemPrompt: "Respond naturally to the latest user message. Apply context.dynamicConversationInstruction as a mandatory command contract when it is present. Questions asking why, how, or for explanations require an answer with empty changes and staticQuestionChanges arrays. Propose changes only if the latest message explicitly requests an update, fix, or generation, or invokes an edit command. Suggestions in your own answer are not authorization to edit. Treat ordinary intent-level requests such as 'fix the static question', 'fix the static question with the correct answer', or 'make the static answer correct' as complete edit instructions: independently solve the supplied question, inspect its choices and current dynamic code as supporting evidence, determine the correct stored answer representation, and return the necessary staticQuestionChanges without asking the user for a field path, choice label, or value. A request naming only the static question authorizes static changes only; keep already-correct dynamic generator code unchanged. Use changes only for explicitly requested dynamic generator edits. Each static path is an RFC 6901 JSON pointer. Put the JSON-encoded replacement value in valueJson for set operations and use null for remove operations. Whenever wording, images, choices, answer values, answer type, unit, or correct key changes, return the complete final answer object as one /answer set patch and return non-empty /explanation/en and /explanation/vi set patches for every supported locale. Re-solve the revised question, re-evaluate every choice, and update every dependent value even when the correct letter remains unchanged. Return complete wording-locale patches whenever wording changes. Explanation-only edits may leave the question and answer unchanged. Never patch advancedDynamic, aiResponse, aiFixHistory, or authoringMode. You may return static and dynamic changes together when both are requested. For requested generator edits, follow the GetGo AI rules for Dynamic questions, repository conventions, examples, and QuizBuilder APIs. Explain every applied change in reply. Never claim that anything was updated, fixed, corrected, changed, or applied unless at least one corresponding structured edit is present. When both edit arrays are empty, explicitly say that no changes were applied. Never edit files directly.",
         payload: { task: "Respond to the Dynamic conversation.", currentDate: new Date().toISOString().slice(0, 10),
           administratorInstructions: input.instructions, currentCode: input.currentCode,
           question: sanitizeQuestionForAi(input.originalQuestion, true), context: input.context },
@@ -311,11 +317,41 @@ export class LocalAiService {
   answerStaticQuestion(input: StaticAnswerInput): Promise<StaticQuestionAnswerResult> {
     return solveStaticQuestion(this.cliProvider, input)
   }
+
+  async checkQuestionAnswers(input: { questions: QuizQuestionRecord[]; imagePaths?: string[]; sharedContext?: unknown }) {
+    const { questions, imagePaths = [], sharedContext } = input
+    if (!questions.length) return []
+    const response = await this.cliProvider.generate({
+      promptCacheKey: "getgo-check-question-answers-v1",
+      systemPrompt: [
+        "Solve each supplied question independently using its wording, choices and attached evidence.",
+        "After solving each one, compare your result with its stored answer. Return one result per question in input order.",
+        "Use an empty defect string only if the question is solvable and its stored answer is the unique correct answer.",
+        "Otherwise give a short concrete defect with the relevant values or choice. Do not write full solutions or translations.",
+      ].join(" "),
+      payload: {
+        task: "check-question-answers",
+        currentDate: new Date().toISOString().slice(0, 10),
+        administratorInstructions: "",
+        context: {
+          sourceOnly: true, imagePaths, sharedContext,
+          questions: questions.map(question => sanitizeQuestionForAi(question)),
+        },
+      },
+      outputSchema: {
+        type: "object", additionalProperties: false, required: ["defects"],
+        properties: { defects: { type: "array", items: { type: "string" } } },
+      },
+    })
+    return z.object({ defects: z.array(z.string()).length(questions.length) }).parse(response.output).defects
+  }
 }
 
-type StaticAnswerInput = { question: QuizQuestionRecord; context?: Record<string, unknown>; imagePaths?: string[]; revisionInstruction?: string; comment?: string; imageAction?: ConversationImageAction }
+type StaticAnswerInput = { question: QuizQuestionRecord; context?: Record<string, unknown>; imagePaths?: string[]; revisionInstruction?: string; comment?: string; imageAction?: ConversationImageAction; formatTable?: boolean; formatLatex?: boolean }
 
 export async function solveStaticQuestion(codex: CliAiProvider, input: StaticAnswerInput): Promise<StaticQuestionAnswerResult> {
+    if (input.formatLatex) return formatStaticQuestionLatex(codex, input.question, input.comment ?? "");
+    if (input.formatTable) return formatStaticQuestionTable(codex, input.question, input.comment ?? "");
     // /verify-answer returns a verdict and sees the whole stored question, including both explanations.
     if (input.context?.questionDataOnly === true && !input.imageAction && input.revisionInstruction === undefined)
       return verifyStaticAnswer(codex, input)
@@ -339,7 +375,7 @@ export async function solveStaticQuestion(codex: CliAiProvider, input: StaticAns
       promptCacheKey: revise ? "getgo-static-revision-v1" : "getgo-static-answer-v1",
       systemPrompt: revise
         ? "Revise the static quiz question following the administrator instructions. Apply any command instruction included there as mandatory. Preserve the problem and all source values unless a correction is requested or needed to make the question accurate. Inspect attached images. Return complete English and Vietnamese wording with one blank line after a Markdown list when prose follows, and no other empty lines, the correct answer, and bilingual explanations. For a free-response question, return the answer value without its unit, and supply the unit separately (or empty if none). For choices, return only changed text or numeric choices as key/value pairs, with values represented as strings. Preserve existing choice keys, choice value types, image choices, and figure references. Before returning, solve the final revised question and verify that its wording, choices, correct key or value, unit, and both explanations are mutually consistent. Use the revised choices to determine the correct key. When one correction changes dependent fields, update all of them in the same result. Keep unaffected wording when a specific fix is requested."
-        : `Solve the supplied quiz question accurately. Inspect every attached image because it may contain essential question data. Return the correct existing choice key when the question has choices; otherwise return the exact answer value. Write a concise, self-contained explanation in both English and Vietnamese. Do not change the wording or choices and do not return Markdown.`,
+        : `Solve the supplied quiz question accurately. Inspect every attached image because it may contain essential question data. Return the correct existing choice key when the question has choices; otherwise return the exact answer value. Write self-contained English and Vietnamese explanations in the GetGo explanation style: one idea per short Markdown bullet, a blank line, then exactly \"The answer is X.\" or \"Đáp án là X.\". Do not change the wording or choices.`,
       payload: {
         task: revise ? "revise-static-question" : "answer-static-question",
         currentDate: new Date().toISOString().slice(0, 10),

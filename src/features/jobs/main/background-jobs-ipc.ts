@@ -17,6 +17,10 @@ import { normalizeBackgroundJobReport } from "./background-job-report.js";
 import { createAiQuestionJobReport } from "../../ai/main/ai-question-job-report.js";
 import { answerVerificationCounts } from "../../ai/main/answer-verification-jobs.js";
 import { dynamicConversionCounts, hasDynamicConversionRedo } from "../../ai/main/dynamic-conversion-jobs.js";
+import { detectContextsCounts } from "../../ai/main/detect-contexts-jobs.js";
+import { convertLatexCounts } from "../../ai/main/convert-latex-jobs.js";
+import { withGroupedContentV3 } from "../../topics/repository/content-source.js";
+import { contentTopicDirectory } from "../../topics/repository/content-v2-repository.js";
 import { archiveImportJobDescription, folderSelectionKey, parseArchiveImportRequest } from "../../source-pdf-sync/domain/source-pdf-browser.js";
 
 export function registerBackgroundJobsIpc(
@@ -112,6 +116,48 @@ export function registerBackgroundJobsIpc(
           ...(job.finishedAt ? [{ timestamp: job.finishedAt, stream: "system" as const, message: `Dynamic conversion ${job.status}.` }] : []),
         ],
       };
+    })() : job.scope === "convert-latex" ? (() => {
+      const counts = convertLatexCounts(job);
+      const settings = (job.context.convertLatex ?? {}) as { route?: string };
+      return {
+        id: job.id, kind: "ai-migrate" as const,
+        name: `Convert LaTeX · ${job.quizTitle}`,
+        description: `${job.processed}/${job.total} quizzes · ${counts.converted} converted · ${counts.unchanged} unchanged · ${counts.dynamicUpdated} dynamic updated · ${counts.dynamicFailed} dynamic not updated · ${counts.failed} failed`,
+        status: job.status, completed: job.processed, total: job.total,
+        progressLabel: job.currentQuestion ?? `${job.processed}/${job.total}`,
+        createdAt: job.createdAt, startedAt: job.startedAt, finishedAt: job.finishedAt,
+        route: typeof settings.route === "string" && settings.route ? settings.route : undefined,
+        cancellable: ["queued", "running", "paused"].includes(job.status),
+        retryable: ["failed", "cancelled"].includes(job.status), error: job.errors.at(-1)?.message, aiProviders: job.aiProviders,
+        report: createAiQuestionJobReport(job),
+        logs: [
+          { timestamp: job.createdAt, stream: "system" as const, message: "LaTeX conversion queued." },
+          ...(job.startedAt ? [{ timestamp: job.startedAt, stream: "system" as const, message: "LaTeX conversion started." }] : []),
+          ...job.errors.map(error => ({ timestamp: job.finishedAt ?? job.startedAt ?? job.createdAt, stream: "stderr" as const, message: `${error.questionNo}: ${error.message}` })),
+          ...(job.finishedAt ? [{ timestamp: job.finishedAt, stream: "system" as const, message: `LaTeX conversion ${job.status}.` }] : []),
+        ],
+      };
+    })() : job.scope === "detect-contexts" ? (() => {
+      const counts = detectContextsCounts(job);
+      const settings = (job.context.detectContexts ?? {}) as { route?: string };
+      return {
+        id: job.id, kind: "ai-migrate" as const,
+        name: `Detect contexts · ${job.quizTitle}`,
+        description: `${job.processed}/${job.total} quizzes · ${counts.contexts} contexts · ${counts.linked} questions linked · ${counts.fixed} re-solved with fixes · ${counts.unchanged} unchanged · ${counts.needsReview} need review · ${counts.failed} failed · ${counts.skipped} skipped`,
+        status: job.status, completed: job.processed, total: job.total,
+        progressLabel: job.currentQuestion ?? `${job.processed}/${job.total}`,
+        createdAt: job.createdAt, startedAt: job.startedAt, finishedAt: job.finishedAt,
+        route: typeof settings.route === "string" && settings.route ? settings.route : undefined,
+        cancellable: ["queued", "running", "paused"].includes(job.status),
+        retryable: ["failed", "cancelled"].includes(job.status), error: job.errors.at(-1)?.message, aiProviders: job.aiProviders,
+        report: createAiQuestionJobReport(job),
+        logs: [
+          { timestamp: job.createdAt, stream: "system" as const, message: "Context detection queued." },
+          ...(job.startedAt ? [{ timestamp: job.startedAt, stream: "system" as const, message: "Context detection started." }] : []),
+          ...job.errors.map(error => ({ timestamp: job.finishedAt ?? job.startedAt ?? job.createdAt, stream: "stderr" as const, message: `${error.questionNo}: ${error.message}` })),
+          ...(job.finishedAt ? [{ timestamp: job.finishedAt, stream: "system" as const, message: `Context detection ${job.status}.` }] : []),
+        ],
+      };
     })() : job.scope === "verify-answers" ? (() => {
       const counts = answerVerificationCounts(job);
       const settings = (job.context.verifyAnswers ?? {}) as { route?: string; scope?: string };
@@ -178,7 +224,41 @@ export function registerBackgroundJobsIpc(
         ],
       };
     };
+    // Question jobs record their route with the bare topic ID (content-v3/ikmc-main-cadet/…); V3 pages are addressed
+    // by the topic's folder path (content-v3/IKMC/ikmc-main-cadet/…), so View result goes through the folder path.
+    const root = await repositoryRoot().catch(() => undefined);
+    const folders = new Map<string, Promise<string | undefined>>();
+    const topicFolder = (topicId: string) => {
+      if (!root) return Promise.resolve(undefined);
+      let folder = folders.get(topicId);
+      if (!folder) {
+        folder = withGroupedContentV3(root, async () => {
+          const directory = contentTopicDirectory(root, topicId);
+          await fs.access(path.join(directory, "manifest.json")).catch(() => fs.access(path.join(directory, "topic.json")));
+          const segments = path.relative(path.join(root, "content-v3"), directory).split(path.sep).filter(Boolean);
+          if (segments[0] === "topics") segments.shift();
+          return segments.map(encodeURIComponent).join("/");
+        }).catch(() => undefined);
+        folders.set(topicId, folder);
+      }
+      return folder;
+    };
+    await Promise.all(questionJobs.map(async job => {
+      const match = job.route?.match(/^\/v2\/topics\/content-v3\/([a-z0-9_-]+)(\/quizzes\/.*)$/);
+      if (!match) return;
+      const folder = await topicFolder(match[1]);
+      if (folder && folder !== match[1]) job.route = `/v2/topics/content-v3/${folder}${match[2]}`;
+    }));
+    // Jobs paused by an AI usage limit show when they resume and the limit message, and can still be cancelled.
+    const waiting = new Map<string, { at: string; reason?: string }>([
+      ...questionAi.jobs.filter(job => job.status === "paused" && job.autoResumeAt).map(job => [job.id, { at: job.autoResumeAt!, reason: job.error }] as const),
+      ...migration.jobs.filter(job => job.status === "paused" && job.autoResumeAt).map(job => [job.id, { at: job.autoResumeAt!, reason: job.autoResumeReason }] as const),
+    ]);
     const jobs = [...questionJobs, ...migrated, ...published, ...deployments, ...nativeDeployments, ...releases, ...appNativeJobs, ...amcImports, ...sourcePdfSyncs, ...webGitJobList]
+      .map(job => {
+        const wait = waiting.get(job.id);
+        return wait ? { ...job, autoResumeAt: wait.at, cancellable: true, error: wait.reason ?? job.error } : job;
+      })
       .map(normalizeBackgroundJobReport)
       .map(withFallbackLogs)
       .sort((left, right) => right.createdAt.localeCompare(left.createdAt));

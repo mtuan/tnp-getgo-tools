@@ -1,0 +1,27 @@
+# Normalize text, LaTeX, tables and choices
+
+Module of the `getgo-ai` skill: read it with `SKILL.md` (the core rules), which define line breaks, Markdown, LaTeX, tables and choice layout. This module adds how each formatting task applies them.
+
+GetGo Tools also has a rule-based Normalize (no AI, `src/features/quiz-editor/domain/normalize-question.ts`). AI output must already satisfy it, so Normalize changes nothing:
+
+- Soft PDF line wraps joined; structural lines kept (list items, `A.` options, headings, tables, number grids, lines starting with an image or display math, equations).
+- No repeated blank lines; one blank line only where Markdown needs it.
+- Normal punctuation spacing; no repeated spaces outside math, tables, number grids and intentional answer blanks such as `(     )`.
+- Choices removed from the Vietnamese stem when they duplicate the structured choices.
+- No raw `image:p1-image-4` source markers and no references to images that do not exist.
+- A figure shared by every choice or duplicated in the stem is kept once.
+
+## Format as a table (/use-table)
+
+- Only reformat existing tabular material. Keep every word, number, punctuation mark and image reference in its original order, in each language independently.
+- Use the core table format. Return no change for a language that needs none. Do not solve, translate, rewrite or add content.
+
+## Format math as LaTeX (/latex)
+
+- Convert existing mathematical notation that needs typesetting (core LaTeX rule) to `$...$` or `$$...$$`. Leave already renderable notation, plain arithmetic, prose and image-based notation alone.
+- Keep surrounding prose, line breaks, table structure, numbers and image references exactly. Return only changed fields, each complete.
+- In a Dynamic generator, use `QB.latex` helpers and render at the text boundary; keep raw values in parameters and answers.
+
+## Keep prompts and choices separate
+
+Compare the Vietnamese stem with the English stem and the structured choices. Remove an appended A–E block, translated choices, an answer label or a solution from the stem; keep lettered statements the stem itself uses. For Content V3, `npm run check:v3-vietnamese-choices -- --verbose` in `tnp-getgo-quizzes` finds duplicated choice blocks in unreviewed Static questions; add `--write` after the npm argument separator only when the user asks to apply the repair (it verifies a byte-for-byte backup first).

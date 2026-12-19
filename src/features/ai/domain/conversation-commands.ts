@@ -53,6 +53,31 @@ export const verifyStaticAnswerCommand: ConversationCommand = {
   questionDataOnly: true,
 };
 
+export const useTableCommand: ConversationCommand = {
+  name: "/use-table",
+  description: { en: "Format existing question content as a Markdown table", vi: "Trình bày nội dung có sẵn thành bảng Markdown" },
+  instruction: [
+    "Only reformat existing tabular material in the supplied question text. Preserve every word, number, punctuation mark and image reference in its original order.",
+    "Keep introductory prose and the final question outside the table with blank lines around the table. Preserve both languages independently.",
+    "Use lines beginning and ending with pipes. For a headerless table, start directly with a separator such as | --- | --- |, then the data rows. Use a header only when one already exists.",
+    "Put <!-- table-border: none --> on its own line above the table, followed by a blank line. Use a different supported border only if requested: solid, dashed, dotted or double. Escape literal pipes within cell content.",
+    "Return null for each language that needs no change. Do not solve, translate, rewrite or add content.",
+  ].join(" "),
+  questionDataOnly: true,
+};
+
+export const staticLatexCommand: ConversationCommand = {
+  name: "/latex",
+  description: { en: "Format existing Static math as LaTeX", vi: "Định dạng công thức trong câu Tĩnh bằng LaTeX" },
+  instruction: [
+    "Convert existing mathematical notation in the supplied Static text fields to renderable LaTeX. Use $...$ for inline math and $$...$$ for display math. Use supported LaTeX commands such as \\frac and \\sqrt.",
+    "Preserve all surrounding prose, line breaks, table structure, mathematical meaning, numbers, and image references exactly. Leave already-renderable notation alone. Escape pipes in new math inside a Markdown table, or use an equivalent LaTeX command such as \\mid.",
+    "Use trailing administrator guidance to narrow which fields or expressions to format. Do not solve, translate, rewrite, change the answer, or add content. Leave image-based notation intact.",
+    "Return only the changed fields using their supplied IDs, with the complete replacement text for each. Return an empty edits array when nothing needs conversion.",
+  ].join(" "),
+  questionDataOnly: true,
+};
+
 export const conversationCommands: readonly ConversationCommand[] = [{
   name: "/set-answer",
   description: {
@@ -60,7 +85,7 @@ export const conversationCommands: readonly ConversationCommand[] = [{
     vi: "Đặt phương án đúng theo chữ cái, ví dụ /set-answer C",
   },
   instruction: "",
-}, fixStaticQuestionCommand, verifyStaticAnswerCommand, {
+}, fixStaticQuestionCommand, verifyStaticAnswerCommand, useTableCommand, staticLatexCommand, {
   name: "/missing-image",
   description: {
     en: "Find and extract missing artwork from the source PDF",
@@ -104,6 +129,16 @@ export const conversationCommands: readonly ConversationCommand[] = [{
 export function findConversationCommand(message: string): ConversationCommand | undefined {
   const token = message.trim().split(/\s/, 1)[0];
   return conversationCommands.find(command => command.name === token);
+}
+
+export const contextArtworkCommands = conversationCommands.filter(command =>
+  command.imageAction && command.imageAction !== "split-choices");
+
+export const contextConversationCommands = [...contextArtworkCommands, useTableCommand, staticLatexCommand];
+
+export function findContextConversationCommand(message: string): ConversationCommand | undefined {
+  const command = findConversationCommand(message);
+  return command && contextConversationCommands.includes(command) ? command : undefined;
 }
 
 export function staticRevisionInstruction(message: string): string {

@@ -14,6 +14,7 @@ test("Markdown explanations render loose and nested lists without recursive wrap
     const server = await createServer({ server: { middlewareMode: true }, appType: 'custom' });
     try {
       const { MathText } = await server.ssrLoadModule(path.resolve('src/shared/ui/MathText.tsx'));
+      const { questionService } = await server.ssrLoadModule(path.resolve('src/features/quiz-editor/components/question-service.ts'));
       for (const conclusion of ['Therefore, choose **C**.', 'Vậy chọn **C**.']) {
         const html = renderToStaticMarkup(createElement(MathText, {
           markdown: true,
@@ -44,6 +45,43 @@ test("Markdown explanations render loose and nested lists without recursive wrap
       }));
       assert.ok(!loose.includes('<li><span class="getgo-text-preserve-lines">\\n</span>'));
       assert.ok(loose.includes('<li><p><span class="getgo-text-preserve-lines">First item.'));
+      for (const border of ['none', 'solid', 'dashed', 'dotted', 'double']) {
+        const styledTable = renderToStaticMarkup(createElement(MathText, {
+          markdown: true,
+          value: '<!-- table-border: ' + border + ' -->\\n\\n'
+            + '| Match | Result |\\n| --- | --- |\\n| **Russia** | $5-0$ |',
+        }));
+        assert.ok(styledTable.includes('<table data-table-border="' + border + '">'));
+        assert.ok(styledTable.includes('<th scope="col">'));
+        assert.ok(styledTable.includes('<strong>'));
+        assert.ok(styledTable.includes('katex'));
+        assert.ok(!styledTable.includes('table-border:'));
+      }
+      const { question: preview } = questionService.loadStatic({
+        question_no: 22,
+        text_en: 'Results:\\n\\n<!-- table-border: none -->\\n\\n'
+          + '| --- | --- |\\n| Russia VS Saudi Arabia | Russia won 5 – 0 |\\n\\n'
+          + 'What is the total?',
+      });
+      const matchesOnly = renderToStaticMarkup(createElement(MathText, { markdown: true, value: preview.text_en }));
+      assert.ok(matchesOnly.includes('<table data-table-border="none">'));
+      assert.ok(!matchesOnly.includes('<thead>'));
+      assert.equal((matchesOnly.match(/<tr>/g) ?? []).length, 1);
+      assert.ok(matchesOnly.indexOf('What is the total?') > matchesOnly.indexOf('</table>'));
+      const spans = renderToStaticMarkup(createElement(MathText, { markdown: true, value:
+        '| --- | --- |\\n| <!-- colspan: 2 --> Merge | |\\n| <!-- colspan: 2 --> Keep | Existing content |',
+      }));
+      assert.equal((spans.match(/colSpan="2"/gi) ?? []).length, 1);
+      assert.equal((spans.match(/<td[ >]/g) ?? []).length, 3);
+      assert.ok(spans.includes('class="getgo-text-preserve-lines">Merge</span>'));
+      assert.ok(!spans.includes('class="getgo-text-preserve-lines"> Merge</span>'));
+      assert.ok(spans.includes('Existing content'));
+      assert.ok(!spans.includes('colspan:'));
+      const verticalSpan = renderToStaticMarkup(createElement(MathText, { markdown: true, value:
+        '| --- | --- |\\n| <!-- rowspan: 2 --> Merge | A |\\n|  | B |',
+      }));
+      assert.equal((verticalSpan.match(/rowSpan="2"/gi) ?? []).length, 1);
+      assert.equal((verticalSpan.match(/<td[ >]/g) ?? []).length, 3);
     } finally { await server.close(); }
   `], { cwd: process.cwd(), encoding: "utf8", timeout: 15_000, maxBuffer: 1_000_000 });
   assert.ifError(result.error);

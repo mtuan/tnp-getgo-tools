@@ -5440,7 +5440,10 @@ tbody tr:hover {
 .pdf-extracted-image-option > span:last-child { overflow-wrap: anywhere; }
 .pdf-extracted-image-option {
   display: grid;
+  /* One column no wider than the card, so a wide image or long name never widens it. */
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
+  overflow: hidden;
   gap: 8px;
   padding: 8px;
   border: 1px solid var(--line);
@@ -5460,6 +5463,8 @@ tbody tr:hover {
 .pdf-extracted-image-preview {
   position: relative;
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  min-width: 0;
   height: 124px;
   place-items: center;
   overflow: hidden;
@@ -5483,6 +5488,8 @@ tbody tr:hover {
 }
 .pdf-extracted-image-preview img {
   display: block;
+  min-width: 0;
+  min-height: 0;
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
@@ -5508,6 +5515,9 @@ tbody tr:hover {
   font-size: calc(11px + var(--interface-font-size-increase));
   font-weight: 500;
   font-variant-numeric: tabular-nums;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .pdf-extracted-image-empty {
@@ -6745,13 +6755,16 @@ tbody tr:hover {
 .ui-accordion-content > .schema-section > header {
   display: none;
 }
+/* At least 64px; grows with a wrapped description instead of letting it overlap the title. */
 .crud-dialog > header {
-  height: 64px;
+  box-sizing: border-box;
+  min-height: 64px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex: 0 0 auto;
-  padding: 0 24px;
+  gap: 16px;
+  padding: 10px 24px;
   border-bottom: 1px solid #e2e8f0;
 }
 .crud-dialog h2 {
@@ -6792,10 +6805,11 @@ tbody tr:hover {
   flex: 1;
   flex-direction: column;
 }
+/* Header, body and footer share one 24px horizontal inset; the body has equal top and bottom padding. */
 .crud-body {
   min-height: 0;
   flex: 1;
-  padding: 22px 24px 30px;
+  padding: 24px;
   overflow-y: auto;
 }
 .crud-body label {
@@ -7761,6 +7775,36 @@ tbody tr:hover {
 .schema-toggle-row .getgo-toggle {
   margin: 0;
 }
+.schema-select-row > :last-child {
+  flex: 0 1 260px;
+  min-width: 180px;
+}
+/* A boxed group of setting rows (FormSection `boxed`): one bordered box, compact rows, a divider between rows. */
+.schema-row-group {
+  display: grid;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.schema-row-group > .schema-row + .schema-row {
+  border-top: 1px solid var(--line);
+}
+/* One row height for every boxed row, sized for a standard control (42px) with even padding; label and control
+   centred. Dropdowns and inputs keep the standard control height. */
+.schema-row-group .schema-setting-row {
+  box-sizing: border-box;
+  min-height: calc(var(--ui-form-control-height) + 12px);
+  align-items: center;
+  gap: 12px;
+  padding: 6px 12px;
+}
+.schema-row-group .schema-select-row > .schema-select {
+  flex: 0 1 220px;
+  margin: 0;
+}
+.schema-row-group .schema-setting-row > div:first-child > label {
+  color: var(--theme-text-strong);
+  font-weight: 600;
+}
 .schema-section {
   display: grid;
   gap: 17px;
@@ -8270,7 +8314,7 @@ tbody tr:hover {
   justify-content: flex-end;
   gap: 8px;
   flex: 0 0 auto;
-  padding: 12px 20px;
+  padding: 12px 24px;
   border-top: 1px solid #e2e8f0;
   background: #f8fafc;
 }
@@ -11895,6 +11939,12 @@ body:has(.question-detail-page .advanced-question-layout.is-comparison-layout) {
 .question-preview-asset > img.is-loaded {
   visibility: visible;
 }
+/* Question images always sit on white, so transparent artwork stays readable in dark mode. */
+.question-preview-asset > img,
+.getgo-markdown img,
+.question-asset-value img {
+  background: #fff;
+}
 .question-preview-asset > .mini-spinner {
   position: absolute;
   inset: 0;
@@ -13659,14 +13709,6 @@ body:has(.question-detail-page .advanced-question-layout.is-comparison-layout) {
 .avatar-set-grid figcaption {
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: calc(11px + var(--interface-font-size-increase));
 }
-/* Quiz Markdown emitted by QB.md. Keep list geometry independent of CSS resets. */
-.getgo-markdown {
-  display: block;
-  min-width: 0;
-  max-width: 100%;
-  overflow-wrap: anywhere;
-}
-
 .getgo-math-inline { max-width: 100%; white-space: normal; }
 .getgo-math-block { display: block; width: 100%; max-width: 100%; white-space: normal; }
 .getgo-math-nowrap { display: inline-block; white-space: nowrap; }
@@ -14386,11 +14428,8 @@ body {
 /* .ui-button-content is display: contents, so the badge itself is the absolutely positioned box. */
 .quiz-ai-jobs-badge { position: absolute; top: -5px; right: -5px; pointer-events: none; display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #2563eb; color: #fff; font-size: calc(11px + var(--interface-font-size-increase)); font-weight: 700; line-height: 1; box-shadow: 0 0 0 2px var(--surface, #fff); }
 .crud-dialog.dynamic-reset-dialog .crud-body { padding: 16px 24px 18px; }
-.crud-dialog.dynamic-reset-dialog .crud-body > p { margin: 0 0 12px; color: #475569; line-height: 1.45; }
-.dynamic-reset-parts { display: grid; border: 1px solid var(--line); border-radius: 10px; }
-.dynamic-reset-part { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; color: #334155; font-weight: 600; }
-.dynamic-reset-part + .dynamic-reset-part { border-top: 1px solid var(--line); }
-.crud-body .dynamic-reset-part .getgo-toggle { margin: 0; }
+.crud-dialog.dynamic-reset-dialog .crud-body > p { margin: 0 0 12px; color: var(--theme-text); line-height: 1.45; }
+.quiz-bulk-review-badge { background: #d97706; }
 .quiz-bulk-review-skipped { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; max-height: min(420px, 60vh); overflow: auto; }
 .quiz-bulk-review-skipped > li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
 .quiz-bulk-review-skipped > li > div { display: grid; gap: 2px; min-width: 0; }
@@ -14650,7 +14689,7 @@ body {
 
 /* Wide read-only question previews: EN | VI columns with Question and Explanation rows; the answer cell on the right spans both. */
 .question-preview-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-.question-preview-table th, .question-preview-table td {
+.question-preview-table > :is(thead, tbody) > tr > :is(th, td) {
   border: 1px solid var(--line);
   padding: 10px 14px;
   vertical-align: top;
@@ -14658,24 +14697,24 @@ body {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.question-preview-table thead th, .question-preview-table tbody th {
+.question-preview-table > thead > tr > th, .question-preview-table > tbody > tr > th {
   font-size: 0.8em;
   font-weight: 600;
   color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.03em;
 }
-.question-preview-table thead th:first-child, .question-preview-table tbody th { width: 7em; }
-.question-preview-table thead th:last-child { width: 28%; }
-.question-preview-table td.is-answer { display: table-cell; }
-.question-preview-table td.is-answer > * + * { margin-top: 10px; }
+.question-preview-table > thead > tr > th:first-child, .question-preview-table > tbody > tr > th { width: 7em; }
+.question-preview-table > thead > tr > th:last-child { width: 28%; }
+.question-preview-table > tbody > tr > td.is-answer { display: table-cell; }
+.question-preview-table > tbody > tr > td.is-answer > * + * { margin-top: 10px; }
 /* Choices are a vertical list in the table, whatever the preview's choice layout. */
 .question-preview-table .question-preview-choices { grid-template-columns: minmax(0, 1fr) !important; }
 @media (max-width: 1000px) {
-  .question-preview-table, .question-preview-table tbody, .question-preview-table tr, .question-preview-table th, .question-preview-table td { display: block; width: auto !important; }
-  .question-preview-table thead { display: none; }
-  .question-preview-table td[lang]::before { content: attr(lang); display: block; font-size: 0.75em; font-weight: 600; color: var(--muted); text-transform: uppercase; margin-bottom: 4px; }
-  .question-preview-table td.is-answer { display: block; }
+  .question-preview-table, .question-preview-table > tbody, .question-preview-table > :is(thead, tbody) > tr, .question-preview-table > :is(thead, tbody) > tr > :is(th, td) { display: block; width: auto !important; }
+  .question-preview-table > thead { display: none; }
+  .question-preview-table > tbody > tr > td[lang]::before { content: attr(lang); display: block; font-size: 0.75em; font-weight: 600; color: var(--muted); text-transform: uppercase; margin-bottom: 4px; }
+  .question-preview-table > tbody > tr > td.is-answer { display: block; }
 }
 /* The question table sits flush with the card: no padding around it, and its outer borders give way to the card's. */
 .question-preview.question-preview .question-preview-content:has(> .question-preview-table) { padding: 0; gap: 0; }
@@ -14683,13 +14722,13 @@ body {
 .quiz-review-panel-content:has(.question-preview-table) { scrollbar-gutter: auto; }
 .question-preview-table { border-style: hidden; }
 /* The question table is content, not a list of rows: no row hover tint from the app-wide `tbody tr:hover` rules. */
-.question-preview-table tbody tr:hover { background: transparent; }
+.question-preview-table > tbody > tr:hover { background: transparent; }
 /* Question table colours from the shared theme palette, so light mode reads like dark: content cells on the surface in
    the main text colour, header and row-label cells on the muted surface, choices outlined, the correct one in green. */
 .question-preview-table { --question-table-correct: #047857; }
 @media (prefers-color-scheme: dark) { .question-preview-table { --question-table-correct: #6ee7b7; } }
-.question-preview-table td { background: var(--theme-surface); color: var(--theme-text); border-color: var(--theme-border); }
-.question-preview-table thead th, .question-preview-table tbody th {
+.question-preview-table > tbody > tr > td { background: var(--theme-surface); color: var(--theme-text); border-color: var(--theme-border); }
+.question-preview-table > thead > tr > th, .question-preview-table > tbody > tr > th {
   background: var(--theme-surface-muted);
   color: var(--theme-text-muted);
   border-color: var(--theme-border);
@@ -14707,5 +14746,302 @@ body {
   font-weight: 600;
 }
 /* The question images share the Câu hỏi row: no line between the text and its images. */
-.question-preview-table tr:has(+ tr > td.is-question-images) > td[lang] { border-bottom: 0; padding-bottom: 4px; }
-.question-preview-table td.is-question-images { border-top: 0; padding-top: 4px; }
+.question-preview-table > tbody > tr:has(+ tr > td.is-question-images) > td[lang] { border-bottom: 0; padding-bottom: 4px; }
+.question-preview-table > tbody > tr > td.is-question-images { border-top: 0; padding-top: 4px; }
+
+/* Context questions (a lead-in several questions use) in the static review list, and the chip on each question that uses one. */
+.shared-context-slot > .quiz-review-panel {
+  border-color: var(--accent-300);
+}
+/* The context a question uses: one slim, muted line at the top of its content. */
+.question-context-line {
+  margin: 0;
+  padding: 8px 12px 0;
+  color: var(--muted);
+  font-size: calc(12px + var(--interface-font-size-increase));
+  line-height: 18px;
+}
+.question-context-line.is-missing { color: #b45309; }
+.question-context-line > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.question-context-line > button:hover { color: var(--text); text-decoration: underline; }
+.question-context-line > button:focus-visible { outline: 2px solid var(--accent-500); outline-offset: 2px; border-radius: 4px; }
+/* The dynamic preview with a context chip: chip and question scroll together, as on the Static tab. */
+.question-preview-panel > .question-preview-with-context { flex: 1 1 0; }
+.question-context-popover { display: flex; flex-direction: column; max-height: min(70vh, 560px); }
+.question-context-popover-body { min-height: 0; overflow-y: auto; }
+.question-context-popover-actions { display: flex; justify-content: flex-end; padding-top: 8px; border-top: 1px solid var(--border); }
+/* The card title never wraps: it keeps one line and gives way with an ellipsis. */
+.quiz-review-panel > header h2 {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+/* Disabled buttons: a neutral muted surface (filled buttons) and readable muted text in both themes, instead of a
+   faded, desaturated accent colour that turns muddy on dark surfaces. Icon and text buttons keep the faded state. */
+.ui-button.secondary.is-disabled,
+.ui-button.secondary.is-disabled:hover,
+.ui-button.secondary.is-disabled:active {
+  opacity: 1;
+  filter: none;
+  color: #94a3b8;
+  box-shadow: none;
+}
+.ui-button.primary.is-disabled,
+.ui-button.primary.is-disabled:hover,
+.ui-button.primary.is-disabled:active {
+  opacity: 1;
+  filter: none;
+  border-color: #e2e8f0;
+  background: #e2e8f0;
+  color: #64748b;
+  box-shadow: none;
+}
+@media (prefers-color-scheme: dark) {
+  .ui-button.primary.is-disabled,
+  .ui-button.primary.is-disabled:hover,
+  .ui-button.primary.is-disabled:active {
+    border-color: #334155;
+    background: #1e293b;
+    color: #94a3b8;
+  }
+}
+
+/* Header dropdowns (jobs bell, settings gear) always sit above page content,
+   dialogs, drawers and the processing lock (z-index 10000), so they are never
+   dimmed or blurred by an overlay. Keep new header dropdowns on this layer. */
+.ui-popover.route-header-popover,
+.ui-action-menu.route-settings-menu {
+  z-index: 20000;
+}
+
+.question-preview-inline-table {
+  position: relative;
+  width: fit-content;
+  min-width: 0;
+  max-width: 100%;
+  cursor: auto;
+}
+
+/* Pinned to the table's top-right corner like the image menu; takes no space. */
+.question-preview-inline-table > .question-preview-inline-table-action {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  z-index: 1;
+}
+
+.question-preview-inline-table > .question-preview-inline-table-action .ui-button-icon,
+.question-preview-inline-table > .question-preview-inline-table-action svg {
+  width: 12px;
+  height: 12px;
+  flex-basis: 12px;
+}
+
+.question-preview-inline-table .getgo-markdown-table-scroll {
+  margin-block: 0;
+}
+
+.question-preview-inline-table .getgo-markdown-table-scroll > table[data-table-border="none"] {
+  --getgo-table-border-style: dotted;
+}
+
+.crud-dialog.presentation-modal.markdown-table-editor-dialog {
+  width: min(920px, calc(100vw - 64px));
+}
+
+.markdown-table-editor-dialog .crud-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0;
+}
+
+.markdown-table-editor-actions {
+  --ui-control-height: 32px;
+  flex: none;
+  gap: 2px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding: 4px 8px;
+}
+
+.markdown-table-editor-actions > .ui-button {
+  flex: 0 0 var(--ui-control-height);
+  width: var(--ui-control-height);
+  padding: 0;
+}
+
+.markdown-table-editor-scroll {
+  min-height: 0;
+  max-width: 100%;
+  overflow: auto;
+}
+
+.markdown-table-editor-grid {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  border-block-start: 1px solid var(--line);
+  border-inline-start: 1px solid var(--line);
+  user-select: none;
+}
+
+.markdown-table-editor-grid :is(th, td) {
+  color: var(--theme-text);
+  background: var(--theme-surface);
+  border: 0;
+  border-inline-end: 1px solid var(--line);
+  border-block-end: 1px solid var(--line);
+  font: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.markdown-table-editor-grid th {
+  padding: 0;
+  min-width: 2.5rem;
+  text-align: center;
+  font-weight: 600;
+  background: var(--theme-surface-muted);
+  position: sticky;
+  z-index: 1;
+  inset-inline-start: 0;
+}
+
+.markdown-table-editor-grid thead th {
+  inset-block-start: 0;
+  z-index: 2;
+}
+
+.markdown-table-editor-grid .markdown-table-editor-corner { z-index: 3; }
+
+.markdown-table-editor-grid th > .ui-button {
+  display: flex;
+  width: 100%;
+  padding-inline: 0.4em;
+  border-radius: 0;
+  color: inherit;
+}
+
+.markdown-table-editor-grid td {
+  height: auto;
+  min-width: 9rem;
+  padding: 0.35em 0.6em;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  cursor: cell;
+}
+
+.markdown-table-editor-grid td[data-header] { font-weight: 650; }
+.markdown-table-editor-grid td[data-extra] { background: var(--theme-surface-muted); }
+.markdown-table-editor-grid td[data-cell-column]:last-child[data-extra] { min-width: 4rem; }
+.markdown-table-editor-grid [data-selected],
+.markdown-table-editor-grid [aria-selected="true"] {
+  background: color-mix(in srgb, var(--getgo-accent) 12%, var(--theme-surface));
+}
+
+.markdown-table-editor-grid td:focus-visible,
+.markdown-table-editor-grid td[data-editing] {
+  outline: 2px solid var(--getgo-accent);
+  outline-offset: -2px;
+}
+
+.markdown-table-editor-grid tbody tr {
+  animation: none;
+  background: transparent;
+  cursor: auto;
+}
+
+.markdown-table-cell-content {
+  position: relative;
+  display: grid;
+  min-height: 1.6em;
+  font: inherit;
+  line-height: 1.6;
+}
+
+.markdown-table-cell-preview,
+.markdown-table-cell-edit {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.markdown-table-cell-preview[data-hidden] {
+  visibility: hidden;
+}
+
+.markdown-table-cell-edit {
+  outline: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  cursor: text;
+}
+
+.markdown-table-cell-edit[data-preview] {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: transparent;
+  caret-color: var(--theme-text);
+}
+
+.question-preview-inline-latex {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.question-preview-inline-latex[data-display] {
+  display: block;
+}
+
+/* Inline edit: a dotted frame marks each LaTeX span; its edit button is pinned to the
+   top-right corner like the inline image menu and takes no space. */
+.question-preview.is-editing .question-preview-inline-latex {
+  padding: 0 2px;
+  border: 1px dotted color-mix(in srgb, var(--theme-text) 45%, transparent);
+  border-radius: 4px;
+}
+
+.question-preview.is-editing .question-preview-inline-latex > .question-preview-inline-latex-action.ui-table-action-button {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  z-index: 1;
+  width: 14px;
+  min-width: 14px;
+  height: 14px;
+  min-height: 14px;
+  flex-basis: 14px;
+  padding: 0;
+  border-radius: 7px;
+}
+
+.question-preview.is-editing .question-preview-inline-latex > .question-preview-inline-latex-action .ui-button-icon,
+.question-preview.is-editing .question-preview-inline-latex > .question-preview-inline-latex-action svg {
+  width: 9px;
+  height: 9px;
+  flex-basis: 9px;
+}
+
+.question-preview-latex-modal-preview {
+  margin-block-start: 1rem;
+  padding: 0.75rem;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}

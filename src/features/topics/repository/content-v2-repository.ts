@@ -36,6 +36,7 @@ import {
 import { extractContentV2InlineImageAssets } from "./content-v2-inline-assets.js";
 import { appendStaticReviewHistory } from "../domain/static-review-history.js";
 import { hasCurrentCodexSkillMarker } from "../../ai/domain/bulk-question-generation.js";
+import { contextQuestionKind, contextUsage, formatQuestionRange, isContextQuestion } from "../domain/shared-context.js";
 
 const topicIdPattern = /^[a-z][a-z0-9_-]*$/;
 const jsonFileCache = new Map<string, { mtimeMs: number; size: number; value: unknown }>();
@@ -458,7 +459,9 @@ export async function loadContentV2WorkspaceFromFiles(
           staticReviewedQuestionCount: quizQuestions.filter(({ record }) =>
             record.type === "competition-question" && (record.reviewStages?.static ?? record.status === "reviewed")).length,
           dynamicReviewedQuestionCount: quizQuestions.filter(({ record }) =>
-            record.type === "competition-question" && (record.reviewStages?.dynamic ?? record.status === "reviewed")).length,
+            // A shared context passage has no dynamic version, so it counts as reviewed for Dynamic.
+            record.type === "competition-question" && (isContextQuestion(record)
+              || (record.reviewStages?.dynamic ?? record.status === "reviewed"))).length,
         } : {}),
         dynamic: quizQuestions.some((item) =>
           item.record.type === "competition-question"
@@ -788,6 +791,58 @@ export async function loadContentV2Question(
     path.join(quizDirectory, "assets"),
   );
   return contentV2QuestionSchema.parse(normalized.value);
+}
+
+async function quizCompetitionQuestions(repositoryPath: string, topicId: string, quizId: string) {
+  const files = await questionFiles(path.join(contentQuizDirectory(repositoryPath, topicId, quizId), "questions"));
+  const questions = await Promise.all(files.map(async file => contentV2QuestionSchema.parse(await readJson(file))));
+  return questions.filter(question => question.type === "competition-question")
+    .sort((left, right) => left.order - right.order || left.id.localeCompare(right.id));
+}
+
+/**
+ * Adds an empty context question just before `beforeQuestionId`, with an order between that question and the one
+ * before it, so no question is renumbered (see shared-context.ts).
+ */
+export async function createContentV2ContextQuestion(
+  repositoryPath: string,
+  topic: ContentV2Topic,
+  quiz: ContentV2Quiz,
+  beforeQuestionId: string,
+): Promise<ContentV2Question> {
+  if (quiz.type !== "competition-paper") throw new Error("Context questions are available in competition quizzes only.");
+  const questions = await quizCompetitionQuestions(repositoryPath, topic.id, quiz.id);
+  const index = questions.findIndex(question => question.id === beforeQuestionId);
+  if (index < 0) throw new Error(`Question ${beforeQuestionId} was not found.`);
+  if (isContextQuestion(questions[index])) throw new Error("A context question cannot be placed before another context.");
+  const next = questions[index].order;
+  const previous = index > 0 ? questions[index - 1].order : Math.min(0, next - 1);
+  const ids = new Set(questions.map(question => question.id));
+  let number = 1;
+  while (ids.has(`ctx-${number}`)) number += 1;
+  return saveContentV2Question(repositoryPath, topic, quiz, {
+    schemaVersion: 2,
+    id: `ctx-${number}`,
+    order: Math.max(0, (previous + next) / 2),
+    type: "competition-question",
+    kind: contextQuestionKind,
+    status: "pending",
+    text: { en: "" },
+    assets: [],
+    answer: {},
+  });
+}
+
+/** Refuses to delete a context question that other questions still use. */
+export async function assertContextQuestionUnused(
+  repositoryPath: string,
+  topicId: string,
+  quizId: string,
+  questionId: string,
+): Promise<void> {
+  const users = contextUsage(await quizCompetitionQuestions(repositoryPath, topicId, quizId)).get(questionId) ?? [];
+  if (users.length)
+    throw new Error(`This context is still used by question ${formatQuestionRange(users)}. Remove it from those questions first.`);
 }
 
 export async function loadContentV2QuizResources(

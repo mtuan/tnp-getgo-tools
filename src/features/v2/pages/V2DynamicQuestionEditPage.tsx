@@ -31,6 +31,8 @@ type Props = {
   onQuestionSaved?(record: ContestQuizQuestionRecord): void;
   onDirtyChange?(dirty: boolean): void;
   onReviewAdvance?(): void;
+  /** Shown above the dynamic preview, such as the chip of the shared context the question uses. */
+  previewBadge?: import("react").ReactNode;
   /** Changing this reloads the question in place, keeping the current view visible. */
   reloadToken?: number;
 };
@@ -47,6 +49,7 @@ export function V2DynamicQuestionEditPage({
   onQuestionSaved,
   onDirtyChange,
   onReviewAdvance,
+  previewBadge,
   reloadToken,
 }: Props) {
   const copy = (locale === "vi" ? vi : en).quizCompare;
@@ -318,6 +321,7 @@ export function V2DynamicQuestionEditPage({
         verify: async () => Boolean(await persist(true, false)),
       }}
       aiLeadingActions={embedded ? undefined : resetAction}
+      previewBadge={previewBadge}
       dynamicHeaderActions={embedded ? <>{resetAction}<QuizReviewToggle
         reviewed={dynamicReviewed} pending={saving} disabled={saving || loadingQuestion}
         reviewedLabel={copy.markDynamicReviewed} pendingLabel={copy.markDynamicPending}
@@ -454,6 +458,7 @@ function DynamicResetAction({ embedded, copy, disabled, onReset, onError }: {
       cancelLabel={copy.cancelEdit}
       submitLabel={copy.resetCodeAction}
       submitColor="danger"
+      submitIcon={<RefreshCcw />}
       submitDisabled={!dynamicResetParts.some(part => parts[part])}
       onClose={() => setOpen(false)}
       onSubmit={async event => {
@@ -471,13 +476,11 @@ function DynamicResetAction({ embedded, copy, disabled, onReset, onError }: {
       }}
     >
       <p>{copy.resetDynamicCodePartsDescription}</p>
-      <div className="dynamic-reset-parts">
-        {dynamicResetParts.map(part => <div key={part} className="dynamic-reset-part">
-          <span>{labels[part]}</span>
-          <ui.Toggle ariaLabel={labels[part]} checked={parts[part]} disabled={resetting}
-            onCheckedChange={checked => setParts(current => ({ ...current, [part]: checked }))} />
-        </div>)}
-      </div>
+      <ui.Form autoFocus={false} values={parts}
+        onChange={(name, value) => setParts(current => ({ ...current, [name]: value === true }))}
+        fields={[{ boxed: true, fields: dynamicResetParts.map(part => ({
+          name: part, type: "toggle", presentation: "row", label: labels[part], disabled: resetting,
+        })) }]} />
     </ui.DialogFrame>}
   </>;
 }

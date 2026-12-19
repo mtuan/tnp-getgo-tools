@@ -74,19 +74,11 @@ export function v3RowQuizTargets(snapshot: RepositoryViewData, row: V3FolderRow)
     .map(quiz => ({ topicId: quiz.topicId, quizId: quiz.id, title: quiz.title }));
 }
 
-/** Folder-header button that queues one background /verify-answer job for the chosen items. */
-export function V3VerifyAnswers({ locale, snapshot, currentPath, folderTitle, route, disabled, toast }: {
-  locale: AppSettings["locale"];
-  snapshot: RepositoryViewData;
-  currentPath: string;
-  folderTitle: string;
-  route: string;
-  disabled?: boolean;
-  toast: ReturnType<typeof ui.useToast>;
-}) {
-  const copy = copies[locale === "vi" ? "vi" : "en"];
-  const [open, setOpen] = useState(false);
-  // The folder overview carries topics only. Opening the dialog loads the quizzes of the nested topics it needs.
+/**
+ * The folder overview carries topics only. While a folder job dialog is open, this loads the quizzes of the nested
+ * topics it lists, so each item can show and select its quizzes.
+ */
+export function useV3FolderQuizzes(open: boolean, snapshot: RepositoryViewData, currentPath: string) {
   const [loaded, setLoaded] = useState<RepositoryViewData | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   useEffect(() => {
@@ -106,6 +98,22 @@ export function V3VerifyAnswers({ locale, snapshot, currentPath, folderTitle, ro
     }).catch(cause => { if (active) setLoadError(cause instanceof Error ? cause.message : String(cause)); });
     return () => { active = false; };
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { loaded, loadError };
+}
+
+/** Folder-header button that queues one background /verify-answer job for the chosen items. */
+export function V3VerifyAnswers({ locale, snapshot, currentPath, folderTitle, route, disabled, toast }: {
+  locale: AppSettings["locale"];
+  snapshot: RepositoryViewData;
+  currentPath: string;
+  folderTitle: string;
+  route: string;
+  disabled?: boolean;
+  toast: ReturnType<typeof ui.useToast>;
+}) {
+  const copy = copies[locale === "vi" ? "vi" : "en"];
+  const [open, setOpen] = useState(false);
+  const { loaded, loadError } = useV3FolderQuizzes(open, snapshot, currentPath);
   const rows = useMemo(() => loaded
     ? v3FolderRows(loaded, currentPath).map(row => ({ row, quizzes: v3RowQuizTargets(loaded, row) }))
     : [], [loaded, currentPath]);

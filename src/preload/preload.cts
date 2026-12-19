@@ -196,6 +196,8 @@ const api: DesktopApi = {
     ipcRenderer.invoke("content-v2:quiz:save", topicId, quiz, dataset),
   saveContentV2Question: (topicId, quizId, question, dataset) =>
     ipcRenderer.invoke("content-v2:question:save", topicId, quizId, question, dataset),
+  createContentV2ContextQuestion: (topicId, quizId, beforeQuestionId, dataset) =>
+    ipcRenderer.invoke("content-v2:context-question:create", topicId, quizId, beforeQuestionId, dataset),
   saveContentV3QuizNormalization: (topicId, quizId, changes) =>
     ipcRenderer.invoke("content-v3:questions:save-normalization", topicId, quizId, changes),
   previewContentV2QuizPublish: (topicId, quizId) =>
@@ -364,6 +366,10 @@ const api: DesktopApi = {
     ipcRenderer.invoke("ai-migration:verify-answers:start", input),
   startDynamicConversionJob: (input) =>
     ipcRenderer.invoke("ai-migration:convert-dynamic:start", input),
+  startDetectContextsJob: (input) =>
+    ipcRenderer.invoke("ai-migration:detect-contexts:start", input),
+  startConvertLatexJob: (input) =>
+    ipcRenderer.invoke("ai-migration:convert-latex:start", input),
   getAiMigrationJobs: () => ipcRenderer.invoke("ai-migration:list"),
   startDynamicQuestionAiJob: (input) => ipcRenderer.invoke("ai:question-job:start", input),
   chooseQuizSourcePdf: (locale) => ipcRenderer.invoke("ai:pdf-quiz:choose-source", locale),
