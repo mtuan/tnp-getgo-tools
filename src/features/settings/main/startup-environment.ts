@@ -25,7 +25,7 @@ const secretVariables: Record<string, string> = {
 const repositories: RepositoryCheck[] = [
   { id: "quizzes", label: "Quiz content", packageName: "@tnp/getgo-quizzes", directoryName: "tnp-getgo-quizzes", environmentVariable: "GETGO_QUIZZES_ROOT", requiredDirectory: "quizzes", required: true },
   { id: "web", label: "GetGo Web", packageName: "tnp-getgo-web", directoryName: "tnp-getgo-web", environmentVariable: "GETGO_WEB_ROOT", required: true },
-  { id: "app", label: "GetGo App", packageName: "tnp-getgo", directoryName: "tnp-getgo-app", environmentVariable: "GETGO_APP_ROOT", required: true },
+  { id: "app", label: "GetGo App", packageName: "tnp-getgo", directoryName: "tnp-getgo-app", environmentVariable: "GETGO_APP_ROOT", required: false },
   { id: "logics", label: "GetGo Logics source", packageName: "@tnp/getgo-logics", directoryName: "tnp-getgo-logics", environmentVariable: "GETGO_LOGICS_ROOT", required: false },
 ];
 
