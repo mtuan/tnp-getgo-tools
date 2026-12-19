@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { PDFDocument } from "pdf-lib";
-import { groupQuestionsByExam } from "../src/features/topics/domain/quiz-exam-split.js";
+import { examHeadingNumber, groupQuestionsByExam } from "../src/features/topics/domain/quiz-exam-split.js";
 import { planQuizExamSplit, splitQuizByExam } from "../src/features/topics/main/quiz-exam-split.js";
 
 test("exams start where the printed numbering restarts, in source order", () => {
@@ -17,6 +17,26 @@ test("exams start where the printed numbering restarts, in source order", () => 
   ]);
   assert.deepEqual(groups.map(group => group.map(question => question.id)),
     [["q1", "q2"], ["q1-duplicate-2", "q2-duplicate-2", "q3"]]);
+});
+
+test("a restart that opens a new section stays in the same exam", () => {
+  const question = (id: string, number: number, page: number, top: number, category: string) => ({ id, number, page, top, order: 0, category });
+  const groups = groupQuestionsByExam([
+    question("a1", 1, 1, 100, "PHẦN I"), question("a2", 2, 1, 200, "PHẦN I"),
+    question("a3", 1, 1, 300, "PHẦN II"), question("a4", 2, 2, 100, "PHẦN II"),
+    question("b1", 1, 3, 100, "PHẦN I"), question("b2", 1, 3, 200, "PHẦN II"),
+  ]);
+  assert.deepEqual(groups.map(group => group.map(item => item.id)), [["a1", "a2", "a3", "a4"], ["b1", "b2"]]);
+});
+
+test("numbered exam headings mark where each exam starts", () => {
+  assert.equal(examHeadingNumber("ĐỀÔN TẬP KIỂM TRA CUỐI HỌC KÌ I – ĐỀSỐ1"), 1);
+  assert.equal(examHeadingNumber("Đề số 12"), 12);
+  assert.equal(examHeadingNumber("ĐỀ KHẢO SÁT HỌC SINH GIỎI"), undefined);
+  const question = (id: string, number: number, page: number, top: number) => ({ id, number, page, top, order: 0 });
+  const groups = groupQuestionsByExam([question("x1", 1, 1, 100), question("x2", 1, 2, 50), question("y1", 1, 2, 300), question("y2", 2, 3, 10)],
+    [{ number: 1, page: 1, top: 20 }, { number: 2, page: 2, top: 200 }, { number: 2, page: 2, top: 210 }]);
+  assert.deepEqual(groups.map(group => group.map(item => item.id)), [["x1", "x2"], ["y1", "y2"]]);
 });
 
 async function fixture() {
@@ -64,14 +84,18 @@ test("a multi-exam quiz splits into one quiz per exam and the original is remove
   const result = await splitQuizByExam(root, manifest);
   assert.deepEqual(result.quizzes.map(item => [item.quizId, item.questionCount]), [["paper-de-1", 2], ["paper-de-2", 2]]);
   await assert.rejects(fs.access(quiz));
-  const second = path.join(path.dirname(quiz), "paper-de-2");
+  const folder = path.join(root, "content-v3", "GROUP", "topic-a", "paper");
+  assert.equal(result.folderId, "paper");
+  const folderManifest = JSON.parse(await fs.readFile(path.join(folder, "manifest.json"), "utf8"));
+  assert.deepEqual([folderManifest.type, folderManifest.fields.id, folderManifest.fields.title.vi], ["topic", "paper", "Paper"]);
+  const second = path.join(folder, "paper-de-2");
   assert.deepEqual((await fs.readdir(path.join(second, "questions"))).sort(), ["q1.json", "q2.json"]);
   const q1 = JSON.parse(await fs.readFile(path.join(second, "questions", "q1.json"), "utf8"));
   assert.equal(q1.id, "q1");
   assert.equal(q1.order, 0);
   assert.equal(q1.feedback, undefined);
   assert.deepEqual(await fs.readdir(path.join(second, "assets")), ["page-002-image-001.png"]);
-  await assert.rejects(fs.access(path.join(path.dirname(quiz), "paper-de-1", "assets")));
+  await assert.rejects(fs.access(path.join(folder, "paper-de-1", "assets")));
   const map = JSON.parse(await fs.readFile(path.join(second, "source-extract", "question-map.json"), "utf8"));
   assert.deepEqual(map.questions.map((entry: { questionId: string }) => entry.questionId), ["q1"]);
   assert.deepEqual(map.questions[0].elementIds, ["p1-text-1"]);
@@ -87,7 +111,7 @@ test("a multi-exam quiz splits into one quiz per exam and the original is remove
   const bundle = JSON.parse(await fs.readFile(path.join(second, "source-bundle.json"), "utf8"));
   assert.deepEqual(bundle.originalPages, [2]);
   const fields = JSON.parse(await fs.readFile(path.join(second, "manifest.json"), "utf8")).fields;
-  assert.deepEqual([fields.id, fields.title, fields.order], ["paper-de-2", "Paper – Đề 2", 1]);
+  assert.deepEqual([fields.id, fields.topicId, fields.title, fields.order], ["paper-de-2", "paper", "Đề 2", 1]);
   await fs.rm(root, { recursive: true, force: true });
 });
 

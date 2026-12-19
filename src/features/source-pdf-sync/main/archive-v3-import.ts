@@ -13,6 +13,7 @@ import type { DynamicPreviewValidator } from "../../ai/main/dynamic-preview-vali
 import { reimportSavedPdfQuiz } from "../../ai/main/pdf-quiz-full-reimport.js";
 import { pdfImportSteps } from "../../ai/main/pdf-import-progress.js";
 import { reimportPdfQuiz } from "../../ai/main/pdf-quiz-reimport.js";
+import { splitImportedExams } from "../../ai/main/pdf-quiz-create.js";
 import { generateV3DynamicQuestions, hasCompleteV3DynamicQuestions, validateV3DynamicQuestions } from "../../ai/main/content-v3-dynamic.js";
 import {
   archiveContestFolder, archiveLevelTitle, archiveTopicId, kangarooLevels, planArchiveImport, type ArchivePaper, type ExistingV3Quiz, type KangarooLevel,
@@ -33,17 +34,26 @@ async function existingV3Quizzes(root: string): Promise<{ quizzes: ExistingV3Qui
     const topics = new Map([...(index?.topics ?? new Map())].filter(([id]) => contestTopic.test(id)).map(([id, node]) => [id, node.directory]));
     const quizzes: ExistingV3Quiz[] = [];
     const exactSources = new Map<string, string>();
+    // A quiz split from a multi-exam PDF sits in a folder (a topic) inside its contest topic.
+    const contestAncestor = (topicId: string | undefined) => {
+      for (let id = topicId, depth = 0; id && depth < 8; id = index?.topics.get(id)?.parentTopicId, depth++)
+        if (contestTopic.test(id)) return id;
+      return undefined;
+    };
     for (const node of index?.quizzes.values() ?? []) {
-      if (!node.parentTopicId || !contestTopic.test(node.parentTopicId)) continue;
+      const contestTopicId = contestAncestor(node.parentTopicId);
+      if (!contestTopicId) continue;
       const fields = node.fields as { title?: unknown; year?: unknown };
       const pdf = path.join(node.directory, "source.pdf");
       const bundle = JSON.parse(await fs.readFile(path.join(node.directory, "source-bundle.json"), "utf8").catch(() => "null"));
       const canonical = typeof bundle?.canonicalSource === "string" ? path.join(root, bundle.canonicalSource) : null;
       const storedSha = await exists(pdf) ? await sha256(pdf) : undefined;
       if (storedSha) exactSources.set(`${node.parentTopicId}/${node.id}`, storedSha);
-      const sourceSha256 = canonical && await exists(canonical) ? await sha256(canonical) : storedSha;
+      // A split exam keeps only its own pages; the bundle records the PDF it was cut from.
+      const originalSha256 = typeof bundle?.originalSha256 === "string" ? bundle.originalSha256 : undefined;
+      const sourceSha256 = canonical && await exists(canonical) ? await sha256(canonical) : originalSha256 ?? storedSha;
       quizzes.push({
-        topicId: node.parentTopicId, quizId: node.id, title: String(fields.title ?? node.id), year: Number(fields.year),
+        topicId: contestTopicId, quizId: node.id, title: String(fields.title ?? node.id), year: Number(fields.year),
         sourceSha256,
       });
     }
@@ -107,7 +117,9 @@ export async function importArchiveToV3(
   if (!archive.length) throw new Error("No archive papers match the import selection.");
   const { quizzes: existing, topics, exactSources } = await existingV3Quizzes(root);
   const takenIds = new Set(existing.map((quiz) => `${quiz.topicId}/${quiz.quizId}`));
-  const entries: Array<{ paper: ArchivePaper; absolute: string; topicId: string; quizId: string; title: string; task: DeploymentJobReportStep; staticDone?: boolean; repair?: boolean }> = [];
+  const entries: Array<{ paper: ArchivePaper; absolute: string; topicId: string; quizId: string; title: string; task: DeploymentJobReportStep; staticDone?: boolean; repair?: boolean;
+    /** Set when the PDF held several exams and was split into a folder of quizzes. */
+    split?: { route: string; count: number } }> = [];
   const steps: DeploymentJobReportStep[] = [];
   const scheduledRepairs = new Set<string>();
   let skipped = 0;
@@ -236,7 +248,7 @@ export async function importArchiveToV3(
           task.resultRoute = result.route;
           return;
         }
-        await reimportPdfQuiz(root, contentTopicManifestPath(root, topicId), `${job.id}-${quizId}`.replace(/[^a-z0-9-]/gi, "-"), codex, () => !running(), progress, destination, {
+        const created = await reimportPdfQuiz(root, contentTopicManifestPath(root, topicId), `${job.id}-${quizId}`.replace(/[^a-z0-9-]/gi, "-"), codex, () => !running(), progress, destination, {
           sourcePdfPath: entry.absolute,
           topicId,
           resultDataset: "v3",
@@ -246,6 +258,9 @@ export async function importArchiveToV3(
             round: "main", year: String(paper.year), supportedLanguages: ["en", "vi"], status: "draft", order,
           } as ContentV2Quiz,
         });
+        // A PDF holding several exams (numbering restarts at 1) becomes a folder with one quiz per exam.
+        const split = await splitImportedExams(root, destination, quizId, created, progress);
+        if ("split" in split && split.split) entry.split = { route: split.route, count: split.split.quizzes.length };
       });
       if (!running()) return stopped(entry, "Stopped; this paper starts again on resume.");
       if (entry.repair) {
@@ -253,7 +268,7 @@ export async function importArchiveToV3(
         await note(withDynamic ? "Static reimported. Continuing with Dynamic." : "Static reimported.");
         return;
       }
-      task.resultRoute = groupedQuizQuestionsRoute(root, directory, quizId);
+      task.resultRoute = entry.split?.route ?? groupedQuizQuestionsRoute(root, directory, quizId);
       entry.staticDone = true;
       updateProgress(staticPhases.length);
       await note(withDynamic ? "Static import saved. Continuing with dynamic questions." : "Static import saved.");
@@ -265,7 +280,8 @@ export async function importArchiveToV3(
     const destination = path.join(await topicDirectory(entry), "quizzes", entry.quizId);
     entry.task.completed = entry.task.total = 100;
     finishJobTask(entry.task, "completed", entry.task.details);
-    await noteFor(entry)(`Static only: saved to ${path.relative(root, destination)} without Dynamic code.`);
+    if (entry.split) await noteFor(entry)(`Split into ${entry.split.count} quizzes${withDynamic ? "; run Dynamic on each quiz" : ""}.`);
+    else await noteFor(entry)(`Static only: saved to ${path.relative(root, destination)} without Dynamic code.`);
   };
 
   /** Generates and validates dynamic questions for a saved quiz. */
@@ -319,7 +335,7 @@ export async function importArchiveToV3(
   await runPool(queue, async (entry, codex) => {
     if (!entry.staticDone) await importStatic(entry, codex);
     if (running() && entry.staticDone && entry.task.status !== "failed")
-      await (withDynamic ? finishDynamic(entry, codex) : finishStatic(entry));
+      await (withDynamic && !entry.split ? finishDynamic(entry, codex) : finishStatic(entry));
   });
   if (!running()) return;
   const failedCount = entries.filter((entry) => entry.task.status === "failed").length;

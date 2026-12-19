@@ -14,15 +14,15 @@ import { planQuizExamSplit, splitQuizByExam } from "../../topics/main/quiz-exam-
  * A PDF with several exams restarts its numbering at question 1 for each exam, which the import saves as
  * `qN-duplicate-M`. Split such a fresh import into one quiz per exam, so the user never sees the mixed quiz.
  */
-async function splitImportedExams(root: string, destination: string, quizId: string, created: { route: string },
+export async function splitImportedExams(root: string, destination: string, quizId: string, created: { route: string },
   progress: ReturnType<typeof trackPdfImport>) {
   const manifestPath = path.join(destination, "manifest.json");
   const plan = await planQuizExamSplit(root, manifestPath).catch(() => null);
   if (!plan?.exams.length) return created;
   try {
     const result = await splitQuizByExam(root, manifestPath);
-    await progress.update(`The PDF holds ${result.quizzes.length} exams; saved one quiz per exam (${result.quizzes.map(quiz => quiz.quizId).join(", ")}).`);
-    return { ...created, route: created.route.replace(`/quizzes/${quizId}`, `/quizzes/${result.quizzes[0].quizId}`) };
+    await progress.update(`The PDF holds ${result.quizzes.length} exams; saved them as ${result.quizzes.length} quizzes in the folder "${result.folderTitle}".`);
+    return { ...created, split: result, route: created.route.replace(`/quizzes/${quizId}`, `/${result.folderId}/quizzes/${result.quizzes[0].quizId}`) };
   } catch (error) {
     await progress.update(`Could not split the exams automatically; use Fix › Split into separate quizzes. ${error instanceof Error ? error.message : String(error)}`);
     return created;

@@ -23,6 +23,9 @@ export interface QuizExamSplitPlan {
 }
 
 export interface QuizExamSplitResult {
+  /** The new folder (a topic inside the quiz's topic) that holds the exam quizzes. */
+  folderId: string;
+  folderTitle: string;
   quizzes: Array<{ quizId: string; title: string; questionCount: number; manifestPath: string }>;
 }
 
@@ -40,7 +43,12 @@ export interface QuizExamSplitQuestion {
   /** Top of the question's first source element on `page`. */
   top?: number;
   order: number;
+  /** Source section heading, e.g. "PHẦN I. TRẮC NGHIỆM". */
+  category?: string;
 }
+
+/** An exam heading printed in the source ("ĐỀ SỐ 3", "Đề 3"), with where it sits. */
+export interface QuizExamHeading { number: number; page: number; top: number }
 
 /** Number printed in the source, from `q2` or `q2-duplicate-5`; undefined for any other question ID. */
 export function splitQuestionNumber(id: string): number | undefined {
@@ -48,20 +56,46 @@ export function splitQuestionNumber(id: string): number | undefined {
   return match ? Number(match[1]) : undefined;
 }
 
+/** The exam number of a heading line such as "ĐỀ ÔN TẬP … – ĐỀ SỐ 1" (PDF text may drop spaces: "ĐỀSỐ1"), or "Đề 2". */
+export function examHeadingNumber(text: string): number | undefined {
+  const match = /(?:^|[^\p{L}])đề\s*(?:số\s*)?(\d{1,3})(?!\d)/iu.exec(text.normalize("NFC"));
+  return match ? Number(match[1]) : undefined;
+}
+
+const sourceOrder = (left: QuizExamSplitQuestion, right: QuizExamSplitQuestion) =>
+  (left.page ?? Number.MAX_SAFE_INTEGER) - (right.page ?? Number.MAX_SAFE_INTEGER)
+  || (left.top ?? Number.MAX_SAFE_INTEGER) - (right.top ?? Number.MAX_SAFE_INTEGER)
+  || left.number - right.number || left.order - right.order;
+
 /**
- * Groups questions into exams: questions are read in source order (page, then position on the page) and
- * a new exam starts whenever the printed number does not go up. Returns one group when nothing restarts.
+ * Groups questions into exams, reading them in source order (page, then position on the page).
+ * With two or more numbered exam headings ("ĐỀ SỐ 1", "ĐỀ SỐ 2", …) each question belongs to the last heading
+ * above it. Otherwise a new exam starts where the printed number does not go up, unless that restart opens a
+ * section the current exam has not had yet (Phần I 1–8, then Phần II 1–4 is one exam). One group when nothing splits.
  */
-export function groupQuestionsByExam(questions: QuizExamSplitQuestion[]): QuizExamSplitQuestion[][] {
-  const sorted = [...questions].sort((left, right) =>
-    (left.page ?? Number.MAX_SAFE_INTEGER) - (right.page ?? Number.MAX_SAFE_INTEGER)
-    || (left.top ?? Number.MAX_SAFE_INTEGER) - (right.top ?? Number.MAX_SAFE_INTEGER)
-    || left.number - right.number || left.order - right.order);
-  const exams: QuizExamSplitQuestion[][] = [];
+export function groupQuestionsByExam(questions: QuizExamSplitQuestion[], headings: QuizExamHeading[] = []): QuizExamSplitQuestion[][] {
+  const sorted = [...questions].sort(sourceOrder);
+  // A heading split over several text elements repeats its number: keep its first occurrence.
+  const marks = [...headings].sort((left, right) => left.page - right.page || left.top - right.top)
+    .filter((mark, index, all) => all.findIndex(other => other.number === mark.number) === index);
+  const numbered = marks.length >= 2 && marks.every((mark, index) => index === 0 || mark.number > marks[index - 1].number);
+  if (numbered) {
+    const groups = marks.map(() => [] as QuizExamSplitQuestion[]);
+    for (const question of sorted) {
+      const position = { page: question.page ?? Number.MAX_SAFE_INTEGER, top: question.top ?? Number.MAX_SAFE_INTEGER };
+      let index = 0;
+      marks.forEach((mark, at) => { if (mark.page < position.page || (mark.page === position.page && mark.top <= position.top)) index = at; });
+      groups[index].push(question);
+    }
+    return groups.filter(group => group.length);
+  }
+  const exams: Array<{ questions: QuizExamSplitQuestion[]; sections: Set<string> }> = [];
   for (const question of sorted) {
     const current = exams.at(-1);
-    if (!current || question.number <= current.at(-1)!.number) exams.push([question]);
-    else current.push(question);
+    const section = question.category?.trim() ?? "";
+    const restarts = current && question.number <= current.questions.at(-1)!.number;
+    if (!current || (restarts && current.sections.has(section))) exams.push({ questions: [question], sections: new Set([section]) });
+    else { current.questions.push(question); current.sections.add(section); }
   }
-  return exams;
+  return exams.map(exam => exam.questions);
 }

@@ -2277,7 +2277,7 @@
       "action": "Tách thành các đề riêng",
       "help": "Dành cho PDF có nhiều đề, mỗi đề đánh số lại từ câu 1. Tạo một bài cho mỗi đề và xoá bài này.",
       "title": "Tách thành các đề riêng",
-      "description": "Tìm thấy {count} đề. Mỗi đề thành một bài riêng, câu hỏi được đánh số lại từ 1. Sau đó bài này bị xoá (vẫn còn trong lịch sử git của kho nội dung).",
+      "description": "Tìm thấy {count} đề. Các đề được đưa vào một thư mục mới mang tên bài này, mỗi đề là một bài riêng chỉ với các trang PDF của đề đó, câu hỏi được đánh số lại từ 1. Sau đó bài này bị xoá (vẫn còn trong lịch sử git của kho nội dung).",
       "loading": "Đang tìm chỗ bắt đầu của từng đề…",
       "processing": "Đang tách bài…",
       "cancel": "Huỷ",
