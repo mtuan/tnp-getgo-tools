@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, RefreshCcw, RotateCcw, Save, X } from "lucide-react";
 import type {
   AppSettings,
@@ -181,6 +181,79 @@ export function V2DynamicQuestionEditPage({
       setSaving(false);
     }
   }, [aiDraftJobId, copy, dirty, draft, loaded, locale, onQuestionSaved, routeInfo, saving, switchingQuestion, toast]);
+  // Verify flips at once and saves in the background. Saves of one question queue behind each other, each one
+  // building on the file the previous one wrote; a failed save puts the review mark back and says so.
+  const routeRef = useRef(route);
+  routeRef.current = route;
+  const reviewSaves = useRef(new Map<string, { queue: Promise<void>; stored: LoadedV2QuestionEdit["stored"] }>());
+  const toggleDynamicReview = useCallback((dynamicReviewed: boolean): boolean => {
+    if (!routeInfo || !loaded || !draft || switchingQuestion || saving) return false;
+    const { topicId, quizId, dataset } = routeInfo;
+    const questionId = loaded.stored.id;
+    const questionRoute = route;
+    const jobId = aiDraftJobId;
+    const withStages = (record: ContestQuizQuestionRecord, dynamic: boolean) => {
+      const reviewStages = { static: Boolean(record.reviewStages?.static), dynamic };
+      return withQuestionStatus({ ...record, reviewStages },
+        reviewStages.static && reviewStages.dynamic ? "verified" : "pending");
+    };
+    const withStoredStages = (stored: LoadedV2QuestionEdit["stored"], dynamic: boolean) => {
+      if (stored.type !== "competition-question") return stored;
+      const reviewStages = { static: Boolean(stored.reviewStages?.static), dynamic };
+      return { ...stored, reviewStages, status: reviewStages.static && dynamic ? "reviewed" as const : "pending" as const };
+    };
+    const markNavigation = (reviewed: boolean, stored?: LoadedV2QuestionEdit["stored"]) =>
+      setLoaded((current) => current?.stored.id === questionId ? {
+        ...current,
+        stored: stored ?? withStoredStages(current.stored, reviewed),
+        navigationItems: current.navigationItems.map((item) =>
+          item.value === questionId ? { ...item, reviewed } : item),
+      } : current);
+    const candidate = withStages(draft, dynamicReviewed);
+    setError(null);
+    setDraft(candidate);
+    markNavigation(dynamicReviewed);
+    onQuestionSaved?.(candidate);
+    if (jobId) {
+      setAiDraftJobId(null);
+      setBeforeAiDraft(null);
+    }
+    const entry = reviewSaves.current.get(questionId) ?? { queue: Promise.resolve(), stored: loaded.stored };
+    const run = entry.queue.then(async () => {
+      try {
+        const stored = await saveContentV2ManagerQuestion(topicId, quizId, entry.stored, candidate, dataset);
+        entry.stored = stored;
+        const saved = toManagerQuestion(stored) as ContestQuizQuestionRecord;
+        onQuestionSaved?.(saved);
+        if (jobId)
+          await window.getgo.resolveDynamicQuestionAiJobDraft(jobId, "saved").catch(() => undefined);
+        if (routeRef.current === questionRoute) {
+          setLoaded((current) => current?.stored.id === questionId ? { ...current, stored } : current);
+          setDraft((current) => current === candidate ? structuredClone(saved) : current);
+        }
+      } catch (cause) {
+        const restored = toManagerQuestion(entry.stored) as ContestQuizQuestionRecord;
+        onQuestionSaved?.(restored);
+        if (routeRef.current === questionRoute) {
+          setDraft((current) => current === candidate ? withStages(candidate, !dynamicReviewed) : current);
+          markNavigation(!dynamicReviewed, entry.stored);
+          if (jobId) setAiDraftJobId(jobId);
+          setError(copy.dynamicSaveFailed);
+        }
+        toast.show({
+          title: copy.dynamicSaveFailed,
+          description: `${copy.questionLabel.replace("{number}", String(candidate.question_no))}: ${cause instanceof Error ? cause.message : String(cause)}`,
+          variant: "error",
+        });
+      }
+    });
+    entry.queue = run;
+    reviewSaves.current.set(questionId, entry);
+    void run.finally(() => {
+      if (reviewSaves.current.get(questionId)?.queue === run) reviewSaves.current.delete(questionId);
+    });
+    return true;
+  }, [aiDraftJobId, copy, draft, loaded, onQuestionSaved, route, routeInfo, saving, switchingQuestion, toast]);
   const save = useCallback(
     () => persist(false, true),
     [persist],
@@ -286,7 +359,7 @@ export function V2DynamicQuestionEditPage({
     title={dynamicReviewed ? copy.unverifyDynamicQuestion : copy.verifyDynamicQuestion}
     aria-label={dynamicReviewed ? copy.unverifyDynamicQuestion : copy.verifyDynamicQuestion}
     aria-pressed={dynamicReviewed}
-    onClick={() => void persist(!dynamicReviewed, false)}
+    onClick={() => void toggleDynamicReview(!dynamicReviewed)}
   >{embedded ? undefined : dynamicReviewed ? copy.verifiedAction : copy.verifyAction}</ui.Button>;
   const questionNavigation = <ui.QuestionNavigator
     keyboardNavigation={!embedded}
@@ -318,16 +391,16 @@ export function V2DynamicQuestionEditPage({
       aiConversationExclusive={embedded}
       aiReviewActions={{
         reset: () => resetDynamicCode(),
-        verify: async () => Boolean(await persist(true, false)),
+        verify: async () => toggleDynamicReview(true),
       }}
       aiLeadingActions={embedded ? undefined : resetAction}
       previewBadge={previewBadge}
       dynamicHeaderActions={embedded ? <>{resetAction}<QuizReviewToggle
         reviewed={dynamicReviewed} pending={saving} disabled={saving || loadingQuestion}
         reviewedLabel={copy.markDynamicReviewed} pendingLabel={copy.markDynamicPending}
-        onToggle={(advance) => void persist(!dynamicReviewed, false).then((saved) => {
-          if (saved && !dynamicReviewed && advance) onReviewAdvance?.();
-        })}
+        onToggle={(advance) => {
+          if (toggleDynamicReview(!dynamicReviewed) && !dynamicReviewed && advance) onReviewAdvance?.();
+        }}
       /></> : undefined}
       aiTrailingActions={<>
         {(embedded || !aiDraftJobId) && <ui.Button
