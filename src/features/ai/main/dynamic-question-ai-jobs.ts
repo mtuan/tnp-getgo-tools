@@ -509,8 +509,9 @@ export class DynamicQuestionAiJobManager {
             const topicId = groupedContentV3TopicId(topicLocator);
             if (!topicId) throw new Error("The quiz topic could not be found.");
             const saved = await reimportSavedPdfQuiz(root, topicId, quizId, job.id, createCodex(), cancelled, progress!, skip);
-            if (cancelled() || !validatePreview) finishPendingJobTasks(job.steps ?? [], "skipped");
-            if (cancelled() || !validatePreview) return saved;
+            // A quiz split into one quiz per exam no longer exists here: run Dynamic on each new quiz instead.
+            if (cancelled() || !validatePreview || "split" in saved) finishPendingJobTasks(job.steps ?? [], "skipped");
+            if (cancelled() || !validatePreview || "split" in saved) return saved;
             const blocked = await unresolvedArchiveStaticQuestions(saved.directory);
             await progress!.start("dynamic");
             await progress!.update("Generating Dynamic versions that reproduce Static exactly.");

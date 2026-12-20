@@ -22,7 +22,7 @@ export async function splitImportedExams(root: string, destination: string, quiz
   try {
     const result = await splitQuizByExam(root, manifestPath);
     await progress.update(`The PDF holds ${result.quizzes.length} exams; saved them as ${result.quizzes.length} quizzes in the folder "${result.folderTitle}".`);
-    return { ...created, split: result, route: created.route.replace(`/quizzes/${quizId}`, `/${result.folderId}/quizzes/${result.quizzes[0].quizId}`) };
+    return { ...created, split: result, route: created.route.replace(`/quizzes/${quizId}`, `/quizzes/${result.folderId}/quizzes/${result.quizzes[0].quizId}`) };
   } catch (error) {
     await progress.update(`Could not split the exams automatically; use Fix › Split into separate quizzes. ${error instanceof Error ? error.message : String(error)}`);
     return created;

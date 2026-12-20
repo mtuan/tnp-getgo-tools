@@ -7,6 +7,7 @@ import type { CliAiProvider } from "./cli-ai-provider.js";
 import { pdfImportCheckpoint } from "./pdf-import-checkpoints.js";
 import type { trackPdfImport } from "./pdf-import-progress.js";
 import { reimportPdfQuiz } from "./pdf-quiz-reimport.js";
+import { splitQuizByExam } from "../../topics/main/quiz-exam-split.js";
 
 const exists = (file: string) => fs.access(file).then(() => true, () => false);
 
@@ -84,7 +85,16 @@ export async function reimportSavedPdfQuiz(
     }, null, 2) + "\n");
     replaced.push(next.id);
   }
-  const leftover = (await fs.readdir(questions)).filter(name => name.endsWith(".json") && !newNames.includes(name));
+  let leftover = (await fs.readdir(questions)).filter(name => name.endsWith(".json") && !newNames.includes(name));
+  // The new import found several exams: a question it no longer has (an answer-key row read as a question, say)
+  // has no exam to go to, so it is removed. The backup above keeps it.
+  const freshMap = await fs.readFile(path.join(fresh, "source-extract", "question-map.json"), "utf8").then(JSON.parse).catch(() => null);
+  const severalExams = new Set(Object.values(freshMap?.exams ?? {})).size > 1;
+  if (severalExams && leftover.length) {
+    for (const name of leftover) await fs.rm(path.join(questions, name), { force: true });
+    await progress.update(`Removed ${leftover.length} questions the new import no longer finds (kept in the backup).`);
+    leftover = [];
+  }
   await fs.cp(path.join(fresh, "assets"), path.join(directory, "assets"), { recursive: true, force: true });
   // Reviewed questions may use repaired assets registered in the old extraction, so it is kept in the backup.
   if (await exists(path.join(directory, "source-extract")))
@@ -96,5 +106,11 @@ export async function reimportSavedPdfQuiz(
   await fs.rm(work, { recursive: true, force: true });
   await progress.done(`Reimported ${replaced.length} questions from the PDF. Kept ${kept.length} reviewed or skipped questions unchanged.`
     + (leftover.length ? ` Not in the new import, left as they were: ${leftover.map(name => name.slice(0, -5)).join(", ")}.` : ""));
+  if (severalExams) {
+    // One quiz per exam, in a folder that takes this quiz's place.
+    const split = await splitQuizByExam(root, path.join(directory, "manifest.json"));
+    await progress.update(`The PDF holds ${split.quizzes.length} exams; saved them as ${split.quizzes.length} quizzes in the folder "${split.folderTitle}".`);
+    return { route: route.replace(`/quizzes/${quizId}`, `/quizzes/${split.folderId}/quizzes/${split.quizzes[0].quizId}`), directory, replaced, kept, split };
+  }
   return { route, directory, replaced, kept };
 }
