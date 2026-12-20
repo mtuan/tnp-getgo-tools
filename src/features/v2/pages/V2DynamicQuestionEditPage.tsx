@@ -128,17 +128,18 @@ export function V2DynamicQuestionEditPage({
   }, [dirty, onDirtyChange]);
 
   const switchingQuestion = loadedRoute !== route;
-  const persist = useCallback(async (dynamicReviewed: boolean, requireDirty: boolean) => {
-    if (!routeInfo || !loaded || !draft || switchingQuestion || requireDirty && !dirty || saving) return;
+  const persist = useCallback(async (dynamicReviewed: boolean, requireDirty: boolean,
+    source: ContestQuizQuestionRecord | null = draft) => {
+    if (!routeInfo || !loaded || !source || switchingQuestion || requireDirty && !dirty || saving) return false;
     setSaving(true);
     setError(null);
     try {
       const reviewStages = {
-        static: Boolean(draft.reviewStages?.static),
+        static: Boolean(source.reviewStages?.static),
         dynamic: dynamicReviewed,
       };
       const candidate = withQuestionStatus({
-        ...draft,
+        ...source,
         reviewStages,
       }, reviewStages.static && reviewStages.dynamic ? "verified" : "pending");
       const stored = await saveContentV2ManagerQuestion(
@@ -177,6 +178,7 @@ export function V2DynamicQuestionEditPage({
     } catch {
       setError(copy.dynamicSaveFailed);
       toast.show({ title: copy.dynamicSaveFailed, variant: "error" });
+      return false;
     } finally {
       setSaving(false);
     }
@@ -328,8 +330,11 @@ export function V2DynamicQuestionEditPage({
   const dynamicReviewed = Boolean(draft.reviewStages?.dynamic);
   const resetDynamicCode = async (parts: DynamicResetPart[] = dynamicResetParts) => {
     if (saving || loadingQuestion) return false;
-    setDraft(await resetDynamicReviewDraftParts(draft, parts));
+    // Reset is saved at once, so leaving the question keeps it instead of reloading the old code from disk.
+    const reset = await resetDynamicReviewDraftParts(draft, parts);
+    setDraft(reset);
     setOriginalPreviewRevision((current) => current + 1);
+    await persist(Boolean(reset.reviewStages?.dynamic), false, reset);
     return true;
   };
   const navigateQuestion = (questionId: string) => {
