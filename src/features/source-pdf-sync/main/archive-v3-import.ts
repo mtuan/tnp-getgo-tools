@@ -53,7 +53,7 @@ async function existingV3Quizzes(root: string): Promise<{ quizzes: ExistingV3Qui
       const originalSha256 = typeof bundle?.originalSha256 === "string" ? bundle.originalSha256 : undefined;
       const sourceSha256 = canonical && await exists(canonical) ? await sha256(canonical) : originalSha256 ?? storedSha;
       quizzes.push({
-        topicId: contestTopicId, quizId: node.id, title: String(fields.title ?? node.id), year: Number(fields.year),
+        topicId: contestTopicId, quizId: node.id, title: String(fields.title ?? node.id), year: fields.year === "" || fields.year == null ? undefined : Number(fields.year),
         sourceSha256,
       });
     }
@@ -61,8 +61,8 @@ async function existingV3Quizzes(root: string): Promise<{ quizzes: ExistingV3Qui
   });
 }
 
-/** Contest topics the archive import reads and writes: ikmc-main-benjamin, iksc-main-cadet, hippo-main, … */
-const contestTopic = /^[a-z0-9]+-main(?:-[a-z0-9-]+)?$/;
+/** Contest topics the archive import reads and writes: ikmc-main-benjamin, iksc-main-cadet, hippo-main, mathx-vn-main, … */
+const contestTopic = /^[a-z0-9]+(?:-[a-z0-9]+)*?-main(?:-[a-z0-9-]+)?$/;
 
 /**
  * Creates content-v3/<CONTEST>/<topicId> from the content-v2 topic metadata, or from an existing contest topic:
@@ -255,7 +255,7 @@ export async function importArchiveToV3(
           quiz: {
             schemaVersion: 2, id: quizId, topicId, type: "competition-paper", title, description: "", sharedCode: "",
             grade: titleGrade(title) || (Array.isArray(topic.grades) && topic.grades.length ? topic.grades.join("–") : kangarooLevelGrade(paper.level)),
-            round: "main", year: String(paper.year), supportedLanguages: ["en", "vi"], status: "draft", order,
+            round: "main", year: paper.year === undefined ? "" : String(paper.year), supportedLanguages: ["en", "vi"], status: "draft", order,
           } as ContentV2Quiz,
         });
         // A PDF holding several exams (numbering restarts at 1) becomes a folder with one quiz per exam.

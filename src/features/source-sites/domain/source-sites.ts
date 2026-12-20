@@ -340,7 +340,8 @@ export interface SourceSiteFile {
   extension: string;
   downloadedAt?: string;
   status: SourceFileStatus;
-  target?: { topicId: string; quizId: string; title: string };
+  /** `folder`: where Convert writes the quiz, relative to the quiz repository (ready and failed files). */
+  target?: { topicId: string; quizId: string; title: string; folder?: string };
   /** The converted quiz's (or the import job's) route. */
   route?: string;
   /** V3 quizzes made from this file or already covering its level and year, each with its Tools route. */

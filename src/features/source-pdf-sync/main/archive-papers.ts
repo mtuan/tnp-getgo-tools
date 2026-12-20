@@ -1,10 +1,10 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import type { ArchivePaper, SourcePdfSite } from "../domain/source-pdf-sync.js";
+import { isAnswerKeyFile, type ArchivePaper, type SourcePdfSite } from "../domain/source-pdf-sync.js";
 
 const exists = (file: string) => fs.access(file).then(() => true, () => false);
 
-interface IndexEntry { year: number; level?: string; site: string; file: string; title?: string }
+interface IndexEntry { year?: number; level?: string; site: string; file: string; title?: string; label?: string }
 
 /** Levels that are not a question paper of their own. */
 const notPapers = new Set(["answers", "other"]);
@@ -22,10 +22,12 @@ async function archiveContests(root: string) {
 
 /**
  * The PDF question papers of every contest archive under sources/ that can become V3 quizzes: papers with a
- * year, whatever their contest or level. Answer keys and other non-paper files are left out.
+ * year or without one (undated), whatever their contest or level. Answer keys and other non-paper files are left out.
  */
 export async function readArchive(root: string, allowMissing = false): Promise<ArchivePaperFile[]> {
   const contests = await archiveContests(root);
+  const { readSourceSites } = await import("../../source-sites/main/source-sites-repository.js");
+  const genericSites = new Set((await readSourceSites(root).catch(() => [])).filter(site => site.classification === "generic").flatMap(site => [site.id, site.indexSite].filter(Boolean)));
   if (!contests.length && !allowMissing) throw new Error("sources/ has no archive yet. Download papers from a source site first.");
   const papers: ArchivePaperFile[] = [];
   for (const contest of contests) {
@@ -33,7 +35,11 @@ export async function readArchive(root: string, allowMissing = false): Promise<A
     const entries: IndexEntry[] = Array.isArray(raw) ? raw : raw?.files ?? [];
     for (const entry of entries) {
       const level = typeof entry.level === "string" && entry.level ? entry.level : undefined;
-      if ((level && notPapers.has(level)) || !Number.isInteger(Number(entry.year)) || typeof entry.file !== "string") continue;
+      if ((level && notPapers.has(level)) || typeof entry.file !== "string") continue;
+      const generic = genericSites.has(String(entry.site));
+      if (generic && isAnswerKeyFile(entry.file, entry.label, contest)) continue;
+      const year = entry.year == null || entry.year === ("" as never) ? undefined : Number(entry.year);
+      if (year !== undefined && !Number.isInteger(year)) continue;
       if (!entry.file.toLowerCase().endsWith(".pdf")) continue;
       // matematica.pt papers are the Euro edition; every other site carries the international paper.
       const site: SourcePdfSite = /matematica/.test(String(entry.site)) ? "matematica-pt" : "kangaroo-pakistan";
@@ -41,11 +47,11 @@ export async function readArchive(root: string, allowMissing = false): Promise<A
         if (path.isAbsolute(candidate) || candidate.split(/[\\/]/).includes("..")) continue;
         const absolute = path.join(root, candidate);
         if (await exists(absolute)) {
-          papers.push({ contest, year: Number(entry.year), ...(level ? { level } : {}), ...(typeof entry.title === "string" && entry.title.trim() ? { title: entry.title.trim() } : {}), site, file: candidate.split(path.sep).join("/"), absolute });
+          papers.push({ contest, ...(year !== undefined ? { year } : {}), ...(level ? { level } : {}), ...(typeof entry.title === "string" && entry.title.trim() ? { title: entry.title.trim() } : {}), ...(typeof entry.label === "string" ? { label: entry.label } : {}), ...(generic ? { generic } : {}), site, file: candidate.split(path.sep).join("/"), absolute });
           break;
         }
       }
     }
   }
-  return papers.sort((a, b) => a.contest.localeCompare(b.contest) || (a.level ?? "").localeCompare(b.level ?? "") || a.year - b.year || a.site.localeCompare(b.site));
+  return papers.sort((a, b) => a.contest.localeCompare(b.contest) || (a.level ?? "").localeCompare(b.level ?? "") || (a.year ?? 0) - (b.year ?? 0) || a.site.localeCompare(b.site));
 }

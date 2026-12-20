@@ -57,14 +57,24 @@ export function SourceSiteDetailView({ locale, siteId, onNavigate }: { locale: A
     } catch (cause) { toast.show({ title: copy.downloadFailed, description: errorMessage(cause), variant: "error" }); }
     finally { setStarting(null); }
   };
+  const startConvert = async (files: SourceSiteFile[]) => {
+    await window.getgo.startArchiveV3Import({ includeFiles: files.map(file => file.path), aiProvider: "auto", dynamic });
+    toast.show({ title: copy.convertStarted, description: copy.convertStartedDescription, job: true });
+    await load();
+  };
   const convert = async () => {
     setStarting("convert");
-    try {
-      await window.getgo.startArchiveV3Import({ includeFiles: toConvert.map(file => file.path), aiProvider: "auto", dynamic });
-      toast.show({ title: copy.convertStarted, description: copy.convertStartedDescription, job: true });
-      await load();
-    } catch (cause) { toast.show({ title: copy.convertFailed, description: errorMessage(cause), variant: "error" }); }
+    try { await startConvert(toConvert); }
+    catch (cause) { toast.show({ title: copy.convertFailed, description: errorMessage(cause), variant: "error" }); }
     finally { setStarting(null); }
+  };
+  // One row's Convert: the same import, for that file only.
+  const [convertingRows, setConvertingRows] = useState<ReadonlySet<string>>(new Set());
+  const convertFile = async (file: SourceSiteFile) => {
+    setConvertingRows(current => new Set(current).add(file.key));
+    try { await startConvert([file]); }
+    catch (cause) { toast.show({ title: copy.convertFailed, description: errorMessage(cause), variant: "error" }); }
+    finally { setConvertingRows(current => { const next = new Set(current); next.delete(file.key); return next; }); }
   };
   const folder = Boolean(detail && isFolderSite(detail.site));
   const rescan = async () => {
@@ -101,7 +111,8 @@ export function SourceSiteDetailView({ locale, siteId, onNavigate }: { locale: A
         </ui.Button>
       </>} />
     {error ? <ui.ErrorFrame message={error} />
-      : <SourceSiteFilesTable locale={locale} files={detail?.files ?? []} loading={!detail} onOpenFile={openFile} onNavigate={onNavigate} />}
+      : <SourceSiteFilesTable locale={locale} files={detail?.files ?? []} loading={!detail} converting={convertingRows}
+        onOpenFile={openFile} onConvertFile={file => void convertFile(file)} onNavigate={onNavigate} />}
     {editing && site && <SourceSiteEditor locale={locale} site={site} onClose={() => setEditing(false)}
       onSaved={saved => { setDetail(current => current && { ...current, site: saved }); setEditing(false); }}
       onDeleted={() => { setEditing(false); onNavigate(sourceSitesRoute); }} />}

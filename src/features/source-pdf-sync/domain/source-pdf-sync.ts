@@ -157,13 +157,14 @@ export function quizEdition(title: string): string {
 /** Editions that are clearly a different paper from Kangaroo Pakistan's international paper. */
 const otherEditions = new Set(["euro", "usa", "mock"]);
 
-export interface ExistingV3Quiz { topicId: string; quizId: string; title: string; year: number; sourceSha256?: string }
+export interface ExistingV3Quiz { topicId: string; quizId: string; title: string; year?: number; sourceSha256?: string }
 /**
  * A downloaded paper that can become a V3 quiz. `contest` is its sources/ folder ("ikmc", "iksc", "iklc", …;
  * "ikmc" when absent). `level` is a Kangaroo level or any other level slug; without one the paper goes to the
- * contest's single topic.
+ * contest's single topic. Without a year (an undated paper) it gets no year. `generic`: a file of a generic (non-contest) site. An undated or
+ * generic paper takes its quiz id from its file name and its title from its link text.
  */
-export interface ArchivePaper { contest?: string; year: number; level?: string; site: SourcePdfSite; file: string; sha256: string; title?: string }
+export interface ArchivePaper { contest?: string; year?: number; level?: string; site: SourcePdfSite; file: string; sha256: string; title?: string; label?: string; generic?: boolean }
 
 /** The V3 topic a contest level goes to: "ikmc-main-benjamin", "iksc-main-cadet", or "hippo-main" without a level. */
 export function archiveTopicId(contest: string | undefined, level: string | undefined) {
@@ -180,6 +181,36 @@ export function archiveLevelTitle(level: string) {
   return (kangarooLevelTitles as Record<string, string>)[level]
     ?? level.split(/[-_\s]+/).filter(Boolean).map(word => word[0].toUpperCase() + word.slice(1)).join(" ");
 }
+/**
+ * An answer key or worked solutions of a generic site's paper, by its file name or link text: "dap-an-de-…",
+ * "loi-giai-de-…", "TẢI ĐÁP ÁN – …". A paper that only comes with its solutions ("de-…-co-loi-giai") is not one.
+ */
+export function isAnswerKeyFile(file: string, label?: string, contest = "") {
+  const name = (file.split(/[\\/]/).pop() ?? "").toLowerCase().replace(/^other-/, "");
+  const stem = contest && name.startsWith(`${contest.toLowerCase()}-`) ? name.slice(contest.length + 1) : name;
+  const text = (label ?? "").normalize("NFC").toLowerCase();
+  return /^(?:dap-an|loi-giai|answers?|solutions?)[-_]/.test(stem) || /^(?:tải\s+)?(?:đáp án|lời giải)\b/u.test(text);
+}
+
+/** The id part of an undated or generic paper, from its file name: "undated/other-mathx-vn-1.pdf" → "1" (contest and "other-" prefixes dropped). */
+function undatedStem(file: string, contest: string) {
+  const name = (file.split(/[\\/]/).pop() ?? "").replace(/\.[^.]+$/, "").toLowerCase();
+  const slug = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  const short = slug.replace(/^other-/, "").replace(new RegExp(`^${contest.replace(/[^a-z0-9-]/g, "")}-`), "").slice(0, 60).replace(/-+$/, "");
+  return short || "paper";
+}
+
+/** "de-luyen-tap-toan-9" → "De Luyen Tap Toan 9" for an undated or generic paper without a title. */
+function stemTitle(stem: string) {
+  return stem.split("-").filter(Boolean).map(word => word[0].toUpperCase() + word.slice(1)).join(" ");
+}
+
+/** An undated or generic paper's link text as its title, unless it is only a download button ("TẢI 10 ĐỀ (PDF)", "Download"). */
+function undatedTitle(label: string | undefined) {
+  const text = label?.trim();
+  return text && !/^(tải|tai|download)\b|\(pdf\)|^pdf$/i.test(text) ? text : undefined;
+}
+
 /** `matches`: the V3 quizzes that already cover the paper. */
 export type ArchiveImportPlan = { import: { topicId: string; quizId: string; title: string } } | { skip: string; matches: ExistingV3Quiz[] };
 
@@ -195,13 +226,18 @@ export function planArchiveImport(paper: ArchivePaper, existing: ExistingV3Quiz[
   if (sameFile) return { skip: `already in V3 as ${sameFile.topicId}/${sameFile.quizId} (same PDF)`, matches: [sameFile] };
   const euro = paper.site === "matematica-pt";
   // A paper with its own title is a distinct paper (several exams of one level and year), never an edition of another.
-  const sameSlot = paper.title ? [] : existing.filter((quiz) => quiz.topicId === topicId && quiz.year === paper.year)
+  const dated = Number.isInteger(paper.year);
+  // A contest paper fills its level-and-year slot. A generic site's file (mathx.vn, codemath.vn, …) is its own quiz
+  // even when others carry the same year, and so is an undated paper.
+  const slotted = dated && !paper.generic;
+  const sameSlot = paper.title || !slotted ? [] : existing.filter((quiz) => quiz.topicId === topicId && quiz.year === paper.year)
     .filter((quiz) => euro ? quizEdition(quiz.title) === "euro" : !otherEditions.has(quizEdition(quiz.title).split(" ")[0] ?? ""));
   if (sameSlot.length) return { skip: `V3 already has ${sameSlot.map((quiz) => `"${quiz.title}"`).join(", ")} for this level and year`, matches: sameSlot };
   // IKMC quizzes keep their established "Benjamin 2020" titles; other contests name the contest too.
   const name = [contest === "ikmc" ? "" : contest.toUpperCase(), paper.level ? archiveLevelTitle(paper.level) : ""].filter(Boolean).join(" ");
-  const title = paper.title?.trim() || `${name} ${paper.year}${euro ? " Euro" : ""}`.trim();
-  const base = [contest, paper.level, String(paper.year)].filter(Boolean).join("-") + (euro ? "-euro" : "");
+  const stem = undatedStem(paper.file, contest);
+  const title = paper.title?.trim() || (slotted ? `${name} ${paper.year}${euro ? " Euro" : ""}` : undatedTitle(paper.label) ?? `${name} ${stemTitle(stem)}`).trim();
+  const base = [contest, paper.level, slotted ? String(paper.year) : stem].filter(Boolean).join("-") + (euro ? "-euro" : "");
   let quizId = base;
   for (let suffix = 2; takenIds.has(`${topicId}/${quizId}`); suffix += 1) quizId = `${base}-${suffix}`;
   takenIds.add(`${topicId}/${quizId}`);

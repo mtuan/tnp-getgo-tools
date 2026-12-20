@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ExternalLink, FileDown, FileText, Link2 } from "lucide-react";
+import { ExternalLink, FileDown, FileInput, FileText, Link2 } from "lucide-react";
 import type { AppSettings } from "../../../shared/domain/models";
 import type { SourceFileStatus, SourceSiteFile } from "../domain/source-sites";
 import * as ui from "../../../shared/ui";
@@ -15,12 +15,16 @@ export const downloadable = (file: SourceSiteFile) => file.status === "found";
 export const convertible = (file: SourceSiteFile) => file.status === "ready" || file.status === "failed";
 
 /** A site's found and downloaded files with their status, conversion target and actions. */
-export function SourceSiteFilesTable({ locale, files, loading = false, onOpenFile, onNavigate }: {
+export function SourceSiteFilesTable({ locale, files, loading = false, converting, onOpenFile, onConvertFile, onNavigate }: {
   locale: AppSettings["locale"];
   files: SourceSiteFile[];
   /** While the site loads: the filters and the table's columns with skeleton rows. */
   loading?: boolean;
+  /** Keys of files whose own Convert was just started. */
+  converting?: ReadonlySet<string>;
   onOpenFile(file: SourceSiteFile): void;
+  /** Converts this one file into its V3 target. */
+  onConvertFile?(file: SourceSiteFile): void;
   onNavigate(route: string): void;
 }) {
   const copy = (locale === "vi" ? vi : en).sourceSites;
@@ -55,12 +59,15 @@ export function SourceSiteFilesTable({ locale, files, loading = false, onOpenFil
         { key: "year", title: copy.year, width: 80, sortValue: file => file.year ?? 0, render: file => file.year ?? "—" },
         { key: "level", title: copy.level, width: 140, sortValue: file => file.level ?? "", render: file => file.level ?? "—" },
         { key: "target", title: copy.target, sortValue: file => file.target?.title ?? "", render: file => file.target
-          ? <span className="source-site-target"><strong title={file.target.title}>{file.target.title}</strong><ui.CellText lines={1} muted>{`${file.target.topicId}/${file.target.quizId}`}</ui.CellText></span>
+          ? <span className="source-site-target"><strong title={file.target.title}>{file.target.title}</strong><ui.CellText lines={1} muted title={file.target.folder}>{file.target.folder ?? `${file.target.topicId}/${file.target.quizId}`}</ui.CellText></span>
           : <ui.CellText muted>{file.reason ?? "—"}</ui.CellText> },
         { key: "status", title: copy.status, width: 150, sortValue: file => sourceFileStatuses.indexOf(file.status), render: file =>
           <ui.StatusBadge tone={statusTones[file.status]} title={file.status === "converted" ? undefined : file.reason}>{statusLabel(file.status)}</ui.StatusBadge> },
-        { key: "actions", title: "", role: "actions", width: 136, align: "right", render: file => <div className="source-site-file-actions"
+        { key: "actions", title: "", role: "actions", width: 176, align: "right", render: file => <div className="source-site-file-actions"
           onClick={event => event.stopPropagation()}>
+          {onConvertFile && convertible(file) && <ui.TableActionButton variant="outline" icon={<FileInput />} loading={converting?.has(file.key)}
+            disabled={converting?.has(file.key)} aria-label={copy.convertFile}
+            title={file.target?.folder ? copy.convertFileHelp.replace("{folder}", file.target.folder) : copy.convertFile} onClick={() => onConvertFile(file)} />}
           {file.url && <ui.TableActionButton variant="outline" icon={<Link2 />} aria-label={copy.openSourceLink} title={`${copy.openSourceLink}: ${file.url}`}
             onClick={() => void window.getgo.openSourceSiteUrl(file.url).catch(() => undefined)} />}
           {file.path && file.extension === "pdf" && <ui.TableActionButton variant="outline" icon={<FileText />} aria-label={copy.openPdf} title={copy.openPdf}

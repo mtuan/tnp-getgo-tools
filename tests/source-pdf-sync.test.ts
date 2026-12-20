@@ -146,3 +146,43 @@ test("an archive import is Static only unless Dynamic code is asked for", async 
   assert.equal(archiveImportWithDynamic({ includeFiles: [] }), true);
   assert.match(archiveImportJobDescription(plain), /Static only/);
 });
+
+test("plans undated papers into V3 without making up a year", async () => {
+  const { planArchiveImport } = await import("../src/features/source-pdf-sync/domain/source-pdf-sync.js");
+  const existing = [{ topicId: "mathx-vn-main", quizId: "mathx-vn-2020", title: "MATHX-VN 2020", year: 2020 }];
+  const taken = new Set(existing.map((quiz) => `${quiz.topicId}/${quiz.quizId}`));
+  const plan = (file: string, label?: string, sha256 = file) =>
+    planArchiveImport({ contest: "mathx-vn", site: "kangaroo-pakistan", file, sha256, ...(label ? { label } : {}) }, existing, taken);
+  assert.deepEqual(plan("undated/other-mathx-vn-1.pdf", "Tính nhanh phân số"),
+    { import: { topicId: "mathx-vn-main", quizId: "mathx-vn-1", title: "Tính nhanh phân số" } });
+  assert.deepEqual(plan("undated/other-mathx-vn-5-de-luyen-tap-toan-9.pdf", "TẢI 10 ĐỀ (PDF)"),
+    { import: { topicId: "mathx-vn-main", quizId: "mathx-vn-5-de-luyen-tap-toan-9", title: "MATHX-VN 5 De Luyen Tap Toan 9" } });
+  // Two undated papers never count as the same slot; the second file with the same name gets its own id.
+  assert.deepEqual(plan("other/other-mathx-vn-1.pdf", undefined, "other-sha"),
+    { import: { topicId: "mathx-vn-main", quizId: "mathx-vn-1-2", title: "MATHX-VN 1" } });
+  assert.ok("skip" in planArchiveImport({ contest: "mathx-vn", site: "kangaroo-pakistan", file: "x.pdf", sha256: "x" },
+    [{ topicId: "mathx-vn-main", quizId: "mathx-vn-x", title: "X", sourceSha256: "x" }], new Set()), "same PDF is still skipped");
+  // A dated paper keeps its year-based id and title.
+  assert.deepEqual(planArchiveImport({ contest: "mathx-vn", year: 2021, site: "kangaroo-pakistan", file: "2021/a.pdf", sha256: "d" }, existing, taken),
+    { import: { topicId: "mathx-vn-main", quizId: "mathx-vn-2021", title: "MATHX-VN 2021" } });
+});
+
+test("papers of a generic site never share a year slot; answer keys are not papers", async () => {
+  const { planArchiveImport, isAnswerKeyFile } = await import("../src/features/source-pdf-sync/domain/source-pdf-sync.js");
+  const existing: Array<{ topicId: string; quizId: string; title: string; year?: number; sourceSha256?: string }> = [];
+  const taken = new Set<string>();
+  const plan = (file: string, label: string) => {
+    const result = planArchiveImport({ contest: "mathx-vn", year: 2026, site: "kangaroo-pakistan", file, sha256: file, label, generic: true }, existing, taken);
+    if ("import" in result) existing.push({ ...result.import, year: 2026, sourceSha256: file });
+    return result;
+  };
+  assert.deepEqual(plan("2026/other-mathx-vn-de-kiem-tra-cuoi-hk1-toan-5-ha-noi-2026-2027-ecd39.pdf", "TẢI ĐỀ THI (PDF)"),
+    { import: { topicId: "mathx-vn-main", quizId: "mathx-vn-de-kiem-tra-cuoi-hk1-toan-5-ha-noi-2026-2027-ecd39", title: "MATHX-VN De Kiem Tra Cuoi Hk1 Toan 5 Ha Noi 2026 2027 Ecd39" } });
+  assert.deepEqual(plan("2026/other-mathx-vn-de-khao-sat-hsg-toan-9.pdf", "Đề khảo sát HSG Toán 9"),
+    { import: { topicId: "mathx-vn-main", quizId: "mathx-vn-de-khao-sat-hsg-toan-9", title: "Đề khảo sát HSG Toán 9" } });
+  assert.ok(isAnswerKeyFile("2026/other-mathx-vn-dap-an-de-on-tap-hk1-toan-8-mathx-bcf29.pdf", "TẢI ĐÁP ÁN – BIỂU ĐIỂM (PDF)", "mathx-vn"));
+  assert.ok(isAnswerKeyFile("2025/other-mathx-vn-loi-giai-de-hsg-toan-9-ha-noi-2025-2026-f942b.pdf", undefined, "mathx-vn"));
+  assert.ok(isAnswerKeyFile("2016/x.pdf", "Đáp án đề thi IMSO môn Toán 2016"));
+  assert.ok(!isAnswerKeyFile("2026/other-mathx-vn-mathx-de-toan-vao-lop-6-cau-giay-2026-loi-giai-c49cb.pdf", "mathx-de-toan-vao-lop-6-cau-giay-2026-loi-giai-c49cb.pdf", "mathx-vn"));
+  assert.ok(!isAnswerKeyFile("2026/other-mathx-vn-de-on-tap-hk1-toan-8-mathx-f8ec8.pdf", "TẢI 10 ĐỀ ÔN THI (PDF)", "mathx-vn"));
+});

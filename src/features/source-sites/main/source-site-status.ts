@@ -2,7 +2,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import type { DynamicQuestionAiJob } from "../../../shared/domain/models.js";
 import { groupedContentV3Folders, groupedQuizQuestionsRoute, withGroupedContentV3 } from "../../topics/repository/content-source.js";
-import { planArchiveImport, type ExistingV3Quiz } from "../../source-pdf-sync/domain/source-pdf-sync.js";
+import { archiveContestFolder, isAnswerKeyFile, planArchiveImport, type ExistingV3Quiz } from "../../source-pdf-sync/domain/source-pdf-sync.js";
 import {
   fileExtension, isFolderSite, kangarooArchiveFolder, type SourceArchiveIndexEntry, type SourceSite, type SourceSiteDetail, type SourceSiteFile, type SourceSiteOverview, type SourceSiteQuizLink,
 } from "../domain/source-sites.js";
@@ -30,13 +30,19 @@ async function v3Quizzes(root: string): Promise<V3Quiz[]> {
       const pdf = path.join(node.directory, "source.pdf");
       const source = canonical && await exists(canonical) ? canonical : await exists(pdf) ? pdf : null;
       quizzes.push({
-        topicId: node.parentTopicId, quizId: node.id, title: String(fields.title ?? node.id), year: Number(fields.year),
+        topicId: node.parentTopicId, quizId: node.id, title: String(fields.title ?? node.id), year: fields.year === "" || fields.year == null ? undefined : Number(fields.year),
         sourceSha256: source ? await fileSha256(source) : undefined, canonicalSource,
         route: groupedQuizQuestionsRoute(root, path.dirname(path.dirname(node.directory)), node.id),
       });
     }
     return quizzes;
   });
+}
+
+/** Each V3 topic's folder, relative to the repository: "content-v3/IKMC/ikmc-main-cadet". */
+function v3TopicFolders(root: string): Promise<Map<string, string>> {
+  return withGroupedContentV3(root, async () => new Map([...groupedContentV3Folders()?.topics ?? []]
+    .map(([id, node]) => [id, path.relative(root, node.directory).split(path.sep).join("/")])));
 }
 
 /** The newest archive import task for each source file, keyed by repository-relative path. */
@@ -59,15 +65,15 @@ async function readIndexes(root: string): Promise<Indexes> {
 }
 
 /** A site's downloaded files from every archive folder, then the files its last scan listed that are not downloaded. */
-async function siteFiles(root: string, site: SourceSite, indexes: Indexes, quizzes: V3Quiz[], jobs: DynamicQuestionAiJob[]): Promise<SourceSiteFile[]> {
+async function siteFiles(root: string, site: SourceSite, indexes: Indexes, quizzes: V3Quiz[], jobs: DynamicQuestionAiJob[], topics = new Map<string, string>()): Promise<SourceSiteFile[]> {
   const files: SourceSiteFile[] = [];
   const stored = new Set<string>();
   // A local folder source lists every file in its own folder, whoever added it.
-  if (isFolderSite(site)) return (await downloadedFiles(root, site, site.folder, indexes.get(site.folder) ?? [], quizzes, jobs, true))
+  if (isFolderSite(site)) return (await downloadedFiles(root, site, site.folder, indexes.get(site.folder) ?? [], quizzes, jobs, topics, true))
     .sort((a, b) => (b.year ?? 0) - (a.year ?? 0) || a.path.localeCompare(b.path, undefined, { numeric: true }));
   for (const [folder, index] of indexes) {
     for (const entry of index) for (const url of [entry.url, ...entry.aliases ?? []]) stored.add(url);
-    files.push(...await downloadedFiles(root, site, folder, index, quizzes, jobs));
+    files.push(...await downloadedFiles(root, site, folder, index, quizzes, jobs, topics));
   }
   const scan = await readScanResult(root, site.id);
   for (const found of scan?.files ?? []) {
@@ -80,7 +86,7 @@ async function siteFiles(root: string, site: SourceSite, indexes: Indexes, quizz
   return files.sort((a, b) => (b.year ?? 0) - (a.year ?? 0) || (a.path || a.url).localeCompare(b.path || b.url, undefined, { numeric: true }));
 }
 
-async function downloadedFiles(root: string, site: SourceSite, folder: string, index: SourceArchiveIndexEntry[], quizzes: V3Quiz[], jobs: DynamicQuestionAiJob[], allEntries = false): Promise<SourceSiteFile[]> {
+async function downloadedFiles(root: string, site: SourceSite, folder: string, index: SourceArchiveIndexEntry[], quizzes: V3Quiz[], jobs: DynamicQuestionAiJob[], topics: Map<string, string>, allEntries = false): Promise<SourceSiteFile[]> {
   const bySha = new Map(quizzes.filter(quiz => quiz.sourceSha256).map(quiz => [quiz.sourceSha256!, quiz]));
   const byCanonical = new Map(quizzes.filter(quiz => quiz.canonicalSource).map(quiz => [quiz.canonicalSource!, quiz]));
   const contestQuizzes: ExistingV3Quiz[] = quizzes.filter(quiz => /-main(?:-|$)/.test(quiz.topicId));
@@ -102,21 +108,23 @@ async function downloadedFiles(root: string, site: SourceSite, folder: string, i
     if (quiz) { Object.assign(row, { status: "converted", target: { topicId: quiz.topicId, quizId: quiz.quizId, title: quiz.title }, route: quiz.route, quizzes: [quizLink(quiz)] }); continue; }
     const task = tasks.get(file);
     if (task?.active && task.status !== "completed") { Object.assign(row, { status: "converting", reason: task.detail }); continue; }
-    // Any contest converts; only files that are not a dated question paper PDF are left out.
+    // Any contest converts, dated or not; only files that are not a question paper PDF are left out.
     const level = entry.level || undefined;
+    const generic = site.classification === "generic";
     const reason = extension !== "pdf" ? `Only PDF papers can be converted; this is a ${extension ? `.${extension}` : "non-PDF"} file.`
-      : level === "answers" ? "This is an answer key, not a question paper, so it does not become a quiz of its own."
-      : level === "other" ? "This file is not a question paper."
-      : !entry.year ? "The file has no year, which a V3 paper needs. Scan the site again or rename it with its year." : undefined;
+      : level === "answers" || (generic && isAnswerKeyFile(file, entry.label, folder)) ? "This is an answer key, not a question paper, so it does not become a quiz of its own."
+      : level === "other" ? "This file is not a question paper." : undefined;
     if (reason) { row.reason = reason; continue; }
-    const plan = planArchiveImport({ contest: folder, year: entry.year!, level, site: /matematica/.test(entry.site) ? "matematica-pt" : "kangaroo-pakistan", file, sha256, ...(entry.title ? { title: entry.title } : {}) }, contestQuizzes, takenIds);
+    const plan = planArchiveImport({ contest: folder, ...(entry.year ? { year: entry.year } : {}), level, site: /matematica/.test(entry.site) ? "matematica-pt" : "kangaroo-pakistan", file, sha256, ...(entry.title ? { title: entry.title } : {}), ...(entry.label ? { label: entry.label } : {}), ...(generic ? { generic } : {}) }, contestQuizzes, takenIds);
     if ("skip" in plan) {
       const quizzes = plan.matches.map(match => routes.get(`${match.topicId}/${match.quizId}`)).filter((link): link is SourceSiteQuizLink => Boolean(link));
       Object.assign(row, { status: "covered", reason: plan.skip, quizzes });
       continue;
     }
-    Object.assign(row, { status: task?.status === "failed" ? "failed" : "ready", target: plan.import, reason: task?.status === "failed" ? task.detail : undefined });
-    contestQuizzes.push({ ...plan.import, year: entry.year!, sourceSha256: sha256 });
+    // Where the import writes the quiz: the topic's folder when it exists, else the one the import creates.
+    const topicFolder = topics.get(plan.import.topicId) ?? `content-v3/${archiveContestFolder(folder)}/${plan.import.topicId}`;
+    Object.assign(row, { status: task?.status === "failed" ? "failed" : "ready", target: { ...plan.import, folder: `${topicFolder}/quizzes/${plan.import.quizId}` }, reason: task?.status === "failed" ? task.detail : undefined });
+    contestQuizzes.push({ ...plan.import, ...(entry.year ? { year: entry.year } : {}), sourceSha256: sha256 });
   }
   return files;
 }
@@ -156,6 +164,6 @@ export function sourceSiteDetail(root: string, id: unknown, jobs: DynamicQuestio
   return withHashCache(root, async () => {
     const site = (await readSourceSites(root)).find(item => item.id === id);
     if (!site) throw new Error("This site no longer exists.");
-    return { site, files: await siteFiles(root, site, await readIndexes(root), await v3Quizzes(root), jobs) };
+    return { site, files: await siteFiles(root, site, await readIndexes(root), await v3Quizzes(root), jobs, await v3TopicFolders(root)) };
   });
 }
