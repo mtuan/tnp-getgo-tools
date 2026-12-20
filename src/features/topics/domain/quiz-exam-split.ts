@@ -45,6 +45,8 @@ export interface QuizExamSplitQuestion {
   order: number;
   /** Source section heading, e.g. "PHẦN I. TRẮC NGHIỆM". */
   category?: string;
+  /** The exam the PDF import placed this question in (1-based), when it found several. */
+  exam?: number;
 }
 
 /** An exam heading printed in the source ("ĐỀ SỐ 3", "Đề 3"), with where it sits. */
@@ -69,12 +71,23 @@ const sourceOrder = (left: QuizExamSplitQuestion, right: QuizExamSplitQuestion) 
 
 /**
  * Groups questions into exams, reading them in source order (page, then position on the page).
- * With two or more numbered exam headings ("ĐỀ SỐ 1", "ĐỀ SỐ 2", …) each question belongs to the last heading
+ * The exam the PDF import assigned to each question wins; a question without one joins the exam before it.
+ * Without those, with two or more numbered exam headings ("ĐỀ SỐ 1", "ĐỀ SỐ 2", …) each question belongs to the last heading
  * above it. Otherwise a new exam starts where the printed number does not go up, unless that restart opens a
  * section the current exam has not had yet (Phần I 1–8, then Phần II 1–4 is one exam). One group when nothing splits.
  */
 export function groupQuestionsByExam(questions: QuizExamSplitQuestion[], headings: QuizExamHeading[] = []): QuizExamSplitQuestion[][] {
   const sorted = [...questions].sort(sourceOrder);
+  const assigned = new Set(sorted.flatMap(question => question.exam && question.exam > 0 ? [question.exam] : []));
+  if (assigned.size > 1) {
+    const byExam = new Map<number, QuizExamSplitQuestion[]>();
+    let last = Math.min(...assigned);
+    for (const question of sorted) {
+      if (question.exam && question.exam > 0) last = question.exam;
+      byExam.set(last, [...byExam.get(last) ?? [], question]);
+    }
+    return [...byExam.entries()].sort(([left], [right]) => left - right).map(([, group]) => group);
+  }
   // A heading split over several text elements repeats its number: keep its first occurrence.
   const marks = [...headings].sort((left, right) => left.page - right.page || left.top - right.top)
     .filter((mark, index, all) => all.findIndex(other => other.number === mark.number) === index);

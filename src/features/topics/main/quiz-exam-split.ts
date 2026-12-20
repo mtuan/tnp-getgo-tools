@@ -45,6 +45,10 @@ async function loadQuiz(manifestPath: string) {
       category: typeof document.category === "string" ? document.category : undefined,
       order: Number.isFinite(document.order) ? Number(document.order) : number, file, document });
   }
+  // The PDF import records which exam each question belongs to when the PDF collects several.
+  const questionMap = await readJson(path.join(directory, "source-extract", "question-map.json")).catch(() => null);
+  const exams = questionMap?.exams && typeof questionMap.exams === "object" ? questionMap.exams as Record<string, unknown> : {};
+  for (const question of questions) if (Number.isInteger(exams[question.id])) question.exam = Number(exams[question.id]);
   // Numbered exam headings ("ĐỀ SỐ 1") in the source extraction mark where each exam starts.
   const headings: Array<QuizExamHeading> = [];
   const extraction = await readJson(path.join(directory, "source-extract", "document.json")).catch(() => null);
@@ -64,7 +68,8 @@ export async function planQuizExamSplit(root: string, manifestPathValue: unknown
   const title = String(loaded.fields.title ?? quizId);
   const empty = (reason: string) => ({ quizId, title, exams: [], reason, loaded, groups: [] });
   if (loaded.fields.type !== "competition-paper") return empty("Only competition papers can be split into exams.");
-  if (!loaded.questions.some(question => question.id.includes("-duplicate-")))
+  if (!loaded.questions.some(question => question.id.includes("-duplicate-"))
+    && new Set(loaded.questions.flatMap(question => question.exam ? [question.exam] : [])).size < 2)
     return empty("No question number repeats, so this quiz holds a single exam.");
   if (loaded.unsupported.length)
     return empty(`Split by hand: the quiz has other question files (${loaded.unsupported.slice(0, 3).join(", ")}).`);
@@ -99,12 +104,6 @@ function renameQuestion(document: Json, id: string, order: number): Json {
   return next;
 }
 
-/** The topic folder that holds a quiz: its parent, or the parent of a legacy `quizzes/` container. */
-function owningTopicDirectory(quizDirectory: string) {
-  const parent = path.dirname(quizDirectory);
-  return path.basename(parent) === "quizzes" ? path.dirname(parent) : parent;
-}
-
 /**
  * Splits a multi-exam quiz into a new folder (named after the collection) holding one quiz per exam,
  * then removes the original quiz folder.
@@ -114,8 +113,11 @@ export async function splitQuizByExam(root: string, manifestPathValue: unknown):
   if (!plan.exams.length) throw new Error(plan.reason ?? "This quiz cannot be split.");
   const { loaded, groups } = plan;
   const folderId = plan.quizId;
-  const parent = path.join(owningTopicDirectory(loaded.directory), folderId);
-  if (await exists(parent)) throw new Error(`Folder ${folderId} already exists.`);
+  // The folder takes the quiz's place, beside the topic's single quizzes. It is built under a temporary name
+  // and renamed once the quiz is gone, since the two share their name.
+  const destination = path.join(path.dirname(loaded.directory), folderId);
+  const parent = `${destination}.splitting`;
+  await fs.rm(parent, { recursive: true, force: true });
   const assetFiles = await fs.readdir(path.join(loaded.directory, "assets")).catch(() => [] as string[]);
   const questionMap = await readJson(path.join(loaded.directory, "source-extract", "question-map.json")).catch(() => null);
   const quizzes: QuizExamSplitResult["quizzes"] = [];
@@ -155,8 +157,9 @@ export async function splitQuizByExam(root: string, manifestPathValue: unknown):
       for (const asset of used)
         await fs.cp(path.join(loaded.directory, "assets", asset), path.join(directory, "assets", asset), { recursive: true });
       if (questionMap && Array.isArray(questionMap.questions))
+        // Each new quiz holds one exam, so the exam assignments are not carried over.
         await writeJson(path.join(directory, "source-extract", "question-map.json"), {
-          ...questionMap,
+          ...Object.fromEntries(Object.entries(questionMap).filter(([key]) => key !== "exams")),
           questions: questionMap.questions.flatMap((entry: Json) => renamed.has(entry.questionId)
             ? [{ ...entry, questionId: renamed.get(entry.questionId) }] : []),
         });
@@ -170,5 +173,7 @@ export async function splitQuizByExam(root: string, manifestPathValue: unknown):
   }
   // The content repository is in git, so the original quiz stays recoverable from history.
   await fs.rm(loaded.directory, { recursive: true, force: true });
+  await fs.rename(parent, destination);
+  for (const quiz of quizzes) quiz.manifestPath = path.join(destination, path.relative(parent, quiz.manifestPath));
   return { folderId, folderTitle: plan.title, quizzes };
 }

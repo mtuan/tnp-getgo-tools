@@ -29,6 +29,14 @@ test("a restart that opens a new section stays in the same exam", () => {
   assert.deepEqual(groups.map(group => group.map(item => item.id)), [["a1", "a2", "a3", "a4"], ["b1", "b2"]]);
 });
 
+test("the exam the import assigned wins over headings and numbering", () => {
+  const question = (id: string, number: number, page: number, exam?: number) => ({ id, number, page, top: 0, order: 0, exam });
+  // Continuous numbering across exams (1–3 then 4–5) and a placeholder without an exam that follows its exam.
+  const groups = groupQuestionsByExam([question("a", 1, 1, 1), question("b", 2, 1, 1), question("c", 3, 2), question("d", 4, 2, 2), question("e", 5, 3, 2)],
+    [{ number: 1, page: 1, top: 0 }, { number: 2, page: 3, top: 0 }]);
+  assert.deepEqual(groups.map(group => group.map(item => item.id)), [["a", "b", "c"], ["d", "e"]]);
+});
+
 test("numbered exam headings mark where each exam starts", () => {
   assert.equal(examHeadingNumber("ĐỀÔN TẬP KIỂM TRA CUỐI HỌC KÌ I – ĐỀSỐ1"), 1);
   assert.equal(examHeadingNumber("Đề số 12"), 12);
@@ -83,8 +91,10 @@ test("a multi-exam quiz splits into one quiz per exam and the original is remove
   ]);
   const result = await splitQuizByExam(root, manifest);
   assert.deepEqual(result.quizzes.map(item => [item.quizId, item.questionCount]), [["paper-de-1", 2], ["paper-de-2", 2]]);
-  await assert.rejects(fs.access(quiz));
-  const folder = path.join(root, "content-v3", "GROUP", "topic-a", "paper");
+  // The folder replaced the quiz: same place and name, but now a topic holding the exams.
+  await assert.rejects(fs.access(path.join(quiz, "questions")));
+  // The folder sits beside the topic's single quizzes.
+  const folder = path.join(root, "content-v3", "GROUP", "topic-a", "quizzes", "paper");
   assert.equal(result.folderId, "paper");
   const folderManifest = JSON.parse(await fs.readFile(path.join(folder, "manifest.json"), "utf8"));
   assert.deepEqual([folderManifest.type, folderManifest.fields.id, folderManifest.fields.title.vi], ["topic", "paper", "Paper"]);
