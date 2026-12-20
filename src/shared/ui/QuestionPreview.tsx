@@ -1,7 +1,7 @@
 import { imagesOutsideText, inlineImageSizing } from "@tnp/getgo-logics/runtime";
 import { inlineImageAssetReferences } from "../domain/inline-image-asset";
 import { normalizeChoiceMarkdown } from "../domain/choice-markdown";
-import { Component, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
+import { Component, memo, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Asterisk, Check, CheckCircle2, ImageMinus, ImagePlus, Images, SlidersHorizontal, Tag, Type } from "lucide-react";
 import {
@@ -1082,6 +1082,7 @@ export function QuestionPreview(props: QuestionPreviewProps) {
   );
 }
 
-export function QuestionReviewPreview(props: Omit<QuestionPreviewProps, "choiceLayout" | "density">) {
+// Memoized so unrelated parent state (e.g. typing in the AI chat composer) does not re-render the preview.
+export const QuestionReviewPreview = memo(function QuestionReviewPreview(props: Omit<QuestionPreviewProps, "choiceLayout" | "density">) {
   return <QuestionPreview {...props} choiceLayout="horizontal" density="compact" />;
-}
+});

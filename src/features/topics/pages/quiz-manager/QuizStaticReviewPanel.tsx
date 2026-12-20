@@ -1,7 +1,7 @@
 import { QuestionAiConversation } from "../../../ai/components/QuestionAiConversation";
 import { normalizeOtherChoiceAnswer } from "../../../quiz-editor/domain/question-other-choice";
 import { InlineSymbolHeaderAction } from "../../../../shared/ui/InlineSymbolHeaderAction";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { BrushCleaning, History, Pencil, Save, SlidersHorizontal, Sparkles, X } from "lucide-react";
 import { normalizeQuestionDraft } from "../../../quiz-editor/domain/normalize-question";
 import { contentValuesEqual } from "../../../quiz-editor/domain/question-comparison";
@@ -139,7 +139,8 @@ export function QuizStaticReviewPanel({
   const clearKey = `static-ai-cleared:${aiRoute}`;
   const [clearedAt, setClearedAt] = useState(() => readPreference(clearKey, 0));
   const [conversationJobs, setConversationJobs] = useState<DynamicQuestionAiJob[]>([]);
-  const visibleConversationJobs = conversationJobs.filter(job => Date.parse(job.createdAt) > clearedAt);
+  // Memoized so the chat turns (memo) are not rebuilt on every keystroke in the composer.
+  const visibleConversationJobs = useMemo(() => conversationJobs.filter(job => Date.parse(job.createdAt) > clearedAt), [conversationJobs, clearedAt]);
   const activeConversationJob = conversationJobs.filter(job => ["queued", "running", "paused"].includes(job.status)).at(-1);
   const conversationCopy = (locale === "vi" ? vi : en).quizCompare;
   const conversationLabel = textOnly ? conversationCopy.aiConversationTitle : copy.aiAnswer;
