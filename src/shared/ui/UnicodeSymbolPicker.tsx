@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Shapes, Search } from "lucide-react";
 import { Button } from "./Button";
-import { Popover } from "./Popover";
+import { Popover, type PopoverTriggerProps } from "./Popover";
 import { Input } from "./Input";
 import en from "../localization/en.json";
 import vi from "../localization/vi.json";
@@ -31,7 +31,12 @@ const translatedTerms: Record<string, string> = {
   'tam giác': 'triangle', 'chữ nhật': 'rectangle', 'mũi tên': 'arrow', 'ngôi sao': 'star',
   'nhân': 'multiplication', 'chia': 'division', 'vô cực': 'infinity', 'tích phân': 'integral',
 };
-export function UnicodeSymbolPicker({ onInsert, onCapture }: { onInsert(symbol: string): void; onCapture(): void }) {
+export function UnicodeSymbolPicker({ onInsert, onCapture, renderTrigger }: {
+  onInsert(symbol: string): void;
+  onCapture(): void;
+  /** Replaces the picker's own icon button, e.g. to open it from a menu item. */
+  renderTrigger?(props: PopoverTriggerProps): ReactNode;
+}) {
   const recentKey = 'unicode-symbols:recent';
   const loadRecent = () => {
     const stored = readPreference<unknown>(recentKey, []);
@@ -56,7 +61,7 @@ export function UnicodeSymbolPicker({ onInsert, onCapture }: { onInsert(symbol: 
   const [limit, setLimit] = useState(60);
   const query = translatedTerms[search.trim().toLocaleLowerCase()] ?? search.trim().toLocaleLowerCase();
   const label = `${en.quizCompare.symbolPicker} / ${vi.quizCompare.symbolPicker}`;
-  return <Popover label={label} width={300} trigger={props =>
+  return <Popover label={label} width={300} trigger={props => renderTrigger ? renderTrigger(props) :
     <Button {...props} variant="icon" icon={<Shapes size={16} />} title={label}
       aria-label={label} onMouseDown={onCapture} onFocus={onCapture} />
   }>{({ close }) => <div className="unicode-symbol-picker">

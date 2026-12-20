@@ -2421,6 +2421,13 @@ main {
 .ui-action-menu-item-text > small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ui-action-menu-item-text > small { color: var(--text-muted); font-weight: 400; font-size: calc(11px + var(--interface-font-size-increase)); }
 
+/* The quiz Fix menu shows long labels and help text: widen it and wrap instead of cutting text off. */
+.ui-action-menu.quiz-fix-menu { width: min(360px, calc(100vw - 16px)); }
+.quiz-fix-menu .ui-action-menu-item-text > span,
+.quiz-fix-menu .ui-action-menu-item-text > small { overflow: visible; white-space: normal; text-overflow: clip; }
+.quiz-fix-menu > button { align-items: flex-start; }
+.quiz-fix-menu > button > svg { margin-top: 2px; }
+
 .ui-action-menu-label {
   margin-top: 6px;
   padding: 10px 12px 5px;
@@ -13719,6 +13726,11 @@ body:has(.question-detail-page .advanced-question-layout.is-comparison-layout) {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+/* Inline fractions are taller than a text line; give their line extra room so
+   they don't touch the lines above and below. (KaTeX 0.18 names it .katex-base.) */
+.getgo-math-wrap .katex-html > .katex-base:has(.mfrac) {
+  margin-block: 0.3em;
+}
 .getgo-markdown img { display: block; width: auto; max-width: 100%; height: auto; margin: 0.75em auto; }
 
 .getgo-text-preserve-lines {
@@ -14528,6 +14540,11 @@ body {
 .quiz-review-panel > header .question-preview-actions {
   gap: 2px;
 }
+/* The inline edit Insert menu; also the anchor its symbol picker opens from. */
+.inline-insert-anchor {
+  display: inline-flex;
+}
+
 .question-preview-actions-separator {
   align-self: center;
   flex: none;
@@ -14776,6 +14793,50 @@ body {
 }
 .question-context-line > button:hover { color: var(--text); text-decoration: underline; }
 .question-context-line > button:focus-visible { outline: 2px solid var(--accent-500); outline-offset: 2px; border-radius: 4px; }
+/* Inline edit: like a LaTeX span, the context chip gets a dotted frame and a remove button pinned to its top-right
+   corner that takes no space. */
+.question-context-frame {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border: 1px dotted color-mix(in srgb, var(--theme-text) 45%, transparent);
+  border-radius: 4px;
+}
+.question-context-frame > button:not(.question-context-remove) {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.question-context-frame > button:not(.question-context-remove):hover { color: var(--text); text-decoration: underline; }
+.question-context-frame > .question-context-remove.ui-table-action-button {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  z-index: 1;
+  width: 14px;
+  min-width: 14px;
+  height: 14px;
+  min-height: 14px;
+  flex-basis: 14px;
+  padding: 0;
+  border-radius: 7px;
+  box-shadow: 0 0 0 1px var(--theme-border);
+  background: color-mix(in srgb, var(--theme-surface) 88%, transparent);
+}
+.question-context-frame > .question-context-remove .ui-button-icon,
+.question-context-frame > .question-context-remove svg {
+  width: 9px;
+  height: 9px;
+  flex-basis: 9px;
+}
 /* The dynamic preview with a context chip: chip and question scroll together, as on the Static tab. */
 .question-preview-panel > .question-preview-with-context { flex: 1 1 0; }
 .question-context-popover { display: flex; flex-direction: column; max-height: min(70vh, 560px); }

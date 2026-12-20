@@ -193,7 +193,7 @@ export function QuizNormalizeQuestions({ targets, locale, questions, sharedCode,
   }
 
   return <>
-    <ui.ActionMenu compact color="primary" label={copy.fix} triggerIcon={<Wrench size={16} />}
+    <ui.ActionMenu compact color="primary" label={copy.fix} triggerIcon={<Wrench size={16} />} menuClassName="quiz-fix-menu"
       // Splitting stays available while editors are still loading: repeated numbers keep some editors from registering.
       disabled={disabled || busy || queuing || (!ready && !splitExams)}
       items={[

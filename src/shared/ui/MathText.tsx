@@ -5,7 +5,7 @@ import "@tnp/getgo-logics/styles/question-markdown.css";
 import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { markdownTableBorders, formatMarkdownTables } from "./markdownTableBorders";
-import { parseMathText } from "@tnp/getgo-logics/quiz-builder";
+import { parseMathText, sizeNestedDelimiters } from "@tnp/getgo-logics/quiz-builder";
 import { calculateMathFitScale, normalizeInlineFractionStyle } from "./mathFit";
 import { protectMarkdownMath, type ProtectedMarkdownMath } from "./markdownMath";
 
@@ -202,7 +202,8 @@ export function MathText({
       ...(segment.value.fontSize ? { fontSize: segment.value.fontSize } : {}),
       ...(segment.value.color ? { color: segment.value.color } : {}),
     };
-    const renderedLatex = normalizeInlineFractionStyle(segment.value.latex, segment.value.inline);
+    // Nested |, ( ) and \{ \} are sized at render time, like a printed paper; stored LaTeX stays plain.
+    const renderedLatex = normalizeInlineFractionStyle(sizeNestedDelimiters(segment.value.latex), segment.value.inline);
     const html = katex.renderToString(renderedLatex, {
       displayMode: !segment.value.inline,
       throwOnError: false,

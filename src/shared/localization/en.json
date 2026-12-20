@@ -1,5 +1,16 @@
 {
+  "inlineInsertMenu": {
+    "action": "Insert",
+    "symbol": "Symbol",
+    "table": "Table",
+    "latex": "LaTeX formula",
+    "needsCaret": "Click in a question text field first"
+  },
   "inlineLatexEditor": {
+    "delete": "Delete formula",
+    "deleteConfirm": "Delete this formula from the text?",
+    "deleteConfirmAction": "Delete",
+    "insert": "Insert LaTeX",
     "edit": "Edit LaTeX",
     "source": "LaTeX source",
     "preview": "Formula preview",
@@ -8,6 +19,10 @@
     "invalid": "The LaTeX formula could not be rendered."
   },
   "markdownTableEditor": {
+    "delete": "Delete table",
+    "deleteConfirm": "Delete this table from the text?",
+    "deleteConfirmAction": "Delete",
+    "insert": "Insert table",
     "edit": "Edit table",
     "apply": "Apply table",
     "cancel": "Cancel",
@@ -1220,6 +1235,8 @@
     "downloadAllHelp": "Downloads every file found that is not downloaded yet",
     "convertAllHelp": "Converts every downloaded paper that is not in V3 yet",
     "convertSelected": "Convert {count}",
+    "convertFile": "Convert to V3",
+    "convertFileHelp": "Convert this paper into {folder}",
     "openSourceLink": "Open source link",
     "openPdf": "Open PDF",
     "openQuiz": "Open quiz",
@@ -2458,6 +2475,11 @@
     "saved": "Question settings saved",
     "created": "Context question added",
     "failed": "The question settings could not be saved",
-    "missing": "Missing context question “{id}”"
+    "missing": "Missing context question “{id}”",
+    "remove": "Remove context",
+    "removeTitle": "Remove {label} from this question?",
+    "removeConfirm": "This question will stop using {label}. The context question itself stays. Save to keep the change.",
+    "removeAction": "Remove",
+    "cancel": "Cancel"
   }
 }

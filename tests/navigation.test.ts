@@ -219,7 +219,8 @@ test("v2 topics owns its landing route and detailed workspace", () => {
   assert.match(inlinePreview, /editor=\{\{/);
   assert.doesNotMatch(staticReview, /StaticQuestionEditor/);
   assert.match(staticReview, /className="question-ai-chat" presentation="drawer"/);
-  assert.match(staticReview, /onClick=\{\(\) => onAdvancedEdit\(draft\)\}/);
+  assert.match(staticReview, /<InlineInsertHeaderAction locale=\{locale\} \/>/);
+  assert.doesNotMatch(staticReview, /onAdvancedEdit|normalizeQuestionDraft/);
   assert.match(staticReview, /discardInlineEdit/);
   assert.match(staticReview, /saveInlineEdit/);
   assert.doesNotMatch(staticReview, /name: "updateText", type: "toggle"/);
@@ -258,8 +259,7 @@ test("v2 topics owns its landing route and detailed workspace", () => {
   assert.match(review, /questionContentMatchResult\(/);
   assert.doesNotMatch(dynamicReview, /DialogFrame|AdvancedQuestionEditor/);
   assert.match(review, /onEditDynamicQuestion\(activePreview\.record\)/);
-  assert.match(review, /onAdvancedEdit=\{onEditStaticQuestion\}/);
-  assert.match(overview, /version === "v2"[\s\S]*\$\{encodeURIComponent\(questionRouteId\(record\)\)\}\/static/);
+  assert.doesNotMatch(review, /onAdvancedEdit|onEditStaticQuestion/);
   assert.match(shared, /export function openStaticQuestionEditor[\s\S]*setDraft\(structuredClone\(record\)\)[\s\S]*setTab\("static"\)[\s\S]*setQuestion/);
   assert.doesNotMatch(manager, /static-questions\/\$\{encodeURIComponent\(pendingQuestionNo\)\}\/edit/);
   assert.match(overview, /version === "v2"[\s\S]*\$\{encodeURIComponent\(questionRouteId\(record\)\)\}\/dynamic/);

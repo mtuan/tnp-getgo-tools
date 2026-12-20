@@ -1,5 +1,16 @@
 {
+  "inlineInsertMenu": {
+    "action": "Chèn",
+    "symbol": "Ký hiệu",
+    "table": "Bảng",
+    "latex": "Công thức LaTeX",
+    "needsCaret": "Hãy bấm vào ô nội dung câu hỏi trước"
+  },
   "inlineLatexEditor": {
+    "delete": "Xóa công thức",
+    "deleteConfirm": "Xóa công thức này khỏi nội dung?",
+    "deleteConfirmAction": "Xóa",
+    "insert": "Chèn LaTeX",
     "edit": "Chỉnh sửa LaTeX",
     "source": "Mã LaTeX",
     "preview": "Xem trước công thức",
@@ -8,6 +19,10 @@
     "invalid": "Không thể hiển thị công thức LaTeX."
   },
   "markdownTableEditor": {
+    "delete": "Xóa bảng",
+    "deleteConfirm": "Xóa bảng này khỏi nội dung?",
+    "deleteConfirmAction": "Xóa",
+    "insert": "Chèn bảng",
     "edit": "Chỉnh sửa bảng",
     "apply": "Áp dụng bảng",
     "cancel": "Hủy",
@@ -1219,6 +1234,8 @@
     "downloadAllHelp": "Tải mọi tệp đã tìm thấy mà chưa tải",
     "convertAllHelp": "Chuyển mọi đề đã tải mà chưa có trong V3",
     "convertSelected": "Chuyển {count}",
+    "convertFile": "Chuyển sang V3",
+    "convertFileHelp": "Chuyển đề này vào {folder}",
     "openSourceLink": "Mở liên kết gốc",
     "openPdf": "Mở PDF",
     "openQuiz": "Mở đề",
@@ -2457,6 +2474,11 @@
     "saved": "Đã lưu cài đặt câu hỏi",
     "created": "Đã thêm câu ngữ cảnh",
     "failed": "Không thể lưu cài đặt câu hỏi",
-    "missing": "Thiếu câu ngữ cảnh “{id}”"
+    "missing": "Thiếu câu ngữ cảnh “{id}”",
+    "remove": "Bỏ ngữ cảnh",
+    "removeTitle": "Bỏ {label} khỏi câu này?",
+    "removeConfirm": "Câu này sẽ không còn dùng {label}. Câu ngữ cảnh vẫn được giữ. Bấm Lưu để giữ thay đổi.",
+    "removeAction": "Bỏ",
+    "cancel": "Huỷ"
   }
 }

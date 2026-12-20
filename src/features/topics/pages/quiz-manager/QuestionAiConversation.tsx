@@ -1,3 +1,4 @@
+import { memo } from "react";
 import type { DynamicQuestionAiJob, StaticQuestionAnswerResult, ContestQuizQuestionRecord } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
 import { ConversationTurn } from "../../../ai/components/ConversationTurn";
@@ -9,7 +10,8 @@ import { isContextQuestion } from "../../domain/shared-context";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
 
-export function StaticQuestionAiTurns({ locale, jobs, manifestPath, supportedLanguages }: {
+// Memoized: rebuilding every turn (clone, apply, preview, JSON) on each keystroke made the chat input lag.
+export const StaticQuestionAiTurns = memo(function StaticQuestionAiTurns({ locale, jobs, manifestPath, supportedLanguages }: {
   locale: "en" | "vi";
   jobs: DynamicQuestionAiJob[];
   manifestPath: string;
@@ -57,4 +59,4 @@ export function StaticQuestionAiTurns({ locale, jobs, manifestPath, supportedLan
       </ConversationTurn>;
     })}
   </>;
-}
+});

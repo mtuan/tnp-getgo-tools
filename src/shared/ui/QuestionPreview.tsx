@@ -1,7 +1,7 @@
 import { imagesOutsideText, inlineImageSizing } from "@tnp/getgo-logics/runtime";
 import { inlineImageAssetReferences } from "../domain/inline-image-asset";
 import { normalizeChoiceMarkdown } from "../domain/choice-markdown";
-import { Component, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
+import { Component, memo, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Asterisk, Check, CheckCircle2, ImageMinus, ImagePlus, Images, SlidersHorizontal, Tag, Type } from "lucide-react";
 import {
@@ -82,6 +82,15 @@ const INLINE_MATH_MARKER = /(\uE000math-\d+\uE001)/g;
 export function createInlineImageNode(markdown: string): HTMLSpanElement {
   const node = document.createElement("span");
   node.className = INLINE_IMAGE_CLASS;
+  node.contentEditable = "false";
+  node.dataset.markdown = markdown;
+  return node;
+}
+
+/** A non-editable chip for a table or LaTeX formula inserted into editable text; it renders like a loaded one. */
+export function createInlineSnippetNode(kind: "table" | "latex", markdown: string): HTMLSpanElement {
+  const node = document.createElement("span");
+  node.className = kind === "table" ? INLINE_TABLE_CLASS : INLINE_LATEX_CLASS;
   node.contentEditable = "false";
   node.dataset.markdown = markdown;
   return node;
@@ -303,10 +312,18 @@ function InlineEditableText({ value, label, locale = "en", className = "", space
         onSave={markdown => {
           chip.node.dataset.markdown = chip.markdown.replace(chip.markdown.trim(), () => markdown);
           emitChange();
+        }}
+        onDelete={() => {
+          // The table owned a line: keep one line break when text sat on both sides of it.
+          const between = /^\s*\n/.test(chip.markdown) && /\n\s*$/.test(chip.markdown);
+          if (between) chip.node.replaceWith(document.createElement("br"));
+          else chip.node.remove();
+          emitChange();
         }} />, chip.node, `table-${index}-${chip.markdown}`);
     if (chip.node.classList.contains(INLINE_LATEX_CLASS))
       return createPortal(<InlineLatex markdown={chip.markdown} locale={locale}
-        onSave={markdown => { chip.node.dataset.markdown = markdown; emitChange(); }} />, chip.node, `latex-${index}-${chip.markdown}`);
+        onSave={markdown => { chip.node.dataset.markdown = markdown; emitChange(); }}
+        onDelete={() => { chip.node.remove(); emitChange(); }} />, chip.node, `latex-${index}-${chip.markdown}`);
     const match = /^!\[([^\]]*)\]\(([^)]+)\)$/.exec(chip.markdown);
     if (!match) return null;
     const [, alt = "", reference = ""] = match;
@@ -1082,6 +1099,7 @@ export function QuestionPreview(props: QuestionPreviewProps) {
   );
 }
 
-export function QuestionReviewPreview(props: Omit<QuestionPreviewProps, "choiceLayout" | "density">) {
+// Memoized so unrelated parent state (e.g. typing in the AI chat composer) does not re-render the preview.
+export const QuestionReviewPreview = memo(function QuestionReviewPreview(props: Omit<QuestionPreviewProps, "choiceLayout" | "density">) {
   return <QuestionPreview {...props} choiceLayout="horizontal" density="compact" />;
-}
+});

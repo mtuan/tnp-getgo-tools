@@ -64,12 +64,14 @@ function CellEditor({ label, value, showPreview, onChange, onFinish, onCancel }:
   />;
 }
 
-export function MarkdownTableDialog({ copy, initial, renderAssetImage, onClose, onSave }: {
+export function MarkdownTableDialog({ copy, initial, renderAssetImage, onClose, onSave, onDelete }: {
   copy: Copy;
   initial: MarkdownTable;
   renderAssetImage?: (reference: string, alt: string) => ReactNode;
   onClose(): void;
   onSave(markdown: string): void;
+  /** Shows Delete at the bottom left, to remove the table from the text. */
+  onDelete?(): void;
 }) {
   const [history, setHistory] = useState<History>({ past: [], table: initial, future: [] });
   const { table } = history;
@@ -275,7 +277,9 @@ export function MarkdownTableDialog({ copy, initial, renderAssetImage, onClose, 
   };
 
   return <ui.DialogFrame title={copy.edit} presentation="modal" className="markdown-table-editor-dialog"
-    busy={false} error={null} onClose={onClose} submitLabel={copy.apply} cancelLabel={copy.cancel} onSubmit={submit}>
+    busy={false} error={null} onClose={onClose} submitLabel={copy.apply} cancelLabel={copy.cancel} onSubmit={submit}
+    onDelete={onDelete && (async () => onDelete())} deleteLabel={copy.delete}
+    deleteConfirmText={copy.deleteConfirm} deleteConfirmLabel={copy.deleteConfirmAction}>
     <ui.ControlGroup className="markdown-table-editor-actions" role="group" aria-label={copy.tools}>
       <ui.Button variant="icon" color="neutral" icon={<Undo2 size={16} />} aria-label={copy.undo} title={copy.undo} disabled={!history.past.length} onClick={() => undoRedo(false)} />
       <ui.Button variant="icon" color="neutral" icon={<Redo2 size={16} />} aria-label={copy.redo} title={copy.redo} disabled={!history.future.length} onClick={() => undoRedo(true)} />

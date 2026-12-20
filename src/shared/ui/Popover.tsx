@@ -1,7 +1,7 @@
 import { useLayoutEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { createPortal } from "react-dom";
 
-interface PopoverTriggerProps {
+export interface PopoverTriggerProps {
   ref: Ref<HTMLButtonElement>;
   "aria-controls": string;
   "aria-expanded": boolean;

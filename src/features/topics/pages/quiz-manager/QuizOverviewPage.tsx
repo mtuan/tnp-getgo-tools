@@ -18,7 +18,7 @@ import { marketplaceTopicState } from "../../../../features/topics/domain/market
 import type { MarketplaceTopicMetadata } from "../../../../features/topics/domain/content-v2";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
-import { effectiveQuizReviewCounts, openStaticQuestionEditor, QuestionOrderActions, type QuestionListItem, type QuizDetailTab } from "./shared";
+import { effectiveQuizReviewCounts, QuestionOrderActions, type QuestionListItem, type QuizDetailTab } from "./shared";
 import { QuizSharedCodeTab } from "./QuizSharedCodeTab";
 import { PageLoading } from "../../../../shared/ui/PageLoading";
 import { QuizCompareTab } from "./QuizCompareTab";
@@ -877,15 +877,6 @@ export function renderQuizOverview(context: QuizOverviewContext) {
                 });
                 throw cause;
               }
-            }}
-            onEditStaticQuestion={(record) => {
-              if (version === "v2") {
-                onRouteChange(
-                  `/topics/${encodeURIComponent(quiz.contest)}/quizzes/${encodeURIComponent(quiz.id)}/${encodeURIComponent(questionRouteId(record))}/static`,
-                );
-                return;
-              }
-              openStaticQuestionEditor(record, questionRecords, setSelectedQuestion, setQuestionDraftRecord, setQuestionEditorTab, setPendingQuestionNo);
             }}
             onEditDynamicQuestion={(record) => {
               if (version === "v2") {

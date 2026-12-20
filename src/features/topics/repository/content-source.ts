@@ -1,7 +1,7 @@
 import path from "node:path";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { readdir } from "node:fs/promises";
-import { discoverContentV3Folders, type ContentV3FolderIndex } from "./content-v3-folder-discovery.js";
+import { cachedContentV3Folders, type ContentV3FolderIndex } from "./content-v3-folder-discovery.js";
 
 const groupedFolders = new AsyncLocalStorage<ContentV3FolderIndex>();
 
@@ -46,7 +46,7 @@ export function withContentDataset<T>(repositoryPath: string, dataset: unknown, 
 export async function withGroupedContentV3<T>(repositoryPath: string, operation: () => Promise<T>): Promise<T> {
   const root = path.join(repositoryPath, "content-v3");
   await readdir(root).catch(error => { if (error.code !== "ENOENT") throw error; });
-  return groupedFolders.run(await discoverContentV3Folders(root), operation);
+  return groupedFolders.run(await cachedContentV3Folders(root), operation);
 }
 
 export type GetGoContentSource = "content" | "content-v2";

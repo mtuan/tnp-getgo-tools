@@ -12,9 +12,10 @@ type Props = {
   locale: "en" | "vi";
   renderAssetImage?: (reference: string, alt: string) => ReactNode;
   onSave(markdown: string): void;
+  onDelete?(): void;
 };
 
-export function InlineMarkdownTable({ markdown, locale, renderAssetImage, onSave }: Props) {
+export function InlineMarkdownTable({ markdown, locale, renderAssetImage, onSave, onDelete }: Props) {
   const copy = (locale === "vi" ? vi : en).markdownTableEditor;
   const [open, setOpen] = useState(false);
   return <div className="question-preview-inline-table">
@@ -22,7 +23,8 @@ export function InlineMarkdownTable({ markdown, locale, renderAssetImage, onSave
       tabIndex={-1} icon={<Pencil />} aria-label={copy.edit} title={copy.edit} onClick={() => setOpen(true)} />
     <MathText value={markdown} markdown renderAssetImage={renderAssetImage} />
     {open && <MarkdownTableDialog copy={copy} initial={parseEditableMarkdownTable(markdown)} renderAssetImage={renderAssetImage}
-      onClose={() => setOpen(false)} onSave={value => { onSave(value); setOpen(false); }} />}
+      onClose={() => setOpen(false)} onSave={value => { onSave(value); setOpen(false); }}
+      onDelete={onDelete && (() => { setOpen(false); onDelete(); })} />}
   </div>;
 }
 

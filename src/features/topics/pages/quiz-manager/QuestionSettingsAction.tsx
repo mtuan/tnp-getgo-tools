@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { BookOpenText, Settings } from "lucide-react";
+import { AlertTriangle, BookOpenText, Settings, X } from "lucide-react";
 import type { ContestQuizQuestionRecord } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
 import { questionService } from "../../../quiz-editor/components/question-service";
@@ -108,6 +108,7 @@ export function QuestionContextChip({
   locale,
   onOpen,
   renderContext,
+  onRemove,
 }: {
   contextRef: string | undefined;
   contexts: QuizContextOption[];
@@ -116,16 +117,34 @@ export function QuestionContextChip({
   onOpen(context: QuizContextOption): void;
   /** The passage shown in the popover a click opens. */
   renderContext(context: QuizContextOption): ReactNode;
+  /** Inline edit: the chip gets a dotted frame and a remove button at its top-right corner (like the LaTeX and table
+      components); after a confirm, this unlinks the context from the draft. */
+  onRemove?(): void;
 }): ReactNode {
   if (!contextRef) return null;
   const copy = questionContextCopy(locale);
   const context = contexts.find(item => item.id === contextRef);
-  if (!context) return <p className="question-context-line is-missing">{copy.missing.replace("{id}", contextRef)}</p>;
-  const label = copy.label.replace("{letter}", context.letter);
+  const label = context ? copy.label.replace("{letter}", context.letter) : contextRef;
+  const removeButton = onRemove && <ui.Popover label={copy.removeTitle.replace("{label}", label)} className="ui-confirm-popover" width={340}
+    trigger={props => <ui.TableActionButton {...props} variant="icon" color="neutral" className="question-context-remove question-preview-image-menu"
+      tabIndex={-1} icon={<X />} aria-label={copy.remove} title={copy.remove} />}>
+    {({ close }) => <div className="ui-confirm-popover-content">
+      <div className="ui-confirm-popover-message">
+        <i><AlertTriangle aria-hidden="true" /></i>
+        <div><strong>{copy.removeTitle.replace("{label}", label)}</strong><p>{copy.removeConfirm.replace("{label}", label)}</p></div>
+      </div>
+      <div className="ui-confirm-popover-actions">
+        <ui.Button variant="text" color="neutral" onClick={() => close(true)}>{copy.cancel}</ui.Button>
+        <ui.Button icon={<X />} variant="solid" color="danger" onClick={() => { close(); onRemove(); }}>{copy.removeAction}</ui.Button>
+      </div>
+    </div>}
+  </ui.Popover>;
+  if (!context) return <p className={`question-context-line is-missing${onRemove ? " is-editing" : ""}`}>
+    {onRemove ? <span className="question-context-frame">{copy.missing.replace("{id}", contextRef)}{removeButton}</span> : copy.missing.replace("{id}", contextRef)}
+  </p>;
   const content = <><BookOpenText size={13} aria-hidden="true" />{label}</>;
   // Every tab: a click shows the passage in a popover, with a button that opens the context question itself.
-  return <p className="question-context-line">
-    <ui.Popover label={label} className="question-context-popover" width={480}
+  const chip = <ui.Popover label={label} className="question-context-popover" width={480}
       trigger={props => <button type="button" {...props} title={context.preview || label} aria-label={label}>{content}</button>}>
       {({ close }) => <>
         <div className="question-context-popover-body">{renderContext(context)}</div>
@@ -135,7 +154,9 @@ export function QuestionContextChip({
           </ui.Button>
         </div>
       </>}
-    </ui.Popover>
+    </ui.Popover>;
+  return <p className={`question-context-line${onRemove ? " is-editing" : ""}`}>
+    {onRemove ? <span className="question-context-frame">{chip}{removeButton}</span> : chip}
   </p>;
 }
 

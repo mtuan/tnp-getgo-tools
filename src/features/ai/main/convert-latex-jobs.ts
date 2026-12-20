@@ -80,6 +80,7 @@ const questionConcurrency = 3
 // angles (∠ABC = 86°), degrees, ², ×, ÷ and ≤ read fine as Unicode and are left alone.
 const needsLatexPattern = new RegExp([
   "[0-9a-zA-Z)]\\s*/\\s*[0-9a-zA-Z(]", // 3/4, (a+b)/c
+  "[¼½¾⅐⅑⅒⅓⅔⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞⁄]", // Unicode fractions (½x – 1): fractions always use LaTeX
   "√|∛|∜|\\bsqrt\\b", // roots
   "(?:^|[^A-Za-z])[a-zA-Z]\\((?=[^)]*[A-Za-z0-9])", // f(x), P(29)
   "[0-9a-zA-Z)\\]]\\s*\\^", // x^2, 2^(n+1)
@@ -90,25 +91,51 @@ const needsLatexPattern = new RegExp([
 // The same structures, once written as LaTeX.
 const complexLatexPattern = /\\(?:d?t?frac|sqrt|sum|prod|int|oint|lim|log|ln|sin|cos|tan|cot|begin|binom|overline|left|right|lfloor|lceil|infty)|\^|_|(?:^|[^A-Za-z\\])[a-zA-Z]\((?=[^)]*[A-Za-z0-9])|\\\{|\\\}|\|/
 
+// A Markdown table row starts and ends with a pipe; a line such as "| | | x – 2561| + 2561 | – 2561 | = 543 ?" is math.
 const outsideLatex = (text: string) => text
-  .replace(/^\s*\|.*$/gm, " ")
+  .replace(/^\s*\|.*\|\s*$/gm, " ")
   .replace(/\$\$[\s\S]*?\$\$/g, " ").replace(/\$[^$\n]*\$/g, " ")
   .replace(/!\[[^\]]*\]\([^)]*\)/g, " ").replace(/asset:\S+/g, " ")
 const latexSegments = (text: string) => [...text.matchAll(/\$\$([\s\S]*?)\$\$|\$([^$\n]*)\$/g)].map(match => match[1] ?? match[2] ?? "")
 
+// Simple math that reads fine as plain Unicode on its own (2 × 2 × 2 = 8, {a} ⊂ x, d₁, 86°), but is written in LaTeX in
+// a question that uses LaTeX anywhere, so one question never mixes the two.
+const simpleMathPattern = new RegExp([
+  "[A-Za-z0-9)\\]}²³°]\\s*[=×÷−+<>≤≥≠⊂⊆⊃⊇∈∉∪∩]\\s*[A-Za-z0-9({\\[−∠√]", // 2 × 9 = 18, x = S, {a} ⊂ x
+  "[⊂⊆⊃⊇∈∉∪∩∠√π∞²³]", // set, angle and other math symbols
+  "[a-zA-Z][₀₁₂₃₄₅₆₇₈₉ₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥₓ]", // d₁
+  "\\{[^{}\\n]*[A-Za-z0-9][^{}\\n]*\\}", // {a, b}
+  "\\d\\s*-\\s*\\d", // 8 - 2
+].join("|"))
+
+const fieldTexts = (record: ContestQuizQuestionRecord) => [...staticLatexFields(structuredClone(record)).values()].map(field => field.text)
+
+/**
+ * A question with LaTeX anywhere, or with math that needs it, is written fully in LaTeX: its simple math goes into LaTeX
+ * too. Only a question with nothing that needs LaTeX keeps plain Unicode math.
+ */
+export function needsFullLatex(record: ContestQuizQuestionRecord) {
+  const texts = fieldTexts(record)
+  return texts.some(text => latexSegments(text).length > 0 || needsLatexPattern.test(outsideLatex(text)))
+}
+
 /** True when some text field has math outside LaTeX that needs it; other questions are skipped without an AI call. */
 export function hasUnformattedMath(record: ContestQuizQuestionRecord) {
-  return [...staticLatexFields(structuredClone(record)).values()].some(field => needsLatexPattern.test(outsideLatex(field.text)))
+  const texts = fieldTexts(record)
+  if (texts.some(text => needsLatexPattern.test(outsideLatex(text)))) return true
+  // A question that already has LaTeX must not keep plain math next to it.
+  return texts.some(text => latexSegments(text).length > 0) && texts.some(text => simpleMathPattern.test(outsideLatex(text)))
 }
 
 /**
- * Keeps only edits that add LaTeX for something that needs it. An edit whose new math is all simple (∠DFB = ∠DBF,
- * 86°, 2 × 9 = 18) is dropped, so the field keeps its plain Unicode text.
+ * Keeps only edits that add LaTeX. In a question that is not fully LaTeX, an edit whose new math is all simple
+ * (∠DFB = ∠DBF, 86°, 2 × 9 = 18) is dropped, so the field keeps its plain Unicode text.
  */
-export function meaningfulLatexEdits(record: ContestQuizQuestionRecord, edits: Array<{ id: string; text: string }>) {
+export function meaningfulLatexEdits(record: ContestQuizQuestionRecord, edits: Array<{ id: string; text: string }>, full = needsFullLatex(record)) {
   const fields = staticLatexFields(structuredClone(record))
   return edits.filter(edit => {
     const before = new Set(latexSegments(fields.get(edit.id)?.text ?? ""))
+    if (full) return edit.text !== fields.get(edit.id)?.text && latexSegments(edit.text).some(segment => !before.has(segment))
     // A degree sign or a number power is still simple: Unicode has ° and superscript digits (7²⁰¹⁹).
     return latexSegments(edit.text).some(segment => !before.has(segment)
       && complexLatexPattern.test(segment.replace(/\^\s*(?:\{\s*(?:\\circ|\d+)\s*\}|\\circ|\d)/g, "")))
@@ -129,7 +156,7 @@ const beforeSpan = new RegExp(`(?<![\\w$\\\\])((?:${operand}\\s*${operator}\\s*)
 export function mergeLatexSpans(text: string) {
   let current = text
   for (let pass = 0; pass < 20; pass += 1) {
-    const next = current
+    const next = unifyIndexedGroups(current)
       .replace(betweenSpans, (_, left: string, middle: string, right: string) => `$${left.trim()} ${plainMath(middle)} ${right.trim()}$`)
       .replace(afterSpan, (_, math: string, tail: string) => `$${math.trim()} ${plainMath(tail)}$`)
       .replace(beforeSpan, (_, head: string, math: string) => `$${plainMath(head)} ${math.trim()}$`)
@@ -139,15 +166,76 @@ export function mergeLatexSpans(text: string) {
   return current
 }
 
-/** Job guidance on top of the /latex command: convert only what needs LaTeX. */
-const onlyWhenNeeded = [
-  "Convert only math that needs LaTeX to read well: fractions, square and other roots, function notation such as f(x),",
-  "powers other than ² and ³, subscripts, absolute values, piecewise or case definitions, sums, integrals, logarithms,",
-  "trigonometric functions and similarly complex expressions. Keep simple math as plain Unicode text exactly as it is:",
-  "numbers, variable and point names, +, −, ×, ÷, =, <, >, ≤, ≥, ≠, ², ³, degrees (86°), angles (∠ABC = ∠DBF), segment",
-  "names (AB = 18) and simple arithmetic such as 2 × 9 = 18. When a field has nothing that needs LaTeX, return no edit for it.",
-  "When you do use LaTeX, put the whole expression in one span, operators and numbers included: write",
+const subscriptDigits = "₀₁₂₃₄₅₆₇₈₉"
+const subscriptToPlain: Record<string, string> = Object.fromEntries([
+  ...[...subscriptDigits].map((digit, index) => [digit, String(index)]),
+  ...[..."ₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥₓ"].map((letter, index) => [letter, "aehijklmnoprstuvx"[index]]),
+])
+const subscriptClass = `[${Object.keys(subscriptToPlain).join("")}]`
+const ellipsis = "(?:\\.\\s*\\.\\s*\\.|…|⋯|\\\\[lc]?dots)"
+const groupSeparator = "\\s*[,+\\-−×=<>≤≥]\\s*"
+const plainIndexed = "[a-zA-Z]\\d{1,3}(?![\\w])"
+// A list or sum of plain indexed variables: d1, d2, d3, . . ., d12 or a1 + a2 + ... + a10.
+const plainIndexedGroup = new RegExp(`(?<![\\w$\\\\])${plainIndexed}(?:${groupSeparator}(?:${plainIndexed}|${ellipsis}))+`, "g")
+const unicodeIndexed = `[a-zA-Z]${subscriptClass}+`
+const groupItem = `(?:\\$[^$\\n]+\\$|${unicodeIndexed}|${ellipsis})`
+// A list or expression whose items are LaTeX spans, Unicode-subscripted variables and ellipses.
+const mixedGroup = new RegExp(`(?<![\\w\\\\])${groupItem}(?:${groupSeparator}${groupItem})+`, "g")
+
+const usesCommas = (group: string) => /,/.test(group.replace(/\$[^$\n]*\$/g, ""))
+const latexSubscripts = (text: string) => text.replace(new RegExp(`([a-zA-Z])(${subscriptClass}+)`, "g"), (_, name: string, index: string) => {
+  const plain = [...index].map(character => subscriptToPlain[character]).join("")
+  return `${name}_${plain.length > 1 ? `{${plain}}` : plain}`
+})
+
+/**
+ * Simple subscripts stay plain text: a list or sum of indexed variables typed as letter + digits gets Unicode
+ * subscripts (d1, d2, . . ., d12 → d₁, d₂, …, d₁₂). Only groups that repeat a variable letter are changed, so labels
+ * such as "cells A1, B2" stay as they are. Text inside LaTeX is left alone.
+ */
+export function subscriptIndexedVariables(text: string) {
+  return text.split(/(\$\$[\s\S]*?\$\$|\$[^$\n]*\$|!\[[^\]]*\]\([^)]*\)|asset:\S+)/).map((part, index) => index % 2 ? part : part.replace(plainIndexedGroup, group => {
+    const names = [...group.matchAll(/([a-zA-Z])\d/g)].map(match => match[1])
+    if (names.length < 2 || new Set(names).size === names.length) return group
+    const dots = usesCommas(group) ? "…" : "⋯"
+    return group
+      .replace(new RegExp(ellipsis, "g"), dots)
+      .replace(/([a-zA-Z])(\d+)/g, (_, name: string, digits: string) => name + [...digits].map(digit => subscriptDigits[Number(digit)]).join(""))
+  })).join("")
+}
+
+/**
+ * One list or expression is all LaTeX or all Unicode: a group that has a LaTeX span becomes one LaTeX span, its
+ * Unicode subscripts written as LaTeX subscripts (d₁, $d_2$ → $d_1, d_2$). Unicode subscripts inside a LaTeX span are
+ * rewritten too.
+ */
+export function unifyIndexedGroups(text: string) {
+  const merged = text.replace(mixedGroup, group => {
+    const outside = group.replace(/\$[^$\n]*\$/g, " ")
+    if (!/\$/.test(group) || !new RegExp(`${unicodeIndexed}|${ellipsis}`).test(outside)) return group
+    const dots = usesCommas(group) ? "\\ldots" : "\\cdots"
+    const pieces = group.split(/(\$[^$\n]+\$)/).map((piece, index) => index % 2
+      ? piece.slice(1, -1).trim()
+      : plainMath(latexSubscripts(piece.replace(new RegExp(ellipsis, "g"), ` ${dots} `))))
+    return `$${pieces.filter(Boolean).join(" ").replace(/\s+,/g, ",").replace(/\s+/g, " ").trim()}$`
+  })
+  return merged.replace(/\$\$[\s\S]*?\$\$|\$[^$\n]*\$/g, span => latexSubscripts(span).replace(/…/g, "\\ldots").replace(/⋯/g, "\\cdots"))
+}
+
+/**
+ * Job guidance on top of the /latex command. The AI is only asked about questions that have or need LaTeX, and those are
+ * written fully in LaTeX; questions with only simple math are never sent and keep their plain Unicode text.
+ */
+const fullLatexGuidance = [
+  "This question uses LaTeX, so write all of its math in LaTeX, in every field: question text, choices and explanation,",
+  "in both languages. That includes fractions (also Unicode ones: ½x – 1 becomes $\\frac{1}{2}x - 1$), roots, powers,",
+  "subscripts (d1 or d₁ becomes $d_1$), set notation ({a, b} becomes $\\{a, b\\}$, ⊂ becomes $\\subset$), simple",
+  "arithmetic (2 × 2 × 2 = 8 becomes $2 \\times 2 \\times 2 = 8$), equations and inequalities, angles and degrees, and",
+  "variables or point names used as math in a sentence (x becomes $x$). Never leave plain Unicode math next to LaTeX",
+  "in the same question. Keep prose, ordinals such as 1st, answer letters (The answer is D) and a choice that is only a",
+  "plain number as they are. Put each whole expression in one span, operators and numbers included: write",
   "$\\overline{2A} + \\overline{A9} = 73$, never $\\overline{2A}$ + $\\overline{A9}$ = 73.",
+  "Return an edit for every field that still has math outside LaTeX.",
 ].join(" ")
 
 type Outcome = { status: "converted" | "unchanged" | "skipped" | "cancelled"; dynamic?: "updated" | "failed"; message?: string }
@@ -160,16 +248,18 @@ async function convertQuestion(
   if (!isConvertible(before)) return { status: "skipped" }
   const record = questionRecord(before) as ContestQuizQuestionRecord
   if (isContextQuestion(before as { kind?: unknown })) (record as Record<string, unknown>).kind = (before as { kind?: unknown }).kind
-  // LaTeX already split into pieces mixed with plain operators ("$P(29)$ = 2 × 9 = 18") is joined into one span
-  // without the AI, also in questions with nothing left to convert.
+  // LaTeX already split into pieces mixed with plain operators ("$P(29)$ = 2 × 9 = 18") is joined into one span without
+  // the AI, also in questions with nothing left to convert. In a question that stays plain (no LaTeX needed), indexed
+  // lists get Unicode subscripts (d1, d2 → d₁, d₂); a question going fully LaTeX leaves them to the AI.
+  const full = needsFullLatex(record)
   const joined = [...staticLatexFields(structuredClone(record))].flatMap(([id, field]) => {
-    const text = mergeLatexSpans(field.text)
+    const text = mergeLatexSpans(full ? field.text : subscriptIndexedVariables(field.text))
     return text === field.text ? [] : [{ id, text }]
   })
   const base = applyStaticLatexEdits(record, joined)
   let edits: Array<{ id: string; text: string }> = []
   if (hasUnformattedMath(base)) {
-    const result = await runtime.service.answerStaticQuestion({ question: base, formatLatex: true, comment: onlyWhenNeeded, imagePaths: [] })
+    const result = await runtime.service.answerStaticQuestion({ question: base, formatLatex: true, comment: fullLatexGuidance, imagePaths: [] })
     if (runtime.cancelled) return { status: "cancelled" }
     edits = meaningfulLatexEdits(base, (result.latexRevision ?? []).map(edit => ({ ...edit, text: mergeLatexSpans(edit.text) })))
   } else if (!joined.length) return { status: "unchanged", message: "no-math" }

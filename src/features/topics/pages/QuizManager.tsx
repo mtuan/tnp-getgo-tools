@@ -90,6 +90,9 @@ export function QuizManager({
   const [recentActivity, setRecentActivity] = useState(loadRecentActivity);
   const loadedTopicRef = useRef<string | null>(null);
   useEffect(() => {
+    // Leaving the topic page forgets it: the folder overview refresh replaces the snapshot's quizzes, so coming
+    // back to the same topic must load its quizzes again or its table stays on skeleton rows forever.
+    if (page.kind !== "contest") loadedTopicRef.current = null;
     if (routeMode !== "topics" || page.kind !== "contest" || !api?.loadTopicQuizzes)
       return;
     if (loadedTopicRef.current === page.contest) return;

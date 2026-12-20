@@ -10,7 +10,6 @@ import { questionReviewStageIsVerified, withQuestionStatus } from "../../../quiz
 import { resetDynamicReviewDraft } from "../../../v2/pages/dynamic-review-draft";
 import { missingStaticReviewFields, staticReviewAnswerIssues } from "../../domain/static-review-missing-content";
 import { isContextQuestion } from "../../domain/shared-context";
-import { questionHasDynamicParams } from "../../../quiz-editor/domain/question-dynamics";
 
 // Bumped after a bulk save so the embedded dynamic editor reloads its draft in place instead of keeping a stale one.
 let revision = 0;
@@ -116,15 +115,16 @@ async function planBulkReview(questions: ContestQuizQuestionRecord[], sharedCode
     if (staticOnly || context) return markStaticOnly();
     // Reviewed questions without a generator have nothing to compare.
     if (!record.advancedDynamic && dynamicReviewed) return markStaticOnly();
+    // From here on, Review all never rewrites code or Static: it only marks questions whose Dynamic (original params)
+    // already reproduces Static, and reports every other question with its review state left as it is.
     try {
-      // Questions without a generator, or with a fixed one that has no parameters (it only copies Static), get the same
-      // reset draft the dynamic editor would start from, so a stale fixed copy follows the current Static.
-      const fixedCopy = record.advancedDynamic && !questionHasDynamicParams(record.advancedDynamic);
-      if (record.advancedDynamic && !fixedCopy && record.dynamicValidation?.status === "error") {
+      if (record.advancedDynamic && record.dynamicValidation?.status === "error") {
         plan.skipped.push({ record, reason: record.dynamicValidation.diagnostics[0] || text.trulyDynamicReason });
-        return markStaticOnly(false);
+        return;
       }
-      const candidate = record.advancedDynamic && !fixedCopy ? record : await resetDynamicReviewDraft(record);
+      // A question without a generator is compared through the starter the dynamic editor would show; only its review
+      // flags are saved, never the starter code.
+      const candidate = record.advancedDynamic ? record : await resetDynamicReviewDraft(record);
       const origin = (await questionService.generateDynamic(candidate, true, sharedCode)).question;
       // Same rule as the dynamic panel's match check, so "matches" here means the green check there. Category is a
       // section label, not question content, and the panel ignores it too.
@@ -132,18 +132,15 @@ async function planBulkReview(questions: ContestQuizQuestionRecord[], sharedCode
         questionService.loadStatic(candidate).question, formatAuthoringChoice);
       if (!differences.length) {
         if (staticReviewed && dynamicReviewed) return;
-        plan.reviewed.push(withReviewStages(candidate, true, true));
+        plan.reviewed.push(withReviewStages(record, true, true));
         if (!staticReviewed) plan.staticCount += 1;
         if (!dynamicReviewed) plan.dynamicCount += 1;
         return;
       }
-      // Static is never overwritten from Dynamic: a mismatching dynamic version stays unreviewed for a person.
       const parts = [...new Set(differences.map(({ path }) => differenceLabel(path, labels)))];
       plan.skipped.push({ record, reason: `${text.differences.replace(/[.。]\s*$/, "")}: ${parts.slice(0, 4).join(", ")}${parts.length > 4 ? ", …" : ""}` });
-      return markStaticOnly(record.advancedDynamic ? false : dynamicReviewed);
     } catch (cause) {
       plan.skipped.push({ record, reason: errorMessage(cause) });
-      markStaticOnly(record.advancedDynamic ? false : dynamicReviewed);
     }
   }));
   plan.reviewed.sort((a, b) => Number(a.question_no) - Number(b.question_no));

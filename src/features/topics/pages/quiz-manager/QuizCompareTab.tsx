@@ -196,7 +196,6 @@ export function QuizCompareTab({
   onSaveDynamicQuestion,
   onSaveReflectedQuestion,
   onSaveAiInstruction,
-  onEditStaticQuestion,
   onEditDynamicQuestion,
   supportedLanguages,
   aiContext,
@@ -220,7 +219,6 @@ export function QuizCompareTab({
   onSaveDynamicQuestion: (record: ContestQuizQuestionRecord, original: GeneratedQuestion, edited: ContestQuizQuestionRecord) => Promise<void>;
   onSaveReflectedQuestion: (record: ContestQuizQuestionRecord) => Promise<void>;
   onSaveAiInstruction: (record: ContestQuizQuestionRecord) => Promise<void>;
-  onEditStaticQuestion(record: ContestQuizQuestionRecord): void;
   onEditDynamicQuestion(record: ContestQuizQuestionRecord): void;
   supportedLanguages: Array<"en" | "vi">;
   aiContext: Record<string, unknown>;
@@ -270,7 +268,12 @@ export function QuizCompareTab({
       return { textOnly: true, label: context ? contextCopy.label.replace("{letter}", context.letter) : undefined,
         heading: context ? <ContextQuestionHeading context={context} locale={locale} /> : undefined };
     }
+    const renderContext = (context: QuizContextOption) => <ContextPassagePreview manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale}
+      record={questions.find(item => item.kind === "context" && String(item.question_no) === String(context.questionNo))} />;
     return {
+      draftHeadingBadge: (draft: ContestQuizQuestionRecord, update: (next: ContestQuizQuestionRecord) => void) =>
+        <QuestionContextChip contextRef={draft.contextRef} contexts={contextOptions} locale={locale} onOpen={openContextQuestion}
+          renderContext={renderContext} onRemove={() => update({ ...draft, contextRef: undefined })} />,
       headingBadge: <QuestionContextChip contextRef={record.contextRef} contexts={contextOptions} locale={locale} onOpen={openContextQuestion}
         renderContext={context => <ContextPassagePreview manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale}
           record={questions.find(item => item.kind === "context" && String(item.question_no) === String(context.questionNo))} />} />,
@@ -483,7 +486,6 @@ export function QuizCompareTab({
                   reviewDisabled={pendingReview !== null}
                   onToggleReviewed={(advance) => void toggleReviewed(item.record, "static", advance)}
                   onSave={onSaveStaticQuestion}
-                  onAdvancedEdit={onEditStaticQuestion}
                   searchAction={staticSearchAction && (onPreview => staticSearchAction(item.record, onPreview))}
                   onLocateQuestion={() => {
                     const card = Array.from(staticList.current?.children ?? []).find(

@@ -370,7 +370,8 @@ export const competitionPaperQuizSchema = z.object({
   supportedLanguages: z.array(z.enum(["en", "vi"])).min(1).default(["en", "vi"]),
   grade: z.string().min(1),
   round: z.string().min(1),
-  year: z.string().min(1),
+  // Empty for an undated paper (no year is made up for it).
+  year: z.string().default(""),
 });
 
 export const alphabetQuizSchema = z.object({

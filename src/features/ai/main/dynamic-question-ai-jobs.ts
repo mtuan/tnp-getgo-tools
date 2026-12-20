@@ -515,11 +515,13 @@ export class DynamicQuestionAiJobManager {
             const blocked = await unresolvedArchiveStaticQuestions(saved.directory);
             await progress!.start("dynamic");
             await progress!.update("Generating Dynamic versions that reproduce Static exactly.");
-            await generateV3DynamicQuestions(saved.directory, createCodex(), cancelled, message => progress!.update(message),
+            // Generation is the first half of the Dynamic task and validation the second, counted per question.
+            await generateV3DynamicQuestions(saved.directory, createCodex(), cancelled,
+              (message, completed, total) => progress!.update(message, completed, total ? total * 2 : undefined),
               message => progress!.activity(`Dynamic generation · ${message}`), blocked);
             if (cancelled()) return saved;
             const failures = await validateV3DynamicQuestions(saved.directory, createCodex(), validatePreview, cancelled,
-              message => progress!.update(message), blocked);
+              (message, completed, total) => progress!.update(message, total + completed, total * 2), blocked);
             await progress!.done(failures ? `${failures} questions still need review before their Dynamic versions are ready.` : "All Dynamic versions match Static.");
             return saved;
           });

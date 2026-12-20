@@ -1,9 +1,8 @@
 import { QuestionAiConversation } from "../../../ai/components/QuestionAiConversation";
 import { normalizeOtherChoiceAnswer } from "../../../quiz-editor/domain/question-other-choice";
-import { InlineSymbolHeaderAction } from "../../../../shared/ui/InlineSymbolHeaderAction";
-import { useEffect, useRef, useState } from "react";
-import { BrushCleaning, History, Pencil, Save, SlidersHorizontal, Sparkles, X } from "lucide-react";
-import { normalizeQuestionDraft } from "../../../quiz-editor/domain/normalize-question";
+import { InlineInsertHeaderAction } from "../../../../shared/ui/InlineInsertHeaderAction";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { History, Pencil, Save, Sparkles, X } from "lucide-react";
 import { contentValuesEqual } from "../../../quiz-editor/domain/question-comparison";
 import type { ContestQuizQuestionRecord, DynamicQuestionAiJob, StaticQuestionAnswerResult } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
@@ -30,9 +29,6 @@ type StaticReviewCopy = InlineQuestionEditorCopy & {
   markStaticPending: string;
   discardInlineEdit: string;
   saveInlineEdit: string;
-  normalizeQuestion: string;
-  normalizeQuestionNoChanges: string;
-  advancedEdit: string;
   reflectDynamicQuestion: string;
   aiAnswer: string;
   aiSolveQuestion: string;
@@ -80,11 +76,11 @@ export function QuizStaticReviewPanel({
   reviewDisabled,
   onToggleReviewed,
   onSave,
-  onAdvancedEdit,
   onLocateQuestion,
   noteAction,
   searchAction,
   headingBadge,
+  draftHeadingBadge,
   label,
   settingsAction,
   heading,
@@ -107,7 +103,6 @@ export function QuizStaticReviewPanel({
   reviewDisabled: boolean;
   onToggleReviewed?(advanceToNextUnreviewed: boolean): void;
   onSave(record: ContestQuizQuestionRecord): Promise<void>;
-  onAdvancedEdit?(record: ContestQuizQuestionRecord): void;
   onLocateQuestion(): void;
   noteAction?: import("react").ReactNode;
   /** Search-and-replace header action (shown while not editing inline); its preview replaces the panel's question. */
@@ -115,6 +110,8 @@ export function QuizStaticReviewPanel({
   /** Above the question text: the context question this question uses. */
   /** A slim line at the top of the content, e.g. the context a question uses. */
   headingBadge?: import("react").ReactNode;
+  /** Replaces headingBadge while editing inline; `update` changes the draft (e.g. removes its context). */
+  draftHeadingBadge?(draft: ContestQuizQuestionRecord, update: (next: ContestQuizQuestionRecord) => void): import("react").ReactNode;
   /** Replaces "Question N" in toasts and titles (a context question is "Context A"). */
   label?: string;
   /** The header's question settings action (the gear), shown while not editing inline. */
@@ -139,7 +136,8 @@ export function QuizStaticReviewPanel({
   const clearKey = `static-ai-cleared:${aiRoute}`;
   const [clearedAt, setClearedAt] = useState(() => readPreference(clearKey, 0));
   const [conversationJobs, setConversationJobs] = useState<DynamicQuestionAiJob[]>([]);
-  const visibleConversationJobs = conversationJobs.filter(job => Date.parse(job.createdAt) > clearedAt);
+  // Memoized so the chat turns (memo) are not rebuilt on every keystroke in the composer.
+  const visibleConversationJobs = useMemo(() => conversationJobs.filter(job => Date.parse(job.createdAt) > clearedAt), [conversationJobs, clearedAt]);
   const activeConversationJob = conversationJobs.filter(job => ["queued", "running", "paused"].includes(job.status)).at(-1);
   const conversationCopy = (locale === "vi" ? vi : en).quizCompare;
   const conversationLabel = textOnly ? conversationCopy.aiConversationTitle : copy.aiAnswer;
@@ -328,14 +326,8 @@ export function QuizStaticReviewPanel({
           {noteAction}
           {draft ? (
             <>
-              <InlineSymbolHeaderAction />
-              {onAdvancedEdit && <ui.Button variant="icon" title={copy.advancedEdit} aria-label={copy.advancedEdit} icon={<SlidersHorizontal size={16} />} disabled={saving} onClick={() => onAdvancedEdit(draft)} />}
+              <InlineInsertHeaderAction locale={locale} />
               <ui.Button variant="icon" color="primary" title={conversationLabel} aria-label={conversationLabel} icon={<Sparkles size={16} />} disabled={saving} onClick={() => setAiOptions({ comment: "" })} />
-              <ui.Button variant="icon" title={copy.normalizeQuestion} aria-label={copy.normalizeQuestion} icon={<BrushCleaning size={16} />} disabled={saving} onClick={() => {
-                const normalized = normalizeQuestionDraft(draft);
-                if (JSON.stringify(normalized) === JSON.stringify(draft)) toast.show({ title: copy.normalizeQuestionNoChanges });
-                else setDraft(normalized);
-              }} />
               <span className="question-preview-actions-separator" role="separator" aria-orientation="vertical" />
               <ui.Button variant="icon" title={copy.discardInlineEdit} aria-label={copy.discardInlineEdit} icon={<X size={16} />} disabled={saving} onClick={() => {
                 const jobToResolve = answerJobId ?? conversationJobs.at(-1)?.id;
@@ -365,7 +357,7 @@ export function QuizStaticReviewPanel({
       </header>
       <div ref={contentRef} className={`quiz-review-panel-content${searchPreview && !draft ? " is-search-preview" : ""}`}>
         {error && <ui.ErrorFrame message={error} />}
-        {headingBadge}
+        {draft && draftHeadingBadge ? draftHeadingBadge(draft, setDraft) : headingBadge}
         {draft
           ? <QuestionInlinePreviewEditor showHeading={!listMode && !heading} hideAnswer={textOnly} draft={draft} setDraft={setDraft} manifestPath={manifestPath} hasSourcePdf={hasSourcePdf} supportedLanguages={supportedLanguages} locale={locale} copy={copy} />
           : <ui.QuestionReviewPreview hideAnswer={textOnly} heading={listMode || heading ? undefined : questionHeading} explanationPreferenceKey={listMode ? `static-review-explanation:${aiRoute}` : undefined} question={shownPreview.question} params={shownPreview.params} manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale} />}
