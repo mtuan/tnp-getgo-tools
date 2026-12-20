@@ -7,7 +7,7 @@ import type { CliAiProvider } from "./cli-ai-provider.js";
 import { pdfImportCheckpoint } from "./pdf-import-checkpoints.js";
 import type { trackPdfImport } from "./pdf-import-progress.js";
 import { reimportPdfQuiz } from "./pdf-quiz-reimport.js";
-import { splitQuizByExam } from "../../topics/main/quiz-exam-split.js";
+import { planQuizExamSplit, splitQuizByExam } from "../../topics/main/quiz-exam-split.js";
 
 const exists = (file: string) => fs.access(file).then(() => true, () => false);
 
@@ -106,7 +106,9 @@ export async function reimportSavedPdfQuiz(
   await fs.rm(work, { recursive: true, force: true });
   await progress.done(`Reimported ${replaced.length} questions from the PDF. Kept ${kept.length} reviewed or skipped questions unchanged.`
     + (leftover.length ? ` Not in the new import, left as they were: ${leftover.map(name => name.slice(0, -5)).join(", ")}.` : ""));
-  if (severalExams) {
+  const plan = severalExams ? await planQuizExamSplit(root, path.join(directory, "manifest.json")) : undefined;
+  if (plan && plan.exams.length < 2) await progress.update(`Not split into exams. ${plan.reason}`);
+  if (plan && plan.exams.length > 1) {
     // One quiz per exam, in a folder that takes this quiz's place.
     const split = await splitQuizByExam(root, path.join(directory, "manifest.json"));
     await progress.update(`The PDF holds ${split.quizzes.length} exams; saved them as ${split.quizzes.length} quizzes in the folder "${split.folderTitle}".`);

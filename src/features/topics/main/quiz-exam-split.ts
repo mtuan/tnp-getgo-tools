@@ -80,6 +80,14 @@ export async function planQuizExamSplit(root: string, manifestPathValue: unknown
     return empty("This quiz is already published; split it by hand so published links are not lost.");
   const groups = groupQuestionsByExam(loaded.questions, loaded.headings) as LoadedQuestion[][];
   if (groups.length < 2) return empty("The question numbers do not restart, so no exam boundaries were found.");
+  // An exam that repeats a question number within one section means the boundaries were not found: do not
+  // cut the PDF on a guess.
+  const crowded = groups.findIndex(group => {
+    const seen = group.map(question => `${question.category?.trim() ?? ""}\u0000${question.number}`);
+    return new Set(seen).size < seen.length;
+  });
+  if (crowded >= 0)
+    return empty(`Split by hand: exam ${crowded + 1} of ${groups.length} repeats question numbers, so the exam boundaries are uncertain.`);
   const exams = groups.map((group, index) => ({
     index: index + 1,
     quizId: `${quizId}-de-${index + 1}`,
