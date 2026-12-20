@@ -31,13 +31,47 @@ function add(index: ContentV3FolderIndex, node: ContentV3FolderNode) {
 }
 
 export async function discoverContentV3Folders(root: string): Promise<ContentV3FolderIndex> {
+  return (await scanContentV3Folders(root)).index;
+}
+
+/** What a scan read: each manifest file and each listed folder, with the stamp it had just before the read. */
+type ScanStamps = Map<string, string>;
+const stampOf = (stat: { mtimeMs: number; size: number; isDirectory(): boolean }) =>
+  stat.isDirectory() ? `d:${stat.mtimeMs}` : `f:${stat.mtimeMs}:${stat.size}`;
+const statStamp = (file: string) => fs.stat(file).then(stampOf, () => "missing");
+
+const scans = new Map<string, Promise<{ index: ContentV3FolderIndex; stamps: ScanStamps }>>();
+
+/**
+ * The folder index of a content-v3 root, scanned once and reused while nothing it was built from changed.
+ * Reuse checks every listed folder and manifest with one parallel stat each: a folder's time moves when a
+ * folder or manifest is added, removed or renamed in it, and a manifest's when it is written. Question,
+ * asset and publish-state files never touch a listed folder, so saving them keeps the index.
+ */
+export async function cachedContentV3Folders(root: string): Promise<ContentV3FolderIndex> {
+  const cached = scans.get(root);
+  const previous = cached && await cached.catch(() => undefined);
+  if (previous) {
+    const entries = [...previous.stamps];
+    const current = await Promise.all(entries.map(([file]) => statStamp(file)));
+    if (entries.every(([, stamp], position) => current[position] === stamp)) return previous.index;
+  }
+  const scan = scanContentV3Folders(root);
+  scans.set(root, scan);
+  scan.catch(() => { if (scans.get(root) === scan) scans.delete(root); });
+  return (await scan).index;
+}
+
+async function scanContentV3Folders(root: string): Promise<{ index: ContentV3FolderIndex; stamps: ScanStamps }> {
   const index: ContentV3FolderIndex = { root, topics: new Map(), quizzes: new Map() };
+  const stamps: ScanStamps = new Map();
   async function walk(directory: string, parentTopicId?: string): Promise<void> {
     const manifestPath = path.join(directory, "manifest.json");
     const topicPath = path.join(directory, "topic.json");
     const quizPath = path.join(directory, "quiz.json");
     let currentParent = parentTopicId;
     if (await exists(manifestPath)) {
+      stamps.set(manifestPath, await statStamp(manifestPath));
       const manifest = contentV3FolderManifestSchema.parse(await read(manifestPath));
       const id = String(manifest.fields.id ?? "");
       if (!/^[a-z][a-z0-9_-]*$/.test(id)) throw new Error(`Invalid V3 ${manifest.type} ID in ${manifestPath}.`);
@@ -47,17 +81,20 @@ export async function discoverContentV3Folders(root: string): Promise<ContentV3F
       if (node.type === "quiz") return;
       currentParent = node.id;
     } else if (await exists(topicPath)) {
+      stamps.set(topicPath, await statStamp(topicPath));
       const fields = await read(topicPath) as Record<string, unknown>;
       const id = String(fields.id ?? "");
       add(index, { id, type: "topic", directory, manifestPath: topicPath, fields, configuration: {}, parentTopicId, legacy: true });
       currentParent = id;
     } else if (await exists(quizPath)) {
+      stamps.set(quizPath, await statStamp(quizPath));
       const fields = await read(quizPath) as Record<string, unknown>;
       const id = String(fields.id ?? "");
       const owner = String(fields.topicId ?? parentTopicId ?? "");
       add(index, { id, type: "quiz", directory, manifestPath: quizPath, fields, configuration: {}, parentTopicId: owner, legacy: true });
       return;
     }
+    stamps.set(directory, await statStamp(directory));
     const entries = await fs.readdir(directory, { withFileTypes: true }).catch(() => []);
     for (const entry of entries) {
       if (!entry.isDirectory() || entry.name.startsWith(".") || ignored.has(entry.name)) continue;
@@ -65,7 +102,7 @@ export async function discoverContentV3Folders(root: string): Promise<ContentV3F
     }
   }
   await walk(root);
-  return index;
+  return { index, stamps };
 }
 
 export async function readContentV3Node(node: ContentV3FolderNode) {
