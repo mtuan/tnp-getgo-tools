@@ -36,6 +36,11 @@ Read this before adding or changing a background job (anything listed on the Job
 - Set them wherever it is meaningful: a downloaded file, a copy of a stored file (the stored one), an imported quiz, a fixed question. Leave them out when there is nothing to show.
 - `jobs:open-task-file` only opens a task's own `resultFile`, and only inside the quiz repository.
 
+## View result (every job)
+
+- Every job has a View result: the page of what it produced or touched (the quiz, its folder or topic, the source PDFs, the environment, …), whatever its status. The jobs snapshot fills it with `jobResultRoute` (`src/features/jobs/domain/job-result-route.ts`): the job's own `route`, else the shared page of its tasks' `resultRoute`, else its kind's default page. A route to the Jobs pages does not count.
+- A new job kind must get a case in `defaultResultRoute` (the `never` check fails typecheck otherwise), and should set `route` or task `resultRoute` to the exact thing it made. `tests/job-result-route.test.ts` checks every kind.
+
 ## Where jobs start
 
 - The Jobs page only lists, opens, cancels, retries and clears jobs. It never starts one: no "Sync …" or "Import …" buttons there.

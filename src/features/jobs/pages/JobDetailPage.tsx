@@ -9,6 +9,7 @@ import vi from "../../../shared/localization/vi.json";
 import { aiCliProvidersLabel } from "../../../shared/domain/ai-cli-provider";
 import { JobStatusBadge, JobTaskStatusBadge } from "../components/JobStatusBadge";
 import { activeJob, jobDuration, relativeJobTime } from "../components/job-format";
+import { jobProgress } from "../domain/job-progress";
 
 function taskProgress(task: NonNullable<BackgroundJob["report"]>["steps"][number]) {
   if (task.status === "completed") return 1;
@@ -45,7 +46,8 @@ export function JobDetailPage({ id, locale, onNavigate, routeBase = "/jobs" }: {
   </section>;
   if (job === null) return <ui.ErrorFrame message={copy.notFound} />;
   // The exact page (path and query) that started the job, recorded when it started. Jobs from before that was
-  // recorded have none, so they show only "View result" rather than a guessed page.
+  // recorded have none, so they show only "View result" rather than a guessed page. Every job has a View result
+  // (see jobResultRoute); when it is the source page too, only View result is shown.
   const source = sourceRoute;
   // A retry that creates a new job (rather than restarting this one) opens that job's page.
   const showRetried = async (retry: () => Promise<BackgroundJobsSnapshot>) => {
@@ -81,9 +83,10 @@ export function JobDetailPage({ id, locale, onNavigate, routeBase = "/jobs" }: {
   const percentFormatter = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 });
   const percent = (fraction: number) => percentFormatter.format(Math.floor(fraction * 100 + 1e-9) / 100);
   const migrationTasks = tasks.filter(task => task.status !== "skipped");
+  // Every job shows its overall percent when it is known (see jobProgress); a migration averages only its real quizzes.
   const overall = migration && migrationTasks.length
     ? migrationTasks.reduce((sum, task) => sum + (taskProgress(task) ?? 0), 0) / migrationTasks.length
-    : undefined;
+    : jobProgress(job);
   // Question counts summed over the quiz tasks, shown next to the percentage.
   const questionTotal = migration ? migrationTasks.reduce((sum, task) => sum + (task.total ?? 0), 0) : 0;
   const questionsDone = migrationTasks.reduce((sum, task) =>
@@ -96,7 +99,7 @@ export function JobDetailPage({ id, locale, onNavigate, routeBase = "/jobs" }: {
     : detailTask?.details.join("\n") ?? "";
   const logText = logs.map(entry => `[${entry.timestamp}] ${entry.message}`).join("\n");
   return <section className="job-detail-page">
-    <ui.PageHeader eyebrow={copy.eyebrow} title={job.name} breadcrumbs={routeBase === "/v2/jobs" ? undefined /* the v2 route header adds Jobs */ : [{ label: copy.title, onClick: () => onNavigate(routeBase) }]} actions={<ui.ControlGroup>{source && <ui.Button icon={<ArrowLeft />} title={source} onClick={() => onNavigate(source)}>{copy.backToSource}</ui.Button>}{job.status === "paused" && <ui.Button variant="solid" color="primary" icon={<Play />} loading={busy} onClick={() => void act("resume")}>{copy.continueJob}</ui.Button>}{activeJob(job) && <ui.Button color="danger" icon={<Square />} loading={busy} onClick={() => void act("cancel")}>{copy.cancel}</ui.Button>}{job.retryable && <ui.Button color="primary" icon={<RotateCcw />} loading={busy} onClick={() => void act("retry")}>{copy.retry}</ui.Button>}{job.route && job.route !== source && <ui.Button variant="solid" color="primary" icon={<ArrowUpRight />} onClick={() => onNavigate(job.route!)}>{copy.viewResult}</ui.Button>}</ui.ControlGroup>} />
+    <ui.PageHeader eyebrow={copy.eyebrow} title={job.name} breadcrumbs={routeBase === "/v2/jobs" ? undefined /* the v2 route header adds Jobs */ : [{ label: copy.title, onClick: () => onNavigate(routeBase) }]} actions={<ui.ControlGroup>{source && source !== job.route && <ui.Button icon={<ArrowLeft />} title={source} onClick={() => onNavigate(source)}>{copy.backToSource}</ui.Button>}{job.status === "paused" && <ui.Button variant="solid" color="primary" icon={<Play />} loading={busy} onClick={() => void act("resume")}>{copy.continueJob}</ui.Button>}{activeJob(job) && <ui.Button color="danger" icon={<Square />} loading={busy} onClick={() => void act("cancel")}>{copy.cancel}</ui.Button>}{job.retryable && <ui.Button color="primary" icon={<RotateCcw />} loading={busy} onClick={() => void act("retry")}>{copy.retry}</ui.Button>}{job.route && <ui.Button variant="solid" color="primary" icon={<ArrowUpRight />} onClick={() => onNavigate(job.route!)}>{copy.viewResult}</ui.Button>}</ui.ControlGroup>} />
     <ui.AccordionSection preferenceKey="job-detail:overview" title={copy.overview} expanded><dl className="job-detail-summary"><div><dt>{copy.status}</dt><dd><JobStatusBadge locale={locale} status={job.status} /></dd></div><div><dt>{copy.started}</dt><dd>{relativeJobTime(job.startedAt ?? job.createdAt, locale)}</dd></div><div><dt>{copy.time}</dt><dd>{jobDuration(job)}</dd></div><div><dt>{copy.description}</dt><dd>{job.description}</dd></div>{job.aiProviders?.length ? <div><dt>{copy.aiProvider}</dt><dd>{aiCliProvidersLabel(job.aiProviders)}</dd></div> : null}{overall !== undefined && <div><dt>{copy.progress}</dt><dd>{percent(overall)}{questionTotal > 0 && <> · {copy.questionProgress.replace("{done}", String(questionsDone)).replace("{total}", String(questionTotal))}</>}</dd></div>}</dl></ui.AccordionSection>
     {tasks.length > 0 && <ui.AccordionSection preferenceKey="job-detail:tasks" title={copy.tasks} expanded>
       <ul className="job-detail-tasks">{tasks.map(task => {

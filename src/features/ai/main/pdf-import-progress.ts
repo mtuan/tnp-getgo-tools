@@ -42,8 +42,11 @@ export function trackPdfImport(job: DynamicQuestionAiJob, persist: () => Promise
       const task = steps.find(step => step.status === "running");
       // After the last step, later work such as Dynamic generation is logged only.
       if (!task) { log(message); await persist(); return; }
-      task.completed = completed;
-      task.total = total;
+      // A message without counts keeps the task's last known progress.
+      if (completed !== undefined && total) {
+        task.completed = completed;
+        task.total = total;
+      }
       task.details.push(message);
       log(message);
       await persist();

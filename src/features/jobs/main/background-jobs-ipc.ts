@@ -14,6 +14,7 @@ import type { SourcePdfSyncJobManager } from "../../source-pdf-sync/main/source-
 import type { WebGitJobManager } from "../../deployment/main/web-git-jobs.js";
 import type { SettingsStore } from "../../settings/main/settings.js";
 import { normalizeBackgroundJobReport } from "./background-job-report.js";
+import { withJobResultRoute } from "../domain/job-result-route.js";
 import { createAiQuestionJobReport } from "../../ai/main/ai-question-job-report.js";
 import { answerVerificationCounts } from "../../ai/main/answer-verification-jobs.js";
 import { dynamicConversionCounts, hasDynamicConversionRedo } from "../../ai/main/dynamic-conversion-jobs.js";
@@ -78,9 +79,10 @@ export function registerBackgroundJobsIpc(
       createdAt: job.createdAt,
       startedAt: job.startedAt,
       finishedAt: job.finishedAt,
-      route: job.resultRoute ?? (job.status === "completed" && !["content-v3-migration", "archive-v3-import"].includes(job.operation)
-        ? `${job.input.route}${job.input.route.includes("?") ? "&" : "?"}aiJob=${encodeURIComponent(job.id)}`
-        : undefined),
+      // Imports and migrations link to what their tasks produced (see jobResultRoute); a question job to its question.
+      route: job.resultRoute ?? (["content-v3-migration", "archive-v3-import"].includes(job.operation) ? undefined
+        : job.status === "completed" ? `${job.input.route}${job.input.route.includes("?") ? "&" : "?"}aiJob=${encodeURIComponent(job.id)}`
+        : job.input.route),
       cancellable: ["queued", "running", ...(job.operation === "archive-v3-import" ? ["paused"] : [])].includes(job.status),
       pausable: job.operation === "archive-v3-import" && ["queued", "running"].includes(job.status),
       aiOperation: job.operation,
@@ -261,6 +263,8 @@ export function registerBackgroundJobsIpc(
       })
       .map(normalizeBackgroundJobReport)
       .map(withFallbackLogs)
+      // Rule: every job has a View result.
+      .map(withJobResultRoute)
       .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
     return { aiConcurrency: migration.concurrency, jobs };
   };
