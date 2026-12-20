@@ -2421,6 +2421,13 @@ main {
 .ui-action-menu-item-text > small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ui-action-menu-item-text > small { color: var(--text-muted); font-weight: 400; font-size: calc(11px + var(--interface-font-size-increase)); }
 
+/* The quiz Fix menu shows long labels and help text: widen it and wrap instead of cutting text off. */
+.ui-action-menu.quiz-fix-menu { width: min(360px, calc(100vw - 16px)); }
+.quiz-fix-menu .ui-action-menu-item-text > span,
+.quiz-fix-menu .ui-action-menu-item-text > small { overflow: visible; white-space: normal; text-overflow: clip; }
+.quiz-fix-menu > button { align-items: flex-start; }
+.quiz-fix-menu > button > svg { margin-top: 2px; }
+
 .ui-action-menu-label {
   margin-top: 6px;
   padding: 10px 12px 5px;
