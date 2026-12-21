@@ -8874,6 +8874,10 @@ button.danger svg {
   gap: 4px;
   padding-inline: 8px;
 }
+/* The shared dropdown's top margin (for form labels) would push it below the text box. */
+.ui-data-table-filters .schema-select {
+  margin-top: 0;
+}
 .ui-data-table-filter-text {
   position: relative;
 }
@@ -14737,39 +14741,26 @@ body {
   white-space: nowrap;
 }
 
-/* Source sites: a row's facts edited in place; the dropdown shows its frame on hover and focus only. */
+/* Source sites: a row's facts edited in place, with the same dropdown as the filter row above. */
 .source-fact-cell {
   min-width: 0;
-  margin-inline: -8px;
+  /* Cells are padded 11px, filter cells 8px: line the edges up with the dropdowns above. */
+  margin-inline: -3px;
+}
+.source-fact-cell .schema-select {
+  margin-top: 0;
 }
 .source-fact-cell .schema-select > button {
-  min-height: 30px;
+  height: 36px;
+  min-height: 36px;
   gap: 4px;
-  padding: 3px 7px;
-  border-color: transparent;
-  color: inherit;
-  background: transparent;
+  padding-block: 0;
+  padding-inline: 8px;
 }
-.source-fact-cell .schema-select > button > svg {
-  width: 14px;
-  flex: none;
-  opacity: 0;
-}
-.source-fact-cell .schema-select > button > span {
+.source-fact-cell .schema-select > button > span:first-child {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.source-fact-cell .schema-select > button:hover,
-.source-fact-cell .schema-select > button:focus-visible,
-.source-fact-cell .schema-select.open > button {
-  border-color: var(--select-border);
-  background: var(--select-bg);
-}
-.source-fact-cell .schema-select > button:hover > svg,
-.source-fact-cell .schema-select > button:focus-visible > svg,
-.source-fact-cell .schema-select.open > button > svg {
-  opacity: 1;
 }
 /* Set by hand: the value is marked with the accent color. */
 .source-fact-cell.is-manual .schema-select > button > span:first-child {

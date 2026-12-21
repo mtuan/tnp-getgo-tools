@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import type { ManualFact } from "../../topics/domain/contest-source-candidates";
 import type { SourceSiteFile } from "../domain/source-sites";
 import * as ui from "../../../shared/ui";
@@ -11,14 +10,12 @@ export const autoValue = "__auto";
  * One editable fact of a row: a dropdown of the values the site's files have, where any other can be typed. Choosing
  * saves at once. Clicks stay in the cell, so they do not select the row.
  */
-export function SourceFileFactCell({ file, fact, value, options, copy, display, allowCustom, onChange }: {
+export function SourceFileFactCell({ file, fact, value, options, copy, allowCustom, onChange }: {
   file: SourceSiteFile;
   fact: ManualFact;
   value: string;
   options: ui.SelectOption[];
   copy: typeof en.sourceSites;
-  /** What the closed cell shows instead of the value's label (a badge). */
-  display?: ReactNode;
   /** Typed text it takes; without it, only the options. */
   allowCustom?(text: string): boolean;
   onChange(file: SourceSiteFile, fact: ManualFact, value: string): void;
@@ -30,7 +27,6 @@ export function SourceFileFactCell({ file, fact, value, options, copy, display, 
     {allowCustom
       ? <ui.ComboSelect value={value} options={choices} placeholder="—" ariaLabel={copy[fact === "kind" ? "fileType" : fact]} searchPlaceholder={copy.typeOrPick}
         customLabel={text => copy.useValue.replace("{value}", text)} allowCustom={allowCustom} onValueChange={change} />
-      : <ui.Select value={value} options={choices} placeholder="—" ariaLabel={copy[fact === "kind" ? "fileType" : fact]} onValueChange={change}
-        trigger={display} />}
+      : <ui.Select value={value} options={choices} placeholder="—" ariaLabel={copy[fact === "kind" ? "fileType" : fact]} onValueChange={change} />}
   </div>;
 }

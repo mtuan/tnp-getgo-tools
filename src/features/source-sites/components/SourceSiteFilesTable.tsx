@@ -1,5 +1,5 @@
-import { useMemo, type ReactNode } from "react";
-import { ChevronDown, ExternalLink, FileDown, FileInput, FileText, Link2 } from "lucide-react";
+import { useMemo } from "react";
+import { ExternalLink, FileDown, FileInput, FileText, Link2 } from "lucide-react";
 import type { ManualFact, SourceFileKind } from "../../topics/domain/contest-source-candidates";
 import { SourceFileFactCell } from "./SourceFileFactCell";
 import type { AppSettings } from "../../../shared/domain/models";
@@ -60,9 +60,9 @@ export function SourceSiteFilesTable({ locale, files, loading = false, compact =
       region: distinct(files.map(file => file.region)),
     };
   }, [files, copy.mainRound]);
-  const cell = (file: SourceSiteFile, fact: ManualFact, value: string, options: ui.SelectOption[], extra: { allowCustom?(text: string): boolean; display?: ReactNode }) =>
+  const cell = (file: SourceSiteFile, fact: ManualFact, value: string, options: ui.SelectOption[], extra: { allowCustom?(text: string): boolean }) =>
     onSetFact ? <SourceFileFactCell file={file} fact={fact} value={value} options={options} copy={copy} onChange={onSetFact} {...extra} />
-      : extra.display ?? (options.find(option => option.value === value)?.label || value || "—");
+      : options.find(option => option.value === value)?.label || value || "—";
 
   return <div className="source-site-files">
     <ui.DataTable rows={files} loading={loading} loadingLabel={copy.loading} rowKey={file => file.key} ariaLabel={copy.filesLabel} preferenceKey="source-site-files"
@@ -85,8 +85,8 @@ export function SourceSiteFilesTable({ locale, files, loading = false, compact =
         { key: "region", title: copy.region, width: compact ? 100 : 116, filter: { type: "multi-select", value: file => file.region }, sortValue: file => file.region ?? "",
           render: file => cell(file, "region", file.region ?? "", choices.region, { allowCustom: anyText }) },
         { key: "kind", title: copy.fileType, width: compact ? 120 : 136, filter: { type: "multi-select", value: file => file.kind, options: kindOptions }, sortValue: file => file.kind ?? "",
-          render: file => cell(file, "kind", file.kind ? siteKinds[file.kind] : "", kindChoices, { display: <>{file.kind
-            ? <ui.StatusBadge tone={kindTones[file.kind]}>{copy[`fileType_${file.kind}`]}</ui.StatusBadge> : "—"}<ChevronDown /></> }) },
+          render: file => onSetFact ? cell(file, "kind", file.kind ? siteKinds[file.kind] : "", kindChoices, {})
+            : file.kind ? <ui.StatusBadge tone={kindTones[file.kind]}>{copy[`fileType_${file.kind}`]}</ui.StatusBadge> : "—" },
         ...(compact ? [] : [{ key: "actions", title: "", role: "actions" as const, width: 212, align: "right" as const, render: (file: SourceSiteFile) =>
           <SourceFileActions locale={locale} file={file} converting={converting} onOpenFile={onOpenFile} onConvertFile={onConvertFile} onNavigate={onNavigate} /> }]),
       ]} />
