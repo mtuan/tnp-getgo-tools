@@ -87,4 +87,10 @@ export function registerSourcePdfsIpc(ipcMain: IpcMain, repositoryRoot: () => Pr
     const error = await shell.openPath(absolute);
     if (error) throw new Error(error);
   });
+  // A stored PDF's bytes, for the Source sites preview.
+  ipcMain.handle("source-pdfs:read", async (_event, file: unknown) => {
+    const { absolute } = await resolveInSources(await repositoryRoot(), file);
+    if (!absolute.toLowerCase().endsWith(".pdf") || !(await fs.stat(absolute)).isFile()) throw new Error("Only PDF files in sources can be read.");
+    return new Uint8Array(await fs.readFile(absolute));
+  });
 }

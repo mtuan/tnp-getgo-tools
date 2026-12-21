@@ -14722,6 +14722,84 @@ body {
   white-space: nowrap;
 }
 
+/* Source sites: the files table with the selected file's preview panel on its right. */
+.source-site-files-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+}
+.source-site-files-layout.has-panel {
+  grid-template-columns: minmax(0, 1fr) clamp(360px, 42%, 720px);
+}
+.source-file-panel {
+  position: sticky;
+  top: var(--sticky-content-gap);
+  display: flex;
+  height: calc(100dvh - var(--routebar-height) - var(--topbar-height) - 2 * var(--sticky-content-gap));
+  min-height: 420px;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+}
+.dark .source-file-panel { border-color: #334155; background: #0f172a; }
+.source-file-panel > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 10px 6px 14px;
+}
+.source-file-panel-title {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+.source-file-panel-title > strong,
+.source-file-panel-title > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.source-file-panel-title > span {
+  color: var(--muted);
+  font-size: calc(12px + var(--interface-font-size-increase));
+}
+.source-file-panel > .ui-tabs {
+  padding: 0 12px;
+}
+.source-file-panel-body {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  overflow: auto;
+}
+.source-file-panel-body > [role="tabpanel"]:not([hidden]) {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+.source-file-panel-pdf {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  background: var(--soft);
+}
+.source-file-panel-pdf > iframe {
+  width: 100%;
+  min-height: 0;
+  flex: 1;
+  border: 0;
+}
+.source-file-facts.presentation-embedded .crud-body {
+  padding: 12px 14px;
+}
+
 /* Firebase status and deploy columns the Dev and Prod pages add to the Content V3 folder table. */
 /* Firebase status column: badges on one line, the folder's roll-up ("5 new · 2 changed") below them. */
 .content-v3-status {

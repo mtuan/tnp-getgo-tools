@@ -435,6 +435,7 @@ const api: DesktopApi = {
   listSourcePdfFolder: (folder: string) => ipcRenderer.invoke("source-pdfs:list", folder),
   listArchiveImportPapers: () => ipcRenderer.invoke("source-pdfs:import-papers"),
   openSourcePdf: (file: string) => ipcRenderer.invoke("source-pdfs:open", file) as Promise<void>,
+  readSourcePdf: (file: string) => ipcRenderer.invoke("source-pdfs:read", file) as Promise<Uint8Array>,
   listSourceSites: () => ipcRenderer.invoke("source-sites:list"),
   getSourceSite: (id: string) => ipcRenderer.invoke("source-sites:get", id),
   createSourceSite: (input: unknown) => ipcRenderer.invoke("source-sites:create", input),

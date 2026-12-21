@@ -1175,6 +1175,14 @@
     "details": "Chi tiết lỗi"
   },
   "sourceSites": {
+    "previewPanel": "Xem trước tệp",
+    "previewTab": "Xem trước",
+    "infoTab": "Thông tin",
+    "closePreview": "Đóng xem trước",
+    "previewLoading": "Đang mở PDF…",
+    "previewFailed": "Không mở được PDF này.",
+    "previewNotDownloaded": "Hãy tải tệp này về để xem trước.",
+    "previewNotPdf": "Chỉ xem trước được tệp PDF.",
     "region": "Khu vực",
     "editFacts": "Sửa thông tin",
     "editFactsManual": "Sửa thông tin (đã sửa tay)",

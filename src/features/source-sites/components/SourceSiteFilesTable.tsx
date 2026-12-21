@@ -13,17 +13,21 @@ export const downloadable = (file: SourceSiteFile) => file.status === "found";
 export const convertible = (file: SourceSiteFile) => file.status === "ready" || file.status === "failed";
 
 /** A site's found and downloaded files: what each is (contest, year, level, round, type) and its actions. */
-export function SourceSiteFilesTable({ locale, files, loading = false, converting, onOpenFile, onConvertFile, onEditFile, onNavigate }: {
+export function SourceSiteFilesTable({ locale, files, loading = false, converting, selectedKey, onSelectFile, onOpenFile, onConvertFile, onEditFile, onNavigate }: {
   locale: AppSettings["locale"];
   files: SourceSiteFile[];
   /** While the site loads: the table's columns with skeleton rows. */
   loading?: boolean;
   /** Keys of files whose own Convert was just started. */
   converting?: ReadonlySet<string>;
+  /** The row shown in the preview panel. */
+  selectedKey?: string;
+  /** A row was clicked: show it in the preview panel. */
+  onSelectFile(file: SourceSiteFile): void;
   onOpenFile(file: SourceSiteFile): void;
   /** Converts this one file into its V3 target. */
   onConvertFile?(file: SourceSiteFile): void;
-  /** Sets the file's contest, year, grade, round, region and type by hand. */
+  /** Opens the row's details (contest, year, grade, round, region, type) to edit by hand. */
   onEditFile?(file: SourceSiteFile): void;
   onNavigate(route: string): void;
 }) {
@@ -37,7 +41,7 @@ export function SourceSiteFilesTable({ locale, files, loading = false, convertin
   return <div className="source-site-files">
     <ui.DataTable rows={files} loading={loading} loadingLabel={copy.loading} rowKey={file => file.key} ariaLabel={copy.filesLabel} preferenceKey="source-site-files"
       emptyText={copy.noFiles} emptyDescription={copy.noFilesDescription} filterEmptyText={copy.noMatches} filterAllLabel={copy.filterAll}
-      emptyScope="section" onRowClick={onOpenFile} defaultSort={{ key: "year", direction: "desc" }} columns={[
+      emptyScope="section" onRowClick={file => onSelectFile(file)} selectedRowKey={selectedKey ?? ""} defaultSort={{ key: "year", direction: "desc" }} columns={[
         { key: "file", title: copy.file, filter: { type: "text", placeholder: copy.searchPlaceholder,
           value: file => `${file.path} ${file.label ?? ""} ${file.heading ?? ""} ${file.url}` }, sortValue: file => file.path || file.label || file.url, render: file => <div className="v3-folder-entry">
           <span className="manager-list-icon manager-list-icon-default" aria-hidden="true">{file.path ? <FileText /> : <FileDown />}</span>

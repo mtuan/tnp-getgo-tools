@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import type { AppSettings } from "../../../shared/domain/models";
 import { manualFactsKey, type ManualFileFacts, type SourceFileKind } from "../../topics/domain/contest-source-candidates";
 import type { SourceSiteFile, SourceSiteFileKind } from "../domain/source-sites";
@@ -11,27 +11,32 @@ const fileKinds: Record<SourceSiteFileKind, SourceFileKind> = { quiz: "paper", q
 type TextFact = "contest" | "level" | "round" | "region";
 
 /**
- * Sets a source file's contest, year, grade, round, region and type by hand. Only what is changed is kept (with what
- * was set before), so reading the PDFs again leaves it alone; Reset goes back to what Tools reads.
+ * The preview panel's Info tab: sets a source file's contest, year, grade, round, region and type by hand. Only what
+ * is changed is kept (with what was set before), so reading the PDFs again leaves it alone; Reset goes back to what
+ * Tools reads. Mount it with the file's key so a new row starts from its own values.
  */
-export function SourceFileFactsDialog({ locale, file, onClose, onSaved }: {
+export function SourceFileFactsForm({ locale, file, onSaved }: {
   locale: AppSettings["locale"];
   file: SourceSiteFile;
-  onClose(): void;
-  onSaved(): void;
+  onSaved(): Promise<void>;
 }) {
   const copy = (locale === "vi" ? vi : en).sourceSites;
   const shown = { contest: file.contest ?? "", year: file.year ?? "", level: file.level ?? "", round: file.round ?? "", region: file.region ?? "", kind: file.kind ?? "" };
   const [values, setValues] = useState<ui.FormValues>(shown);
+  // After a save (or reset) the reloaded file's values are the form's again.
+  const shownKey = JSON.stringify(shown);
+  useEffect(() => setValues(JSON.parse(shownKey) as ui.FormValues), [shownKey]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const dirty = (Object.keys(shown) as Array<keyof typeof shown>).some(name => String(values[name] ?? "").trim() !== String(shown[name]).trim());
   const key = manualFactsKey({ ...(file.path ? { path: file.path } : {}), url: file.url, ...(file.pages ? { pages: file.pages } : {}) });
 
   const save = async (facts: ManualFileFacts | null) => {
     setBusy(true);
     setError(null);
-    try { await window.getgo.saveSourceFileFacts(key, facts); onSaved(); }
-    catch (cause) { setError(`${copy.factsSaveFailed} ${errorMessage(cause)}`); setBusy(false); }
+    try { await window.getgo.saveSourceFileFacts(key, facts); await onSaved(); }
+    catch (cause) { setError(`${copy.factsSaveFailed} ${errorMessage(cause)}`); }
+    finally { setBusy(false); }
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -49,8 +54,8 @@ export function SourceFileFactsDialog({ locale, file, onClose, onSaved }: {
     void save(Object.keys(facts).length ? facts : null);
   };
 
-  return <ui.DialogFrame presentation="drawer" title={copy.factsTitle} description={file.heading ?? (file.path || file.label || file.url)} busy={busy} error={error}
-    submitLabel={copy.save} cancelLabel={copy.cancel} processingLabel={copy.saving} onClose={onClose} onSubmit={submit}
+  return <ui.DialogFrame presentation="embedded" embeddedFooter className="source-file-facts" title={copy.factsTitle} busy={busy} error={error}
+    submitLabel={copy.save} submitDisabled={!dirty} saveShortcut={dirty} onClose={() => undefined} onSubmit={submit}
     leadingAction={file.manual ? <ui.Button variant="outline" disabled={busy} title={copy.factsResetHelp} onClick={() => void save(null)}>{copy.factsReset}</ui.Button> : undefined}>
     <ui.Form fields={[
       [{ type: "text", name: "contest", label: copy.contest, placeholder: "IKMC", disabled: busy },

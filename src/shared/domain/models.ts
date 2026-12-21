@@ -1438,6 +1438,8 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   listSourcePdfFolder(folder: string): Promise<import("../../features/source-pdf-sync/domain/source-pdf-browser.js").SourcePdfFolderListing>;
   listArchiveImportPapers(): Promise<import("../../features/source-pdf-sync/domain/source-pdf-browser.js").ArchiveImportPaper[]>;
   openSourcePdf(file: string): Promise<void>;
+  /** A PDF stored under sources/ (path relative to it), for previews. */
+  readSourcePdf(file: string): Promise<Uint8Array>;
   listSourceSites(): Promise<import("../../features/source-sites/domain/source-sites.js").SourceSiteList>;
   getSourceSite(id: string): Promise<import("../../features/source-sites/domain/source-sites.js").SourceSiteDetail>;
   createSourceSite(input: import("../../features/source-sites/domain/source-sites.js").SourceSiteInput): Promise<import("../../features/source-sites/domain/source-sites.js").SourceSite>;

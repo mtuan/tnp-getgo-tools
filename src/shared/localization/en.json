@@ -1176,6 +1176,14 @@
     "details": "Error details"
   },
   "sourceSites": {
+    "previewPanel": "File preview",
+    "previewTab": "Preview",
+    "infoTab": "Info",
+    "closePreview": "Close preview",
+    "previewLoading": "Loading the PDF…",
+    "previewFailed": "Could not open this PDF.",
+    "previewNotDownloaded": "Download this file to preview it.",
+    "previewNotPdf": "Only PDFs can be previewed here.",
     "region": "Region",
     "editFacts": "Edit details",
     "editFactsManual": "Edit details (set by hand)",
