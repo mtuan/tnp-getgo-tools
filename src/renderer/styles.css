@@ -1037,6 +1037,7 @@ main {
   color: #94a3b8;
 }
 .ui-segmented-control {
+  position: relative;
   width: 100%;
   display: flex;
   gap: 3px;
@@ -1057,14 +1058,38 @@ main {
   font-size: calc(12px + var(--interface-font-size-increase));
   font-weight: 700;
 }
-.ui-segmented-control button:hover:not(:disabled) {
+.ui-segmented-control button {
+  position: relative;
+  z-index: 1;
+  transition: color 160ms ease, background-color 160ms ease;
+}
+/* Hovering an option the user can pick; the chosen one keeps its look. */
+.ui-segmented-control button:hover:not(:disabled):not(.selected) {
   color: var(--accent-700);
   background: #ffffffa8;
 }
-.ui-segmented-control button.selected {
+.ui-segmented-control button.selected,
+.ui-segmented-control-thumb {
   color: var(--accent-700);
   background: white;
   box-shadow: 0 1px 3px #0f172a1a;
+}
+/* The thumb slides under the chosen option; the option itself stays clear so the thumb shows through. */
+.ui-segmented-control-thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  border-radius: 7px;
+  pointer-events: none;
+  transition: transform 220ms cubic-bezier(0.2, 0, 0, 1), width 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+.ui-segmented-control.has-thumb button.selected {
+  background: transparent;
+  box-shadow: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-segmented-control-thumb { transition: none; }
 }
 .ui-segmented-control button:focus-visible {
   outline: 2px solid var(--accent-400);
@@ -4494,14 +4519,18 @@ tbody tr:hover {
   .ui-segmented-control button {
     color: #94a3b8;
   }
-  .ui-segmented-control button:hover:not(:disabled) {
+  .ui-segmented-control button:hover:not(:disabled):not(.selected) {
     color: var(--accent-200);
     background: #ffffff0d;
   }
-  .ui-segmented-control button.selected {
+  .ui-segmented-control button.selected,
+  .ui-segmented-control-thumb {
     color: var(--accent-100);
     background: var(--accent-900);
     box-shadow: none;
+  }
+  .ui-segmented-control.has-thumb button.selected {
+    background: transparent;
   }
   .ui-tabs button:hover {
     color: var(--accent-200);
