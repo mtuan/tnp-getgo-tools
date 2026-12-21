@@ -4,11 +4,14 @@
  * lines and the lines where an exam starts: "ĐỀ SỐ 01:" followed by "2018 Preliminary National Examinations (Pre-NE)".
  */
 
+/** Bumped when `summarizePage` changes, so PDFs read before are read again. */
+export const pdfSummaryVersion = 2;
+
 /** The text a page keeps: its first lines, and each exam start with the lines after it. */
 export interface PdfPageSummary { page: number; head: string[]; starts: string[][] }
 
 /** `partial`: only the first pages were read, enough for the title (a file of no known contest). */
-export interface PdfContents { pageCount: number; pages: PdfPageSummary[]; ocr?: boolean; partial?: boolean }
+export interface PdfContents { pageCount: number; pages: PdfPageSummary[]; ocr?: boolean; partial?: boolean; version?: number }
 
 /** One exam inside a PDF: its pages (first and last, both inclusive) and the heading that names it. */
 export interface PdfExam { pages: [number, number]; heading: string }
@@ -24,13 +27,15 @@ const plain = (line: string) => line.normalize("NFD").replace(/[\u0300-\u036f]/g
 
 /** "ĐỀ SỐ 01:", "Đề thi số 2", "EXAM 3", "Test 4". */
 const examStart = /^(?:de(?: thi)? so|exam|test|paper|de) ?0*\d{1,3}\b/;
-/** A question's first line ends the heading: "1.", "Q1.", "Câu 1:". */
-const questionLine = /^(?:q ?\d+|cau ?\d+|\d{1,2} ?[.):])/;
+/** A question's or section's first line ends the heading: "1.", "Q1.", "Câu 1:", "Part I", "For question 1 – 12". */
+const questionLine = /^(?:q ?\d+|cau ?\d+|\d{1,2} ?[.):]|part\b|phan\b|section\b|for questions?\b)/;
+/** A table of contents line: "ĐỀ SỐ 01: ........ 3". */
+const contentsLine = /\.{4,}|…{2,}/;
 
-/** The heading lines that follow an exam start, up to the first question. */
+/** The heading lines that follow an exam start, up to the first question or section. */
 function headingAfter(lines: string[], index: number): string[] {
   const heading = [lines[index]];
-  for (const line of lines.slice(index + 1, index + 4)) {
+  for (const line of lines.slice(index + 1, index + 3)) {
     if (questionLine.test(plain(line))) break;
     heading.push(line);
   }
@@ -40,8 +45,9 @@ function headingAfter(lines: string[], index: number): string[] {
 /** A page's text reduced to what the outline needs: its first three lines and each exam start with its heading. */
 export function summarizePage(page: number, text: string): PdfPageSummary {
   const lines = text.split(/\r?\n/).map(line => line.replace(/\s+/g, " ").trim()).filter(Boolean);
-  const starts = lines.flatMap((line, index) => examStart.test(plain(line)) ? [headingAfter(lines, index)] : []);
-  return { page, head: lines.slice(0, 3), starts };
+  const starts = lines.flatMap((line, index) => examStart.test(plain(line)) && !contentsLine.test(line) ? [headingAfter(lines, index)] : []);
+  // A page that starts three or more exams is a table of contents ("Đề01 Đề02 Đề03 …"), not exams.
+  return { page, head: lines.slice(0, 3), starts: starts.length >= 3 ? [] : starts };
 }
 
 /** The exams of a PDF: each starts at the page that names it and ends where the next one starts. */

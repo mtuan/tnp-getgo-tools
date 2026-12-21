@@ -57,3 +57,20 @@ test("reads a file of no known contest only in part, then whole once its title n
   const identified = { ...unknown, documentTitle: "Đề thi ITMC khối 4 năm 2021", partlyRead: true };
   assert.deepEqual(pdfsToRead("ITMC", [{ ...known, documentTitle: title }, identified]), [{ file: unknown.path }]);
 });
+
+test("skips a table of contents and stops a heading at the first section", () => {
+  const outline = pdfOutline({ pageCount: 8, pages: [
+    summarizePage(1, "Tổng hợp đề thi kỳ thi ITMC khối 2\nMỤC LỤC\nĐỀ SỐ 01: ............ 3\nĐỀ SỐ 02 ............ 8"),
+    summarizePage(2, "Mục lục\nĐề01\nĐề02\nĐề03\nĐề04"),
+    summarizePage(3, "Tổng hợp\nĐỀ SỐ 01:\n2018 Preliminary National Examinations (Pre-NE)\nPart I For question 1 – 12, each correct answer scores 2"),
+    summarizePage(6, "Tổng hợp\nĐỀ SỐ 02\n1st International Talent Mathematics Contest 2019\nPart 1: Questions no. 1-12"),
+  ] });
+  assert.deepEqual(outline.exams.map(exam => [exam.pages, exam.heading]), [
+    [[3, 5], "ĐỀ SỐ 01: 2018 Preliminary National Examinations (Pre-NE)"],
+    [[6, 8], "ĐỀ SỐ 02 1st International Talent Mathematics Contest 2019"],
+  ]);
+  const exam = (heading: string, name: string): SourceCandidateFile => ({ siteId: "s", siteName: "", url: "", path: `m/${name}`, folder: "m",
+    documentTitle: "", pages: [3, 5], heading });
+  assert.equal(sourceFileFacts(exam(outline.exams[0].heading, "Tong_hop_de_thi_ITMC_khoi_2.pdf")).kind, "paper");
+  assert.equal(sourceFileFacts(exam("Đề 01", "mathx-10-de-thi-thu-itmc-lop5.pdf")).kind, "practice");
+});

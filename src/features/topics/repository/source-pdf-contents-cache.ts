@@ -1,6 +1,6 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import type { PdfContents } from "../domain/source-pdf-exams.js";
+import { pdfSummaryVersion, type PdfContents } from "../domain/source-pdf-exams.js";
 
 export interface CachedPdfContents extends PdfContents { size: number; mtimeMs: number }
 
@@ -17,7 +17,7 @@ export async function cachedPdfContents(root: string, files: string[]): Promise<
   const result = new Map<string, PdfContents>();
   await Promise.all(files.map(async file => {
     const cached = cache[file];
-    if (!cached) return;
+    if (!cached || cached.version !== pdfSummaryVersion) return;
     const stat = await fs.stat(path.join(root, "sources", ...file.split("/"))).catch(() => null);
     if (stat && stat.size === cached.size && stat.mtimeMs === cached.mtimeMs) result.set(file, cached);
   }));

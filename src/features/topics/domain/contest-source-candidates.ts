@@ -131,8 +131,10 @@ export function sourceFileFacts(file: SourceCandidateFile): SourceFileFacts {
   if (!listed && (contest === "IKMC" || contest === "IKSC" || contest === "IKLC")) level = kangarooLevel(level, all);
   const region = regionWords.find(([pattern]) => pattern.test(exam ? heading : all))?.[1] ?? siteRegions.find(([pattern]) => pattern.test(file.siteId))?.[1];
   const round = detectRound(exam ? heading : all);
+  // An exam of a practice set or answer book is that too; otherwise its heading tells.
+  const fileKind = kindOf(`${named} ${title}`);
   const kind: SourceFileKind = file.level === "answers" ? "answers" : file.level === "other" ? "other"
-    : exam ? kindOf(heading, false) : kindOf(`${named} ${title}`);
+    : exam ? (fileKind === "paper" || fileKind === "compilation" ? kindOf(heading, false) : fileKind) : fileKind;
   return {
     ...(contest ? { contest } : {}), ...(year ? { year } : {}), ...(level ? { level } : {}), ...(region ? { region } : {}),
     ...(round ? { round } : {}), kind,

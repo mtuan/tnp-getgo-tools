@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
-import { summarizePage } from "../domain/source-pdf-exams.js";
+import { pdfSummaryVersion, summarizePage } from "../domain/source-pdf-exams.js";
 import { cachedPdfContents, pdfContentsCachePath, readPdfContentsCache } from "../repository/source-pdf-contents-cache.js";
 import type { PdfReadRequest } from "../repository/contest-source-candidates-repository.js";
 import { findPython } from "./pdf-source-extraction.js";
@@ -17,6 +17,7 @@ const execFileAsync = promisify(execFile);
 const script = String.raw`
 import json, os, subprocess, sys, tempfile, fitz
 pdf, tesseract, first_pages = sys.argv[1], sys.argv[2], int(sys.argv[3])
+fitz.TOOLS.mupdf_display_errors(False)
 doc = fitz.open(pdf)
 pages, ocr = [], False
 def read_scan(page):
@@ -64,7 +65,7 @@ export async function readPdfContents(root: string, requests: PdfReadRequest[]):
       const { stdout } = await execFileAsync(python, ["-I", "-c", script, absolute, tesseract, String(firstPages ?? 0)], { timeout: 5 * 60_000, maxBuffer: 64 * 1024 * 1024 });
       const parsed = JSON.parse(stdout) as { pageCount: number; ocr: boolean; pages: Array<{ page: number; text: string }> };
       cache[file] = {
-        size: stat.size, mtimeMs: stat.mtimeMs, pageCount: parsed.pageCount, ...(parsed.ocr ? { ocr: true } : {}),
+        version: pdfSummaryVersion, size: stat.size, mtimeMs: stat.mtimeMs, pageCount: parsed.pageCount, ...(parsed.ocr ? { ocr: true } : {}),
         ...(firstPages && parsed.pageCount > firstPages ? { partial: true } : {}),
         pages: parsed.pages.map(page => summarizePage(page.page, page.text)),
       };
