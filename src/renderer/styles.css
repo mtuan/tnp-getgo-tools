@@ -15155,6 +15155,10 @@ body {
   gap: 4px 8px;
   margin-inline-end: auto;
 }
+.contest-structure-summary.is-end {
+  justify-content: flex-end;
+  margin-inline-end: 0;
+}
 .contest-coverage-legend {
   display: flex;
   flex-wrap: wrap;

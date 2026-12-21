@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Files, ScanText, Settings2 } from "lucide-react";
+import { Files, Folder, ScanText, Settings2 } from "lucide-react";
 import type { AppSettings } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
 import en from "../../../../shared/localization/en.json";
@@ -26,7 +26,7 @@ const levelTitles = (folder: string, coverage: ContestCoverage) =>
 const routeContest = (route: string) => { try { return new URL(route, "app://getgo").searchParams.get("contest") ?? ""; } catch { return ""; } };
 
 /**
- * The contests: an overview of how complete each one is, round by round, and the chosen contest's table: a row
+ * The contests, listed like a content folder with how complete each one is, round by round; a contest opens its own table: a row
  * per year, a column per level and round. Each mark says whether the paper is converted, missing (and whether the
  * source sites have it) or duplicated; a level only the source sites have shows its papers. Marks open the papers
  * to convert or the quizzes side by side.
@@ -66,24 +66,34 @@ export function ContestStructurePage({ locale, route, onNavigate }: { locale: Ap
   };
   const name = (folder: string, cell: CoverageCell) => `${folder} · ${slotName(cell, titles.get(folder) ?? new Map())}`;
 
-  const selected = contests?.find(item => item.folder === routeContest(route)) ?? contests?.[0];
+  const selected = contests?.find(item => item.folder === routeContest(route));
   const select = (folder: string) => onNavigate(`${contestsRoute}?contest=${encodeURIComponent(folder)}`);
   const roundName = (item: ContestCoverage, round: string) => roundTitle(item, round, locale === "vi" ? "vi" : "en", coverage.mainRound);
+  const rounds = (item: ContestCoverage) => <span className="contest-structure-summary">
+    {roundTotals(item).map(total => <ui.StatusBadge key={total.round} tone={total.have === total.expected ? "success" : "danger"}>
+      {fill(copy.roundProgress, { round: roundName(item, total.round), have: total.have, expected: total.expected })}</ui.StatusBadge>)}
+  </span>;
+  // The contests, laid out like a content folder's list; a contest opens its checklist table on its own.
   const overview = contests && <ui.DataTable<Contest> rows={contests} rowKey={item => item.folder} ariaLabel={copy.overviewLabel}
-    selectedRowKey={selected?.folder} onRowClick={item => select(item.folder)} emptyText={copy.empty} emptyScope="section" columns={[
-      { key: "contest", title: copy.contest, width: 120, render: item => <strong>{item.folder}</strong> },
-      { key: "rounds", title: copy.rounds, render: item => <span className="contest-structure-summary">
-        {roundTotals(item.coverage).map(total => <ui.StatusBadge key={total.round} tone={total.have === total.expected ? "success" : "danger"}>
-          {fill(copy.roundProgress, { round: roundName(item.coverage, total.round), have: total.have, expected: total.expected })}</ui.StatusBadge>)}
-      </span> },
-      { key: "missing", title: coverage.status.missing, width: 100, align: "center", render: item => item.coverage.totals.missing || "—" },
-      { key: "duplicate", title: coverage.status.duplicate, width: 100, align: "center", render: item => item.coverage.totals.duplicate || "—" },
+    onRowClick={item => select(item.folder)} emptyText={copy.empty} emptyScope="section" columns={[
+      { key: "contest", title: copy.contest, render: item => <div className="v3-folder-entry">
+        <span className="manager-list-icon manager-list-icon-default" aria-hidden="true"><Folder /></span>
+        <div className="v3-folder-entry-copy"><strong>{item.folder}</strong>
+          <span>{roundTotals(item.coverage).map(total => roundName(item.coverage, total.round)).join(" · ")}</span></div>
+      </div> },
+      { key: "rounds", title: copy.rounds, width: 280, render: item => rounds(item.coverage) },
+      { key: "levels", title: copy.levels, width: 90, align: "center", render: item => gridLevels(item.folder, item.coverage).filter(level => level.topicId).length },
+      { key: "quizzes", title: copy.quizzes, width: 90, align: "center", render: item =>
+        item.coverage.cells.reduce((count, cell) => count + cell.quizzes.length + cell.extras.length, 0) + item.coverage.unplaced.length },
       { key: "noTopic", title: copy.noTopic, width: 120, align: "center", render: item =>
         gridLevels(item.folder, item.coverage).filter(level => !level.topicId).reduce((count, level) => count + sourceOnlyFiles(item.coverage, level.slug).length, 0) || "—" },
-      { key: "complete", title: copy.complete, width: 130, render: item => {
+      { key: "complete", title: copy.complete, width: 150, align: "right", render: item => {
         const { missing, duplicate } = item.coverage.totals;
-        return missing ? <ui.StatusBadge tone="danger">{fill(copy.summaryMissing, { count: missing })}</ui.StatusBadge>
-          : <ui.StatusBadge tone={duplicate ? "warning" : "success"}>{copy.completeYes}</ui.StatusBadge>;
+        return <span className="contest-structure-summary is-end">
+          {missing > 0 && <ui.StatusBadge tone="danger">{fill(copy.summaryMissing, { count: missing })}</ui.StatusBadge>}
+          {duplicate > 0 && <ui.StatusBadge tone="warning">{fill(copy.summaryDuplicate, { count: duplicate })}</ui.StatusBadge>}
+          {!missing && !duplicate && <ui.StatusBadge tone="success">{copy.completeYes}</ui.StatusBadge>}
+        </span>;
       } },
     ]} />;
   const detail = (contest: Contest) => {
@@ -92,11 +102,7 @@ export function ContestStructurePage({ locale, route, onNavigate }: { locale: Ap
     const files = item.sources?.catalog ?? [];
     return <section className="contest-structure-section">
       <div className="contest-structure-heading">
-        <h3>{folder}</h3>
-        <span className="contest-structure-summary">
-          {roundTotals(item).map(total => <ui.StatusBadge key={total.round} tone={total.have === total.expected ? "success" : "danger"}>
-            {fill(copy.roundProgress, { round: roundName(item, total.round), have: total.have, expected: total.expected })}</ui.StatusBadge>)}
-        </span>
+        {rounds(item)}
         <ui.SegmentedControl ariaLabel={coverage.showLabel} value={focus ? "problems" : "all"} onValueChange={value => setFocus(value === "problems")}
           options={[{ value: "problems", label: coverage.showProblems }, { value: "all", label: coverage.showAll }]} />
         <ui.ActionMenu label={copy.actions} iconOnly compact items={[
@@ -116,11 +122,11 @@ export function ContestStructurePage({ locale, route, onNavigate }: { locale: Ap
   const dialogContest = dialog ? contestOf(dialog.folder) : undefined;
 
   return <section className="v2-job-page contest-structure-page">
-    <ui.PageHeader title={copy.title} />
-    <p className="contest-coverage-hint">{copy.description}</p>
+    {selected ? <ui.PageHeader title={selected.folder} breadcrumbs={[{ label: copy.title, onClick: () => onNavigate(contestsRoute) }]} />
+      : <><ui.PageHeader title={copy.title} /><p className="contest-coverage-hint">{copy.description}</p></>}
     {error ? <ui.ErrorFrame message={fill(copy.loadFailed, { error })} />
       : !contests ? <ui.PageLoading label={copy.loading} />
-      : <>{overview}{selected && detail(selected)}</>}
+      : selected ? detail(selected) : overview}
     {dialog && open?.kind === "missing" && <V3CoverageMissingDialog folderPath={dialog.folder} cell={open.cell} copy={coverage}
       slot={name(dialog.folder, open.cell)}
       candidates={dialogContest?.coverage.sources?.cells[coverageCellKey(open.cell.level, open.cell.year, open.cell.region, open.cell.round)] ?? []}
