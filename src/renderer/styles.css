@@ -14772,11 +14772,11 @@ body {
   min-height: 420px;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--line);
+  border: 1px solid #e2e8f0;
   border-radius: 12px;
+  color: var(--text);
   background: white;
 }
-.dark .source-file-panel { border-color: #334155; background: #0f172a; }
 .source-file-panel > header {
   display: flex;
   flex-wrap: wrap;
@@ -14835,8 +14835,48 @@ body {
   flex: 1;
   border: 0;
 }
-.source-file-facts.presentation-embedded .crud-body {
+.source-file-panel .crud-dialog.presentation-embedded {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  animation: none;
+  background: transparent;
+}
+.source-file-panel .crud-dialog.presentation-embedded > form {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+.source-file-panel .crud-dialog.presentation-embedded .crud-body {
+  flex: 1;
   padding: 12px 14px;
+}
+.source-file-panel .crud-dialog.presentation-embedded footer {
+  border-top: 1px solid #e2e8f0;
+  background: transparent;
+}
+@media (prefers-color-scheme: dark) {
+  .source-file-panel {
+    color: #f8fafc;
+    border-color: #ffffff1a;
+    background: #0f172a66;
+  }
+  .source-file-panel-title > span {
+    color: #94a3b8;
+  }
+  .source-file-panel-pdf {
+    background: #020617;
+  }
+  .source-file-panel .crud-dialog.presentation-embedded {
+    color: inherit;
+    background: transparent;
+  }
+  .source-file-panel .crud-dialog.presentation-embedded footer {
+    border-color: #ffffff1a;
+    background: transparent;
+  }
 }
 
 /* Firebase status and deploy columns the Dev and Prod pages add to the Content V3 folder table. */
