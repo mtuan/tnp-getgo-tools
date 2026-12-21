@@ -14766,9 +14766,9 @@ body {
 }
 .source-file-panel {
   position: sticky;
-  top: var(--sticky-content-gap);
+  top: 0;
   display: flex;
-  height: calc(100dvh - var(--routebar-height) - var(--topbar-height) - 2 * var(--sticky-content-gap));
+  height: calc(100dvh - var(--routebar-height) - var(--topbar-height) - var(--sticky-content-gap));
   min-height: 420px;
   flex-direction: column;
   overflow: hidden;

@@ -51,9 +51,9 @@ export function SourceSiteFilesTable({ locale, files, loading = false, compact =
             <span title={file.heading ?? file.url}>{file.heading ?? (file.path ? file.label || file.url : file.url)}</span></div>
         </div> },
         { key: "contest", title: copy.contest, width: compact ? 96 : 120, filter: { type: "multi-select", value: file => file.contest }, sortValue: file => file.contest ?? "", render: file => file.contest ?? "—" },
-        { key: "year", title: copy.year, width: compact ? 96 : 100, filter: { type: "multi-select", value: file => file.year ? String(file.year) : undefined }, sortValue: file => file.year ?? 0, render: file => file.year ?? "—" },
-        { key: "level", title: copy.level, width: compact ? 116 : 140, filter: { type: "multi-select", value: file => file.level }, sortValue: file => file.level ?? "", render: file => file.level ?? "—" },
-        { key: "round", title: copy.round, width: compact ? 104 : 120, filter: { type: "multi-select", value: roundOf }, sortValue: file => roundOf(file) ?? "",
+        { key: "year", title: copy.year, width: 116, filter: { type: "multi-select", value: file => file.year ? String(file.year) : undefined }, sortValue: file => file.year ?? 0, render: file => file.year ?? "—" },
+        { key: "level", title: copy.level, width: compact ? 112 : 140, filter: { type: "multi-select", value: file => file.level }, sortValue: file => file.level ?? "", render: file => file.level ?? "—" },
+        { key: "round", title: copy.round, width: compact ? 100 : 120, filter: { type: "multi-select", value: roundOf }, sortValue: file => roundOf(file) ?? "",
           render: file => file.round && file.kind !== "other" ? file.round : roundOf(file) ? <ui.CellText muted>{roundOf(file)}</ui.CellText> : "—" },
         { key: "kind", title: copy.fileType, width: compact ? 112 : 130, filter: { type: "multi-select", value: file => file.kind, options: kindOptions }, sortValue: file => file.kind ?? "", render: file => file.kind
           ? <ui.StatusBadge tone={kindTones[file.kind]}>{copy[`fileType_${file.kind}`]}</ui.StatusBadge> : "—" },
