@@ -15117,30 +15117,102 @@ body {
   border-radius: 8px;
 }
 
-/* Contests page: contest › grade › year › round tree; its dialogs reuse the contest-coverage styles below. */
+/* Contests page: one table per contest (years × levels × rounds and regions); its dialogs reuse the contest-coverage styles. */
 .contest-structure-page {
   display: grid;
   min-width: 0;
-  gap: 12px;
+  gap: 16px;
 }
-.contest-structure-identity {
-  display: inline-flex;
+.contest-structure-section {
+  display: grid;
   min-width: 0;
+  gap: 8px;
+}
+.contest-structure-heading {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px 12px;
 }
-.contest-structure-identity > svg {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  color: var(--muted);
+.contest-structure-heading h3 {
+  margin: 0;
+  font-size: 1.1em;
 }
-.contest-structure-summary,
-.contest-structure-quizzes {
+.contest-structure-summary {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 8px;
+  margin-inline-end: auto;
+}
+.contest-coverage-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  color: var(--muted);
+  font-size: calc(13px + var(--interface-font-size-increase));
+}
+.contest-coverage-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.contest-coverage-grid {
+  min-width: 0;
+}
+.contest-coverage-grid .ui-data-table-horizontal table {
+  width: max-content;
+  min-width: 100%;
+}
+.contest-coverage-grid th.contest-coverage-year,
+.contest-coverage-grid td.contest-coverage-year {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 72px;
+  background: white;
+  box-shadow: 1px 0 var(--line);
+}
+.contest-coverage-grid th {
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
+  text-align: center;
+}
+@media (prefers-color-scheme: dark) {
+  .contest-coverage-grid th.contest-coverage-year,
+  .contest-coverage-grid td.contest-coverage-year {
+    background: #0f172a;
+  }
+}
+.contest-coverage-cell {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  justify-content: center;
+}
+.contest-coverage-slot.ui-status-badge {
+  display: inline-flex;
+  min-width: 38px;
+  justify-content: center;
+  gap: 3px;
+  padding-inline: 7px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.contest-coverage-slot.is-empty {
+  display: inline-block;
+  min-width: 38px;
+}
+.contest-coverage-slot.is-empty.is-sample {
+  height: 22px;
+  border: 1px dashed var(--line);
+  border-radius: 999px;
+}
+.contest-coverage-region {
+  opacity: 0.75;
+  font-size: 0.85em;
 }
 .contest-coverage-settings-heading {
   margin: 0;
