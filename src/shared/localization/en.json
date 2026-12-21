@@ -43,6 +43,7 @@
     "deleteSelection": "Delete selected rows or columns",
     "clear": "Clear selected cells"
   },
+  "contestCoverage": {"tabContents": "Contents", "tabCoverage": "Coverage", "tabsLabel": "Folder view", "loading": "Reading quizzes", "loadFailed": "Coverage could not be read: {error}", "expected": "Expected", "level": "Level", "gridLabel": "Quizzes by level and year", "noLevels": "This folder has no topics with quizzes.", "inferred": "Expected years come from each level's first quiz to the latest year. Add coverage.json to this folder to change them.", "slot": "Slot", "quizzes": "Quizzes", "duplicatesTitle": "Slots with more than one quiz ({count})", "unplacedTitle": "Quizzes without a year ({count})", "statusColumn": "Status", "differentPapers": "Different papers", "slotLabel": "{level} {year} {region}: {status}", "status": {"have": "Have", "duplicate": "Duplicates", "missing": "Missing", "not-held": "Not held", "not-expected": "Not expected"}},
   "contentV3Folders": {
     "loadingInfo": "Loading folder information…",
     "folderKind": "Kind",

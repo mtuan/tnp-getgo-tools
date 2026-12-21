@@ -43,6 +43,7 @@
     "deleteSelection": "Xóa hàng hoặc cột đã chọn",
     "clear": "Xóa nội dung các ô đã chọn"
   },
+  "contestCoverage": {"tabContents": "Nội dung", "tabCoverage": "Độ phủ", "tabsLabel": "Chế độ xem thư mục", "loading": "Đang đọc bài thi", "loadFailed": "Không đọc được độ phủ: {error}", "expected": "Cần có", "level": "Cấp độ", "gridLabel": "Bài thi theo cấp độ và năm", "noLevels": "Thư mục này không có chủ đề nào có bài thi.", "inferred": "Các năm cần có tính từ bài thi đầu tiên của mỗi cấp độ đến năm mới nhất. Thêm coverage.json vào thư mục này để thay đổi.", "slot": "Vị trí", "quizzes": "Bài thi", "duplicatesTitle": "Vị trí có nhiều hơn một bài thi ({count})", "unplacedTitle": "Bài thi chưa có năm ({count})", "statusColumn": "Trạng thái", "differentPapers": "Đề khác nhau", "slotLabel": "{level} {year} {region}: {status}", "status": {"have": "Đã có", "duplicate": "Trùng", "missing": "Thiếu", "not-held": "Không tổ chức", "not-expected": "Không cần"}},
   "contentV3Folders": {
     "loadingInfo": "Đang tải thông tin thư mục…",
     "folderKind": "Loại",

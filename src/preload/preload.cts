@@ -14,6 +14,7 @@ ipcRenderer.on("app:open-route", (_event, route: string) => {
 
 const api: DesktopApi = {
   listContentV3FolderChildren: (relativePath) => ipcRenderer.invoke("content-v3:folder:children", relativePath),
+  loadContestCoverage: (relativePath) => ipcRenderer.invoke("content-v3:coverage", relativePath),
   createContentV3Folder: (parentPath, name) => ipcRenderer.invoke("content-v3:folder:create", parentPath, name),
   createContentV3Topic: (parentPath, topic) => ipcRenderer.invoke("content-v3:topic:create", parentPath, topic),
   saveContentV3FolderInfo: (relativePath, info) => ipcRenderer.invoke("content-v3:folder-info:save", relativePath, info),

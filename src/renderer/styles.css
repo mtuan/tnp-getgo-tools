@@ -15116,3 +15116,47 @@ body {
   border: 1px solid var(--line);
   border-radius: 8px;
 }
+
+/* Content V3 folder: Coverage tab (levels × years × regions). */
+.contest-coverage {
+  display: grid;
+  gap: 16px;
+}
+.contest-coverage-legend {
+  margin: 0;
+  color: var(--muted, #64748b);
+  font-size: 0.85em;
+}
+.contest-coverage-cell {
+  display: inline-flex;
+  gap: 3px;
+  justify-content: center;
+}
+.contest-coverage-slot.ui-status-badge {
+  min-width: 30px;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+  padding-inline: 5px;
+}
+.contest-coverage-slot.is-empty {
+  display: inline-block;
+  min-width: 30px;
+}
+.contest-coverage-region {
+  opacity: 0.7;
+  margin-right: 2px;
+  font-size: 0.8em;
+}
+.contest-coverage-section {
+  display: grid;
+  gap: 8px;
+}
+.contest-coverage-section h3 {
+  margin: 0;
+  font-size: 1em;
+}
+.contest-coverage-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}

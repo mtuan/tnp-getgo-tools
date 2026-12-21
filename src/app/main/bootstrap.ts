@@ -31,6 +31,7 @@ import { registerAuthIpc } from "../../features/authentication/main/auth-ipc.js"
 import { registerLegacyQuizIpc } from "../../features/topics/main/legacy-quiz-ipc.js";
 import { registerTopicResourcesIpc } from "../../features/topics/main/topic-resources-ipc.js";
 import { registerContentV2CrudIpc } from "../../features/topics/main/content-v2-crud-ipc.js";
+import { registerContestCoverageIpc } from "../../features/topics/main/contest-coverage-ipc.js";
 import { registerContentV2PublishingIpc } from "../../features/topics/main/content-v2-publishing-ipc.js";
 import { FirestorePublishingService } from "../../features/topics/main/firestore-publishing.js";
 import { QuestionFeedbackSyncService } from "../../features/topics/main/question-feedback-sync.js";
@@ -620,6 +621,7 @@ app.whenReady().then(async () => {
   });
   registerTopicResourcesIpc(ipcMain, { mainWindow: mainWindow!, repositoryRoot, publishing, publishJobs, backgroundJobsSnapshot, firebaseAuth });
   registerContentV2CrudIpc(ipcMain, { repositoryRoot });
+  registerContestCoverageIpc(ipcMain, { repositoryRoot });
   registerContentV2PublishingIpc(ipcMain, { repositoryRoot, publishing, publishJobs, firebaseAuth });
   registerQuestionFeedbackIpc(ipcMain, { repositoryRoot, sync: questionFeedbackSync });
   registerPaymentPackagesIpc(ipcMain, {

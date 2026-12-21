@@ -855,6 +855,7 @@ export function QuizManager({
 
   return renderManagerPage({
     version,
+    initialRoute,
     dataset,
     requestedV3Path,
     parentFolder,
