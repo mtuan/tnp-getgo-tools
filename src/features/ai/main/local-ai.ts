@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { aiSkillModulesFor, aiSkillText } from "./ai-skill.js"
 import { repairLatexEscapes, repairProposalLatexEscapes } from "../domain/latex-escape-repair.js"
+import { labelledLatexRenderErrors } from "../domain/latex-render-check.js"
 import { requestsStaticQuestionEdit } from "../domain/static-question-edit-intent.js";
 import { validateAiAssetFormat } from "../domain/validate-ai-assets.js";
 import {
@@ -317,8 +318,29 @@ export class LocalAiService {
     return { ...fixed, changes: fixed.changes.map(change => ({ ...change, source: repairLatexEscapes(change.source) })) }
   }
 
-  answerStaticQuestion(input: StaticAnswerInput): Promise<StaticQuestionAnswerResult> {
-    return solveStaticQuestion(this.cliProvider, input)
+  /**
+   * A static answer, revision or formatting draft whose formulas KaTeX cannot render (`\hfill`, `r@{\;}l`, ...) is
+   * asked for again once with KaTeX's errors. If the second draft still has them, they are listed in its reply.
+   */
+  async answerStaticQuestion(input: StaticAnswerInput): Promise<StaticQuestionAnswerResult> {
+    const known = new Set(staticAnswerLatexErrors(input.question))
+    const fresh = (result: StaticQuestionAnswerResult) => staticAnswerLatexErrors(result).filter(error => !known.has(error))
+    const first = await solveStaticQuestion(this.cliProvider, input)
+    const errors = fresh(first)
+    if (!errors.length) return first
+    const feedback = [
+      "Your previous draft has LaTeX that KaTeX, the app's renderer, cannot render. Fix every formula below and use only KaTeX-supported commands.",
+      ...errors,
+    ].join("\n")
+    const retry = await solveStaticQuestion(this.cliProvider, {
+      ...input,
+      ...(input.revisionInstruction !== undefined ? { revisionInstruction: `${input.revisionInstruction}\n\n${feedback}` } : {}),
+      ...(input.revisionInstruction === undefined ? { comment: [input.comment, feedback].filter(Boolean).join("\n\n") } : {}),
+    })
+    const remaining = fresh(retry)
+    return remaining.length
+      ? { ...retry, aiResponse: [retry.aiResponse, `Warning: KaTeX cannot render ${remaining.length === 1 ? "this formula" : "these formulas"}:\n${remaining.join("\n")}`].filter(Boolean).join("\n\n") }
+      : retry
   }
 
   async checkQuestionAnswers(input: { questions: QuizQuestionRecord[]; imagePaths?: string[]; sharedContext?: unknown }) {
@@ -348,6 +370,25 @@ export class LocalAiService {
     })
     return z.object({ defects: z.array(z.string()).length(questions.length) }).parse(response.output).defects
   }
+}
+
+/** KaTeX errors in the learner-facing text of a static question or of a static AI draft. */
+function staticAnswerLatexErrors(value: QuizQuestionRecord | StaticQuestionAnswerResult): string[] {
+  const texts: [string, string][] = []
+  const add = (label: string, text: unknown) => { if (typeof text === "string" && text) texts.push([label, text]) }
+  const record = value as Record<string, unknown>
+  add("text en", record.text_en); add("text vi", record.text_vn)
+  const answer = record.answer as { choices?: Record<string, unknown> } | undefined
+  for (const [key, choice] of Object.entries(answer?.choices ?? {})) add(`choice ${key}`, choice)
+  const explanation = record.explanation as { en?: unknown; vi?: unknown } | undefined
+  add("explanation en", explanation?.en); add("explanation vi", explanation?.vi)
+  const result = value as Partial<StaticQuestionAnswerResult>
+  add("text en", result.revision?.textEn); add("text vi", result.revision?.textVi)
+  for (const choice of result.revision?.choices ?? []) add(`choice ${choice.key}`, choice.value)
+  for (const edit of result.latexRevision ?? []) add(edit.id, edit.text)
+  add("table en", result.tableRevision?.en); add("table vi", result.tableRevision?.vi)
+  add("inline text en", result.imageRevision?.inlineText?.en); add("inline text vi", result.imageRevision?.inlineText?.vi)
+  return labelledLatexRenderErrors(texts)
 }
 
 type StaticAnswerInput = { question: QuizQuestionRecord; context?: Record<string, unknown>; imagePaths?: string[]; revisionInstruction?: string; comment?: string; imageAction?: ConversationImageAction; formatTable?: boolean; formatLatex?: boolean }
