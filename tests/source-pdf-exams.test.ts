@@ -86,3 +86,11 @@ test("reads a title drawn as a picture from the first page's banner", () => {
     contest: "ITMC", year: 2018, level: "grade-5", documentTitle: outline.title };
   assert.equal(sourceFileFacts(file).round, "Pre-NE");
 });
+
+test("a paper's instructions on its first lines do not make it an answer key", () => {
+  const file: SourceCandidateFile = { siteId: "itmc-papers", siteName: "ITMC papers", url: "", path: "itmc/2018/grade-5-1.pdf", folder: "itmc",
+    contest: "ITMC", year: 2018, level: "grade-5", documentTitle: "Questions Paper Grade 5 · Part I: Write the answer in the box" };
+  assert.equal(sourceFileFacts(file).kind, "paper");
+  assert.equal(sourceFileFacts({ ...file, path: "itmc/2018/Answer-grade-5.pdf" }).kind, "answers");
+  assert.equal(sourceFileFacts({ ...file, documentTitle: "Tổng hợp đề thi ITMC khối 5" }).kind, "compilation");
+});

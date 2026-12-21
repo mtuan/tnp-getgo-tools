@@ -51,14 +51,21 @@ export class SourcePdfSyncJobManager {
         if (job.status !== "paused" && (job.scanSiteIds || job.download || job.read)) this.interrupted.push(job.id);
         return { ...job, status: "failed", cancellable: false, retryable: true, error: "Job was interrupted when GetGo Tools stopped.", finishedAt: new Date().toISOString() };
       });
-    } catch { this.jobs = []; }
+    } catch (cause) {
+      this.jobs = [];
+      // A history that cannot be read is kept aside, never overwritten with an empty one.
+      if ((cause as NodeJS.ErrnoException).code !== "ENOENT") await fs.copyFile(this.filePath, `${this.filePath}.unreadable-${Date.now()}`).catch(() => undefined);
+    }
     await this.persist();
   }
   private async persist() {
     const contents = JSON.stringify({ jobs: this.jobs.slice(0, 50) }, null, 2);
     this.persistChain = this.persistChain.then(async () => {
       await fs.mkdir(this.userDataPath, { recursive: true });
-      await fs.writeFile(this.filePath, contents, "utf8");
+      // Written whole and then moved into place, so stopping Tools mid-write never leaves a cut-off history.
+      const temporary = `${this.filePath}.${process.pid}.tmp`;
+      await fs.writeFile(temporary, contents, "utf8");
+      await fs.rename(temporary, this.filePath);
     });
     await this.persistChain;
   }

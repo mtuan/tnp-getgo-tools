@@ -135,7 +135,10 @@ export function sourceFileFacts(file: SourceCandidateFile): SourceFileFacts {
   const round = detectRound(exam ? heading : all);
   // An exam of a practice set or answer book is that too, unless its heading names the year it was set
   // ("ĐỀ SỐ 01: 2018 Pre-NE" in a review book is a real paper); otherwise its heading tells.
-  const fileKind = kindOf(`${named} ${title}`);
+  // The name says what a file is; the PDF's own first lines are often a paper's instructions ("write your answer"),
+  // so they only tell a compilation ("Tổng hợp đề thi …").
+  const namedKind = kindOf(named);
+  const fileKind: SourceFileKind = namedKind !== "paper" ? namedKind : compilationWords.test(title) ? "compilation" : "paper";
   const dated = exam && textYear(file.heading ?? "") !== undefined;
   const kind: SourceFileKind = file.level === "answers" ? "answers" : file.level === "other" ? "other"
     : exam ? (fileKind === "paper" || fileKind === "compilation" || (fileKind === "practice" && dated) ? kindOf(heading, false) : fileKind) : fileKind;
