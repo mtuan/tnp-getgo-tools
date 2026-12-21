@@ -1,7 +1,9 @@
-import { sourceFileFacts, type SourceCandidateFile } from "../../topics/domain/contest-source-candidates.js";
+import { sourceFileFacts, type SourceCandidateFile, type SourceFileKind } from "../../topics/domain/contest-source-candidates.js";
 import { pdfOutline, type PdfContents } from "../../topics/domain/source-pdf-exams.js";
 import { cachedPdfContents } from "../../topics/repository/source-pdf-contents-cache.js";
-import type { SourceSite, SourceSiteFile } from "../domain/source-sites.js";
+import type { SourceSite, SourceSiteFile, SourceSiteFileKind } from "../domain/source-sites.js";
+
+const kinds: Record<SourceFileKind, SourceSiteFileKind> = { paper: "quiz", compilation: "quizzes", answers: "answers", practice: "practice", other: "other" };
 
 /**
  * A site's files with what the Contests catalog reads from them: the contest, year, level, round and region from
@@ -25,7 +27,7 @@ export function describe(site: Pick<SourceSite, "id" | "name" | "folder">, row: 
   const withFacts = (file: SourceCandidateFile, extra: Partial<SourceSiteFile>): SourceSiteFile => {
     const facts = sourceFileFacts(file);
     return {
-      ...row, ...pdfRead, ...extra,
+      ...row, ...pdfRead, ...extra, kind: row.extension && row.extension !== "pdf" ? "other" : kinds[facts.kind],
       ...(facts.contest ? { contest: facts.contest } : {}), ...(facts.year ? { year: facts.year } : {}), ...(facts.level && row.level !== "answers" && row.level !== "other" ? { level: facts.level } : {}),
       ...(facts.round ? { round: facts.round } : {}), ...(facts.region ? { region: facts.region } : {}),
     };

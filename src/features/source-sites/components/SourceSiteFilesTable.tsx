@@ -1,20 +1,19 @@
 import { useMemo, useState } from "react";
 import { ExternalLink, FileDown, FileInput, FileText, Link2 } from "lucide-react";
 import type { AppSettings } from "../../../shared/domain/models";
-import type { SourceFileStatus, SourceSiteFile } from "../domain/source-sites";
+import type { SourceFileStatus, SourceSiteFile, SourceSiteFileKind } from "../domain/source-sites";
 import * as ui from "../../../shared/ui";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
 
-const statusTones: Record<SourceFileStatus, ui.StatusBadgeTone> = {
-  found: "warning", converted: "success", converting: "info", failed: "danger", ready: "primary", covered: "neutral", "not-convertible": "neutral",
-};
-export const sourceFileStatuses = Object.keys(statusTones) as SourceFileStatus[];
+/** What each type of file looks like. */
+const kindTones: Record<SourceSiteFileKind, ui.StatusBadgeTone> = { quiz: "success", quizzes: "primary", answers: "info", practice: "warning", other: "neutral" };
+export const sourceFileStatuses: SourceFileStatus[] = ["found", "converted", "converting", "failed", "ready", "covered", "not-convertible"];
 /** Found files can be chosen for download; downloaded files that are not converted, for conversion. */
 export const downloadable = (file: SourceSiteFile) => file.status === "found";
 export const convertible = (file: SourceSiteFile) => file.status === "ready" || file.status === "failed";
 
-/** A site's found and downloaded files with their status, conversion target and actions. */
+/** A site's found and downloaded files: what each is (contest, year, level, round, type) and its actions. */
 export function SourceSiteFilesTable({ locale, files, loading = false, converting, onOpenFile, onConvertFile, onNavigate }: {
   locale: AppSettings["locale"];
   files: SourceSiteFile[];
@@ -61,11 +60,8 @@ export function SourceSiteFilesTable({ locale, files, loading = false, convertin
         { key: "year", title: copy.year, width: 80, sortValue: file => file.year ?? 0, render: file => file.year ?? "—" },
         { key: "level", title: copy.level, width: 140, sortValue: file => file.level ?? "", render: file => file.level ?? "—" },
         { key: "round", title: copy.round, width: 110, sortValue: file => file.round ?? "", render: file => file.round ?? (file.contest ? <ui.CellText muted>{copy.mainRound}</ui.CellText> : "—") },
-        { key: "target", title: copy.target, sortValue: file => file.target?.title ?? "", render: file => file.target
-          ? <span className="source-site-target"><strong title={file.target.title}>{file.target.title}</strong><ui.CellText lines={1} muted title={file.target.folder}>{file.target.folder ?? `${file.target.topicId}/${file.target.quizId}`}</ui.CellText></span>
-          : <ui.CellText muted>{file.reason ?? "—"}</ui.CellText> },
-        { key: "status", title: copy.status, width: 150, sortValue: file => sourceFileStatuses.indexOf(file.status), render: file =>
-          <ui.StatusBadge tone={statusTones[file.status]} title={file.status === "converted" ? undefined : file.reason}>{statusLabel(file.status)}</ui.StatusBadge> },
+        { key: "kind", title: copy.fileType, width: 120, sortValue: file => file.kind ?? "", render: file => file.kind
+          ? <ui.StatusBadge tone={kindTones[file.kind]}>{copy[`fileType_${file.kind}`]}</ui.StatusBadge> : "—" },
         { key: "actions", title: "", role: "actions", width: 176, align: "right", render: file => <div className="source-site-file-actions"
           onClick={event => event.stopPropagation()}>
           {onConvertFile && convertible(file) && !file.pages && <ui.TableActionButton variant="outline" icon={<FileInput />} loading={converting?.has(file.key)}

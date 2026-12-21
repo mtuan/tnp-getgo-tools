@@ -22,5 +22,7 @@ test("a PDF with several quizzes becomes a row per quiz, each with its year, lev
 
 test("an unread file keeps one row, with what its name tells", () => {
   const [only] = describe(site, { ...row, name: "Grade-6_ITMC2019_Pre-NE.pdf", path: "gmaths-edu-vn/2019/Grade-6_ITMC2019_Pre-NE.pdf" }, undefined);
-  assert.deepEqual([only.contest, only.year, only.level, only.round, only.pdfRead], ["ITMC", 2019, "grade-6", "Pre-NE", undefined]);
+  assert.deepEqual([only.contest, only.year, only.level, only.round, only.pdfRead, only.kind], ["ITMC", 2019, "grade-6", "Pre-NE", undefined, "quiz"]);
+  assert.equal(describe(site, { ...row, name: "Answer-for-Grade-8_ITMC2019.pdf", path: "gmaths-edu-vn/2019/Answer-for-Grade-8_ITMC2019.pdf" }, undefined)[0].kind, "answers");
+  assert.equal(describe(site, { ...row, name: "form.xlsx", path: "gmaths-edu-vn/form.xlsx", extension: "xlsx" }, undefined)[0].kind, "other");
 });

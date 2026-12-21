@@ -1176,6 +1176,12 @@
     "details": "Error details"
   },
   "sourceSites": {
+    "fileType": "Type",
+    "fileType_quiz": "Quiz",
+    "fileType_quizzes": "Quizzes",
+    "fileType_answers": "Answers",
+    "fileType_practice": "Practice",
+    "fileType_other": "Other",
     "readingPdfs": "Reading PDFs",
     "round": "Round",
     "mainRound": "Main",
@@ -1230,8 +1236,6 @@
     "file": "File",
     "year": "Year",
     "level": "Level",
-    "target": "V3 quiz",
-    "status": "Status",
     "noFiles": "No files found yet",
     "noFilesDescription": "Scan the site to list its files.",
     "noMatches": "No files match your filters",

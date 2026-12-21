@@ -1175,6 +1175,12 @@
     "details": "Chi tiết lỗi"
   },
   "sourceSites": {
+    "fileType": "Loại",
+    "fileType_quiz": "Đề",
+    "fileType_quizzes": "Nhiều đề",
+    "fileType_answers": "Đáp án",
+    "fileType_practice": "Luyện tập",
+    "fileType_other": "Khác",
     "readingPdfs": "Đang đọc PDF",
     "round": "Vòng",
     "mainRound": "Chính",
@@ -1229,8 +1235,6 @@
     "file": "Tệp",
     "year": "Năm",
     "level": "Cấp",
-    "target": "Đề V3",
-    "status": "Trạng thái",
     "noFiles": "Chưa tìm thấy tệp nào",
     "noFilesDescription": "Quét trang để liệt kê tệp.",
     "noMatches": "Không có tệp khớp bộ lọc",

@@ -353,9 +353,13 @@ export interface SourceSiteFile {
   /** One quiz of a PDF that holds several: its first and last page, and its heading. */
   pages?: [number, number];
   heading?: string;
+  /** What the file is: a quiz, several quizzes (a compilation not split yet), answers, practice or other. */
+  kind?: SourceSiteFileKind;
   /** Whether the PDF itself was read: in whole, or only its first pages. */
   pdfRead?: "whole" | "partial";
 }
+
+export type SourceSiteFileKind = "quiz" | "quizzes" | "answers" | "practice" | "other";
 
 export interface SourceSiteQuizLink { topicId: string; quizId: string; title: string; route: string }
 
