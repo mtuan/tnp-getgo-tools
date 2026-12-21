@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode, useEffect, useState } from "react";
-import { Apple, BriefcaseBusiness, ChevronDown, Flame, Gauge, Globe2, Library, Settings, Smartphone, Wrench } from "lucide-react";
+import { Apple, BriefcaseBusiness, ChevronDown, Flame, Gauge, Globe2, Library, Settings, Smartphone, Trophy, Wrench } from "lucide-react";
 import type { AppSettings } from "../../shared/domain/models";
 import en from "../../shared/localization/en.json";
 import vi from "../../shared/localization/vi.json";
@@ -115,6 +115,7 @@ export function SidebarNavigation({ locale, view, collapsed, version = "v1", cur
       {/* Content: V3 is the final quiz data. V2 topics, Source PDFs and Access keep their routes but are not listed. */}
       {renderSection("content", v2Copy.contentSection, <>
         {renderRouteItem({ route: "/v2/topics/content-v3", label: v2Copy.contentV3, icon: Library })}
+        {renderRouteItem({ route: "/v2/topics/contests", label: v2Copy.contests, icon: Trophy })}
         {renderRouteItem({ route: "/v2/topics/source-sites", label: sourceCopy.sourceSites.navigation, icon: Globe2 })}
       </>)}
       {renderSection("firebase", v2Copy.firebase, <>

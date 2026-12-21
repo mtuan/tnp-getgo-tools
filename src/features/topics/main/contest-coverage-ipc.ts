@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { IpcMain } from "electron";
-import { contestOfFolder, loadContestCoverage, saveContestCoverageConfig } from "../repository/contest-coverage-repository.js";
+import { contestOfFolder, loadAllContestCoverage, loadContestCoverage, saveContestCoverageConfig } from "../repository/contest-coverage-repository.js";
 import { placeInContestArchive } from "../repository/contest-source-import.js";
 import { pdfsToRead, readSourceCandidateFiles } from "../repository/contest-source-candidates-repository.js";
 import { readPdfContents } from "./source-pdf-contents.js";
@@ -18,6 +18,7 @@ function folderPath(value: unknown): string {
 
 /** The Coverage tab of a content-v3 contest folder: which levels, years and regions have quizzes. */
 export function registerContestCoverageIpc(ipcMain: IpcMain, { repositoryRoot }: Dependencies): void {
+  ipcMain.handle("content-v3:contests", async () => loadAllContestCoverage(await repositoryRoot()));
   ipcMain.handle("content-v3:coverage", async (_event, relativePathValue: unknown) =>
     loadContestCoverage(await repositoryRoot(), folderPath(relativePathValue)));
   ipcMain.handle("content-v3:coverage:save", async (_event, relativePathValue: unknown, config: unknown) =>

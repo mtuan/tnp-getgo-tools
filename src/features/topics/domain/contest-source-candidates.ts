@@ -67,6 +67,8 @@ const contestWords: Array<[RegExp, string]> = [
   [/\bitmc/, "ITMC"], [/\bseamo/, "SEAMO"], [/\biksc/, "IKSC"], [/\biklc/, "IKLC"], [/\bikmc|\bkangaroo|\bkangourou|\bkanguru|\bcanguro/, "IKMC"],
   [/\bamc ?(?:8|10|12)\b/, "AMC"], [/\bsasmo/, "SASMO"], [/\btimo\b/, "TIMO"], [/\bhkimo/, "HKIMO"],
 ];
+/** The contests the source files are read for: IKMC, SEAMO, ITMC, …; a content-v3 folder of that name is one. */
+export const contestNames = [...new Set(contestWords.map(([, name]) => name))];
 /** Archive folders that hold one contest's papers. */
 const contestFolders: Record<string, string> = { ikmc: "IKMC", iksc: "IKSC", iklc: "IKLC", itmc: "ITMC", seamo: "SEAMO" };
 

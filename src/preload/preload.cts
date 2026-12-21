@@ -15,6 +15,7 @@ ipcRenderer.on("app:open-route", (_event, route: string) => {
 const api: DesktopApi = {
   listContentV3FolderChildren: (relativePath) => ipcRenderer.invoke("content-v3:folder:children", relativePath),
   loadContestCoverage: (relativePath) => ipcRenderer.invoke("content-v3:coverage", relativePath),
+  loadAllContestCoverage: () => ipcRenderer.invoke("content-v3:contests"),
   saveContestCoverageConfig: (relativePath, config) => ipcRenderer.invoke("content-v3:coverage:save", relativePath, config),
   placeContestSourceFile: (relativePath, sourcePath, slot, pages) => ipcRenderer.invoke("content-v3:coverage:place-source", relativePath, sourcePath, slot, pages),
   readContestSourcePdfs: (relativePath) => ipcRenderer.invoke("content-v3:coverage:read-pdfs", relativePath),

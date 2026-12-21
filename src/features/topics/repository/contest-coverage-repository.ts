@@ -4,7 +4,7 @@ import { groupedQuizQuestionsRoute } from "./content-source.js";
 import { buildContestCoverage, detectRound, contestCoverageConfigSchema, type ContestCoverage, type ContestCoverageConfig, type CoverageLevel, type CoverageQuiz } from "../domain/contest-coverage.js";
 import { contentV3FolderManifestSchema, folderManifest } from "../domain/content-v3-folder-manifest.js";
 import { contentV2TopicSchema } from "../domain/content-v2.js";
-import { matchSourceCandidates, sourcePaperSlots } from "../domain/contest-source-candidates.js";
+import { contestNames, matchSourceCandidates, sourcePaperSlots, type SourceCandidateFile } from "../domain/contest-source-candidates.js";
 import { readSourceCandidateFiles } from "./contest-source-candidates-repository.js";
 
 /**
@@ -143,10 +143,11 @@ async function readCoverageConfig(directory: string): Promise<ContestCoverageCon
   return parsed.success ? parsed.data : null;
 }
 
-export async function loadContestCoverage(repository: string, relativePath: string): Promise<ContestCoverage> {
+/** `sourceFiles`: the source catalog when the caller already read it (every contest at once reads it once). */
+export async function loadContestCoverage(repository: string, relativePath: string, sourceFiles?: SourceCandidateFile[] | null): Promise<ContestCoverage> {
   const directory = contestDirectory(repository, relativePath);
   const [{ levels, quizzes }, config, files] = await Promise.all([readLevels(repository, directory), readCoverageConfig(directory),
-    readSourceCandidateFiles(repository).catch(() => null)]);
+    sourceFiles !== undefined ? sourceFiles : readSourceCandidateFiles(repository).catch(() => null)]);
   // The top folder's name is the contest the source files name ("ITMC", also for "SEAMO/National Round");
   // papers there mark slots that were held.
   const contest = contestOfFolder(relativePath);
@@ -159,6 +160,18 @@ export async function loadContestCoverage(repository: string, relativePath: stri
  * Saves the coverage settings in the folder's manifest, keeping its other fields and settings. A folder without a
  * manifest (IKMC, SEAMO) gets one, as saving its folder information does; a legacy topic.json is kept as is.
  */
+/** The top content-v3 folders that are contests (IKMC, SEAMO, ITMC, …), not their backups or other collections. */
+export async function contestFolderNames(repository: string): Promise<string[]> {
+  return (await subdirectories(path.join(repository, "content-v3")))
+    .filter(name => !/\(backup\)\s*$/i.test(name) && contestNames.includes(name.toUpperCase()));
+}
+
+/** Every contest's coverage, read with the source catalog once. */
+export async function loadAllContestCoverage(repository: string): Promise<Array<{ folder: string; coverage: ContestCoverage }>> {
+  const [names, files] = await Promise.all([contestFolderNames(repository), readSourceCandidateFiles(repository).catch(() => null)]);
+  return Promise.all(names.map(async folder => ({ folder, coverage: await loadContestCoverage(repository, folder, files) })));
+}
+
 export async function saveContestCoverageConfig(repository: string, relativePath: string, value: unknown): Promise<ContestCoverage> {
   const config = contestCoverageConfigSchema.parse(value);
   const directory = contestDirectory(repository, relativePath);

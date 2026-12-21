@@ -15117,101 +15117,31 @@ body {
   border-radius: 8px;
 }
 
-/* Content V3 folder: Coverage tab (levels × years × regions). */
-.v3-folder-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-.contest-coverage {
+/* Contests page: contest › grade › year › round tree; its dialogs reuse the contest-coverage styles below. */
+.contest-structure-page {
   display: grid;
   min-width: 0;
-  gap: 16px;
-}
-.contest-coverage-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
   gap: 12px;
 }
-.contest-coverage-legend {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-  color: var(--muted);
-  font-size: calc(13px + var(--interface-font-size-increase));
-}
-.contest-coverage-legend > span {
+.contest-structure-identity {
   display: inline-flex;
+  min-width: 0;
   align-items: center;
   gap: 6px;
 }
-.contest-coverage-grid {
-  min-width: 0;
+.contest-structure-identity > svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--muted);
 }
-.contest-coverage-grid .ui-data-table-horizontal table {
-  width: max-content;
-  min-width: 100%;
-}
-.contest-coverage-grid th.contest-coverage-year,
-.contest-coverage-grid td.contest-coverage-year {
-  position: sticky;
-  left: 0;
-  z-index: 1;
-  min-width: 72px;
-  background: white;
-  box-shadow: 1px 0 var(--line);
-}
-.contest-coverage-grid th {
-  white-space: normal;
-  overflow-wrap: normal;
-  word-break: normal;
-  text-align: center;
-}
-@media (prefers-color-scheme: dark) {
-  .contest-coverage-grid th.contest-coverage-year,
-  .contest-coverage-grid td.contest-coverage-year {
-    background: #0f172a;
-  }
-}
-.contest-coverage-cell {
+.contest-structure-summary,
+.contest-structure-quizzes {
   display: inline-flex;
-  flex-wrap: nowrap;
-  gap: 4px;
-  justify-content: center;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
 }
-.contest-coverage-slot.ui-status-badge {
-  display: inline-flex;
-  min-width: 38px;
-  justify-content: center;
-  gap: 3px;
-  padding-inline: 7px;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-.contest-coverage-slot.is-empty {
-  display: inline-block;
-  min-width: 38px;
-}
-.contest-coverage-slot.is-empty.is-sample {
-  height: 22px;
-  border: 1px dashed var(--line);
-  border-radius: 999px;
-}
-.contest-coverage-region {
-  opacity: 0.75;
-  font-size: 0.85em;
-}
-.contest-coverage-section {
-  display: grid;
-  gap: 8px;
-}
-.contest-coverage-section h3,
 .contest-coverage-settings-heading {
   margin: 0;
   font-size: 1em;
@@ -15270,9 +15200,4 @@ body {
   min-height: 60vh;
   border: 1px solid var(--line);
   border-radius: 8px;
-}
-.contest-coverage-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
 }

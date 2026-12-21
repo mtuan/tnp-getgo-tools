@@ -77,6 +77,7 @@ const rendererStartupLog = (
   );
 
 const SourcePdfsPage = lazy(() => import("../../features/source-pdf-sync/pages/SourcePdfsPage").then((module) => ({ default: module.SourcePdfsPage })));
+const ContestStructurePage = lazy(() => import("../../features/topics/pages/contest-structure/ContestStructurePage").then((module) => ({ default: module.ContestStructurePage })));
 const SourceSitesPage = lazy(() => import("../../features/source-sites/pages/SourceSitesPage").then((module) => ({ default: module.SourceSitesPage })));
 const JobsPage = lazy(() => import("../../features/jobs/pages/JobsPage").then((module) => ({ default: module.JobsPage })));
 const JobDetailPage = lazy(() => import("../../features/jobs/pages/JobDetailPage").then((module) => ({ default: module.JobDetailPage })));
@@ -138,6 +139,7 @@ function viewFromRoute(route: string): View {
   if (pathname === "/v2/configs") return "v2-configurations";
   if (pathname === "/v2/topics/source-pdfs" || pathname.startsWith("/v2/topics/source-pdfs/")) return "v2-source-pdfs";
   if (pathname === "/v2/topics/source-sites" || pathname.startsWith("/v2/topics/source-sites/")) return "v2-source-sites";
+  if (pathname === "/v2/topics/contests") return "v2-contests";
   if (pathname === "/v2/topics" || pathname.startsWith("/v2/topics/")) return "v2-topics";
   if (environmentOfPath(pathname)) return "v2-environment";
   if (pathname === "/v2/ios") return "v2-ios";
@@ -214,7 +216,8 @@ const normalizedRoute = (route: string) => {
     // V3 is the final quiz data, so the Topics root opens it; V2 content stays reachable by its own route.
     if (url.pathname === "/v2/topics" || url.pathname === "/v2/topics/") return `/v2/topics/content-v3${url.search}`;
     if (url.pathname === "/v2/topics/source-pdfs" || url.pathname.startsWith("/v2/topics/source-pdfs/")
-      || url.pathname === "/v2/topics/source-sites" || url.pathname.startsWith("/v2/topics/source-sites/"))
+      || url.pathname === "/v2/topics/source-sites" || url.pathname.startsWith("/v2/topics/source-sites/")
+      || url.pathname === "/v2/topics/contests")
       return normalized;
     if (url.pathname.startsWith("/v2/topics/") && !url.pathname.startsWith("/v2/topics/content") && !url.pathname.startsWith("/v2/topics/access"))
       return `/v2/topics/content${url.pathname.slice("/v2/topics".length)}${url.search}`;
@@ -704,6 +707,7 @@ export function App() {
               : view === "v2-topics" ? v2NavigationCopy.topics
               : view === "v2-source-pdfs" ? sourcePdfsCopy.title
               : view === "v2-source-sites" ? sourceSitesCopy.title
+              : view === "v2-contests" ? v2NavigationCopy.contests
             : view === "jobs" ? v2NavigationCopy.jobs
               : v2NavigationCopy.dashboard;
   const v2Trail = useMemo(() => v2RouteTrail(currentRoute, v2RouteTitle, v2RouteLabels), [currentRoute, v2RouteTitle, v2RouteLabels]);
@@ -1010,6 +1014,11 @@ export function App() {
             {settings.repositoryPath && view === "v2-source-pdfs" && (
               <Suspense fallback={<PageLoading label={sourcePdfsCopy.loading} />}>
                 <SourcePdfsPage locale={settings.locale} route={currentRoute} onNavigate={goToRoute} />
+              </Suspense>
+            )}
+            {settings.repositoryPath && view === "v2-contests" && (
+              <Suspense fallback={<PageLoading label={settings.locale === "vi" ? "Đang tải trang" : "Loading page"} />}>
+                <ContestStructurePage locale={settings.locale} onNavigate={goToRoute} />
               </Suspense>
             )}
             {settings.repositoryPath && view === "v2-source-sites" && (
