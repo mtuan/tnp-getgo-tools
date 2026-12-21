@@ -15,4 +15,8 @@ test("content manager detail routes preserve topic and nested V3 paths", () => {
     topicIdFromManagerRoute("/topics/IKMC/ikmc-main-benjamin/quizzes/quiz-2007"),
     "IKMC/ikmc-main-benjamin",
   );
+  assert.equal(
+    topicIdFromManagerRoute("/topics/SEAMO/National%20Round/seamo-main-paper-a/quizzes/a-2023"),
+    "SEAMO/National Round/seamo-main-paper-a",
+  );
 });
