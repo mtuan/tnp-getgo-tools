@@ -180,9 +180,10 @@ export function ActionMenu({
               top: sideTop ?? dropdown.position.top,
               visibility: sideTop === null ? "hidden" : undefined,
             } : {
+              // The viewport without its scrollbar, so the menu's right edge meets the trigger's.
               right: Math.max(
                 8,
-                window.innerWidth -
+                document.documentElement.clientWidth -
                   dropdown.position.left -
                   dropdown.position.width,
               ),

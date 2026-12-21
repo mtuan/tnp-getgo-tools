@@ -30,6 +30,8 @@ export function useSelectDropdown() {
     if (restoreFocus) window.requestAnimationFrame(() => triggerRef.current?.focus())
   }
   const onTriggerKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    // Escape closes an open menu even while focus is still on its trigger.
+    if (event.key === "Escape" && open) { event.preventDefault(); event.stopPropagation(); close(); return }
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return
     event.preventDefault()
     setOpen(true)
