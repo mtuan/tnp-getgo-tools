@@ -108,3 +108,28 @@ export function v3QuizReviewSummary(quizzes: readonly ContentV2QuizSummary[]): V
   }
   return summary;
 }
+
+/** [3, 4] → "3–4"; [1, 2, 5] → "1–2, 5"; [] → "". */
+export function gradesLabel(grades: readonly number[]): string {
+  const sorted = [...new Set(grades)].filter(Number.isFinite).sort((a, b) => a - b);
+  const runs: string[] = [];
+  for (let start = 0; start < sorted.length;) {
+    let end = start;
+    while (end + 1 < sorted.length && sorted[end + 1] === sorted[end] + 1) end += 1;
+    runs.push(start === end ? String(sorted[start]) : `${sorted[start]}–${sorted[end]}`);
+    start = end + 1;
+  }
+  return runs.join(", ");
+}
+
+/**
+ * The grades a row is for: a topic's own grades (SEAMO Paper B: 3–4), a quiz's topic's, and for a folder every
+ * grade of the topics in it.
+ */
+export function v3RowGrades(row: V3FolderRow, topics: readonly ContentV2TopicSummary[]): number[] {
+  if (row.topic) return row.topic.grades ?? [];
+  const topicId = row.contentQuiz?.topicId ?? row.quiz?.contest;
+  if (row.kind === "quiz") return topics.find(topic => topic.id === topicId)?.grades ?? [];
+  const prefix = `${row.path}/`;
+  return topics.filter(topic => v3TopicRelativePath(topic.filePath).startsWith(prefix)).flatMap(topic => topic.grades ?? []);
+}

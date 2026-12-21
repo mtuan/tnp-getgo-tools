@@ -61,6 +61,7 @@
     "name": "Name",
     "type": "Type",
     "items": "Items",
+    "grades": "Grades",
     "review": "Review",
     "reviewSummary": "Static {static}, dynamic {dynamic}, total {total}",
     "folderContents": "Folder contents",

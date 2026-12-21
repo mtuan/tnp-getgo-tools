@@ -4,7 +4,7 @@ import type { AppSettings, ContentV2QuizSummary, QuizSummary, RepositoryViewData
 import * as ui from "../../../../shared/ui";
 import { TopicQuizIcon } from "../../components/TopicQuizTreeIdentity";
 import { v3ContentRoute, v3TopicRelativePath } from "../../domain/content-v3-folders";
-import { orderV3FolderRowsByRecent, v3FolderRows, v3QuizReviewSummary, type V3FolderRow } from "../../domain/v3-folder-rows";
+import { gradesLabel, orderV3FolderRowsByRecent, v3RowGrades, v3FolderRows, v3QuizReviewSummary, type V3FolderRow } from "../../domain/v3-folder-rows";
 import type { TopicRecentActivity } from "../../domain/recent-activity";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
@@ -118,6 +118,8 @@ export function V3FolderContentsTable({ locale, snapshot, currentPath, query, re
       </div> },
       { key: "type", title: copy.type, width: 120, render: row =>
         row.kind === "quiz" ? copy.quiz : row.kind === "folder" ? copy.folder : copy.topic },
+      { key: "grades", title: copy.grades, width: 90, align: "center", render: row =>
+        gradesLabel(v3RowGrades(row, snapshot?.contentV2.topics ?? [])) || "—" },
       { key: "items", title: copy.items, width: 100, align: "center", render: row =>
         row.topic?.quizCount ?? row.contentQuiz?.questionCount ?? row.quiz?.questionCount ?? row.folderTotals?.quizCount ?? "—" },
       { key: "review", title: copy.review, width: 170, align: "right", render: row => {

@@ -61,6 +61,7 @@
     "name": "Tên",
     "type": "Loại",
     "items": "Mục",
+    "grades": "Khối lớp",
     "review": "Duyệt",
     "reviewSummary": "Tĩnh {static}, động {dynamic}, tổng {total}",
     "folderContents": "Nội dung thư mục",
