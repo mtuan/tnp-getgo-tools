@@ -47,3 +47,13 @@ test("keeps rounds apart in coverage and matches an exam to its round", () => {
   const matched = matchSourceCandidates("ITMC", coverage, files);
   assert.deepEqual(matched.cells[coverageCellKey("itmc-main-grade-4", 2018, "", "Pre-NE")].map(item => [item.match, item.pages]), [["exact", [1, 2]]]);
 });
+
+test("reads a file of no known contest only in part, then whole once its title names the contest", async () => {
+  const { pdfsToRead } = await import("../src/features/topics/repository/contest-source-candidates-repository.js");
+  const known: SourceCandidateFile = { siteId: "gmaths", siteName: "", url: "", path: "g/Tong_hop_de_thi_ITMC_khoi_4.pdf", folder: "g" };
+  const unknown: SourceCandidateFile = { siteId: "gmaths", siteName: "", url: "", path: "g/CG_-_TH_LTT.pdf", folder: "g" };
+  const other: SourceCandidateFile = { siteId: "elsewhere", siteName: "", url: "", path: "e/x.pdf", folder: "e" };
+  assert.deepEqual(pdfsToRead("ITMC", [known, unknown, other]), [{ file: known.path }, { file: unknown.path, firstPages: 2 }]);
+  const identified = { ...unknown, documentTitle: "Đề thi ITMC khối 4 năm 2021", partlyRead: true };
+  assert.deepEqual(pdfsToRead("ITMC", [{ ...known, documentTitle: title }, identified]), [{ file: unknown.path }]);
+});

@@ -7,7 +7,8 @@
 /** The text a page keeps: its first lines, and each exam start with the lines after it. */
 export interface PdfPageSummary { page: number; head: string[]; starts: string[][] }
 
-export interface PdfContents { pageCount: number; pages: PdfPageSummary[]; ocr?: boolean }
+/** `partial`: only the first pages were read, enough for the title (a file of no known contest). */
+export interface PdfContents { pageCount: number; pages: PdfPageSummary[]; ocr?: boolean; partial?: boolean }
 
 /** One exam inside a PDF: its pages (first and last, both inclusive) and the heading that names it. */
 export interface PdfExam { pages: [number, number]; heading: string }

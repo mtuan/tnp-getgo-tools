@@ -48,21 +48,32 @@ async function withPdfContents(root: string, files: SourceCandidateFile[]): Prom
     const read = file.path ? contents.get(file.path) : undefined;
     if (!read) return [file];
     const outline = pdfOutline(read);
-    const titled = { ...file, ...(outline.title ? { documentTitle: outline.title } : {}) };
-    return outline.exams.length ? outline.exams.map(exam => ({ ...titled, pages: exam.pages, heading: exam.heading })) : [titled];
+    const titled = { ...file, ...(outline.title ? { documentTitle: outline.title } : {}), ...(read.partial ? { partlyRead: true } : {}) };
+    return outline.exams.length && !read.partial ? outline.exams.map(exam => ({ ...titled, pages: exam.pages, heading: exam.heading })) : [titled];
   });
 }
 
+/** A PDF to read: all its pages, or only the first ones (`firstPages`) to learn what it is. */
+export interface PdfReadRequest { file: string; firstPages?: number }
+
+/** Pages read from a PDF of no known contest: enough for its title page. */
+export const identifyPages = 2;
+
 /**
  * The stored PDFs worth reading for a contest: its files whose name leaves the year or level unknown, and its
- * compilations, plus files of no known contest from the sites that carry the contest's papers.
+ * compilations, read whole; files of no known contest from the sites that carry the contest's papers, only their
+ * first pages, then whole once their title names the contest.
  */
-export function pdfsToRead(contest: string, files: SourceCandidateFile[]): string[] {
+export function pdfsToRead(contest: string, files: SourceCandidateFile[]): PdfReadRequest[] {
   const wanted = contest.toUpperCase();
-  const facts = files.filter(file => file.path?.toLowerCase().endsWith(".pdf") && !file.documentTitle && !file.pages)
-    .map(file => ({ file, facts: sourceFileFacts(file) }));
+  const requests = new Map<string, PdfReadRequest>();
+  const facts = files.filter(file => file.path?.toLowerCase().endsWith(".pdf") && !file.pages).map(file => ({ file, facts: sourceFileFacts(file) }));
   const sites = new Set(facts.filter(item => item.facts.contest === wanted).map(item => item.file.siteId));
-  return [...new Set(facts.filter(({ file, facts: read }) => read.kind !== "answers" && read.kind !== "other"
-    && (read.contest === wanted ? !read.year || !read.level || read.kind === "compilation" : !read.contest && sites.has(file.siteId)))
-    .map(item => item.file.path!))];
+  for (const { file, facts: read } of facts) {
+    if (read.kind === "answers" || read.kind === "other") continue;
+    const unread = !file.documentTitle || file.partlyRead;
+    if (read.contest === wanted && unread && (file.partlyRead || !read.year || !read.level || read.kind === "compilation")) requests.set(file.path!, { file: file.path! });
+    else if (!read.contest && !file.documentTitle && sites.has(file.siteId)) requests.set(file.path!, { file: file.path!, firstPages: identifyPages });
+  }
+  return [...requests.values()];
 }

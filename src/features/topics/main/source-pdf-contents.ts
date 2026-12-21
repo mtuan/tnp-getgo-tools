@@ -4,6 +4,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { summarizePage } from "../domain/source-pdf-exams.js";
 import { cachedPdfContents, pdfContentsCachePath, readPdfContentsCache } from "../repository/source-pdf-contents-cache.js";
+import type { PdfReadRequest } from "../repository/contest-source-candidates-repository.js";
 import { findPython } from "./pdf-source-extraction.js";
 import { tesseractExecutable } from "../../image-pdf/main/image-pdf-service.js";
 
@@ -15,7 +16,7 @@ const execFileAsync = promisify(execFile);
  */
 const script = String.raw`
 import json, os, subprocess, sys, tempfile, fitz
-pdf, tesseract = sys.argv[1], sys.argv[2]
+pdf, tesseract, first_pages = sys.argv[1], sys.argv[2], int(sys.argv[3])
 doc = fitz.open(pdf)
 pages, ocr = [], False
 def read_scan(page):
@@ -32,6 +33,8 @@ def read_scan(page):
                 return ""
     return ""
 for index, page in enumerate(doc):
+    if first_pages and index >= first_pages:
+        break
     text = page.get_text("text")
     if len(text.strip()) < 20:
         scanned = read_scan(page)
@@ -41,23 +44,28 @@ for index, page in enumerate(doc):
 print(json.dumps({"pageCount": doc.page_count, "ocr": ocr, "pages": pages}, ensure_ascii=False))
 `;
 
-/** Reads the PDFs not read yet (or changed since), keeps their page summaries in the local cache, and returns how many were read. */
-export async function readPdfContents(root: string, files: string[]): Promise<number> {
+/**
+ * Reads the PDFs not read yet (or changed since, or read only in part when the whole is asked for now), keeps
+ * their page summaries in the local cache, and returns how many were read.
+ */
+export async function readPdfContents(root: string, requests: PdfReadRequest[]): Promise<number> {
   const cache = await readPdfContentsCache(root);
-  const known = await cachedPdfContents(root, files);
+  const known = await cachedPdfContents(root, requests.map(request => request.file));
   const python = await findPython();
   const tesseract = await tesseractExecutable();
   let read = 0;
-  for (const file of files) {
-    if (known.has(file) || !file.toLowerCase().endsWith(".pdf") || file.split("/").includes("..")) continue;
+  for (const { file, firstPages } of requests) {
+    const cached = known.get(file);
+    if ((cached && (!cached.partial || firstPages)) || !file.toLowerCase().endsWith(".pdf") || file.split("/").includes("..")) continue;
     const absolute = path.join(root, "sources", ...file.split("/"));
     const stat = await fs.stat(absolute).catch(() => null);
     if (!stat?.isFile()) continue;
     try {
-      const { stdout } = await execFileAsync(python, ["-I", "-c", script, absolute, tesseract], { timeout: 5 * 60_000, maxBuffer: 64 * 1024 * 1024 });
+      const { stdout } = await execFileAsync(python, ["-I", "-c", script, absolute, tesseract, String(firstPages ?? 0)], { timeout: 5 * 60_000, maxBuffer: 64 * 1024 * 1024 });
       const parsed = JSON.parse(stdout) as { pageCount: number; ocr: boolean; pages: Array<{ page: number; text: string }> };
       cache[file] = {
         size: stat.size, mtimeMs: stat.mtimeMs, pageCount: parsed.pageCount, ...(parsed.ocr ? { ocr: true } : {}),
+        ...(firstPages && parsed.pageCount > firstPages ? { partial: true } : {}),
         pages: parsed.pages.map(page => summarizePage(page.page, page.text)),
       };
       read += 1;

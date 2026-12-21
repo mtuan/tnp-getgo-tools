@@ -33,7 +33,13 @@ export function registerContestCoverageIpc(ipcMain: IpcMain, { repositoryRoot }:
   ipcMain.handle("content-v3:coverage:read-pdfs", async (_event, relativePathValue: unknown) => {
     const root = await repositoryRoot();
     const contest = path.basename(folderPath(relativePathValue));
-    const files = pdfsToRead(contest, await readSourceCandidateFiles(root));
-    return { read: await readPdfContents(root, files), total: files.length };
+    // Files of no known contest are first read in part; those whose title names the contest are then read whole.
+    let read = 0, total = 0;
+    for (let pass = 0; pass < 2; pass += 1) {
+      const files = pdfsToRead(contest, await readSourceCandidateFiles(root));
+      total += files.length;
+      read += await readPdfContents(root, files);
+    }
+    return { read, total };
   });
 }

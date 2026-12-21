@@ -27,6 +27,8 @@ export interface SourceCandidateFile {
   /** One exam of a PDF that holds several: its first and last page, and its heading ("ĐỀ SỐ 2: Math Kangaroo 2011 in USA"). */
   pages?: [number, number];
   heading?: string;
+  /** Only the PDF's first pages were read: its exams are not known yet. */
+  partlyRead?: boolean;
 }
 
 export type SourceFileKind = "paper" | "compilation" | "answers" | "practice" | "other";
