@@ -40,6 +40,23 @@ export interface ManualFileFacts { contest?: string; year?: number; level?: stri
 export const manualFactsKey = (file: { path?: string; url: string; pages?: [number, number] }) =>
   file.path ? (file.pages ? `${file.path}#${file.pages[0]}-${file.pages[1]}` : file.path) : file.url;
 
+/** A fact someone can set by hand. */
+export type ManualFact = keyof ManualFileFacts;
+
+/**
+ * The manual facts with one changed: a value sets it ("main" for the main round, a year as digits), "" takes it back
+ * to what is read. null when none is left.
+ */
+export function withManualFact(manual: ManualFileFacts | undefined, fact: ManualFact, value: string): ManualFileFacts | null {
+  const next: ManualFileFacts = { ...manual };
+  const text = value.trim();
+  if (!text) delete next[fact];
+  else if (fact === "year") { if (!/^\d{4}$/.test(text)) throw new Error("A year has four digits."); next.year = Number(text); }
+  else if (fact === "kind") next.kind = text as SourceFileKind;
+  else next[fact] = text;
+  return Object.keys(next).length ? next : null;
+}
+
 /** A file's manual facts: those set for the whole file, then those set for its exam. */
 export function manualFactsFor(stored: Record<string, ManualFileFacts>, file: { path?: string; url: string; pages?: [number, number] }): ManualFileFacts | undefined {
   const whole = stored[file.path ?? file.url];

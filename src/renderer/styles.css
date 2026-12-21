@@ -8859,7 +8859,17 @@ button.danger svg {
   width: 100%;
   min-height: 32px;
 }
-/* Narrow columns (a year) still fit "All" beside the chevron. */
+/* Text boxes and dropdowns share one height; narrow columns (a year) still fit "All" beside the chevron. */
+.ui-data-table thead tr.ui-data-table-filters th {
+  vertical-align: middle;
+}
+.ui-data-table-filters .ui-input > input,
+.ui-data-table-filters .schema-select > button {
+  height: 36px;
+  min-height: 36px;
+  padding-block: 0;
+  font-size: calc(12px + var(--interface-font-size-increase));
+}
 .ui-data-table-filters .schema-select > button {
   gap: 4px;
   padding-inline: 8px;
@@ -14727,6 +14737,63 @@ body {
   white-space: nowrap;
 }
 
+/* Source sites: a row's facts edited in place; the dropdown shows its frame on hover and focus only. */
+.source-fact-cell {
+  min-width: 0;
+  margin-inline: -8px;
+}
+.source-fact-cell .schema-select > button {
+  min-height: 30px;
+  gap: 4px;
+  padding: 3px 7px;
+  border-color: transparent;
+  color: inherit;
+  background: transparent;
+}
+.source-fact-cell .schema-select > button > svg {
+  width: 14px;
+  flex: none;
+  opacity: 0;
+}
+.source-fact-cell .schema-select > button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.source-fact-cell .schema-select > button:hover,
+.source-fact-cell .schema-select > button:focus-visible,
+.source-fact-cell .schema-select.open > button {
+  border-color: var(--select-border);
+  background: var(--select-bg);
+}
+.source-fact-cell .schema-select > button:hover > svg,
+.source-fact-cell .schema-select > button:focus-visible > svg,
+.source-fact-cell .schema-select.open > button > svg {
+  opacity: 1;
+}
+/* Set by hand: the value is marked with the accent color. */
+.source-fact-cell.is-manual .schema-select > button > span:first-child {
+  color: var(--accent-600);
+  font-weight: 600;
+}
+.ui-combo-select-search {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  margin: 0 -5px 4px;
+  padding: 6px 6px 5px;
+  background: inherit;
+}
+.ui-combo-select-custom {
+  color: var(--accent-600);
+}
+@media (prefers-color-scheme: dark) {
+  .source-fact-cell.is-manual .schema-select > button > span:first-child,
+  .ui-combo-select-custom {
+    color: var(--accent-300);
+  }
+}
+
 /* Source sites: the files table with the selected file's preview panel on its right. */
 .source-site-files-layout {
   display: grid;
@@ -14806,22 +14873,6 @@ body {
   color: var(--muted);
   font-size: calc(12px + var(--interface-font-size-increase));
 }
-.source-file-panel > .ui-tabs {
-  padding: 0 12px;
-}
-.source-file-panel-body {
-  display: flex;
-  min-height: 0;
-  flex: 1;
-  flex-direction: column;
-  overflow: auto;
-}
-.source-file-panel-body > [role="tabpanel"]:not([hidden]) {
-  display: flex;
-  min-height: 0;
-  flex: 1;
-  flex-direction: column;
-}
 .source-file-panel-pdf {
   display: flex;
   min-height: 0;
@@ -14835,28 +14886,6 @@ body {
   flex: 1;
   border: 0;
 }
-.source-file-panel .crud-dialog.presentation-embedded {
-  display: flex;
-  min-height: 0;
-  flex: 1;
-  flex-direction: column;
-  animation: none;
-  background: transparent;
-}
-.source-file-panel .crud-dialog.presentation-embedded > form {
-  display: flex;
-  min-height: 0;
-  flex: 1;
-  flex-direction: column;
-}
-.source-file-panel .crud-dialog.presentation-embedded .crud-body {
-  flex: 1;
-  padding: 12px 14px;
-}
-.source-file-panel .crud-dialog.presentation-embedded footer {
-  border-top: 1px solid #e2e8f0;
-  background: transparent;
-}
 @media (prefers-color-scheme: dark) {
   .source-file-panel {
     color: #f8fafc;
@@ -14868,14 +14897,6 @@ body {
   }
   .source-file-panel-pdf {
     background: #020617;
-  }
-  .source-file-panel .crud-dialog.presentation-embedded {
-    color: inherit;
-    background: transparent;
-  }
-  .source-file-panel .crud-dialog.presentation-embedded footer {
-    border-color: #ffffff1a;
-    background: transparent;
   }
 }
 

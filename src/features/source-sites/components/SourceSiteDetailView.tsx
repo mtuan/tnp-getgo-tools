@@ -3,7 +3,8 @@ import { Download, FileInput, Pencil, RefreshCw, ScanText } from "lucide-react";
 import type { AppSettings } from "../../../shared/domain/models";
 import { isFolderSite, type SourceSiteDetail, type SourceSiteFile } from "../domain/source-sites";
 import { SourceSiteEditor } from "./SourceSiteEditor";
-import { SourceFilePanel, type SourceFilePanelTab } from "./SourceFilePanel";
+import { SourceFilePanel } from "./SourceFilePanel";
+import { manualFactsKey, withManualFact, type ManualFact } from "../../topics/domain/contest-source-candidates";
 import { convertible, downloadable, SourceFileActions, SourceSiteFilesTable } from "./SourceSiteFilesTable";
 import { errorMessage } from "./error-message";
 import * as ui from "../../../shared/ui";
@@ -24,9 +25,8 @@ export function SourceSiteDetailView({ locale, siteId, onNavigate }: { locale: A
   const [detail, setDetail] = useState<SourceSiteDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
-  // The row shown in the preview panel, kept by key so it follows reloads; and the panel's tab.
+  // The row shown in the preview panel, kept by key so it follows reloads.
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
-  const [panelTab, setPanelTab] = useState<SourceFilePanelTab>("preview");
   const [panelWidth, setPanelWidth] = useState(() => readPreference(panelWidthKey, 460));
   const layout = useRef<HTMLDivElement>(null);
   const [starting, setStarting] = useState<"download" | "convert" | null>(null);
@@ -108,6 +108,14 @@ export function SourceSiteDetailView({ locale, siteId, onNavigate }: { locale: A
     } catch (cause) { toast.show({ title: copy.readPdfsFailed, description: errorMessage(cause), variant: "error" }); }
     finally { setReading(false); }
   };
+  // A fact changed in the table is saved at once (kept apart from what is read), then the site reloads.
+  const setFact = async (file: SourceSiteFile, fact: ManualFact, value: string) => {
+    try {
+      const key = manualFactsKey({ ...(file.path ? { path: file.path } : {}), url: file.url, ...(file.pages ? { pages: file.pages } : {}) });
+      await window.getgo.saveSourceFileFacts(key, withManualFact(file.manual, fact, value));
+      await load();
+    } catch (cause) { toast.show({ title: copy.factsSaveFailed, description: errorMessage(cause), variant: "error" }); }
+  };
   const openFile = (file: SourceSiteFile) => {
     if (!file.path) return;
     if (file.extension !== "pdf") return void window.getgo.openSourceSiteUrl(file.url).catch(() => undefined);
@@ -139,10 +147,10 @@ export function SourceSiteDetailView({ locale, siteId, onNavigate }: { locale: A
       {error ? <ui.ErrorFrame message={error} />
         : <SourceSiteFilesTable locale={locale} files={detail?.files ?? []} loading={!detail} compact={Boolean(selected)} converting={convertingRows}
           selectedKey={selected?.key} onSelectFile={file => setSelectedKey(file.key)} onOpenFile={openFile} onConvertFile={file => void convertFile(file)}
-          onEditFile={file => { setSelectedKey(file.key); setPanelTab("info"); }} onNavigate={onNavigate} />}
+          onSetFact={(file, fact, value) => void setFact(file, fact, value)} onNavigate={onNavigate} />}
       {selected && <ui.ResizeHandle ariaLabel={copy.resizePreview} value={panelWidth} min={panelMinWidth}
       max={(layout.current?.clientWidth ?? 1200) - tableMinWidth} onChange={setPanelWidth} onCommit={width => writePreference(panelWidthKey, width)} />}
-    {selected && <SourceFilePanel locale={locale} file={selected} tab={panelTab} onTabChange={setPanelTab} onClose={() => setSelectedKey(null)} onSaved={load}
+    {selected && <SourceFilePanel locale={locale} file={selected} onClose={() => setSelectedKey(null)}
       actions={<SourceFileActions locale={locale} file={selected} converting={convertingRows} onOpenFile={openFile} onConvertFile={file => void convertFile(file)} onNavigate={onNavigate} />} />}
     </div>
     {editing && site && <SourceSiteEditor locale={locale} site={site} onClose={() => setEditing(false)}

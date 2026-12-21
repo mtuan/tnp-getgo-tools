@@ -38,6 +38,7 @@ export * from "./SegmentedControl";
 export * from "./Skeleton";
 export * from "./SummaryCard";
 export * from "./StatusBadge";
+export * from "./ComboSelect";
 export * from "./ResizeHandle";
 export * from "./Tabs";
 export * from "./TableActionButton";

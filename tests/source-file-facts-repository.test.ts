@@ -20,3 +20,12 @@ test("facts set by hand are saved per file, cleared with null, and bad input is 
     await assert.rejects(saveManualFileFacts(root, "site/c.pdf", { other: 1 }));
   } finally { await rm(root, { recursive: true, force: true }); }
 });
+
+test("one fact changed in the table: set, typed year, back to what is read", async () => {
+  const { withManualFact } = await import("../src/features/topics/domain/contest-source-candidates.js");
+  assert.deepEqual(withManualFact(undefined, "contest", "IKMC"), { contest: "IKMC" });
+  assert.deepEqual(withManualFact({ contest: "IKMC" }, "year", "2021"), { contest: "IKMC", year: 2021 });
+  assert.deepEqual(withManualFact({ contest: "IKMC", round: "main" }, "contest", ""), { round: "main" });
+  assert.equal(withManualFact({ kind: "paper" }, "kind", ""), null);
+  assert.throws(() => withManualFact(undefined, "year", "21"));
+});
