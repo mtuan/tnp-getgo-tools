@@ -139,7 +139,7 @@ function viewFromRoute(route: string): View {
   if (pathname === "/v2/configs") return "v2-configurations";
   if (pathname === "/v2/topics/source-pdfs" || pathname.startsWith("/v2/topics/source-pdfs/")) return "v2-source-pdfs";
   if (pathname === "/v2/topics/source-sites" || pathname.startsWith("/v2/topics/source-sites/")) return "v2-source-sites";
-  if (pathname === "/v2/topics/contests") return "v2-contests";
+  if (pathname === "/v2/topics/contests" || pathname.startsWith("/v2/topics/contests/")) return "v2-contests";
   if (pathname === "/v2/topics" || pathname.startsWith("/v2/topics/")) return "v2-topics";
   if (environmentOfPath(pathname)) return "v2-environment";
   if (pathname === "/v2/ios") return "v2-ios";
@@ -217,7 +217,7 @@ const normalizedRoute = (route: string) => {
     if (url.pathname === "/v2/topics" || url.pathname === "/v2/topics/") return `/v2/topics/content-v3${url.search}`;
     if (url.pathname === "/v2/topics/source-pdfs" || url.pathname.startsWith("/v2/topics/source-pdfs/")
       || url.pathname === "/v2/topics/source-sites" || url.pathname.startsWith("/v2/topics/source-sites/")
-      || url.pathname === "/v2/topics/contests")
+      || url.pathname === "/v2/topics/contests" || url.pathname.startsWith("/v2/topics/contests/"))
       return normalized;
     if (url.pathname.startsWith("/v2/topics/") && !url.pathname.startsWith("/v2/topics/content") && !url.pathname.startsWith("/v2/topics/access"))
       return `/v2/topics/content${url.pathname.slice("/v2/topics".length)}${url.search}`;
@@ -696,7 +696,7 @@ export function App() {
   const sourceSitesCopy = settings.locale === "vi" ? vi.sourceSites : en.sourceSites;
   const v2RouteLabels = useMemo(() => ({
     development: v2NavigationCopy.developmentSection, content: v2NavigationCopy.contentSection, firebase: v2NavigationCopy.firebase, system: v2NavigationCopy.systemSection, topics: v2NavigationCopy.topics, quizzes: v2NavigationCopy.contentV3,
-    sourcePdfs: sourcePdfsCopy.title, sourceSites: sourceSitesCopy.title, jobs: v2NavigationCopy.jobs, configurations: v2NavigationCopy.configurations,
+    sourcePdfs: sourcePdfsCopy.title, sourceSites: sourceSitesCopy.title, contests: v2NavigationCopy.contests, jobs: v2NavigationCopy.jobs, configurations: v2NavigationCopy.configurations,
     environments: { development: v2NavigationCopy.development, staging: v2NavigationCopy.staging, production: v2NavigationCopy.production },
   }), [sourcePdfsCopy.title, sourceSitesCopy.title, v2NavigationCopy]);
   const v2RouteTitle = view === "v2-web" ? v2NavigationCopy.web

@@ -183,6 +183,8 @@ export function DataTable<T>({
     <div className={`ui-data-table ${horizontalScroll ? "ui-data-table-horizontal" : ""} ${!stickyActions ? "ui-data-table-actions-static" : ""} ${embedded ? "ui-data-table-embedded" : ""}`.trim()}>
       <div className="ui-data-table-scroll">
         <table aria-label={ariaLabel}>
+          {/* A grouped header's first row spans columns, so the fixed layout takes each column's width from here. */}
+          {columns.some(column => column.groups?.length) && <DataTableColumns columns={columns} />}
           <thead>
             <DataTableHeader columns={columns} renderTitle={column => column.sortValue && !onRowMove ? (
               <button

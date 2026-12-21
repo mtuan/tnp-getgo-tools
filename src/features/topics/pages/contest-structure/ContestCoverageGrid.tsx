@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { RotateCcw } from "lucide-react";
 import * as ui from "../../../../shared/ui";
 import { coverageCellKey, type ContestCoverage, type CoverageCell } from "../../domain/contest-coverage";
@@ -51,6 +52,10 @@ export function GridLegend({ copy, structure }: { copy: CoverageCopy; structure:
   </div>;
 }
 
+const yearWidth = 80;
+/** The least a quiz column gets: room for its level's name and a mark. */
+const slotWidth = 112;
+
 /** "grade-3" → "Grade 3": a level only the source sites have. */
 const slugTitle = (slug: string) => slug.split("-").map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
 
@@ -86,11 +91,13 @@ export function ContestCoverageGrid({ folder, coverage, columns, years, titles, 
       ? { groups: [round, { key: `level:${column.level.key}`, title: levelTitle(column) }], title: column.region }
       : { groups: [round], title: levelTitle(column) };
   };
-  return <div className="contest-coverage-grid">
+  // Each quiz column keeps its width: past the page's width the table scrolls, the year column staying in place.
+  const tableWidth = yearWidth + columns.length * slotWidth;
+  return <div className="contest-coverage-grid" style={{ "--contest-grid-width": `${tableWidth}px` } as CSSProperties}>
     <ui.DataTable<number> horizontalScroll rows={years} rowKey={year => String(year)} ariaLabel={fill(structure.tableLabel, { contest: folder })}
       emptyText={structure.noProblems} emptyScope="section" columns={[
-        { key: "year", title: copy.year, width: 80, className: "contest-coverage-year", render: year => <strong>{year}</strong> },
-        ...columns.map(column => ({ key: column.key, ...header(column), align: "center" as const, width: 110,
+        { key: "year", title: copy.year, width: yearWidth, className: "contest-coverage-year", render: year => <strong>{year}</strong> },
+        ...columns.map(column => ({ key: column.key, ...header(column), align: "center" as const, width: slotWidth,
           render: (year: number) => render(column, year) })),
       ]} />
   </div>;

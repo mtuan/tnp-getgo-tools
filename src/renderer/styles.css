@@ -15176,14 +15176,14 @@ body {
   min-width: 0;
 }
 .contest-coverage-grid .ui-data-table-horizontal table {
-  width: max-content;
-  min-width: 100%;
+  width: max(100%, var(--contest-grid-width, 0px));
+  min-width: 0;
 }
 .contest-coverage-grid th.contest-coverage-year,
 .contest-coverage-grid td.contest-coverage-year {
   position: sticky;
   left: 0;
-  z-index: 1;
+  z-index: 2;
   min-width: 72px;
   background: white;
   box-shadow: 1px 0 var(--line);

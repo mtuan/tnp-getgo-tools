@@ -23,7 +23,14 @@ const levelTitles = (folder: string, coverage: ContestCoverage) =>
   new Map([...shortTitles(coverage.levels)].map(([id, title]) => [id, title.replace(new RegExp(`^${folder}\\s+`, "i"), "")]));
 
 /** The contest a /v2/topics/contests?contest=SEAMO route shows. */
-const routeContest = (route: string) => { try { return new URL(route, "app://getgo").searchParams.get("contest") ?? ""; } catch { return ""; } };
+/** The contest a route opens: /v2/topics/contests/<contest> (or ?contest= from older links). */
+const routeContest = (route: string) => {
+  try {
+    const url = new URL(route, "app://getgo");
+    const segment = url.pathname.slice(contestsRoute.length).split("/").filter(Boolean)[0];
+    return segment ? decodeURIComponent(segment) : url.searchParams.get("contest") ?? "";
+  } catch { return ""; }
+};
 
 /**
  * The contests, listed like a content folder with how complete each one is, round by round; a contest opens its own table: a row
@@ -67,7 +74,7 @@ export function ContestStructurePage({ locale, route, onNavigate }: { locale: Ap
   const name = (folder: string, cell: CoverageCell) => `${folder} · ${slotName(cell, titles.get(folder) ?? new Map())}`;
 
   const selected = contests?.find(item => item.folder === routeContest(route));
-  const select = (folder: string) => onNavigate(`${contestsRoute}?contest=${encodeURIComponent(folder)}`);
+  const select = (folder: string) => onNavigate(`${contestsRoute}/${encodeURIComponent(folder)}`);
   const roundName = (item: ContestCoverage, round: string) => roundTitle(item, round, locale === "vi" ? "vi" : "en", coverage.mainRound);
   const rounds = (item: ContestCoverage) => <span className="contest-structure-summary">
     {roundTotals(item).map(total => <ui.StatusBadge key={total.round} tone={total.have === total.expected ? "success" : "danger"}>
@@ -122,7 +129,7 @@ export function ContestStructurePage({ locale, route, onNavigate }: { locale: Ap
   const dialogContest = dialog ? contestOf(dialog.folder) : undefined;
 
   return <section className="v2-job-page contest-structure-page">
-    {selected ? <ui.PageHeader title={selected.folder} breadcrumbs={[{ label: copy.title, onClick: () => onNavigate(contestsRoute) }]} />
+    {selected ? <ui.PageHeader title={selected.folder} />
       : <><ui.PageHeader title={copy.title} /><p className="contest-coverage-hint">{copy.description}</p></>}
     {error ? <ui.ErrorFrame message={fill(copy.loadFailed, { error })} />
       : !contests ? <ui.PageLoading label={copy.loading} />
