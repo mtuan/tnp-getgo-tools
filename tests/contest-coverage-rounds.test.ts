@@ -27,13 +27,16 @@ test("merges a contest's round folders into its levels, each quiz in its round",
   await topic("SEAMO X", "seamo-main-x-paper-a", "SEAMO · International Round · PAPER A");
   await write(path.join(seamo, "National Round", "seamo-main-paper-a", "quizzes", "a-2023", "quiz.json"), { id: "a-2023", title: "Paper A 2023", year: 2023 });
   await write(path.join(seamo, "SEAMO X", "seamo-main-x-paper-a", "quizzes", "xa-2023", "quiz.json"), { id: "xa-2023", title: "X Paper A 2023", year: 2023 });
+  await write(path.join(seamo, "National Round", "seamo-main-paper-a", "quizzes", "a-2023-final", "quiz.json"), { id: "a-2023-final", title: "Paper A 2023 Final", year: 2023 });
   try {
     const coverage = await loadContestCoverage(repository, "SEAMO");
     assert.deepEqual(coverage.levels.map(level => level.topicId), ["seamo-main-paper-a"]);
-    assert.deepEqual(coverage.rounds, ["", "SEAMO X"]);
+    assert.deepEqual([...coverage.rounds].sort(), ["", "Final", "SEAMO X"]);
     const held = (round: string) => coverage.cells.find(cell => cell.year === 2023 && cell.round === round)?.quizzes.map(quiz => quiz.quizId);
     assert.deepEqual(held(""), ["a-2023"]);
     assert.deepEqual(held("SEAMO X"), ["xa-2023"]);
+    // The main-round folder keeps a quiz's own round from its title.
+    assert.deepEqual(held("Final"), ["a-2023-final"]);
   } finally {
     await fs.rm(repository, { recursive: true, force: true });
   }
