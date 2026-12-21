@@ -14750,6 +14750,10 @@ body {
 .source-fact-cell .schema-select {
   margin-top: 0;
 }
+.source-fact-cell .schema-select > button,
+.source-fact-cell .schema-select > button > span:first-child {
+  font-size: calc(12px + var(--interface-font-size-increase));
+}
 .source-fact-cell .schema-select > button {
   height: 36px;
   min-height: 36px;
