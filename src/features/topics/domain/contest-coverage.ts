@@ -28,6 +28,8 @@ export interface CoverageQuiz {
   route?: string;
   /** The quiz's manifest.json (or legacy quiz.json), for reading its source PDF. */
   manifestPath?: string;
+  /** The round its round folder holds ("" for the main round); read from its title when absent. */
+  storedRound?: string;
 }
 
 const year = z.number().int().min(1950).max(2100);
@@ -120,7 +122,7 @@ export function detectRound(value: string): string | undefined {
 export function quizSlot(quiz: CoverageQuiz): { year?: number; region?: string; round: string } {
   const detected = detectQuizIconParts(quiz.title, quiz.quizId);
   const year = Number(detected.year ?? (quiz.storedYear ? detectYear(quiz.storedYear) : undefined)) || undefined;
-  return { year, region: quiz.storedRegion || detected.region, round: detectRound(`${quiz.title} ${quiz.quizId.replace(/-/g, " ")}`) ?? "" };
+  return { year, region: quiz.storedRegion || detected.region, round: quiz.storedRound ?? detectRound(`${quiz.title} ${quiz.quizId.replace(/-/g, " ")}`) ?? "" };
 }
 
 /**

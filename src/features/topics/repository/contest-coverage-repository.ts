@@ -1,7 +1,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { groupedQuizQuestionsRoute } from "./content-source.js";
-import { buildContestCoverage, contestCoverageConfigSchema, type ContestCoverage, type ContestCoverageConfig, type CoverageLevel, type CoverageQuiz } from "../domain/contest-coverage.js";
+import { buildContestCoverage, detectRound, contestCoverageConfigSchema, type ContestCoverage, type ContestCoverageConfig, type CoverageLevel, type CoverageQuiz } from "../domain/contest-coverage.js";
 import { contentV3FolderManifestSchema, folderManifest } from "../domain/content-v3-folder-manifest.js";
 import { contentV2TopicSchema } from "../domain/content-v2.js";
 import { matchSourceCandidates, sourcePaperSlots } from "../domain/contest-source-candidates.js";
@@ -56,21 +56,68 @@ async function readQuiz(repository: string, topicId: string, topicDirectory: str
   };
 }
 
-/** The topics directly in the folder (its levels), with their quizzes. */
+interface LevelTopic { topicId: string; title: string; order: number; directory: string; quizNames: string[] }
+
+/** A subfolder's topic, or null when it is a plain folder. A topic without quizzes yet (SEAMO X Paper A) still counts. */
+async function readTopic(directory: string): Promise<LevelTopic | null> {
+  const quizNames = await subdirectories(path.join(directory, "quizzes"));
+  const fields = await folderFields(directory, "topic.json");
+  if (!fields || (!quizNames.length && await hasTopics(directory))) return null;
+  return {
+    topicId: typeof fields.id === "string" ? fields.id : path.basename(directory), title: text(fields.title) || path.basename(directory),
+    order: typeof fields.order === "number" ? fields.order : Number.MAX_SAFE_INTEGER, directory, quizNames,
+  };
+}
+
+async function hasTopics(directory: string): Promise<boolean> {
+  for (const name of await subdirectories(directory)) if (await folderFields(path.join(directory, name), "topic.json")) return true;
+  return false;
+}
+
+/**
+ * The round a round folder holds: "" (the main round) for "National Round", "Main Round" or "Round 1", else the
+ * round it names ("Final") or its own name ("SEAMO X").
+ */
+export function roundOfFolder(name: string): string {
+  if (/\b(?:national|main|chinh)\b|\b(?:round|vong) ?1\b/i.test(name)) return "";
+  return detectRound(name) ?? name;
+}
+
+/** "SEAMO · International Round · PAPER A" → "paper a": the level a topic is, whatever its round. */
+const levelName = (title: string) => (title.split(/\s+[·|-]\s+/).pop() ?? title).toLowerCase().replace(/\s+/g, " ").trim();
+
+/**
+ * The folder's levels with their quizzes. Topics directly in the folder are its levels. A plain subfolder holding
+ * topics is a round ("SEAMO/National Round", "SEAMO/SEAMO X"): its topics join the level of the same name
+ * (Paper A), and their quizzes count for that round.
+ */
 async function readLevels(repository: string, directory: string): Promise<{ levels: CoverageLevel[]; quizzes: CoverageQuiz[] }> {
+  const entries: Array<{ topic: LevelTopic; round?: string }> = [];
+  await Promise.all((await subdirectories(directory)).map(async name => {
+    const topic = await readTopic(path.join(directory, name));
+    if (topic) { entries.push({ topic }); return; }
+    const round = roundOfFolder(name);
+    for (const child of await subdirectories(path.join(directory, name))) {
+      const nested = await readTopic(path.join(directory, name, child));
+      if (nested) entries.push({ topic: nested, round });
+    }
+  }));
+  // The main round's topic names the level; a topic of another round joins it by name.
+  entries.sort((a, b) => Number(Boolean(a.round)) - Number(Boolean(b.round)) || a.topic.order - b.topic.order);
+  const byName = new Map<string, CoverageLevel>();
   const levels: CoverageLevel[] = [];
   const quizzes: CoverageQuiz[] = [];
-  await Promise.all((await subdirectories(directory)).map(async name => {
-    const topicDirectory = path.join(directory, name);
-    const quizNames = await subdirectories(path.join(topicDirectory, "quizzes"));
-    // A topic without quizzes yet (SEAMO X Paper A) is still a level; a plain subfolder is not.
-    const fields = await folderFields(topicDirectory, "topic.json");
-    if (!fields) return;
-    const topicId = typeof fields.id === "string" ? fields.id : name;
-    levels.push({ topicId, title: text(fields.title) || name, order: typeof fields.order === "number" ? fields.order : Number.MAX_SAFE_INTEGER });
-    const loaded = await Promise.all(quizNames.map(quiz => readQuiz(repository, topicId, topicDirectory, quiz)));
-    quizzes.push(...loaded.filter((quiz): quiz is CoverageQuiz => Boolean(quiz)));
-  }));
+  for (const { topic, round } of entries) {
+    const key = round === undefined ? topic.topicId : levelName(topic.title);
+    let level = round === undefined ? undefined : byName.get(key);
+    if (!level) {
+      level = { topicId: topic.topicId, title: round === undefined ? topic.title : topic.title.split(/\s+[·|-]\s+/).pop() ?? topic.title, order: topic.order };
+      levels.push(level);
+      byName.set(round === undefined ? levelName(topic.title) : key, level);
+    }
+    const loaded = await Promise.all(topic.quizNames.map(quiz => readQuiz(repository, topic.topicId, topic.directory, quiz)));
+    for (const quiz of loaded) if (quiz) quizzes.push({ ...quiz, topicId: level.topicId, ...(round !== undefined ? { storedRound: round } : {}) });
+  }
   levels.sort((a, b) => a.order - b.order || a.title.localeCompare(b.title, undefined, { numeric: true }));
   return { levels, quizzes };
 }

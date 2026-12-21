@@ -148,6 +148,18 @@ export function levelSlug(topicId: string, contest: string): string {
   return topicId.replace(new RegExp(`^${contest.toLowerCase()}-`), "");
 }
 
+/** The round SEAMO X papers belong to once they sit in a "SEAMO X" round folder. */
+export const seamoXRound = "SEAMO X";
+
+/**
+ * A file's facts as the folder's levels see them: when the folder keeps SEAMO X in its own round folder (no
+ * "x-paper-b" level), an X Paper B is level "paper-b" of round "SEAMO X".
+ */
+function asFolderFacts(facts: SourceFileFacts, hasLevel: (slug: string) => boolean): SourceFileFacts {
+  const inner = /^x-(paper-[a-f])$/.exec(facts.level ?? "")?.[1];
+  return inner && !hasLevel(facts.level ?? "") && hasLevel(inner) ? { ...facts, level: inner, round: seamoXRound } : facts;
+}
+
 const papersFirst = (a: SourceCandidate, b: SourceCandidate) =>
   Number(a.match !== "exact") - Number(b.match !== "exact") || Number(!a.path) - Number(!b.path)
   || (a.path ?? a.url).localeCompare(b.path ?? b.url, undefined, { numeric: true }) || (a.pages?.[0] ?? 0) - (b.pages?.[0] ?? 0);
@@ -171,7 +183,7 @@ export function sourcePaperSlots(contest: string, levels: CoverageLevel[], files
   const topics = new Map(levels.map(level => [levelSlug(level.topicId, contest), level.topicId]));
   const slots = new Map<string, { level: string; year: number; region?: string; round?: string }>();
   for (const file of files) {
-    const facts = sourceFileFacts(file);
+    const facts = asFolderFacts(sourceFileFacts(file), slug => topics.has(slug));
     const level = facts.level && topics.get(facts.level);
     if (facts.contest !== contest.toUpperCase() || facts.kind !== "paper" || !level || !facts.year) continue;
     slots.set(`${level}|${facts.year}|${facts.region ?? ""}|${facts.round ?? ""}`,
@@ -187,9 +199,9 @@ export function sourcePaperSlots(contest: string, levels: CoverageLevel[], files
  */
 export function matchSourceCandidates(contest: string, coverage: Pick<ContestCoverage, "levels" | "cells">, files: SourceCandidateFile[]): ContestSourceCandidates {
   const wanted = contest.toUpperCase();
-  const read = distinct(files).map(file => ({ file, facts: sourceFileFacts(file) })).filter(({ facts }) => facts.contest === wanted);
-  const usable = read.filter(({ facts }) => facts.kind === "paper" || facts.kind === "compilation");
   const slugs = new Map(coverage.levels.map(level => [levelSlug(level.topicId, contest), level.topicId]));
+  const read = distinct(files).map(file => ({ file, facts: asFolderFacts(sourceFileFacts(file), slug => slugs.has(slug)) })).filter(({ facts }) => facts.contest === wanted);
+  const usable = read.filter(({ facts }) => facts.kind === "paper" || facts.kind === "compilation");
   const cells: Record<string, SourceCandidate[]> = {};
   for (const cell of coverage.cells) {
     if (cell.status !== "missing") continue;

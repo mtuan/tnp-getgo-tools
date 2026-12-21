@@ -22,7 +22,10 @@ export function V3FolderView({ route, ...table }: ComponentProps<typeof V3Folder
   const { snapshot, currentPath, locale, rootRoute, onRouteChange } = table;
   const copy = (locale === "vi" ? vi : en).contestCoverage;
   const [focus, setFocus] = useState(true);
-  const hasLevels = Boolean(currentPath && snapshot && v3FolderRows(snapshot, currentPath).some(row => row.kind === "topic"));
+  // A contest's levels sit in it, or in its round folders (SEAMO/National Round, SEAMO/SEAMO X).
+  const rows = currentPath && snapshot ? v3FolderRows(snapshot, currentPath) : [];
+  const hasLevels = rows.some(row => row.kind === "topic") || Boolean(snapshot && currentPath && !currentPath.includes("/")
+    && rows.some(row => row.kind === "folder" && v3FolderRows(snapshot, row.path).some(child => child.kind === "topic")));
   if (!hasLevels) return <V3FolderContentsTable {...table} />;
   const tab = routeTab(route);
   const folderRoute = v3ContentRoute(rootRoute, currentPath);
