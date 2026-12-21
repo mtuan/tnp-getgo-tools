@@ -76,3 +76,13 @@ test("skips a table of contents and stops a heading at the first section", () =>
   // A review book's exam that names the year it was set is a real paper.
   assert.equal(sourceFileFacts({ ...exam(outline.exams[1].heading, "Tong_hop_de_thi_ITMC_khoi_5.pdf"), documentTitle: "Tài liệu ôn tập ITMC khối 5" }).kind, "paper");
 });
+
+test("reads a title drawn as a picture from the first page's banner", () => {
+  const banner = "Thailand Mathematics\n2018 Preliminary National\nExaminations (Pre-NE)\nGRADE 5\nJM";
+  const contents = { pageCount: 4, pages: [summarizePage(1, "1. What is 2 + 3?\nA. 4 B. 5", banner)] };
+  const outline = pdfOutline(contents);
+  assert.match(outline.title, /^Thailand Mathematics 2018 Preliminary National Examinations \(Pre-NE\) GRADE 5 · /);
+  const file: SourceCandidateFile = { siteId: "itmc-papers", siteName: "ITMC papers", url: "", path: "itmc/2018/grade-5-1.pdf", folder: "itmc",
+    contest: "ITMC", year: 2018, level: "grade-5", documentTitle: outline.title };
+  assert.equal(sourceFileFacts(file).round, "Pre-NE");
+});

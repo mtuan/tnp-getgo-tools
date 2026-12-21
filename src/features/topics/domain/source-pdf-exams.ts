@@ -5,10 +5,14 @@
  */
 
 /** Bumped when `summarizePage` changes, so PDFs read before are read again. */
-export const pdfSummaryVersion = 2;
+export const pdfSummaryVersion = 3;
 
-/** The text a page keeps: its first lines, and each exam start with the lines after it. */
-export interface PdfPageSummary { page: number; head: string[]; starts: string[][] }
+/**
+ * The text a page keeps: its first lines, and each exam start with the lines after it. The first page also keeps
+ * `banner`, its top read as an image: a title drawn as a picture ("2018 Preliminary National Examinations (Pre-NE)"
+ * on ITMC papers) is not in the text layer.
+ */
+export interface PdfPageSummary { page: number; head: string[]; starts: string[][]; banner?: string }
 
 /** `partial`: only the first pages were read, enough for the title (a file of no known contest). */
 export interface PdfContents { pageCount: number; pages: PdfPageSummary[]; ocr?: boolean; partial?: boolean; version?: number }
@@ -43,11 +47,13 @@ function headingAfter(lines: string[], index: number): string[] {
 }
 
 /** A page's text reduced to what the outline needs: its first three lines and each exam start with its heading. */
-export function summarizePage(page: number, text: string): PdfPageSummary {
+export function summarizePage(page: number, text: string, bannerText = ""): PdfPageSummary {
   const lines = text.split(/\r?\n/).map(line => line.replace(/\s+/g, " ").trim()).filter(Boolean);
   const starts = lines.flatMap((line, index) => examStart.test(plain(line)) && !contentsLine.test(line) ? [headingAfter(lines, index)] : []);
+  // Words of the banner only: the logos around a title read as stray letters.
+  const banner = bannerText.split(/\r?\n/).map(line => line.replace(/\s+/g, " ").trim()).filter(line => /[A-Za-zÀ-ỹ]{3}/.test(line)).join(" ").slice(0, 300);
   // A page that starts three or more exams is a table of contents ("Đề01 Đề02 Đề03 …"), not exams.
-  return { page, head: lines.slice(0, 3), starts: starts.length >= 3 ? [] : starts };
+  return { page, head: lines.slice(0, 3), starts: starts.length >= 3 ? [] : starts, ...(banner ? { banner } : {}) };
 }
 
 /** The exams of a PDF: each starts at the page that names it and ends where the next one starts. */
@@ -55,7 +61,9 @@ export function pdfOutline(contents: PdfContents): PdfOutline {
   // The title stops at the first exam's start; page numbers are left out.
   const head = contents.pages[0]?.head ?? [];
   const firstStart = head.findIndex(line => examStart.test(plain(line)));
-  const title = (firstStart < 0 ? head : head.slice(0, firstStart)).filter(line => !/^\d+$/.test(line)).join(" ");
+  const written = (firstStart < 0 ? head : head.slice(0, firstStart)).filter(line => !/^\d+$/.test(line)).join(" ");
+  // A title drawn as a picture comes first; the text layer's lines follow it.
+  const title = [contents.pages[0]?.banner, written].filter(Boolean).join(" · ");
   // An exam that starts below other text shares its first page with the exam before it.
   const starts = contents.pages.flatMap(page => page.starts.map(heading => ({
     page: page.page, heading: heading.join(" "), atTop: page.head.includes(heading[0]),

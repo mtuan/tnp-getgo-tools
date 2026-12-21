@@ -31,7 +31,7 @@ export async function readSourcePdfs(root: string, scope: { siteIds?: string[]; 
     read += await readPdfContents(root, requests, async (file, ok) => {
       if (!ok) { failed += 1; await progress.warn(`Could not read ${file}`); }
       await progress.advance(`${ok ? "Read" : "Skipped"} ${file}`);
-    });
+    }, extractionWorkers());
   };
   if (scope.contest) {
     for (let pass = 1; pass <= 2; pass += 1) {
