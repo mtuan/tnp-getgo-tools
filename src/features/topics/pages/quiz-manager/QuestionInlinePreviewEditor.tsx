@@ -1,5 +1,5 @@
 import { inlineImageAssetReferences } from "../../../../shared/domain/inline-image-asset";
-import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import type { ContestQuizQuestionRecord } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
 import { questionService, type GeneratedQuestion } from "../../../quiz-editor/components/question-service";
@@ -49,6 +49,8 @@ type DraftImageTarget =
   | { kind: "question"; index: number }
   | { kind: "explanation"; index: number }
   | { kind: "inline"; apply: (reference: string) => void };
+
+export type InlineImageChooser = (apply: (reference: string) => void) => void;
 
 type ImagePropertiesTarget = Exclude<DraftImageTarget, { kind: "inline" }> | { kind: "inline"; reference: string };
 
@@ -106,6 +108,7 @@ export function QuestionInlinePreviewEditor({
   showHeading = true,
   preserveDynamicLogic = false,
   hideAnswer = false,
+  chooseImageRef,
 }: {
   draft: ContestQuizQuestionRecord;
   setDraft: Dispatch<SetStateAction<ContestQuizQuestionRecord | null>>;
@@ -118,8 +121,15 @@ export function QuestionInlinePreviewEditor({
   preserveDynamicLogic?: boolean;
   /** Edit text and images only (a shared context has no answer). */
   hideAnswer?: boolean;
+  /** Set to a function that opens the image asset picker for an inline image, e.g. for the header Insert menu. */
+  chooseImageRef?: MutableRefObject<InlineImageChooser | null>;
 }) {
   const [extractedImageTarget, setExtractedImageTarget] = useState<DraftImageTarget | null>(null);
+  useEffect(() => {
+    if (!chooseImageRef || preserveDynamicLogic) return;
+    chooseImageRef.current = apply => setExtractedImageTarget({ kind: "inline", apply });
+    return () => { chooseImageRef.current = null; };
+  }, [chooseImageRef, preserveDynamicLogic]);
   const [imageProperties, setImageProperties] = useState<{ target: ImagePropertiesTarget; path: string; values: ui.FormValues } | null>(null);
   const [imageLabelDraft, setImageLabelDraft] = useState<{ kind: "question" | "explanation"; index: number; initial: string; value: string } | null>(null);
   const displayedPreview: GeneratedQuestion = questionService.loadStatic(

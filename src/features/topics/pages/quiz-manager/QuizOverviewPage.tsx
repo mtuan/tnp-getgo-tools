@@ -35,6 +35,7 @@ import { OriginMismatchHeaderSlot, QuizOriginMismatchTab } from "./QuizOriginMis
 import { DynamicBulkReviewRevision, QuizDynamicBulkReview, reloadDynamicReviewEditors } from "./QuizDynamicBulkReview";
 import { QuizNormalizationScope, QuizNormalizeQuestions } from "./QuizNormalizeQuestions";
 import { convertLatexAvailable } from "./V3ConvertLatex";
+import { convertDynamicAvailable } from "./V3ConvertDynamic";
 import { isAiCliProviderPreference } from "../../../../shared/domain/ai-cli-provider";
 import { QuestionSearchReplace, QuizSearchReplace } from "./QuizSearchReplace";
 
@@ -323,6 +324,12 @@ export function renderQuizOverview(context: QuizOverviewContext) {
                 queueConvertLatex={convertLatexAvailable() ? async () => {
                   const settings = await window.getgo.getSettings();
                   await window.getgo.startConvertLatexJob({ title: quiz.title, route: quizReviewRoute,
+                    provider: isAiCliProviderPreference(settings.aiCliProvider) ? settings.aiCliProvider : "auto",
+                    quizzes: [{ topicId: quiz.contest, quizId: quiz.id, title: quiz.title }] });
+                } : undefined}
+                queueConvertDynamic={convertDynamicAvailable() ? async () => {
+                  const settings = await window.getgo.getSettings();
+                  await window.getgo.startDynamicConversionJob({ title: quiz.title, route: quizReviewRoute,
                     provider: isAiCliProviderPreference(settings.aiCliProvider) ? settings.aiCliProvider : "auto",
                     quizzes: [{ topicId: quiz.contest, quizId: quiz.id, title: quiz.title }] });
                 } : undefined}

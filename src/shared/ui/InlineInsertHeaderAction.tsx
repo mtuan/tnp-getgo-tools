@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type Ref } from "react";
-import { Plus, Shapes, Sigma, Table } from "lucide-react";
+import { useEffect, useRef, useState, type MutableRefObject, type Ref } from "react";
+import { ImagePlus, Plus, Shapes, Sigma, Table } from "lucide-react";
 import { ActionMenu } from "./ActionMenu";
 import { UnicodeSymbolPicker } from "./UnicodeSymbolPicker";
 import { MarkdownTableDialog } from "./MarkdownTableDialog";
 import { LatexSourceDialog } from "./InlineLatex";
-import { createInlineSnippetNode, serializeInlineEditable } from "./QuestionPreview";
+import { createInlineImageNode, createInlineSnippetNode, serializeInlineEditable } from "./QuestionPreview";
+import { imageAssetLabel } from "../domain/image-asset-reference";
 import type { MarkdownTable } from "./markdown-table-editor-model";
 import en from "../localization/en.json";
 import vi from "../localization/vi.json";
@@ -27,9 +28,13 @@ function textBetween(field: HTMLElement, start: [Node, number] | null, end: [Nod
 
 /**
  * The inline edit header's Insert menu: a symbol, a table or a LaTeX formula goes in at the caret of the
- * question text field last focused in this panel.
+ * question text field last focused in this panel. With `chooseImage`, an image from the asset picker too.
  */
-export function InlineInsertHeaderAction({ locale }: { locale: "en" | "vi" }) {
+export function InlineInsertHeaderAction({ locale, chooseImage }: {
+  locale: "en" | "vi";
+  /** Opens the asset picker; it calls `apply` with the chosen image's reference. */
+  chooseImage?: MutableRefObject<((apply: (reference: string) => void) => void) | null>;
+}) {
   const copy = (locale === "vi" ? vi : en).inlineInsertMenu;
   const tableCopy = (locale === "vi" ? vi : en).markdownTableEditor;
   const latexCopy = (locale === "vi" ? vi : en).inlineLatexEditor;
@@ -58,7 +63,12 @@ export function InlineInsertHeaderAction({ locale }: { locale: "en" | "vi" }) {
     const { field, range } = target;
     range.deleteContents();
     const node = makeNode(field, range);
+    // An empty line holds only a placeholder <br>; the inserted content takes its place.
+    const line = range.startContainer;
+    const placeholder = line instanceof HTMLElement && line !== field && line.childNodes.length === 1
+      && line.firstChild instanceof HTMLBRElement ? line.firstChild : undefined;
     range.insertNode(node);
+    placeholder?.remove();
     range.setStartAfter(node); range.collapse(true);
     field.focus();
     const selection = window.getSelection(); selection?.removeAllRanges(); selection?.addRange(range);
@@ -88,6 +98,11 @@ export function InlineInsertHeaderAction({ locale }: { locale: "en" | "vi" }) {
                 onSelect: () => setDialog("table") },
               { id: "latex", label: copy.latex, icon: Sigma, disabled: !hasCaret, description: disabledHint,
                 onSelect: () => setDialog("latex") },
+              ...(chooseImage ? [{ id: "image", label: copy.image, icon: ImagePlus, disabled: !hasCaret, description: disabledHint,
+                onSelect: () => chooseImage.current?.(reference => {
+                  const label = (imageAssetLabel(reference) || (locale === "vi" ? "Hình" : "Figure")).replace(/[\[\]\r\n]/g, " ");
+                  insert(() => createInlineImageNode(`![${label}](${reference})`), "insertText", null);
+                }) }] : []),
             ]} />
         </span>;
       }} />

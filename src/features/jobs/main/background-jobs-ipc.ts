@@ -23,6 +23,13 @@ import { convertLatexCounts } from "../../ai/main/convert-latex-jobs.js";
 import { withGroupedContentV3 } from "../../topics/repository/content-source.js";
 import { contentTopicDirectory } from "../../topics/repository/content-v2-repository.js";
 import { archiveImportJobDescription, folderSelectionKey, parseArchiveImportRequest } from "../../source-pdf-sync/domain/source-pdf-browser.js";
+import { quizQuestionPageRoute } from "../../v2/domain/quiz-question-page-route.js";
+
+/** A question job opens its question on the quiz page (never the deprecated per-question page), with its draft once completed. */
+function questionJobRoute(route: string, completedJobId?: string): string {
+  const withJob = completedJobId ? `${route}${route.includes("?") ? "&" : "?"}aiJob=${encodeURIComponent(completedJobId)}` : route;
+  return quizQuestionPageRoute(withJob) ?? withJob;
+}
 
 export function registerBackgroundJobsIpc(
   ipcMain: IpcMain,
@@ -81,8 +88,7 @@ export function registerBackgroundJobsIpc(
       finishedAt: job.finishedAt,
       // Imports and migrations link to what their tasks produced (see jobResultRoute); a question job to its question.
       route: job.resultRoute ?? (["content-v3-migration", "archive-v3-import"].includes(job.operation) ? undefined
-        : job.status === "completed" ? `${job.input.route}${job.input.route.includes("?") ? "&" : "?"}aiJob=${encodeURIComponent(job.id)}`
-        : job.input.route),
+        : questionJobRoute(job.input.route, job.status === "completed" ? job.id : undefined)),
       cancellable: ["queued", "running", ...(job.operation === "archive-v3-import" ? ["paused"] : [])].includes(job.status),
       pausable: job.operation === "archive-v3-import" && ["queued", "running"].includes(job.status),
       aiOperation: job.operation,
