@@ -47,36 +47,47 @@ print(json.dumps({"pageCount": doc.page_count, "ocr": ocr, "pages": pages}, ensu
 
 /**
  * Reads the PDFs not read yet (or changed since, or read only in part when the whole is asked for now), keeps
- * their page summaries in the local cache, and returns how many were read.
+ * their page summaries in the local cache, and returns how many were read. `onFile` hears of each PDF it tries
+ * (and may throw to stop); the cache is saved every few PDFs, so a long run that stops keeps what it read.
  */
-export async function readPdfContents(root: string, requests: PdfReadRequest[]): Promise<number> {
+export async function readPdfContents(root: string, requests: PdfReadRequest[], onFile?: (file: string, read: boolean) => Promise<void>): Promise<number> {
   const cache = await readPdfContentsCache(root);
   const known = await cachedPdfContents(root, requests.map(request => request.file));
   const python = await findPython();
   const tesseract = await tesseractExecutable();
-  let read = 0;
-  for (const { file, firstPages } of requests) {
-    const cached = known.get(file);
-    if ((cached && (!cached.partial || firstPages)) || !file.toLowerCase().endsWith(".pdf") || file.split("/").includes("..")) continue;
-    const absolute = path.join(root, "sources", ...file.split("/"));
-    const stat = await fs.stat(absolute).catch(() => null);
-    if (!stat?.isFile()) continue;
-    try {
-      const { stdout } = await execFileAsync(python, ["-I", "-c", script, absolute, tesseract, String(firstPages ?? 0)], { timeout: 5 * 60_000, maxBuffer: 64 * 1024 * 1024 });
-      const parsed = JSON.parse(stdout) as { pageCount: number; ocr: boolean; pages: Array<{ page: number; text: string }> };
-      cache[file] = {
-        version: pdfSummaryVersion, size: stat.size, mtimeMs: stat.mtimeMs, pageCount: parsed.pageCount, ...(parsed.ocr ? { ocr: true } : {}),
-        ...(firstPages && parsed.pageCount > firstPages ? { partial: true } : {}),
-        pages: parsed.pages.map(page => summarizePage(page.page, page.text)),
-      };
-      read += 1;
-    } catch { /* A damaged or encrypted PDF stays unread; its name still tells what it can. */ }
+  let read = 0, unsaved = 0;
+  const save = async () => {
+    await fs.mkdir(path.dirname(pdfContentsCachePath(root)), { recursive: true });
+    // The saved scan pages folder is local only.
+    await fs.writeFile(path.join(path.dirname(pdfContentsCachePath(root)), ".gitignore"), "*\n", "utf8");
+    const temporary = `${pdfContentsCachePath(root)}.${process.pid}.tmp`;
+    await fs.writeFile(temporary, JSON.stringify(cache), "utf8");
+    await fs.rename(temporary, pdfContentsCachePath(root));
+    unsaved = 0;
+  };
+  try {
+    for (const { file, firstPages } of requests) {
+      const cached = known.get(file);
+      if ((cached && (!cached.partial || firstPages)) || !file.toLowerCase().endsWith(".pdf") || file.split("/").includes("..")) continue;
+      const absolute = path.join(root, "sources", ...file.split("/"));
+      const stat = await fs.stat(absolute).catch(() => null);
+      if (!stat?.isFile()) { await onFile?.(file, false); continue; }
+      let ok = false;
+      try {
+        const { stdout } = await execFileAsync(python, ["-I", "-c", script, absolute, tesseract, String(firstPages ?? 0)], { timeout: 5 * 60_000, maxBuffer: 64 * 1024 * 1024 });
+        const parsed = JSON.parse(stdout) as { pageCount: number; ocr: boolean; pages: Array<{ page: number; text: string }> };
+        cache[file] = {
+          version: pdfSummaryVersion, size: stat.size, mtimeMs: stat.mtimeMs, pageCount: parsed.pageCount, ...(parsed.ocr ? { ocr: true } : {}),
+          ...(firstPages && parsed.pageCount > firstPages ? { partial: true } : {}),
+          pages: parsed.pages.map(page => summarizePage(page.page, page.text)),
+        };
+        read += 1; unsaved += 1; ok = true;
+      } catch { /* A damaged or encrypted PDF stays unread; its name still tells what it can. */ }
+      if (unsaved >= 20) await save();
+      await onFile?.(file, ok);
+    }
+  } finally {
+    await save();
   }
-  await fs.mkdir(path.dirname(pdfContentsCachePath(root)), { recursive: true });
-  // The saved scan pages folder is local only.
-  await fs.writeFile(path.join(path.dirname(pdfContentsCachePath(root)), ".gitignore"), "*\n", "utf8");
-  const temporary = `${pdfContentsCachePath(root)}.${process.pid}.tmp`;
-  await fs.writeFile(temporary, JSON.stringify(cache), "utf8");
-  await fs.rename(temporary, pdfContentsCachePath(root));
   return read;
 }

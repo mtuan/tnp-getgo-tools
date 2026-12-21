@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ExternalLink, FolderOpen, Globe2, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { ExternalLink, FolderOpen, Globe2, Pencil, Plus, RefreshCw, ScanText, Trash2 } from "lucide-react";
 import type { AppSettings } from "../../../shared/domain/models";
 import { isFolderSite, type SourceSite, type SourceSiteActivity, type SourceSiteOverview } from "../domain/source-sites";
 import { SourceSiteEditor } from "../components/SourceSiteEditor";
@@ -70,6 +70,15 @@ function SourceSiteList({ locale, onNavigate }: { locale: AppSettings["locale"];
     } catch (cause) { toast.show({ title: copy.rescanFailed, description: errorMessage(cause), variant: "error" }); }
   };
 
+  // Reads every downloaded PDF of every site in a job: titles, each quiz's heading, and the quizzes of a multi-quiz PDF.
+  const readPdfs = async () => {
+    try {
+      await window.getgo.readSourceSitePdfs();
+      setActivity(current => ({ ...current, "*": "reading" }));
+      toast.show({ title: copy.readPdfsQueued, description: copy.readPdfsQueuedDescription, job: true });
+    } catch (cause) { toast.show({ title: copy.readPdfsFailed, description: errorMessage(cause), variant: "error" }); }
+  };
+
   const remove = async (event: FormEvent) => {
     event.preventDefault();
     if (!removing || removing.busy) return;
@@ -82,7 +91,7 @@ function SourceSiteList({ locale, onNavigate }: { locale: AppSettings["locale"];
   };
 
   const lastScan = (site: SourceSite) => {
-    if (activity[site.id]) return <ui.StatusBadge tone="info">{activity[site.id] === "scanning" ? copy.scanning : copy.downloading}</ui.StatusBadge>;
+    if (activity[site.id]) return <ui.StatusBadge tone="info">{activity[site.id] === "scanning" ? copy.scanning : activity[site.id] === "reading" ? copy.readingPdfs : copy.downloading}</ui.StatusBadge>;
     if (!site.lastScan) return copy.never;
     const summary = site.lastScan;
     if (isFolderSite(site)) return <span className="source-site-target">
@@ -98,6 +107,7 @@ function SourceSiteList({ locale, onNavigate }: { locale: AppSettings["locale"];
   return <section className="v2-job-page source-sites-page">
     <ui.PageHeader title={copy.title} actions={<>
       <ui.Button icon={<RefreshCw />} disabled={!sites?.length} onClick={() => sites && void rescan(sites.map(item => item.site))}>{copy.rescanAll}</ui.Button>
+      <ui.Button icon={<ScanText />} disabled={!sites?.length} title={copy.readPdfsHelp} onClick={() => void readPdfs()}>{copy.readAllPdfs}</ui.Button>
       <ui.Button variant="solid" icon={<Plus />} onClick={() => setEditor({ site: null })}>{copy.addSite}</ui.Button>
     </>} />
     {/* While the sites load, the table keeps its columns with skeleton rows. */}

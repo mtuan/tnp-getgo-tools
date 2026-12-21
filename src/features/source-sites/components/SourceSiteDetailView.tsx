@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Download, FileInput, Pencil, RefreshCw } from "lucide-react";
+import { Download, FileInput, Pencil, RefreshCw, ScanText } from "lucide-react";
 import type { AppSettings } from "../../../shared/domain/models";
 import { isFolderSite, type SourceSiteDetail, type SourceSiteFile } from "../domain/source-sites";
 import { SourceSiteEditor } from "./SourceSiteEditor";
@@ -58,7 +58,8 @@ export function SourceSiteDetailView({ locale, siteId, onNavigate }: { locale: A
     finally { setStarting(null); }
   };
   const startConvert = async (files: SourceSiteFile[]) => {
-    await window.getgo.startArchiveV3Import({ includeFiles: files.map(file => file.path), aiProvider: "auto", dynamic });
+    // A PDF with several quizzes has a row per quiz; the import takes the file once.
+    await window.getgo.startArchiveV3Import({ includeFiles: [...new Set(files.map(file => file.path))], aiProvider: "auto", dynamic });
     toast.show({ title: copy.convertStarted, description: copy.convertStartedDescription, job: true });
     await load();
   };
@@ -86,6 +87,16 @@ export function SourceSiteDetailView({ locale, siteId, onNavigate }: { locale: A
       toast.show({ title: copy.rescanQueued, description: copy.rescanQueuedDescription, job: true });
     } catch (cause) { toast.show({ title: copy.rescanFailed, description: errorMessage(cause), variant: "error" }); }
   };
+  const [reading, setReading] = useState(false);
+  const readPdfs = async () => {
+    setReading(true);
+    try {
+      await window.getgo.readSourceSitePdfs([siteId]);
+      setDetail(current => current && { ...current, activity: current.activity ?? "reading" });
+      toast.show({ title: copy.readPdfsQueued, description: copy.readPdfsQueuedDescription, job: true });
+    } catch (cause) { toast.show({ title: copy.readPdfsFailed, description: errorMessage(cause), variant: "error" }); }
+    finally { setReading(false); }
+  };
   const openFile = (file: SourceSiteFile) => {
     if (!file.path) return;
     if (file.extension !== "pdf") return void window.getgo.openSourceSiteUrl(file.url).catch(() => undefined);
@@ -99,6 +110,7 @@ export function SourceSiteDetailView({ locale, siteId, onNavigate }: { locale: A
         <ui.Button icon={<Pencil />} disabled={!site} onClick={() => setEditing(true)}>{copy.edit}</ui.Button>
         <ui.Button icon={<RefreshCw />} loading={detail?.activity === "scanning"} disabled={!site} onClick={() => void rescan()}>
           {detail?.activity === "scanning" ? copy.scanning : folder ? copy.refreshFolder : copy.rescan}</ui.Button>
+        <ui.Button icon={<ScanText />} loading={reading || detail?.activity === "reading"} disabled={!site} title={copy.readPdfsHelp} onClick={() => void readPdfs()}>{copy.readPdfs}</ui.Button>
         {!folder && <ui.Button icon={<Download />} loading={detail?.activity === "downloading" || starting === "download"}
           disabled={!toDownload.length || Boolean(starting)} title={copy.downloadAllHelp} onClick={() => void download()}>
           {detail?.activity === "downloading" ? copy.downloading : copy.downloadSelected.replace("{count}", String(toDownload.length))}

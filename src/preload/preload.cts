@@ -18,7 +18,6 @@ const api: DesktopApi = {
   loadAllContestCoverage: () => ipcRenderer.invoke("content-v3:contests"),
   saveContestCoverageConfig: (relativePath, config) => ipcRenderer.invoke("content-v3:coverage:save", relativePath, config),
   placeContestSourceFile: (relativePath, sourcePath, slot, pages) => ipcRenderer.invoke("content-v3:coverage:place-source", relativePath, sourcePath, slot, pages),
-  readContestSourcePdfs: (relativePath) => ipcRenderer.invoke("content-v3:coverage:read-pdfs", relativePath),
   createContentV3Folder: (parentPath, name) => ipcRenderer.invoke("content-v3:folder:create", parentPath, name),
   createContentV3Topic: (parentPath, topic) => ipcRenderer.invoke("content-v3:topic:create", parentPath, topic),
   saveContentV3FolderInfo: (relativePath, info) => ipcRenderer.invoke("content-v3:folder-info:save", relativePath, info),
@@ -443,6 +442,7 @@ const api: DesktopApi = {
   deleteSourceSite: (id: string) => ipcRenderer.invoke("source-sites:delete", id),
   rescanSourceSites: (ids: string[]) => ipcRenderer.invoke("source-sites:rescan", ids) as Promise<void>,
   downloadSourceSiteFiles: (id: string, urls: string[]) => ipcRenderer.invoke("source-sites:download", id, urls) as Promise<void>,
+  readSourceSitePdfs: (ids?: string[], contest?: string) => ipcRenderer.invoke("source-sites:read-pdfs", ids ?? [], contest) as Promise<void>,
   openSourceSiteUrl: (url: string) => ipcRenderer.invoke("source-sites:open-url", url) as Promise<void>,
   setAiMigrationConcurrency: (concurrency) =>
     ipcRenderer.invoke("ai-migration:concurrency", concurrency),

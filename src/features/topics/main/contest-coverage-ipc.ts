@@ -2,8 +2,6 @@ import path from "node:path";
 import type { IpcMain } from "electron";
 import { contestOfFolder, loadAllContestCoverage, loadContestCoverage, saveContestCoverageConfig } from "../repository/contest-coverage-repository.js";
 import { placeInContestArchive } from "../repository/contest-source-import.js";
-import { pdfsToRead, readSourceCandidateFiles } from "../repository/contest-source-candidates-repository.js";
-import { readPdfContents } from "./source-pdf-contents.js";
 import { isContentV3FolderName } from "../domain/content-v3-folders.js";
 
 interface Dependencies { repositoryRoot(): Promise<string> }
@@ -29,19 +27,5 @@ export function registerContestCoverageIpc(ipcMain: IpcMain, { repositoryRoot }:
     const contest = contestOfFolder(folderPath(relativePathValue));
     const { level, year } = (slot ?? {}) as { level?: unknown; year?: unknown };
     return placeInContestArchive(await repositoryRoot(), contest, sourcePath, { level, year }, pages);
-  });
-  // Reads the contest's source PDFs whose name does not tell enough (once each; the result is cached), then the
-  // renderer loads the coverage again.
-  ipcMain.handle("content-v3:coverage:read-pdfs", async (_event, relativePathValue: unknown) => {
-    const root = await repositoryRoot();
-    const contest = contestOfFolder(folderPath(relativePathValue));
-    // Files of no known contest are first read in part; those whose title names the contest are then read whole.
-    let read = 0, total = 0;
-    for (let pass = 0; pass < 2; pass += 1) {
-      const files = pdfsToRead(contest, await readSourceCandidateFiles(root));
-      total += files.length;
-      read += await readPdfContents(root, files);
-    }
-    return { read, total };
   });
 }

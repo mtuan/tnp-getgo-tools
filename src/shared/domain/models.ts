@@ -1127,7 +1127,6 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   /** Puts a source PDF into the contest archive for a missing slot; returns its path relative to sources/, ready to convert. */
   placeContestSourceFile(relativePath: string, sourcePath: string, slot: { level: string; year: number }, pages?: [number, number]): Promise<string>;
   /** Reads the contest's source PDFs whose name leaves the year, level or exams unknown; cached, so each is read once. */
-  readContestSourcePdfs(relativePath: string): Promise<{ read: number; total: number }>;
   createContentV3Folder(parentPath: string, name: string): Promise<{ path: string; label: string; hasChildren: boolean; acceptsQuizzes: boolean }>;
   createContentV3Topic(parentPath: string, topic: ContentV2Topic): Promise<void>;
   saveContentV3FolderInfo(relativePath: string, info: { name: string; description: string; subjects: string[]; grades: number[]; folder?: ContentV3FolderMetadataInput }): Promise<void>;
@@ -1445,6 +1444,11 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   deleteSourceSite(id: string): Promise<string>;
   rescanSourceSites(ids: string[]): Promise<void>;
   downloadSourceSiteFiles(id: string, urls: string[]): Promise<void>;
+  /**
+   * Reads source PDFs in a job (titles, exam headings, the exams of a multi-exam PDF): these sites' (every site's when
+   * none are given), or with `contest`, the ones that contest needs.
+   */
+  readSourceSitePdfs(ids?: string[], contest?: string): Promise<void>;
   openSourceSiteUrl(url: string): Promise<void>;
   setAiMigrationConcurrency(
     concurrency: number,

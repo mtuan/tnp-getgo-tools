@@ -5,14 +5,17 @@ import type { BackgroundJob } from "../../../shared/domain/models.js";
 import { syncMissingSourcePdfs, type SourcePdfSyncProgress } from "./source-pdf-sync-service.js";
 import { downloadSourceSiteFiles, rescanSourceSites } from "../../source-sites/main/source-site-scan.js";
 import type { DownloadFetch, RenderPageLinks } from "../../source-sites/main/browser-page-links.js";
+import { readSourcePdfs } from "../../source-sites/main/source-pdf-reading.js";
 import { createJobTask, finishJobTask, startJobTask } from "../../jobs/main/job-task-tracker.js";
 
 /**
  * A job with `scanSiteIds` scans those source sites, one with `download` downloads chosen files of one site's
- * last scan, and one with neither syncs missing source PDFs.
+ * last scan, one with `read` reads the downloaded PDFs of some sites (all when none are named), and one with
+ * none of these syncs missing source PDFs.
  */
-type SourcePdfSyncJob = BackgroundJob & { kind: "source-pdf-sync"; scanSiteIds?: string[]; download?: { siteId: string; urls: string[] } };
-export type SourceSiteJobRequest = { scan: { siteIds: string[]; label: string } } | { download: { siteId: string; urls: string[]; label: string } };
+type SourcePdfSyncJob = BackgroundJob & { kind: "source-pdf-sync"; scanSiteIds?: string[]; download?: { siteId: string; urls: string[] }; read?: { siteIds: string[]; contest?: string } };
+export type SourceSiteJobRequest = { scan: { siteIds: string[]; label: string } } | { download: { siteId: string; urls: string[]; label: string } }
+  | { read: { siteIds: string[]; contest?: string; label: string } };
 interface Runtime { paused: boolean; cancelled: boolean; resume?: () => void }
 const activeStatuses = ["queued", "running", "paused"];
 
@@ -45,7 +48,7 @@ export class SourcePdfSyncJobManager {
       this.jobs = (stored.jobs ?? []).slice(0, 50).map((job) => {
         if (!activeStatuses.includes(job.status)) return job;
         // Running or queued scans and downloads start again on their own (saved files are skipped); paused ones wait for Retry.
-        if (job.status !== "paused" && (job.scanSiteIds || job.download)) this.interrupted.push(job.id);
+        if (job.status !== "paused" && (job.scanSiteIds || job.download || job.read)) this.interrupted.push(job.id);
         return { ...job, status: "failed", cancellable: false, retryable: true, error: "Job was interrupted when GetGo Tools stopped.", finishedAt: new Date().toISOString() };
       });
     } catch { this.jobs = []; }
@@ -63,13 +66,17 @@ export class SourcePdfSyncJobManager {
     job.logs ??= [];
     job.logs.push({ timestamp: new Date().toISOString(), stream, message });
   }
-  /** Per site id, whether a queued, running or paused job is scanning it or downloading its files. */
-  async siteActivities(): Promise<Record<string, "scanning" | "downloading">> {
+  /**
+   * Per site id, whether a queued, running or paused job is scanning it, downloading its files or reading its PDFs
+   * ("*": reading every site's PDFs).
+   */
+  async siteActivities(): Promise<Record<string, "scanning" | "downloading" | "reading">> {
     await this.ensureLoaded();
-    const activity: Record<string, "scanning" | "downloading"> = {};
+    const activity: Record<string, "scanning" | "downloading" | "reading"> = {};
     for (const job of this.jobs.filter((item) => activeStatuses.includes(item.status))) {
       for (const id of job.scanSiteIds ?? []) activity[id] = "scanning";
       if (job.download) activity[job.download.siteId] ??= "downloading";
+      if (job.read) for (const id of job.read.siteIds.length ? job.read.siteIds : ["*"]) activity[id] ??= "reading";
     }
     return activity;
   }
@@ -84,9 +91,11 @@ export class SourcePdfSyncJobManager {
   /** Queues a job; an active job with the same scope is returned instead of a second one. */
   async start(request?: SourceSiteJobRequest): Promise<SourcePdfSyncJob> {
     await this.ensureLoaded();
-    const scopeOf = (job: { scanSiteIds?: string[]; download?: { siteId: string; urls: string[] } }) => job.scanSiteIds
-      ? `scan:${[...job.scanSiteIds].sort().join(",")}` : job.download ? `download:${job.download.siteId}:${[...job.download.urls].sort().join(",")}` : "";
-    const scope = !request ? "" : "scan" in request ? scopeOf({ scanSiteIds: request.scan.siteIds }) : scopeOf({ download: request.download });
+    const scopeOf = (job: { scanSiteIds?: string[]; download?: { siteId: string; urls: string[] }; read?: { siteIds: string[]; contest?: string } }) => job.scanSiteIds
+      ? `scan:${[...job.scanSiteIds].sort().join(",")}` : job.download ? `download:${job.download.siteId}:${[...job.download.urls].sort().join(",")}`
+      : job.read ? `read:${job.read.contest ?? ""}:${[...job.read.siteIds].sort().join(",")}` : "";
+    const scope = !request ? "" : "scan" in request ? scopeOf({ scanSiteIds: request.scan.siteIds })
+      : "read" in request ? scopeOf({ read: request.read }) : scopeOf({ download: request.download });
     const existing = this.jobs.find((job) => activeStatuses.includes(job.status) && scopeOf(job) === scope);
     if (existing) return structuredClone(existing);
     const common = {
@@ -95,6 +104,12 @@ export class SourcePdfSyncJobManager {
     };
     const job: SourcePdfSyncJob = request && "scan" in request
       ? { ...common, name: "Scan source sites", description: request.scan.label, scanSiteIds: request.scan.siteIds }
+      : request && "read" in request ? {
+        ...common, name: "Read source PDFs", description: request.read.label,
+        read: { siteIds: request.read.siteIds, ...(request.read.contest ? { contest: request.read.contest } : {}) },
+        route: request.read.contest ? `/v2/topics/contests/${encodeURIComponent(request.read.contest)}`
+          : request.read.siteIds.length === 1 ? `/v2/topics/source-sites/${encodeURIComponent(request.read.siteIds[0])}` : "/v2/topics/source-sites",
+      }
       : request ? {
         ...common, name: "Download source files", route: `/v2/topics/source-sites/${encodeURIComponent(request.download.siteId)}`,
         description: request.download.label, download: { siteId: request.download.siteId, urls: request.download.urls },
@@ -166,6 +181,10 @@ export class SourcePdfSyncJobManager {
         const totals = await rescanSourceSites(await this.repositoryRoot(), job.scanSiteIds, progress, this.renderPage);
         job.status = "completed"; job.completed = job.total;
         job.progressLabel = `Listed ${totals.found} files; ${totals.notDownloaded} not downloaded yet`;
+      } else if (job.read) {
+        const totals = await readSourcePdfs(await this.repositoryRoot(), job.read, progress);
+        job.status = "completed"; job.completed = job.total;
+        job.progressLabel = `Read ${totals.read} PDFs; ${totals.known} were read before, ${totals.failed} could not be read`;
       } else if (job.download) {
         const totals = await downloadSourceSiteFiles(await this.repositoryRoot(), job.download.siteId, job.download.urls, progress, this.browserFetch);
         job.status = "completed"; job.completed = job.total;
@@ -204,7 +223,8 @@ export class SourcePdfSyncJobManager {
     this.log(job, "system", "Source PDF sync cancelled."); await this.persist(); this.pump();
   }
   async retry(id: string) { await this.ensureLoaded(); const job = this.find(id); if (job && ["failed", "cancelled"].includes(job.status)) await this.start(job.scanSiteIds ? { scan: { siteIds: job.scanSiteIds, label: job.description } }
-      : job.download ? { download: { ...job.download, label: job.description } } : undefined); }
+      : job.download ? { download: { ...job.download, label: job.description } }
+      : job.read ? { read: { ...job.read, label: job.description ?? "" } } : undefined); }
   async delete(id: string) { await this.ensureLoaded(); const job = this.find(id); if (!job || activeStatuses.includes(job.status)) return; this.jobs = this.jobs.filter((item) => item.id !== id); await this.persist(); }
   async clearFinished() { await this.ensureLoaded(); this.jobs = this.jobs.filter((job) => activeStatuses.includes(job.status)); await this.persist(); }
 }

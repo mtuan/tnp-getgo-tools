@@ -1,0 +1,37 @@
+import { sourceFileFacts, type SourceCandidateFile } from "../../topics/domain/contest-source-candidates.js";
+import { pdfOutline, type PdfContents } from "../../topics/domain/source-pdf-exams.js";
+import { cachedPdfContents } from "../../topics/repository/source-pdf-contents-cache.js";
+import type { SourceSite, SourceSiteFile } from "../domain/source-sites.js";
+
+/**
+ * A site's files with what the Contests catalog reads from them: the contest, year, level, round and region from
+ * the index, the name and, once the PDF was read, its title and each exam's heading. A PDF that holds several
+ * exams becomes one row per exam, with its pages and heading.
+ */
+export async function withPdfFacts(root: string, site: Pick<SourceSite, "id" | "name" | "folder">, rows: SourceSiteFile[]): Promise<SourceSiteFile[]> {
+  const contents = await cachedPdfContents(root, rows.filter(row => row.path && row.extension === "pdf").map(row => row.path));
+  return rows.flatMap(row => describe(site, row, row.path ? contents.get(row.path) : undefined));
+}
+
+export function describe(site: Pick<SourceSite, "id" | "name" | "folder">, row: SourceSiteFile, read: PdfContents | undefined): SourceSiteFile[] {
+  const candidate: SourceCandidateFile = {
+    siteId: site.id, siteName: site.name, url: row.url, folder: row.path ? row.path.split("/")[0] : site.folder,
+    ...(row.path ? { path: row.path } : {}), ...(row.label ? { label: row.label } : {}), ...(row.year ? { year: row.year } : {}),
+    ...(row.level ? { level: row.level } : {}), ...(row.contest ? { contest: row.contest } : {}),
+  };
+  const outline = read && pdfOutline(read);
+  const base = { ...candidate, ...(outline?.title ? { documentTitle: outline.title } : {}), ...(read?.partial ? { partlyRead: true } : {}) };
+  const pdfRead = read ? { pdfRead: read.partial ? "partial" as const : "whole" as const } : {};
+  const withFacts = (file: SourceCandidateFile, extra: Partial<SourceSiteFile>): SourceSiteFile => {
+    const facts = sourceFileFacts(file);
+    return {
+      ...row, ...pdfRead, ...extra,
+      ...(facts.contest ? { contest: facts.contest } : {}), ...(facts.year ? { year: facts.year } : {}), ...(facts.level && row.level !== "answers" && row.level !== "other" ? { level: facts.level } : {}),
+      ...(facts.round ? { round: facts.round } : {}), ...(facts.region ? { region: facts.region } : {}),
+    };
+  };
+  const exams = outline && !read?.partial ? outline.exams : [];
+  if (exams.length < 2) return [withFacts(base, {})];
+  return exams.map(exam => withFacts({ ...base, pages: exam.pages, heading: exam.heading },
+    { key: `${row.key}#${exam.pages[0]}-${exam.pages[1]}`, pages: exam.pages, heading: exam.heading }));
+}

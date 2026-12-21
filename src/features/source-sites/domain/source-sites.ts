@@ -347,13 +347,21 @@ export interface SourceSiteFile {
   /** V3 quizzes made from this file or already covering its level and year, each with its Tools route. */
   quizzes?: SourceSiteQuizLink[];
   reason?: string;
+  /** Read from its name and, once read, the PDF itself: the round ("Pre-NE", "Final"; none for the main round) and region. */
+  round?: string;
+  region?: string;
+  /** One quiz of a PDF that holds several: its first and last page, and its heading. */
+  pages?: [number, number];
+  heading?: string;
+  /** Whether the PDF itself was read: in whole, or only its first pages. */
+  pdfRead?: "whole" | "partial";
 }
 
 export interface SourceSiteQuizLink { topicId: string; quizId: string; title: string; route: string }
 
 export interface SourceSiteOverview { site: SourceSite; found: number; files: number; converted: number; ready: number }
 /** What a queued, running or paused job is doing for a site. Conversions show on the files ("converting"). */
-export type SourceSiteActivity = "scanning" | "downloading";
+export type SourceSiteActivity = "scanning" | "downloading" | "reading";
 /** `activity`: per site id, the scan or download a job is doing for it now. */
 export interface SourceSiteList { sites: SourceSiteOverview[]; activity: Record<string, SourceSiteActivity> }
 export interface SourceSiteDetail { site: SourceSite; files: SourceSiteFile[]; activity?: SourceSiteActivity }

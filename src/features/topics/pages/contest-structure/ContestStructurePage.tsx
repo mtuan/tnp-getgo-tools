@@ -61,9 +61,9 @@ export function ContestStructurePage({ locale, route, onNavigate }: { locale: Ap
   };
   const readPdfs = async (folder: string) => {
     try {
-      const result = await window.getgo.readContestSourcePdfs(folder);
-      toast.show({ title: result.total ? fill(coverage.readPdfsDone, { read: result.read }) : coverage.readPdfsNone });
-      if (result.read) await load();
+      // A job reads them; Jobs shows its progress, and the table picks up what it read on the next load.
+      await window.getgo.readSourceSitePdfs([], folder);
+      toast.show({ title: coverage.readPdfsQueued, job: true });
     } catch (cause) { toast.show({ title: coverage.readPdfsFailed, description: errorText(cause), variant: "error" }); }
   };
   const act = (folder: string) => (action: GridAction) => {
