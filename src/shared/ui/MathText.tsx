@@ -8,6 +8,7 @@ import { markdownTableBorders, formatMarkdownTables } from "./markdownTableBorde
 import { parseMathText, sizeNestedDelimiters } from "@tnp/getgo-logics/quiz-builder";
 import { calculateMathFitScale, normalizeInlineFractionStyle } from "./mathFit";
 import { protectMarkdownMath, type ProtectedMarkdownMath } from "./markdownMath";
+import { InlineMath } from "./InlineMath";
 
 export type MathTextProps = {
   value: unknown;
@@ -204,19 +205,13 @@ export function MathText({
     };
     // Nested |, ( ) and \{ \} are sized at render time, like a printed paper; stored LaTeX stays plain.
     const renderedLatex = normalizeInlineFractionStyle(sizeNestedDelimiters(segment.value.latex), segment.value.inline);
+    if (segment.value.inline)
+      return <InlineMath key={`${segment.value.latex}-${index}`} latex={renderedLatex} nowrap={nowrap} style={style} />;
     const html = katex.renderToString(renderedLatex, {
-      displayMode: !segment.value.inline,
+      displayMode: true,
       throwOnError: false,
       strict: "warn",
     });
-    if (!segment.value.inline) {
-      return <DisplayMath autoSize={autoSize} html={html} key={`${segment.value.latex}-${index}`} nowrap={nowrap} style={style} />;
-    }
-    return <span
-      className={`getgo-math-inline ${nowrap ? "getgo-math-nowrap" : "getgo-math-wrap"}`}
-      dangerouslySetInnerHTML={{ __html: html }}
-      key={`${segment.value.latex}-${index}`}
-      style={style}
-    />;
+    return <DisplayMath autoSize={autoSize} html={html} key={`${segment.value.latex}-${index}`} nowrap={nowrap} style={style} />;
   })}</>;
 }

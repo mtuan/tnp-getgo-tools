@@ -13719,6 +13719,16 @@ body:has(.question-detail-page .advanced-question-layout.is-comparison-layout) {
 .getgo-math-inline { max-width: 100%; white-space: normal; }
 .getgo-math-block { display: block; width: 100%; max-width: 100%; white-space: normal; }
 .getgo-math-nowrap { display: inline-block; white-space: nowrap; }
+/* A long inline formula is rendered in pieces cut at its commas (InlineMath);
+   a piece wider than the whole line scrolls sideways instead of being cut off. */
+.getgo-math-piece.is-overflowing {
+  display: inline-block;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-block: 0.2em;
+  vertical-align: middle;
+}
 .getgo-math-wrap .katex-display > .katex,
 .getgo-math-wrap .katex-html { white-space: normal; }
 .getgo-math-wrap .katex-html > .base {
