@@ -5,6 +5,7 @@ import * as ui from "../../../../shared/ui";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
 import { coverageCellKey, setSlotNotHeld, type ContestCoverage, type ContestCoverageConfig, type CoverageCell } from "../../domain/contest-coverage";
+import { coverageByGrade, type GradeCell } from "../../domain/contest-grade-cells";
 import { gridShape, roundTitle, roundTotals, sourceOnlyFiles, gridLevels } from "../../domain/contest-grid";
 import { coverageCopy, errorText, fill, shortTitles, slotName } from "../quiz-manager/contest-coverage-copy";
 import { V3ContestCoverageSettings } from "../quiz-manager/V3ContestCoverageSettings";
@@ -46,18 +47,23 @@ export function ContestStructurePage({ locale, route, onNavigate }: { locale: Ap
   const [error, setError] = useState<string | null>(null);
   const [focus, setFocus] = useState(false);
   const [dialog, setDialog] = useState<Dialog | null>(null);
-  const load = useCallback(() => window.getgo.loadAllContestCoverage().then(setContests, cause => setError(errorText(cause))), []);
+  // Columns stop at the grade: a grade's regions (Inter, Euro, Canada) share one cell.
+  const load = useCallback(() => window.getgo.loadAllContestCoverage()
+    .then(items => setContests(items.map(item => ({ ...item, coverage: coverageByGrade(item.coverage) }))), cause => setError(errorText(cause))), []);
   useEffect(() => { void load(); }, [load]);
   const titles = useMemo(() => new Map((contests ?? []).map(({ folder, coverage: item }) => [folder, levelTitles(folder, item)])), [contests]);
 
   const contestOf = (folder: string) => contests?.find(item => item.folder === folder);
   const saveConfig = async (folder: string, config: ContestCoverageConfig) => {
     const next = await window.getgo.saveContestCoverageConfig(folder, config);
-    setContests(current => current?.map(item => item.folder === folder ? { folder, coverage: next } : item) ?? null);
+    setContests(current => current?.map(item => item.folder === folder ? { folder, coverage: coverageByGrade(next) } : item) ?? null);
   };
   const setNotHeld = async (folder: string, cell: CoverageCell, notHeld: boolean) => {
     const contest = contestOf(folder);
-    if (contest) await saveConfig(folder, setSlotNotHeld(contest.coverage.config, cell, notHeld));
+    // A grade's cell is held or not in every region: marking it adds one entry for all regions, and expecting it
+    // again also clears its regions' own entries.
+    const parts = notHeld ? [cell] : [cell, ...(cell as Partial<GradeCell>).parts ?? []];
+    if (contest) await saveConfig(folder, parts.reduce((config, part) => setSlotNotHeld(config, part, notHeld), contest.coverage.config));
   };
   const readPdfs = async (folder: string) => {
     try {

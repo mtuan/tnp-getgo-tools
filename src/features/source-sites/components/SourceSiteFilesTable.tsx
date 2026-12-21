@@ -60,7 +60,7 @@ export function SourceSiteFilesTable({ locale, files, loading = false, convertin
         { key: "contest", title: copy.contest, width: 110, sortValue: file => file.contest ?? "", render: file => file.contest ?? "—" },
         { key: "year", title: copy.year, width: 80, sortValue: file => file.year ?? 0, render: file => file.year ?? "—" },
         { key: "level", title: copy.level, width: 140, sortValue: file => file.level ?? "", render: file => file.level ?? "—" },
-        { key: "round", title: copy.round, width: 110, sortValue: file => file.round ?? "", render: file => file.round ?? <ui.CellText muted>{copy.mainRound}</ui.CellText> },
+        { key: "round", title: copy.round, width: 110, sortValue: file => file.round ?? "", render: file => file.round ?? (file.contest ? <ui.CellText muted>{copy.mainRound}</ui.CellText> : "—") },
         { key: "target", title: copy.target, sortValue: file => file.target?.title ?? "", render: file => file.target
           ? <span className="source-site-target"><strong title={file.target.title}>{file.target.title}</strong><ui.CellText lines={1} muted title={file.target.folder}>{file.target.folder ?? `${file.target.topicId}/${file.target.quizId}`}</ui.CellText></span>
           : <ui.CellText muted>{file.reason ?? "—"}</ui.CellText> },
