@@ -1,16 +1,21 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { Download, FileInput, Pencil, RefreshCw, ScanText } from "lucide-react";
 import type { AppSettings } from "../../../shared/domain/models";
 import { isFolderSite, type SourceSiteDetail, type SourceSiteFile } from "../domain/source-sites";
 import { SourceSiteEditor } from "./SourceSiteEditor";
 import { SourceFilePanel, type SourceFilePanelTab } from "./SourceFilePanel";
-import { convertible, downloadable, SourceSiteFilesTable } from "./SourceSiteFilesTable";
+import { convertible, downloadable, SourceFileActions, SourceSiteFilesTable } from "./SourceSiteFilesTable";
 import { errorMessage } from "./error-message";
 import * as ui from "../../../shared/ui";
+import { readPreference, writePreference } from "../../../shared/ui/preferences";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
 
 const sourceSitesRoute = "/v2/topics/source-sites";
+/** The preview panel's width is kept between visits; the table beside it keeps room for its file names. */
+const panelWidthKey = "source-file-panel-width";
+const panelMinWidth = 320;
+const tableMinWidth = 640;
 
 /** One source site: its files, their conversion into V3, rescan and edit. */
 export function SourceSiteDetailView({ locale, siteId, onNavigate }: { locale: AppSettings["locale"]; siteId: string; onNavigate(route: string): void }) {
@@ -22,6 +27,8 @@ export function SourceSiteDetailView({ locale, siteId, onNavigate }: { locale: A
   // The row shown in the preview panel, kept by key so it follows reloads; and the panel's tab.
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [panelTab, setPanelTab] = useState<SourceFilePanelTab>("preview");
+  const [panelWidth, setPanelWidth] = useState(() => readPreference(panelWidthKey, 460));
+  const layout = useRef<HTMLDivElement>(null);
   const [starting, setStarting] = useState<"download" | "convert" | null>(null);
   // Static only unless asked: bulk reparses want the Static questions first, Dynamic can follow per quiz.
   const [dynamic, setDynamic] = useState(false);
@@ -127,12 +134,16 @@ export function SourceSiteDetailView({ locale, siteId, onNavigate }: { locale: A
           {convertingFiles ? copy.convertingNow : copy.convertSelected.replace("{count}", String(toConvert.length))}
         </ui.Button>
       </>} />
-    <div className={`source-site-files-layout${selected ? " has-panel" : ""}`}>
+    <div ref={layout} className={`source-site-files-layout${selected ? " has-panel" : ""}`}
+      style={selected ? { "--source-file-panel-width": `${panelWidth}px` } as CSSProperties : undefined}>
       {error ? <ui.ErrorFrame message={error} />
-        : <SourceSiteFilesTable locale={locale} files={detail?.files ?? []} loading={!detail} converting={convertingRows}
+        : <SourceSiteFilesTable locale={locale} files={detail?.files ?? []} loading={!detail} compact={Boolean(selected)} converting={convertingRows}
           selectedKey={selected?.key} onSelectFile={file => setSelectedKey(file.key)} onOpenFile={openFile} onConvertFile={file => void convertFile(file)}
           onEditFile={file => { setSelectedKey(file.key); setPanelTab("info"); }} onNavigate={onNavigate} />}
-      {selected && <SourceFilePanel locale={locale} file={selected} tab={panelTab} onTabChange={setPanelTab} onClose={() => setSelectedKey(null)} onSaved={load} />}
+      {selected && <ui.ResizeHandle ariaLabel={copy.resizePreview} value={panelWidth} min={panelMinWidth}
+      max={(layout.current?.clientWidth ?? 1200) - tableMinWidth} onChange={setPanelWidth} onCommit={width => writePreference(panelWidthKey, width)} />}
+    {selected && <SourceFilePanel locale={locale} file={selected} tab={panelTab} onTabChange={setPanelTab} onClose={() => setSelectedKey(null)} onSaved={load}
+      actions={<SourceFileActions locale={locale} file={selected} converting={convertingRows} onOpenFile={openFile} onConvertFile={file => void convertFile(file)} onNavigate={onNavigate} />} />}
     </div>
     {editing && site && <SourceSiteEditor locale={locale} site={site} onClose={() => setEditing(false)}
       onSaved={saved => { setDetail(current => current && { ...current, site: saved }); setEditing(false); }}

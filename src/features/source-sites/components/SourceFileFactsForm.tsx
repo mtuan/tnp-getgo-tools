@@ -58,11 +58,11 @@ export function SourceFileFactsForm({ locale, file, onSaved }: {
     submitLabel={copy.save} submitDisabled={!dirty} saveShortcut={dirty} onClose={() => undefined} onSubmit={submit}
     leadingAction={file.manual ? <ui.Button variant="outline" disabled={busy} title={copy.factsResetHelp} onClick={() => void save(null)}>{copy.factsReset}</ui.Button> : undefined}>
     <ui.Form fields={[
-      [{ type: "text", name: "contest", label: copy.contest, placeholder: "IKMC", disabled: busy },
+      [{ type: "text", name: "contest", label: copy.contest, disabled: busy },
         { type: "number", name: "year", label: copy.year, min: 1950, max: 2100, step: 1, disabled: busy }],
-      [{ type: "text", name: "level", label: copy.level, placeholder: "grade-3", disabled: busy },
-        { type: "text", name: "round", label: copy.round, placeholder: copy.mainRound, helper: copy.factsRoundHelp, disabled: busy }],
-      [{ type: "text", name: "region", label: copy.region, placeholder: "Euro", disabled: busy },
+      [{ type: "text", name: "level", label: copy.level, disabled: busy },
+        { type: "text", name: "round", label: copy.round, helper: copy.factsRoundHelp, disabled: busy }],
+      [{ type: "text", name: "region", label: copy.region, disabled: busy },
         { type: "select", name: "kind", label: copy.fileType, presentation: "dropdown", disabled: busy,
           options: (["quiz", "quizzes", "answers", "practice", "other"] as const).map(kind => ({ value: kind, label: copy[`fileType_${kind}`] })) }],
     ]} values={values} onChange={(name, value) => setValues(current => ({ ...current, [name]: value }))} />

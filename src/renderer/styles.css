@@ -8859,6 +8859,11 @@ button.danger svg {
   width: 100%;
   min-height: 32px;
 }
+/* Narrow columns (a year) still fit "All" beside the chevron. */
+.ui-data-table-filters .schema-select > button {
+  gap: 4px;
+  padding-inline: 8px;
+}
 .ui-data-table-filter-text {
   position: relative;
 }
@@ -14730,7 +14735,34 @@ body {
   gap: 12px;
 }
 .source-site-files-layout.has-panel {
-  grid-template-columns: minmax(0, 1fr) clamp(360px, 42%, 720px);
+  grid-template-columns: minmax(0, 1fr) auto clamp(320px, var(--source-file-panel-width, 460px), calc(100% - 640px));
+  gap: 0;
+}
+.source-site-files-layout > .ui-resize-handle {
+  align-self: stretch;
+  margin-inline: 2px;
+}
+.ui-resize-handle {
+  position: relative;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.ui-resize-handle::after {
+  position: absolute;
+  inset: 0 3px;
+  border-radius: 2px;
+  background: transparent;
+  content: "";
+  transition: background-color 0.15s;
+}
+.ui-resize-handle:hover::after,
+.ui-resize-handle:focus-visible::after,
+.ui-resize-handle:active::after {
+  background: var(--accent-500, #6366f1);
+}
+.ui-resize-handle:focus-visible {
+  outline: none;
 }
 .source-file-panel {
   position: sticky;
@@ -14747,6 +14779,7 @@ body {
 .dark .source-file-panel { border-color: #334155; background: #0f172a; }
 .source-file-panel > header {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
@@ -14755,7 +14788,13 @@ body {
 .source-file-panel-title {
   display: grid;
   min-width: 0;
+  flex: 1 1 160px;
   gap: 2px;
+}
+.source-file-panel-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 .source-file-panel-title > strong,
 .source-file-panel-title > span {

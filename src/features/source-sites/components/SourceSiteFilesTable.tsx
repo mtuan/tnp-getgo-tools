@@ -13,11 +13,13 @@ export const downloadable = (file: SourceSiteFile) => file.status === "found";
 export const convertible = (file: SourceSiteFile) => file.status === "ready" || file.status === "failed";
 
 /** A site's found and downloaded files: what each is (contest, year, level, round, type) and its actions. */
-export function SourceSiteFilesTable({ locale, files, loading = false, converting, selectedKey, onSelectFile, onOpenFile, onConvertFile, onEditFile, onNavigate }: {
+export function SourceSiteFilesTable({ locale, files, loading = false, compact = false, converting, selectedKey, onSelectFile, onOpenFile, onConvertFile, onEditFile, onNavigate }: {
   locale: AppSettings["locale"];
   files: SourceSiteFile[];
   /** While the site loads: the table's columns with skeleton rows. */
   loading?: boolean;
+  /** Beside the preview panel: narrower columns and no actions (the panel shows the selected row's). */
+  compact?: boolean;
   /** Keys of files whose own Convert was just started. */
   converting?: ReadonlySet<string>;
   /** The row shown in the preview panel. */
@@ -48,35 +50,49 @@ export function SourceSiteFilesTable({ locale, files, loading = false, convertin
           <div className="v3-folder-entry-copy"><strong>{file.path ? file.name : file.label || file.url}{file.pages && <small className="source-site-pages">{` · ${fill(copy.pages, { from: file.pages[0], to: file.pages[1] })}`}</small>}</strong>
             <span title={file.heading ?? file.url}>{file.heading ?? (file.path ? file.label || file.url : file.url)}</span></div>
         </div> },
-        { key: "contest", title: copy.contest, width: 120, filter: { type: "multi-select", value: file => file.contest }, sortValue: file => file.contest ?? "", render: file => file.contest ?? "—" },
-        { key: "year", title: copy.year, width: 100, filter: { type: "multi-select", value: file => file.year ? String(file.year) : undefined }, sortValue: file => file.year ?? 0, render: file => file.year ?? "—" },
-        { key: "level", title: copy.level, width: 140, filter: { type: "multi-select", value: file => file.level }, sortValue: file => file.level ?? "", render: file => file.level ?? "—" },
-        { key: "round", title: copy.round, width: 120, filter: { type: "multi-select", value: roundOf }, sortValue: file => roundOf(file) ?? "",
+        { key: "contest", title: copy.contest, width: compact ? 96 : 120, filter: { type: "multi-select", value: file => file.contest }, sortValue: file => file.contest ?? "", render: file => file.contest ?? "—" },
+        { key: "year", title: copy.year, width: compact ? 96 : 100, filter: { type: "multi-select", value: file => file.year ? String(file.year) : undefined }, sortValue: file => file.year ?? 0, render: file => file.year ?? "—" },
+        { key: "level", title: copy.level, width: compact ? 116 : 140, filter: { type: "multi-select", value: file => file.level }, sortValue: file => file.level ?? "", render: file => file.level ?? "—" },
+        { key: "round", title: copy.round, width: compact ? 104 : 120, filter: { type: "multi-select", value: roundOf }, sortValue: file => roundOf(file) ?? "",
           render: file => file.round && file.kind !== "other" ? file.round : roundOf(file) ? <ui.CellText muted>{roundOf(file)}</ui.CellText> : "—" },
-        { key: "kind", title: copy.fileType, width: 130, filter: { type: "multi-select", value: file => file.kind, options: kindOptions }, sortValue: file => file.kind ?? "", render: file => file.kind
+        { key: "kind", title: copy.fileType, width: compact ? 112 : 130, filter: { type: "multi-select", value: file => file.kind, options: kindOptions }, sortValue: file => file.kind ?? "", render: file => file.kind
           ? <ui.StatusBadge tone={kindTones[file.kind]}>{copy[`fileType_${file.kind}`]}</ui.StatusBadge> : "—" },
-        { key: "actions", title: "", role: "actions", width: 212, align: "right", render: file => <div className="source-site-file-actions"
-          onClick={event => event.stopPropagation()}>
-          {onEditFile && <ui.TableActionButton variant={file.manual ? "primary" : "outline"} icon={<Pencil />} aria-label={copy.editFacts}
-            title={file.manual ? copy.editFactsManual : copy.editFacts} onClick={() => onEditFile(file)} />}
-          {onConvertFile && convertible(file) && !file.pages && <ui.TableActionButton variant="outline" icon={<FileInput />} loading={converting?.has(file.key)}
-            disabled={converting?.has(file.key)} aria-label={copy.convertFile}
-            title={file.target?.folder ? copy.convertFileHelp.replace("{folder}", file.target.folder) : copy.convertFile} onClick={() => onConvertFile(file)} />}
-          {file.url && <ui.TableActionButton variant="outline" icon={<Link2 />} aria-label={copy.openSourceLink} title={`${copy.openSourceLink}: ${file.url}`}
-            onClick={() => void window.getgo.openSourceSiteUrl(file.url).catch(() => undefined)} />}
-          {file.path && file.extension === "pdf" && <ui.TableActionButton variant="outline" icon={<FileText />} aria-label={copy.openPdf} title={copy.openPdf}
-            onClick={() => onOpenFile(file)} />}
-          {file.quizzes?.length === 1
-            ? <ui.TableActionButton variant="outline" icon={<ExternalLink />} aria-label={copy.openQuiz} title={`${copy.openQuiz}: ${file.quizzes[0].title}`}
-              onClick={() => onNavigate(file.quizzes![0].route)} />
-            : file.quizzes?.length
-              ? <ui.ActionMenu iconOnly compact label={copy.openQuiz} triggerIcon={<ExternalLink />} items={file.quizzes.map(quiz => ({
-                id: `${quiz.topicId}/${quiz.quizId}`, label: quiz.title, description: `${quiz.topicId}/${quiz.quizId}`, icon: ExternalLink,
-                onSelect: () => onNavigate(quiz.route),
-              }))} />
-              : file.route && <ui.TableActionButton variant="outline" icon={<ExternalLink />} aria-label={copy.openQuiz} title={copy.openQuiz}
-                onClick={() => onNavigate(file.route!)} />}
-        </div> },
+        ...(compact ? [] : [{ key: "actions", title: "", role: "actions" as const, width: 212, align: "right" as const, render: (file: SourceSiteFile) =>
+          <SourceFileActions locale={locale} file={file} converting={converting} onOpenFile={onOpenFile} onConvertFile={onConvertFile} onEditFile={onEditFile} onNavigate={onNavigate} /> }]),
       ]} />
+  </div>;
+}
+
+/** A file's actions: edit its details, convert it, open its link, its PDF or its quizzes. */
+export function SourceFileActions({ locale, file, converting, onOpenFile, onConvertFile, onEditFile, onNavigate }: {
+  locale: AppSettings["locale"];
+  file: SourceSiteFile;
+  converting?: ReadonlySet<string>;
+  onOpenFile(file: SourceSiteFile): void;
+  onConvertFile?(file: SourceSiteFile): void;
+  onEditFile?(file: SourceSiteFile): void;
+  onNavigate(route: string): void;
+}) {
+  const copy = (locale === "vi" ? vi : en).sourceSites;
+  return <div className="source-site-file-actions" onClick={event => event.stopPropagation()}>
+    {onEditFile && <ui.TableActionButton variant={file.manual ? "primary" : "outline"} icon={<Pencil />} aria-label={copy.editFacts}
+      title={file.manual ? copy.editFactsManual : copy.editFacts} onClick={() => onEditFile(file)} />}
+    {onConvertFile && convertible(file) && !file.pages && <ui.TableActionButton variant="outline" icon={<FileInput />} loading={converting?.has(file.key)}
+      disabled={converting?.has(file.key)} aria-label={copy.convertFile}
+      title={file.target?.folder ? copy.convertFileHelp.replace("{folder}", file.target.folder) : copy.convertFile} onClick={() => onConvertFile(file)} />}
+    {file.url && <ui.TableActionButton variant="outline" icon={<Link2 />} aria-label={copy.openSourceLink} title={`${copy.openSourceLink}: ${file.url}`}
+      onClick={() => void window.getgo.openSourceSiteUrl(file.url).catch(() => undefined)} />}
+    {file.path && file.extension === "pdf" && <ui.TableActionButton variant="outline" icon={<FileText />} aria-label={copy.openPdf} title={copy.openPdf}
+      onClick={() => onOpenFile(file)} />}
+    {file.quizzes?.length === 1
+      ? <ui.TableActionButton variant="outline" icon={<ExternalLink />} aria-label={copy.openQuiz} title={`${copy.openQuiz}: ${file.quizzes[0].title}`}
+        onClick={() => onNavigate(file.quizzes![0].route)} />
+      : file.quizzes?.length
+        ? <ui.ActionMenu iconOnly compact label={copy.openQuiz} triggerIcon={<ExternalLink />} items={file.quizzes.map(quiz => ({
+          id: `${quiz.topicId}/${quiz.quizId}`, label: quiz.title, description: `${quiz.topicId}/${quiz.quizId}`, icon: ExternalLink,
+          onSelect: () => onNavigate(quiz.route),
+        }))} />
+        : file.route && <ui.TableActionButton variant="outline" icon={<ExternalLink />} aria-label={copy.openQuiz} title={copy.openQuiz}
+          onClick={() => onNavigate(file.route!)} />}
   </div>;
 }

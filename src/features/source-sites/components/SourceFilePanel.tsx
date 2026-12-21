@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { FileText, Info, X } from "lucide-react";
 import type { AppSettings } from "../../../shared/domain/models";
 import type { SourceSiteFile } from "../domain/source-sites";
@@ -40,9 +40,11 @@ function SourcePdfPreview({ file, copy }: { file: SourceSiteFile; copy: typeof e
 }
 
 /** The files table's right side: the selected file's PDF (Preview) and its details, editable by hand (Info). */
-export function SourceFilePanel({ locale, file, tab, onTabChange, onClose, onSaved }: {
+export function SourceFilePanel({ locale, file, actions, tab, onTabChange, onClose, onSaved }: {
   locale: AppSettings["locale"];
   file: SourceSiteFile;
+  /** The file's own actions (convert, open its link, PDF or quizzes), which the table hides beside the panel. */
+  actions?: ReactNode;
   tab: SourceFilePanelTab;
   onTabChange(tab: SourceFilePanelTab): void;
   onClose(): void;
@@ -55,7 +57,10 @@ export function SourceFilePanel({ locale, file, tab, onTabChange, onClose, onSav
         <strong title={file.path || file.url}>{file.path ? file.name : file.label || file.url}</strong>
         {(file.heading || file.pages) && <span>{[file.heading, file.pages && copy.pages.replace("{from}", String(file.pages[0])).replace("{to}", String(file.pages[1]))].filter(Boolean).join(" · ")}</span>}
       </div>
-      <ui.Button variant="icon" icon={<X />} aria-label={copy.closePreview} title={copy.closePreview} onClick={onClose} />
+      <div className="source-file-panel-actions">
+        {actions}
+        <ui.Button variant="icon" icon={<X />} aria-label={copy.closePreview} title={copy.closePreview} onClick={onClose} />
+      </div>
     </header>
     <ui.Tabs ariaLabel={copy.previewPanel} variant="underline" value={tab} onChange={onTabChange}
       items={[{ id: "preview", label: copy.previewTab, icon: <FileText /> }, { id: "info", label: copy.infoTab, icon: <Info /> }]} />

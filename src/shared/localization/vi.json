@@ -1175,6 +1175,7 @@
     "details": "Chi tiết lỗi"
   },
   "sourceSites": {
+    "resizePreview": "Đổi độ rộng khung xem trước",
     "previewPanel": "Xem trước tệp",
     "previewTab": "Xem trước",
     "infoTab": "Thông tin",
