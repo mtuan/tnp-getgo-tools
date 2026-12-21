@@ -103,25 +103,27 @@ export function ContestStructurePage({ locale, route, onNavigate }: { locale: Ap
         </span>;
       } },
     ]} />;
-  const detail = (contest: Contest) => {
-    const { folder, coverage: item } = contest;
-    const { columns, years } = gridShape(folder, item, focus);
+  // The table's controls sit in the page header, beside the breadcrumbs.
+  const actions = ({ folder, coverage: item }: Contest) => {
     const files = item.sources?.catalog ?? [];
+    return <ui.ControlGroup>
+      <ui.SegmentedControl ariaLabel={coverage.showLabel} value={focus ? "problems" : "all"} onValueChange={value => setFocus(value === "problems")}
+        options={[{ value: "problems", label: coverage.showProblems }, { value: "all", label: coverage.showAll }]} />
+      <ui.ActionMenu label={copy.actions} iconOnly compact items={[
+        { id: "sources", label: fill(copy.allSources, { count: files.length }), icon: Files,
+          onSelect: () => setDialog({ folder, action: { kind: "sources", title: fill(copy.sourcesTitle, { name: folder }), files } }) },
+        { id: "read", label: copy.readPdfs, icon: ScanText, onSelect: () => void readPdfs(folder) },
+        { id: "settings", label: copy.settings, icon: Settings2, onSelect: () => setDialog({ folder, action: { kind: "settings" } }) },
+      ]} />
+    </ui.ControlGroup>;
+  };
+  // The table first; what its marks mean comes after it.
+  const detail = ({ folder, coverage: item }: Contest) => {
+    const { columns, years } = gridShape(folder, item, focus);
     return <section className="contest-structure-section">
-      <div className="contest-structure-heading">
-        {rounds(item)}
-        <ui.SegmentedControl ariaLabel={coverage.showLabel} value={focus ? "problems" : "all"} onValueChange={value => setFocus(value === "problems")}
-          options={[{ value: "problems", label: coverage.showProblems }, { value: "all", label: coverage.showAll }]} />
-        <ui.ActionMenu label={copy.actions} iconOnly compact items={[
-          { id: "sources", label: fill(copy.allSources, { count: files.length }), icon: Files,
-            onSelect: () => setDialog({ folder, action: { kind: "sources", title: fill(copy.sourcesTitle, { name: folder }), files } }) },
-          { id: "read", label: copy.readPdfs, icon: ScanText, onSelect: () => void readPdfs(folder) },
-          { id: "settings", label: copy.settings, icon: Settings2, onSelect: () => setDialog({ folder, action: { kind: "settings" } }) },
-        ]} />
-      </div>
-      <GridLegend copy={coverage} structure={copy} />
       <ContestCoverageGrid folder={folder} coverage={item} columns={columns} years={years} titles={titles.get(folder) ?? new Map()}
         focus={focus} copy={coverage} structure={copy} roundName={round => roundName(item, round)} onAction={act(folder)} />
+      <GridLegend copy={coverage} structure={copy} />
       {columns.some(column => !column.level.topicId) && <p className="contest-coverage-hint">{copy.levelsNoTopic}</p>}
     </section>;
   };
@@ -129,7 +131,7 @@ export function ContestStructurePage({ locale, route, onNavigate }: { locale: Ap
   const dialogContest = dialog ? contestOf(dialog.folder) : undefined;
 
   return <section className="v2-job-page contest-structure-page">
-    {selected ? <ui.PageHeader title={selected.folder} />
+    {selected ? <ui.PageHeader title={selected.folder} actions={actions(selected)} />
       : <><ui.PageHeader title={copy.title} /><p className="contest-coverage-hint">{copy.description}</p></>}
     {error ? <ui.ErrorFrame message={fill(copy.loadFailed, { error })} />
       : !contests ? <ui.PageLoading label={copy.loading} />

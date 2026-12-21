@@ -15138,16 +15138,6 @@ body {
   min-width: 0;
   gap: 8px;
 }
-.contest-structure-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-}
-.contest-structure-heading h3 {
-  margin: 0;
-  font-size: 1.1em;
-}
 .contest-structure-summary {
   display: inline-flex;
   flex-wrap: wrap;
