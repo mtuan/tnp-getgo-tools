@@ -161,11 +161,19 @@ function normalizeTrailingFigure(next: ContestQuizQuestionRecord) {
     const prompt = String(next[key]);
     return inlineImageAssetReferences(prompt).length === 1 ? trailingSharedImage.exec(prompt) : null;
   });
-  const reference = matches[0]?.[1];
+  const reference = matches.find(Boolean)?.[1];
   const assets = next.image_datas ?? [];
+  // Every language follows the same rule: a language may end with the figure or
+  // show no inline figure at all (it already relies on the gallery copy), so a
+  // figure at the end of only the English text still moves to the gallery.
   if (reference && Array.isArray(assets) && assets.every(asset => asset === reference)
-    && matches.every(match => match?.[1] === reference && match.index > 0)) {
-    prompts.forEach((key, index) => { next[key] = String(next[key]).slice(0, matches[index]!.index).trimEnd(); });
+    && matches.every((match, index) => match
+      ? match[1] === reference && match.index > 0
+      : inlineImageAssetReferences(String(next[prompts[index]!])).length === 0)) {
+    prompts.forEach((key, index) => {
+      const match = matches[index];
+      if (match) next[key] = String(next[key]).slice(0, match.index).trimEnd();
+    });
     next.image_datas = [reference];
   }
 }
