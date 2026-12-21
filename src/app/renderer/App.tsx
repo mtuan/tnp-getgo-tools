@@ -49,6 +49,7 @@ import en from "../../shared/localization/en.json";
 import vi from "../../shared/localization/vi.json";
 import { JobsNotificationCenter } from "../../features/jobs/components/JobsNotificationCenter";
 import { InterfaceScaleMenu } from "../../features/settings/components/InterfaceScaleMenu";
+import { quizQuestionPageRoute } from "../../features/v2/domain/quiz-question-page-route";
 import type { AiCliProviderPreference } from "../../shared/domain/ai-cli-provider";
 import { v2RouteTrail } from "../../shared/domain/v2-route-breadcrumbs";
 import { isRouteRedirect } from "./route-history";
@@ -222,6 +223,9 @@ const normalizedRoute = (route: string) => {
     if (url.pathname === "/v2/configurations") return `/v2/configs${url.search}`;
     if (url.pathname === "/v2/deploy/staging" || url.pathname === "/v2/access") return `/v2/environments/development${url.search}`;
     if (url.pathname === "/v2/deploy/production") return `/v2/environments/production${url.search}`;
+    // Per-question V3 pages are deprecated: a question opens on its quiz page.
+    const quizQuestionPage = quizQuestionPageRoute(normalized);
+    if (quizQuestionPage) return quizQuestionPage;
     const oldDynamicQuestion = /^(\/v2\/topics\/content\/[^/]+\/quizzes\/[^/]+)\/dynamic-questions\/([^/]+)\/edit\/?$/.exec(url.pathname);
     if (oldDynamicQuestion)
       return `${oldDynamicQuestion[1]}/${oldDynamicQuestion[2]}/dynamic${url.search}`;
