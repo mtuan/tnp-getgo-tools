@@ -5,7 +5,7 @@ import * as ui from "../../../../shared/ui";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
 import { coverageCellKey, setSlotNotHeld, type ContestCoverage, type ContestCoverageConfig, type CoverageCell } from "../../domain/contest-coverage";
-import { gridShape, roundTotals, sourceOnlyFiles, gridLevels } from "../../domain/contest-grid";
+import { gridShape, roundTitle, roundTotals, sourceOnlyFiles, gridLevels } from "../../domain/contest-grid";
 import { coverageCopy, errorText, fill, shortTitles, slotName } from "../quiz-manager/contest-coverage-copy";
 import { V3ContestCoverageSettings } from "../quiz-manager/V3ContestCoverageSettings";
 import { V3CoverageCompareDialog } from "../quiz-manager/V3CoverageCompareDialog";
@@ -68,13 +68,13 @@ export function ContestStructurePage({ locale, route, onNavigate }: { locale: Ap
 
   const selected = contests?.find(item => item.folder === routeContest(route)) ?? contests?.[0];
   const select = (folder: string) => onNavigate(`${contestsRoute}?contest=${encodeURIComponent(folder)}`);
-  const roundName = (round: string) => round || coverage.mainRound;
+  const roundName = (item: ContestCoverage, round: string) => roundTitle(item, round, locale === "vi" ? "vi" : "en", coverage.mainRound);
   const overview = contests && <ui.DataTable<Contest> rows={contests} rowKey={item => item.folder} ariaLabel={copy.overviewLabel}
     selectedRowKey={selected?.folder} onRowClick={item => select(item.folder)} emptyText={copy.empty} emptyScope="section" columns={[
       { key: "contest", title: copy.contest, width: 120, render: item => <strong>{item.folder}</strong> },
       { key: "rounds", title: copy.rounds, render: item => <span className="contest-structure-summary">
         {roundTotals(item.coverage).map(total => <ui.StatusBadge key={total.round} tone={total.have === total.expected ? "success" : "danger"}>
-          {fill(copy.roundProgress, { round: roundName(total.round), have: total.have, expected: total.expected })}</ui.StatusBadge>)}
+          {fill(copy.roundProgress, { round: roundName(item.coverage, total.round), have: total.have, expected: total.expected })}</ui.StatusBadge>)}
       </span> },
       { key: "missing", title: coverage.status.missing, width: 100, align: "center", render: item => item.coverage.totals.missing || "—" },
       { key: "duplicate", title: coverage.status.duplicate, width: 100, align: "center", render: item => item.coverage.totals.duplicate || "—" },
@@ -95,7 +95,7 @@ export function ContestStructurePage({ locale, route, onNavigate }: { locale: Ap
         <h3>{folder}</h3>
         <span className="contest-structure-summary">
           {roundTotals(item).map(total => <ui.StatusBadge key={total.round} tone={total.have === total.expected ? "success" : "danger"}>
-            {fill(copy.roundProgress, { round: roundName(total.round), have: total.have, expected: total.expected })}</ui.StatusBadge>)}
+            {fill(copy.roundProgress, { round: roundName(item, total.round), have: total.have, expected: total.expected })}</ui.StatusBadge>)}
         </span>
         <ui.SegmentedControl ariaLabel={coverage.showLabel} value={focus ? "problems" : "all"} onValueChange={value => setFocus(value === "problems")}
           options={[{ value: "problems", label: coverage.showProblems }, { value: "all", label: coverage.showAll }]} />
@@ -108,7 +108,7 @@ export function ContestStructurePage({ locale, route, onNavigate }: { locale: Ap
       </div>
       <GridLegend copy={coverage} structure={copy} />
       <ContestCoverageGrid folder={folder} coverage={item} columns={columns} years={years} titles={titles.get(folder) ?? new Map()}
-        focus={focus} copy={coverage} structure={copy} onAction={act(folder)} />
+        focus={focus} copy={coverage} structure={copy} roundName={round => roundName(item, round)} onAction={act(folder)} />
       {columns.some(column => !column.level.topicId) && <p className="contest-coverage-hint">{copy.levelsNoTopic}</p>}
     </section>;
   };

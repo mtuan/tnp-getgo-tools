@@ -103,6 +103,8 @@ export interface ContestCoverage {
   config: ContestCoverageConfig;
   /** Source-site files that could fill the missing slots; absent when the sources could not be read. */
   sources?: ContestSourceCandidates;
+  /** The display names round folders give their round in their manifest ("SEAMO X" → International Round). */
+  roundTitles?: Record<string, { en?: string; vi?: string }>;
 }
 
 /** Mock tests, practice sets and samples are not the contest's papers. */

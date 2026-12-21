@@ -35,6 +35,15 @@ async function folderDocument(directory: string, legacyFile: string): Promise<{ 
 const text = (value: unknown): string => typeof value === "string" ? value
   : value && typeof value === "object" ? text((value as Record<string, unknown>).en ?? (value as Record<string, unknown>).vi) : "";
 
+/** A manifest title as { en, vi }: "International Round" or { en: "International Round", vi: "Vòng Quốc tế" }. */
+function localized(value: unknown): { en?: string; vi?: string } | undefined {
+  if (typeof value === "string") return value.trim() ? { en: value, vi: value } : undefined;
+  if (!value || typeof value !== "object") return undefined;
+  const { en, vi } = value as Record<string, unknown>;
+  const title = { ...(typeof en === "string" && en.trim() ? { en } : {}), ...(typeof vi === "string" && vi.trim() ? { vi } : {}) };
+  return Object.keys(title).length ? title : undefined;
+}
+
 async function subdirectories(directory: string): Promise<string[]> {
   const entries = await fs.readdir(directory, { withFileTypes: true }).catch(() => []);
   return entries.filter(entry => entry.isDirectory() && !entry.name.startsWith(".") && !ignored.has(entry.name)).map(entry => entry.name).sort();
@@ -91,12 +100,15 @@ const levelName = (title: string) => (title.split(/\s+[·|-]\s+/).pop() ?? title
  * topics is a round ("SEAMO/National Round", "SEAMO/SEAMO X"): its topics join the level of the same name
  * (Paper A), and their quizzes count for that round.
  */
-async function readLevels(repository: string, directory: string): Promise<{ levels: CoverageLevel[]; quizzes: CoverageQuiz[] }> {
+async function readLevels(repository: string, directory: string): Promise<{ levels: CoverageLevel[]; quizzes: CoverageQuiz[]; roundTitles: NonNullable<ContestCoverage["roundTitles"]> }> {
   const entries: Array<{ topic: LevelTopic; round?: string }> = [];
+  const roundTitles: NonNullable<ContestCoverage["roundTitles"]> = {};
   await Promise.all((await subdirectories(directory)).map(async name => {
     const topic = await readTopic(path.join(directory, name));
     if (topic) { entries.push({ topic }); return; }
     const round = roundOfFolder(name);
+    const title = localized((await folderFields(path.join(directory, name), "topic.json"))?.title);
+    if (round && title) roundTitles[round] = title;
     for (const child of await subdirectories(path.join(directory, name))) {
       const nested = await readTopic(path.join(directory, name, child));
       if (nested) entries.push({ topic: nested, round });
@@ -121,7 +133,7 @@ async function readLevels(repository: string, directory: string): Promise<{ leve
     for (const quiz of loaded) if (quiz) quizzes.push({ ...quiz, topicId: level.topicId, ...(round ? { storedRound: round } : {}) });
   }
   levels.sort((a, b) => a.order - b.order || a.title.localeCompare(b.title, undefined, { numeric: true }));
-  return { levels, quizzes };
+  return { levels, quizzes, roundTitles };
 }
 
 /** The contest of a content-v3 folder: its first segment ("SEAMO" for "SEAMO/SEAMO X"). */
@@ -146,14 +158,15 @@ async function readCoverageConfig(directory: string): Promise<ContestCoverageCon
 /** `sourceFiles`: the source catalog when the caller already read it (every contest at once reads it once). */
 export async function loadContestCoverage(repository: string, relativePath: string, sourceFiles?: SourceCandidateFile[] | null): Promise<ContestCoverage> {
   const directory = contestDirectory(repository, relativePath);
-  const [{ levels, quizzes }, config, files] = await Promise.all([readLevels(repository, directory), readCoverageConfig(directory),
+  const [{ levels, quizzes, roundTitles }, config, files] = await Promise.all([readLevels(repository, directory), readCoverageConfig(directory),
     sourceFiles !== undefined ? sourceFiles : readSourceCandidateFiles(repository).catch(() => null)]);
   // The top folder's name is the contest the source files name ("ITMC", also for "SEAMO/National Round");
   // papers there mark slots that were held.
   const contest = contestOfFolder(relativePath);
-  if (!files) return buildContestCoverage(levels, quizzes, config);
+  const titled = Object.keys(roundTitles).length ? { roundTitles } : {};
+  if (!files) return { ...buildContestCoverage(levels, quizzes, config), ...titled };
   const coverage = buildContestCoverage(levels, quizzes, config, sourcePaperSlots(contest, levels, files));
-  return { ...coverage, sources: matchSourceCandidates(contest, coverage, files) };
+  return { ...coverage, sources: matchSourceCandidates(contest, coverage, files), ...titled };
 }
 
 /**

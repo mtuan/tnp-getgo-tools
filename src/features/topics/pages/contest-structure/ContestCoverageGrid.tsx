@@ -55,16 +55,16 @@ export function GridLegend({ copy, structure }: { copy: CoverageCopy; structure:
 const slugTitle = (slug: string) => slug.split("-").map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
 
 /** One contest's table: a row per year; columns grouped by round, then level (then region, where the contest has several). */
-export function ContestCoverageGrid({ folder, coverage, columns, years, titles, focus, copy, structure, onAction }: {
+export function ContestCoverageGrid({ folder, coverage, columns, years, titles, focus, copy, structure, roundName, onAction }: {
   folder: string; coverage: ContestCoverage; columns: GridColumn[]; years: number[]; titles: Map<string, string>; focus: boolean;
-  copy: CoverageCopy; structure: StructureCopy; onAction(action: GridAction): void;
+  copy: CoverageCopy; structure: StructureCopy; roundName(round: string): string; onAction(action: GridAction): void;
 }) {
   const cells = new Map(coverage.cells.map(cell => [coverageCellKey(cell.level, cell.year, cell.region, cell.round), cell]));
   const candidates = coverage.sources?.cells ?? {};
   const levelTitle = (column: GridColumn) => column.level.topicId ? titles.get(column.level.topicId) ?? column.level.topicId : slugTitle(column.level.slug);
   const empty = <span className="contest-coverage-slot is-empty" aria-hidden="true" />;
   const render = (column: GridColumn, year: number) => {
-    const name = [folder, levelTitle(column), year, column.round || (coverage.rounds.length > 1 ? copy.mainRound : ""), column.region].filter(Boolean).join(" · ");
+    const name = [folder, levelTitle(column), year, coverage.rounds.length > 1 ? roundName(column.round) : column.round, column.region].filter(Boolean).join(" · ");
     if (!column.level.topicId) {
       const files = sourceOnlyFiles(coverage, column.level.slug, year);
       if (!files.length) return empty;
@@ -81,7 +81,7 @@ export function ContestCoverageGrid({ folder, coverage, columns, years, titles, 
   const regions = coverage.regions.length > 1;
   const header = (column: GridColumn) => {
     if (!column.level.topicId) return { groups: [{ key: "source", title: structure.noTopic }], title: levelTitle(column) };
-    const round = { key: `round:${column.round}`, title: column.round || copy.mainRound };
+    const round = { key: `round:${column.round}`, title: roundName(column.round) };
     return regions
       ? { groups: [round, { key: `level:${column.level.key}`, title: levelTitle(column) }], title: column.region }
       : { groups: [round], title: levelTitle(column) };

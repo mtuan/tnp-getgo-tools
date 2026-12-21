@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { coverageCellKey } from "../src/features/topics/domain/contest-coverage.js";
 import { matchSourceCandidates, sourcePaperSlots, type SourceCandidateFile } from "../src/features/topics/domain/contest-source-candidates.js";
+import { roundTitle } from "../src/features/topics/domain/contest-grid.js";
 import { loadContestCoverage, roundOfFolder } from "../src/features/topics/repository/contest-coverage-repository.js";
 
 const write = async (file: string, value: unknown) => {
@@ -30,8 +31,14 @@ test("merges a contest's round folders into its levels, each quiz in its round",
   await write(path.join(seamo, "National Round", "seamo-main-paper-a", "quizzes", "a-2023-final", "quiz.json"), { id: "a-2023-final", title: "Paper A 2023 Final", year: 2023 });
   await topic("National Round", "seamo-main-paper-d", "SEAMO · National Round · PAPER D");
   await write(path.join(seamo, "National Round", "seamo-main-paper-d", "quizzes", "d-2023", "quiz.json"), { id: "d-2023", title: "Paper D 2023", year: 2023 });
+  await write(path.join(seamo, "SEAMO X", "manifest.json"), { fields: { id: "seamo-x", title: { en: "International Round", vi: "Vòng Quốc tế" } } });
   try {
     const coverage = await loadContestCoverage(repository, "SEAMO");
+    // The round folder's manifest names the round for display.
+    assert.deepEqual(coverage.roundTitles, { "SEAMO X": { en: "International Round", vi: "Vòng Quốc tế" } });
+    assert.equal(roundTitle(coverage, "SEAMO X", "vi", "Chính"), "Vòng Quốc tế");
+    assert.equal(roundTitle(coverage, "", "en", "Main"), "Main");
+    assert.equal(roundTitle(coverage, "Final", "en", "Main"), "Final");
     assert.deepEqual(coverage.levels.map(level => level.topicId).sort(), ["seamo-main-paper-a", "seamo-main-paper-d"]);
     assert.deepEqual([...coverage.rounds].sort(), ["", "Final", "SEAMO X"]);
     const held = (round: string) => coverage.cells.find(cell => cell.level === "seamo-main-paper-a" && cell.year === 2023 && cell.round === round)?.quizzes.map(quiz => quiz.quizId);

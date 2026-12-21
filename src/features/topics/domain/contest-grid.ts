@@ -34,6 +34,13 @@ export function gridLevels(folder: string, coverage: ContestCoverage): GridLevel
     .map(({ order: _order, ...level }) => level);
 }
 
+/** A round's name to show: the main round's, or the round folder's display name in the locale, else the round itself. */
+export function roundTitle(coverage: ContestCoverage, round: string, locale: "en" | "vi", mainRound: string): string {
+  if (!round) return mainRound;
+  const title = coverage.roundTitles?.[round];
+  return (locale === "vi" ? title?.vi ?? title?.en : title?.en ?? title?.vi) ?? round;
+}
+
 const needsWork = (cell: CoverageCell) => cell.status === "missing" || cell.status === "duplicate";
 const counted = (cell: CoverageCell) => cell.status === "have" || cell.status === "duplicate" || cell.status === "missing";
 
