@@ -8,7 +8,7 @@ export type SelectColor = "normal" | "primary" | "danger" | "success" | "warning
 export function useSelectDropdown() {
   const [open, setOpen] = useState(false)
   const [openUp, setOpenUp] = useState(false)
-  const [position, setPosition] = useState({ left: 0, width: 0, top: 0, bottom: 0 })
+  const [position, setPosition] = useState({ left: 0, menuLeft: 0, width: 0, top: 0, bottom: 0 })
   const ref = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -74,9 +74,10 @@ export function useSelectDropdown() {
       const upward = window.innerHeight - rect.bottom < 240 && rect.top > 240
       setOpenUp(upward)
       // The menu is at least as wide as its trigger and grows to fit its options; it moves left to stay on screen.
+      // `left` is the trigger's own (menus aligned to its right edge use it); `menuLeft` is where a left-aligned menu starts.
       const menuWidth = Math.max(rect.width, menuRef.current?.offsetWidth ?? 0)
-      const left = Math.max(8, Math.min(rect.left, window.innerWidth - menuWidth - 8))
-      setPosition({ left, width: rect.width, top: rect.bottom + 6, bottom: window.innerHeight - rect.top + 6 })
+      const menuLeft = Math.max(8, Math.min(rect.left, window.innerWidth - menuWidth - 8))
+      setPosition({ left: rect.left, menuLeft, width: rect.width, top: rect.bottom + 6, bottom: window.innerHeight - rect.top + 6 })
     }
     place()
     const closeOutside = (event: PointerEvent) => { if (!ref.current?.contains(event.target as Node) && !menuRef.current?.contains(event.target as Node)) setOpen(false) }
@@ -105,6 +106,6 @@ export function Select({ value, options, onValueChange, placeholder = "Select…
   }, [dropdown.open, dropdown.menuRef, value])
   return <div className={["schema-select", `select-color-${color}`, dropdown.open && "open", dropdown.openUp && "open-up", className].filter(Boolean).join(" ")} ref={dropdown.ref}>
     <button ref={dropdown.triggerRef} type="button" role="combobox" title={title} aria-label={ariaLabel} disabled={disabled} autoFocus={autoFocus} aria-haspopup="listbox" aria-controls={menuId} aria-expanded={dropdown.open} onKeyDown={dropdown.onTriggerKeyDown} onClick={() => dropdown.setOpen(current => !current)}>{trigger ?? <><span className={!selected ? "placeholder" : ""}>{selected?.label ?? placeholder}</span><ChevronDown /></>}</button>
-    {dropdown.open && createPortal(<div id={menuId} ref={dropdown.menuRef} className={`schema-select-menu schema-select-portal select-menu-color-${color}`} style={{ left: menuWidth ? Math.max(8, Math.min(dropdown.position.left + dropdown.position.width - menuWidth, window.innerWidth - menuWidth - 8)) : dropdown.position.left, ...(menuWidth ? { width: menuWidth } : { minWidth: dropdown.position.width }), top: dropdown.openUp ? "auto" : dropdown.position.top, bottom: dropdown.openUp ? dropdown.position.bottom : "auto" }} role="listbox" onKeyDown={dropdown.onMenuKeyDown}>{options.map(option => <button type="button" role="option" aria-selected={option.value === value} tabIndex={-1} className={option.value === value ? "selected" : ""} onClick={() => { onValueChange(option.value); dropdown.close(true) }} key={option.value}><span>{option.label}</span>{option.value === value && <Check />}</button>)}</div>, document.body)}
+    {dropdown.open && createPortal(<div id={menuId} ref={dropdown.menuRef} className={`schema-select-menu schema-select-portal select-menu-color-${color}`} style={{ left: menuWidth ? Math.max(8, Math.min(dropdown.position.left + dropdown.position.width - menuWidth, window.innerWidth - menuWidth - 8)) : dropdown.position.menuLeft, ...(menuWidth ? { width: menuWidth } : { minWidth: dropdown.position.width }), top: dropdown.openUp ? "auto" : dropdown.position.top, bottom: dropdown.openUp ? dropdown.position.bottom : "auto" }} role="listbox" onKeyDown={dropdown.onMenuKeyDown}>{options.map(option => <button type="button" role="option" aria-selected={option.value === value} tabIndex={-1} className={option.value === value ? "selected" : ""} onClick={() => { onValueChange(option.value); dropdown.close(true) }} key={option.value}><span>{option.label}</span>{option.value === value && <Check />}</button>)}</div>, document.body)}
   </div>
 }

@@ -120,7 +120,7 @@ export function IconBadgeSelect({ value, onChange }: { value: IconBadgeValue; on
       <button ref={dropdown.triggerRef} type="button" role="combobox" aria-label="Flag or region" aria-haspopup="listbox" aria-controls={menuId} aria-expanded={dropdown.open} onKeyDown={dropdown.onTriggerKeyDown} onClick={() => dropdown.setOpen(open => !open)}>
         <span className="icon-badge-option">{current?.icon}<span>{current?.label}</span></span><ChevronDown />
       </button>
-      {dropdown.open && createPortal(<div id={menuId} ref={dropdown.menuRef} className="schema-select-menu schema-select-portal icon-badge-menu" style={{ left: dropdown.position.left, width: Math.max(dropdown.position.width, 260), top: dropdown.openUp ? "auto" : dropdown.position.top, bottom: dropdown.openUp ? dropdown.position.bottom : "auto" }} role="listbox" onKeyDown={dropdown.onMenuKeyDown}>
+      {dropdown.open && createPortal(<div id={menuId} ref={dropdown.menuRef} className="schema-select-menu schema-select-portal icon-badge-menu" style={{ left: dropdown.position.menuLeft, width: Math.max(dropdown.position.width, 260), top: dropdown.openUp ? "auto" : dropdown.position.top, bottom: dropdown.openUp ? dropdown.position.bottom : "auto" }} role="listbox" onKeyDown={dropdown.onMenuKeyDown}>
         <div className="icon-badge-search"><Input ref={searchRef} leftIcon={<Search />} type="search" aria-label="Search countries and regions" placeholder="Search countries and regions" value={search} onChange={event => setSearch(event.target.value)} onKeyDown={searchKeyDown} /></div>
         {visible.map(option => {
           const heading = option.group !== lastGroup && (option.group === "region" || option.group === "country") ? option.group === "region" ? "Regions" : "Countries" : null

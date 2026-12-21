@@ -60,7 +60,7 @@ export function ComboSelect({ value, options, onValueChange, placeholder = "Sele
       <span className={selected || value ? "" : "placeholder"}>{selected?.label ?? (value || placeholder)}</span><ChevronDown />
     </button>
     {dropdown.open && createPortal(<div id={menuId} ref={dropdown.menuRef} className="schema-select-menu schema-select-portal ui-combo-select-menu" role="listbox"
-      style={{ left: dropdown.position.left, minWidth: Math.max(dropdown.position.width, 200), top: dropdown.openUp ? "auto" : dropdown.position.top, bottom: dropdown.openUp ? dropdown.position.bottom : "auto" }}
+      style={{ left: dropdown.position.menuLeft, minWidth: Math.max(dropdown.position.width, 200), top: dropdown.openUp ? "auto" : dropdown.position.top, bottom: dropdown.openUp ? dropdown.position.bottom : "auto" }}
       onKeyDown={dropdown.onMenuKeyDown}>
       <div className="ui-combo-select-search"><Input ref={searchRef} leftIcon={<Search />} type="search" aria-label={searchPlaceholder} placeholder={searchPlaceholder}
         value={search} onChange={event => setSearch(event.target.value)} onKeyDown={searchKeyDown} /></div>
