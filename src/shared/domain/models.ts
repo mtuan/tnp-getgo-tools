@@ -1122,6 +1122,8 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   loadContestCoverage(relativePath: string): Promise<ContestCoverage>;
   /** Saves the folder's coverage settings in its manifest and returns the coverage they give. */
   saveContestCoverageConfig(relativePath: string, config: ContestCoverageConfig): Promise<ContestCoverage>;
+  /** Puts a source PDF into the contest archive for a missing slot; returns its path relative to sources/, ready to convert. */
+  placeContestSourceFile(relativePath: string, sourcePath: string, slot: { level: string; year: number }): Promise<string>;
   createContentV3Folder(parentPath: string, name: string): Promise<{ path: string; label: string; hasChildren: boolean; acceptsQuizzes: boolean }>;
   createContentV3Topic(parentPath: string, topic: ContentV2Topic): Promise<void>;
   saveContentV3FolderInfo(relativePath: string, info: { name: string; description: string; subjects: string[]; grades: number[]; folder?: ContentV3FolderMetadataInput }): Promise<void>;

@@ -4,6 +4,8 @@ import { groupedQuizQuestionsRoute } from "./content-source.js";
 import { buildContestCoverage, contestCoverageConfigSchema, type ContestCoverage, type ContestCoverageConfig, type CoverageLevel, type CoverageQuiz } from "../domain/contest-coverage.js";
 import { contentV3FolderManifestSchema, folderManifest } from "../domain/content-v3-folder-manifest.js";
 import { contentV2TopicSchema } from "../domain/content-v2.js";
+import { matchSourceCandidates, sourcePaperSlots } from "../domain/contest-source-candidates.js";
+import { readSourceCandidateFiles } from "./contest-source-candidates-repository.js";
 
 /**
  * Reads a contest folder's topics (its levels) and their quizzes, and its coverage settings, kept with the folder's
@@ -18,9 +20,16 @@ async function readJson(file: string): Promise<Record<string, unknown> | undefin
 
 /** A topic's or quiz's own fields: manifest.json keeps them under `fields`; older folders have topic.json or quiz.json. */
 async function folderFields(directory: string, legacyFile: string): Promise<Record<string, unknown> | undefined> {
-  const manifest = await readJson(path.join(directory, "manifest.json"));
-  if (manifest) return (manifest.fields as Record<string, unknown> | undefined) ?? manifest;
-  return readJson(path.join(directory, legacyFile));
+  return (await folderDocument(directory, legacyFile))?.fields;
+}
+
+/** The fields and the file they were read from. */
+async function folderDocument(directory: string, legacyFile: string): Promise<{ fields: Record<string, unknown>; file: string } | undefined> {
+  const manifestFile = path.join(directory, "manifest.json");
+  const manifest = await readJson(manifestFile);
+  if (manifest) return { fields: (manifest.fields as Record<string, unknown> | undefined) ?? manifest, file: manifestFile };
+  const legacy = await readJson(path.join(directory, legacyFile));
+  return legacy && { fields: legacy, file: path.join(directory, legacyFile) };
 }
 
 const text = (value: unknown): string => typeof value === "string" ? value
@@ -32,13 +41,14 @@ async function subdirectories(directory: string): Promise<string[]> {
 }
 
 async function readQuiz(repository: string, topicId: string, topicDirectory: string, quizId: string): Promise<CoverageQuiz | undefined> {
-  const fields = await folderFields(path.join(topicDirectory, "quizzes", quizId), "quiz.json");
-  if (!fields) return undefined;
+  const document = await folderDocument(path.join(topicDirectory, "quizzes", quizId), "quiz.json");
+  if (!document) return undefined;
+  const { fields } = document;
   const icon = fields.icon && typeof fields.icon === "object" ? fields.icon as Record<string, unknown> : undefined;
   const region = typeof fields.region === "string" ? fields.region : typeof icon?.region === "string" ? icon.region : undefined;
   const id = typeof fields.id === "string" ? fields.id : quizId;
   return {
-    topicId, quizId: id, route: groupedQuizQuestionsRoute(repository, topicDirectory, quizId), title: text(fields.title) || id,
+    topicId, quizId: id, manifestPath: document.file, route: groupedQuizQuestionsRoute(repository, topicDirectory, quizId), title: text(fields.title) || id,
     ...(fields.year !== undefined ? { storedYear: String(fields.year) } : {}),
     ...(region ? { storedRegion: region } : {}),
     ...(typeof fields.status === "string" ? { status: fields.status } : {}),
@@ -83,8 +93,13 @@ async function readCoverageConfig(directory: string): Promise<ContestCoverageCon
 
 export async function loadContestCoverage(repository: string, relativePath: string): Promise<ContestCoverage> {
   const directory = contestDirectory(repository, relativePath);
-  const [{ levels, quizzes }, config] = await Promise.all([readLevels(repository, directory), readCoverageConfig(directory)]);
-  return buildContestCoverage(levels, quizzes, config);
+  const [{ levels, quizzes }, config, files] = await Promise.all([readLevels(repository, directory), readCoverageConfig(directory),
+    readSourceCandidateFiles(repository).catch(() => null)]);
+  // The folder's name is the contest the source files name ("ITMC"); papers there mark slots that were held.
+  const contest = path.basename(directory);
+  if (!files) return buildContestCoverage(levels, quizzes, config);
+  const coverage = buildContestCoverage(levels, quizzes, config, sourcePaperSlots(contest, levels, files));
+  return { ...coverage, sources: matchSourceCandidates(contest, coverage, files) };
 }
 
 /**

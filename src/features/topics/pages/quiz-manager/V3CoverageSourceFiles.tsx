@@ -1,0 +1,52 @@
+import type { ReactNode } from "react";
+import { FileDown, FileInput, FileText, Link2 } from "lucide-react";
+import * as ui from "../../../../shared/ui";
+import type { SourceCandidateFile, SourceFileFacts } from "../../domain/contest-source-candidates";
+import { errorText, type CoverageCopy } from "./contest-coverage-copy";
+
+type Row = SourceCandidateFile & { facts: SourceFileFacts };
+
+/** Open, link, download and (for a missing slot) convert actions for one source file. */
+function FileActions({ file, copy, convert }: { file: Row; copy: CoverageCopy; convert?: { busy: boolean; title: string; run(): void } }) {
+  const toast = ui.useToast();
+  const download = async () => {
+    try {
+      await window.getgo.downloadSourceSiteFiles(file.siteId, [file.url]);
+      toast.show({ title: copy.downloadStarted, description: copy.downloadStartedDescription, job: true });
+    } catch (cause) { toast.show({ title: copy.downloadFailed, description: errorText(cause), variant: "error" }); }
+  };
+  return <div className="source-site-file-actions" onClick={event => event.stopPropagation()}>
+    {convert && <ui.TableActionButton variant="outline" icon={<FileInput />} loading={convert.busy} disabled={convert.busy}
+      aria-label={copy.convert} title={convert.title} onClick={convert.run} />}
+    {!file.path && file.url && <ui.TableActionButton variant="outline" icon={<FileDown />} aria-label={copy.download} title={copy.download}
+      onClick={() => void download()} />}
+    {file.url && <ui.TableActionButton variant="outline" icon={<Link2 />} aria-label={copy.openLink} title={`${copy.openLink}: ${file.url}`}
+      onClick={() => void window.getgo.openSourceSiteUrl(file.url).catch(() => undefined)} />}
+    {file.path && <ui.TableActionButton variant="outline" icon={<FileText />} aria-label={copy.openPdf} title={copy.openPdf}
+      onClick={() => void window.getgo.openSourcePdf(file.path!).catch(cause => toast.show({ title: copy.openPdf, description: errorText(cause), variant: "error" }))} />}
+  </div>;
+}
+
+/**
+ * Source files with what was read from them (year, level, region) and a status column of the caller's choice.
+ * `convert` adds a Convert action to the rows it returns one for.
+ */
+export function V3CoverageSourceFiles<T extends Row>({ rows, copy, ariaLabel, emptyText, status, convert }: {
+  rows: T[]; copy: CoverageCopy; ariaLabel: string; emptyText: string;
+  status: { title: string; sortValue(row: T): string; render(row: T): ReactNode };
+  convert?(row: T): { busy: boolean; title: string; run(): void } | undefined;
+}) {
+  const name = (file: Row) => (file.path ?? file.url).split("/").pop() ?? file.url;
+  return <ui.DataTable<T> rows={rows} rowKey={file => file.path ?? file.url} ariaLabel={ariaLabel} emptyText={emptyText} emptyScope="section"
+    preferenceKey="contest-coverage-source-files" columns={[
+      { key: "file", title: copy.file, sortValue: name, render: file => <div className="v3-folder-entry-copy">
+        <strong title={file.path ?? file.url}>{name(file)}</strong><ui.CellText lines={1} muted title={file.label}>{file.siteName}</ui.CellText>
+      </div> },
+      { key: "year", title: copy.year, width: 80, sortValue: file => file.facts.year ?? 0, render: file => file.facts.year ?? "—" },
+      { key: "level", title: copy.level, width: 120, sortValue: file => file.facts.level ?? "", render: file => file.facts.level ?? "—" },
+      { key: "region", title: copy.region, width: 100, sortValue: file => file.facts.region ?? "", render: file => file.facts.region ?? "—" },
+      { key: "kind", title: copy.kindColumn, width: 120, sortValue: file => file.facts.kind, render: file => copy.kind[file.facts.kind] },
+      { key: "status", title: status.title, width: 190, sortValue: status.sortValue, render: status.render },
+      { key: "actions", title: "", role: "actions", width: 150, align: "right", render: file => <FileActions file={file} copy={copy} convert={convert?.(file)} /> },
+    ]} />;
+}

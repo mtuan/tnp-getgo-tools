@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { detectQuizIconParts, detectYear } from "./quiz-icon-detection.js";
+import type { ContestSourceCandidates } from "./contest-source-candidates.js";
 
 /**
  * Which papers a contest folder (such as content-v3/IKMC) has, by level (its topics), year and region, and which
@@ -25,6 +26,8 @@ export interface CoverageQuiz {
   sourceSha256?: string;
   /** The quiz's page in Tools. */
   route?: string;
+  /** The quiz's manifest.json (or legacy quiz.json), for reading its source PDF. */
+  manifestPath?: string;
 }
 
 const year = z.number().int().min(1950).max(2100);
@@ -86,6 +89,8 @@ export interface ContestCoverage {
   totals: { have: number; missing: number; duplicate: number; expected: number };
   /** The saved settings; empty when none were saved. */
   config: ContestCoverageConfig;
+  /** Source-site files that could fill the missing slots; absent when the sources could not be read. */
+  sources?: ContestSourceCandidates;
 }
 
 /** Mock tests, practice sets and samples are not the contest's papers. */
@@ -132,7 +137,12 @@ function expectedRange(config: ContestCoverageConfig, level: string, region: str
   return { from, to };
 }
 
-export function buildContestCoverage(levels: CoverageLevel[], quizzes: CoverageQuiz[], config: ContestCoverageConfig | null): ContestCoverage {
+/**
+ * `sourceSlots`: levels and years a source site holds a question paper for (see contest-source-candidates). Such a
+ * slot was held, so it is expected in the default region even outside the level's inferred years.
+ */
+export function buildContestCoverage(levels: CoverageLevel[], quizzes: CoverageQuiz[], config: ContestCoverageConfig | null,
+  sourceSlots: Array<{ level: string; year: number; region?: string }> = []): ContestCoverage {
   const settings = config ?? {};
   const levelIds = new Set(levels.map(level => level.topicId));
   const slotted = quizzes.filter(quiz => levelIds.has(quiz.topicId)).map(quiz => ({ quiz, ...quizSlot(quiz) }));
@@ -147,6 +157,8 @@ export function buildContestCoverage(levels: CoverageLevel[], quizzes: CoverageQ
   const foundRegions = [...new Set(placed.map(quiz => quiz.region))];
   const regions = settings.regions ?? (foundRegions.length ? [defaultRegion, ...foundRegions.filter(region => region !== defaultRegion).sort()].filter((region, index, all) => all.indexOf(region) === index) : [defaultRegion]);
   const counted = placed.filter(quiz => !isExtra(quiz));
+  // A source paper without a region is the default region's edition.
+  const fromSources = new Set(sourceSlots.map(slot => coverageCellKey(slot.level, slot.year, slot.region && regions.includes(slot.region) ? slot.region : defaultRegion)));
 
   // Per region: the contest's first and last year; per level and region: the level's first year.
   const regionSpan = new Map<string, { first: number; last: number }>();
@@ -157,7 +169,7 @@ export function buildContestCoverage(levels: CoverageLevel[], quizzes: CoverageQ
     const key = `${quiz.topicId}|${quiz.region}`;
     levelFirst.set(key, Math.min(levelFirst.get(key) ?? quiz.year, quiz.year));
   }
-  const allYears = placed.map(quiz => quiz.year);
+  const allYears = [...placed.map(quiz => quiz.year), ...sourceSlots.map(slot => slot.year)];
   const anyFirst = Math.min(...allYears, settings.from ?? Infinity);
   const anyLast = Math.max(...allYears, settings.to ?? -Infinity);
   const ranges = new Map<string, CoverageYearRange | null>();
@@ -184,7 +196,8 @@ export function buildContestCoverage(levels: CoverageLevel[], quizzes: CoverageQ
     const papers = all.filter(quiz => !isExtra(quiz));
     const extras = all.filter(isExtra);
     const range = ranges.get(`${level.topicId}|${region}`);
-    const expected = Boolean(range && year >= (range.from ?? year) && year <= (range.to ?? year)) && !notHeld(level.topicId, year, region);
+    const inRange = Boolean(range && year >= (range.from ?? year) && year <= (range.to ?? year));
+    const expected = (inRange || fromSources.has(coverageCellKey(level.topicId, year, region))) && !notHeld(level.topicId, year, region);
     const status: CoverageCellStatus = hasDuplicatePapers(papers) ? "duplicate" : papers.length ? "have"
       : notHeld(level.topicId, year, region) ? "not-held" : expected ? "missing" : "not-expected";
     if (expected) totals.expected += 1;

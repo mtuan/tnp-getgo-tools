@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { buildContestCoverage, coverageCellKey, type CoverageQuiz } from "../src/features/topics/domain/contest-coverage.js";
+import { levelSlug, matchSourceCandidates, sourceFileFacts, sourcePaperSlots, type SourceCandidateFile } from "../src/features/topics/domain/contest-source-candidates.js";
+
+const file = (folder: string, name: string, extra: Partial<SourceCandidateFile> = {}): SourceCandidateFile =>
+  ({ siteId: folder, siteName: folder, url: `https://example.org/${name}`, path: `${folder}/undated/${name}`, folder, ...extra });
+
+test("reads contest, year, level, region and kind from a source file", () => {
+  assert.deepEqual(sourceFileFacts(file("gmaths-edu-vn", "other-gmaths-edu-vn-Grade-4_ITMC2019.pdf")), { contest: "ITMC", year: 2019, level: "grade-4", kind: "paper" });
+  assert.equal(sourceFileFacts(file("monsu-vn", "Answer-for-Grade-4-ITMC2019.pdf")).kind, "answers");
+  assert.equal(sourceFileFacts(file("gmaths-edu-vn", "KET_QUA_HDT1_Vong1_ITMC2020.pdf")).kind, "other");
+  assert.equal(sourceFileFacts(file("mathx-vn", "mathx-10-de-thi-thu-itmc-lop4.pdf")).kind, "practice");
+  assert.deepEqual(sourceFileFacts(file("codemath-vn", "Tong_hop_de_thi_ITMC_khoi_4.pdf")), { contest: "ITMC", level: "grade-4", kind: "compilation" });
+  assert.equal(sourceFileFacts(file("seamo", "Seamo_X_2023_Paper_B.pdf")).level, "x-paper-b");
+  assert.deepEqual(sourceFileFacts(file("ikmc", "benjamin-matematica.pdf", { siteId: "matematica-pt", year: 2010, level: "benjamin" })),
+    { contest: "IKMC", year: 2010, level: "benjamin", region: "Euro", kind: "paper" });
+  assert.equal(levelSlug("seamo-main-x-paper-a", "SEAMO"), "x-paper-a");
+});
+
+test("offers source papers for missing slots and expects slots a source paper shows were held", () => {
+  const levels = [{ topicId: "itmc-main-grade-2", title: "Grade 2", order: 1 }, { topicId: "itmc-main-grade-4", title: "Grade 4", order: 2 }];
+  const quizzes: CoverageQuiz[] = [
+    { topicId: "itmc-main-grade-2", quizId: "itmc-grade-2-2020", title: "Grade 2 2020" },
+    { topicId: "itmc-main-grade-4", quizId: "itmc-grade-4-2019", title: "Grade 4 2019" },
+  ];
+  const files = [
+    file("gmaths-edu-vn", "Grade-2_ITMC2019.pdf", { sha256: "a" }),
+    file("monsu-vn", "Grade-2_ITMC2019.pdf", { sha256: "a" }),
+    file("gmaths-edu-vn", "Grade-3_ITMC2019.pdf"),
+    file("codemath-vn", "Tong_hop_de_thi_ITMC_khoi_4.pdf"),
+    file("monsu-vn", "Answer-for-Grade-2-ITMC2019.pdf"),
+  ];
+  const coverage = buildContestCoverage(levels, quizzes, null, sourcePaperSlots("ITMC", levels, files));
+  // Grade 2 starts in 2020 by its quizzes, but a 2019 paper exists, so 2019 is missing.
+  const grade2 = coverage.cells.find(cell => cell.level === "itmc-main-grade-2" && cell.year === 2019)!;
+  assert.equal(grade2.status, "missing");
+  const result = matchSourceCandidates("ITMC", coverage, files);
+  const offered = result.cells[coverageCellKey("itmc-main-grade-2", 2019, "")];
+  assert.deepEqual(offered.map(item => [item.match, item.path]), [["exact", "gmaths-edu-vn/undated/Grade-2_ITMC2019.pdf"]]);
+  assert.deepEqual(result.cells[coverageCellKey("itmc-main-grade-4", 2020, "")].map(item => item.match), ["undated"]);
+  const status = Object.fromEntries(result.catalog.map(item => [item.path!.split("/").pop(), item.status]));
+  assert.equal(status["Grade-3_ITMC2019.pdf"], "no-topic");
+  assert.equal(status["Answer-for-Grade-2-ITMC2019.pdf"], "not-paper");
+  assert.equal(status["Grade-2_ITMC2019.pdf"], "fills-missing");
+});
