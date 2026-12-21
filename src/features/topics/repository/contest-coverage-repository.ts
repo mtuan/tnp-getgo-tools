@@ -1,9 +1,14 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { groupedQuizQuestionsRoute } from "./content-source.js";
-import { buildContestCoverage, type ContestCoverage, type ContestCoverageConfig, type CoverageLevel, type CoverageQuiz } from "../domain/contest-coverage.js";
+import { buildContestCoverage, contestCoverageConfigSchema, type ContestCoverage, type ContestCoverageConfig, type CoverageLevel, type CoverageQuiz } from "../domain/contest-coverage.js";
+import { contentV3FolderManifestSchema, folderManifest } from "../domain/content-v3-folder-manifest.js";
+import { contentV2TopicSchema } from "../domain/content-v2.js";
 
-/** Reads a contest folder's topics (its levels), their quizzes and its coverage.json, and builds its coverage. */
+/**
+ * Reads a contest folder's topics (its levels) and their quizzes, and its coverage settings, kept with the folder's
+ * other settings in its manifest as `configuration.coverage`.
+ */
 
 const ignored = new Set(["assets", "icons", "node_modules", "questions", "quizzes", "resources", "source-extract", "source-bundles"]);
 
@@ -60,14 +65,50 @@ async function readLevels(repository: string, directory: string): Promise<{ leve
   return { levels, quizzes };
 }
 
-export async function loadContestCoverage(repository: string, relativePath: string): Promise<ContestCoverage> {
+function contestDirectory(repository: string, relativePath: string) {
   const contentRoot = path.join(repository, "content-v3");
   const directory = path.resolve(contentRoot, relativePath);
   const relative = path.relative(contentRoot, directory);
-  if (relative.startsWith("..") || path.isAbsolute(relative)) throw new Error("The selected folder is outside content-v3.");
-  const [{ levels, quizzes }, config] = await Promise.all([
-    readLevels(repository, directory),
-    readJson(path.join(directory, "coverage.json")) as Promise<ContestCoverageConfig | undefined>,
-  ]);
-  return buildContestCoverage(levels, quizzes, config ?? null);
+  if (!relative || relative.startsWith("..") || path.isAbsolute(relative)) throw new Error("The selected folder is outside content-v3.");
+  return directory;
+}
+
+async function readCoverageConfig(directory: string): Promise<ContestCoverageConfig | null> {
+  const manifest = await readJson(path.join(directory, "manifest.json"));
+  const saved = (manifest?.configuration as Record<string, unknown> | undefined)?.coverage;
+  if (saved === undefined) return null;
+  const parsed = contestCoverageConfigSchema.safeParse(saved);
+  return parsed.success ? parsed.data : null;
+}
+
+export async function loadContestCoverage(repository: string, relativePath: string): Promise<ContestCoverage> {
+  const directory = contestDirectory(repository, relativePath);
+  const [{ levels, quizzes }, config] = await Promise.all([readLevels(repository, directory), readCoverageConfig(directory)]);
+  return buildContestCoverage(levels, quizzes, config);
+}
+
+/**
+ * Saves the coverage settings in the folder's manifest, keeping its other fields and settings. A folder without a
+ * manifest (IKMC, SEAMO) gets one, as saving its folder information does; a legacy topic.json is kept as is.
+ */
+export async function saveContestCoverageConfig(repository: string, relativePath: string, value: unknown): Promise<ContestCoverage> {
+  const config = contestCoverageConfigSchema.parse(value);
+  const directory = contestDirectory(repository, relativePath);
+  const manifestPath = path.join(directory, "manifest.json");
+  const existing = await readJson(manifestPath);
+  let manifest;
+  if (existing) manifest = contentV3FolderManifestSchema.parse(existing);
+  else {
+    if (await readJson(path.join(directory, "topic.json"))) throw new Error("This folder is a topic, not a contest folder.");
+    const name = path.basename(directory);
+    const id = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+    manifest = folderManifest("topic", contentV2TopicSchema.parse({
+      schemaVersion: 2, id: /^[a-z]/.test(id) ? id : `folder-${id || "new"}`, type: "competition", title: { en: name, vi: name },
+      description: "", subjects: [], grades: [], supportedLanguages: ["en", "vi"], status: "draft", order: 0,
+      subject: "mathematics", rounds: [], gradeGroups: [],
+    }));
+  }
+  const configuration = { ...manifest.configuration, coverage: config };
+  await fs.writeFile(manifestPath, `${JSON.stringify({ ...manifest, configuration }, null, 2)}\n`);
+  return loadContestCoverage(repository, relativePath);
 }

@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { detectQuizIconParts, detectYear } from "./quiz-icon-detection.js";
 
 /**
@@ -5,8 +6,9 @@ import { detectQuizIconParts, detectYear } from "./quiz-icon-detection.js";
  * it is missing or holds more than once. Each quiz fills one slot: its topic is the level, the year and region
  * come from its title and ID (the stored year often defaults to the import year), then its icon and fields.
  *
- * The expected slots come from the folder's optional coverage.json; without one, each level and region is
- * expected from its first quiz's year to the contest's latest year in that region.
+ * The expected slots come from the coverage settings in the folder's manifest (`configuration.coverage`), edited
+ * on the Coverage tab; what they leave out is inferred: each level and region is expected from its first quiz's
+ * year to the contest's latest year in that region.
  */
 
 export interface CoverageLevel { topicId: string; title: string; order: number }
@@ -25,18 +27,31 @@ export interface CoverageQuiz {
   route?: string;
 }
 
-export interface CoverageYearRange { from?: number; to?: number }
+const year = z.number().int().min(1950).max(2100);
+const yearRange = z.object({ from: year.optional(), to: year.optional() });
 
-/** content-v3/<contest>/coverage.json: every field is optional and narrows or widens what is inferred. */
-export interface ContestCoverageConfig extends CoverageYearRange {
+/** The coverage settings, kept in the contest folder's manifest as `configuration.coverage`. Every field is optional. */
+export const contestCoverageConfigSchema = yearRange.extend({
   /** The region columns, in order, e.g. ["Inter", "Euro"]. */
-  regions?: string[];
+  regions: z.array(z.string().trim().min(1)).optional(),
   /** The region of a quiz that names none; "Inter" by default once any quiz names a region. */
-  defaultRegion?: string;
-  regionYears?: Record<string, CoverageYearRange>;
-  levels?: Record<string, CoverageYearRange & { regions?: Record<string, CoverageYearRange | false> }>;
+  defaultRegion: z.string().optional(),
+  regionYears: z.record(z.string(), yearRange).optional(),
+  levels: z.record(z.string(), yearRange.extend({ regions: z.record(z.string(), z.union([yearRange, z.literal(false)])).optional() })).optional(),
   /** Slots that were never held. A missing level or region means every level or region of that year. */
-  notHeld?: Array<{ year: number; level?: string; region?: string }>;
+  notHeld: z.array(z.object({ year, level: z.string().optional(), region: z.string().optional() })).optional(),
+});
+
+export type CoverageYearRange = z.infer<typeof yearRange>;
+export type ContestCoverageConfig = z.infer<typeof contestCoverageConfigSchema>;
+
+/** The settings with one slot marked not held, or no longer marked (a whole-year or whole-level entry is left alone). */
+export function setSlotNotHeld(config: ContestCoverageConfig, slot: { level: string; year: number; region: string }, notHeld: boolean): ContestCoverageConfig {
+  const same = (item: NonNullable<ContestCoverageConfig["notHeld"]>[number]) =>
+    item.year === slot.year && item.level === slot.level && (item.region ?? "") === slot.region;
+  const rest = (config.notHeld ?? []).filter(item => !same(item));
+  const next = notHeld ? [...rest, { year: slot.year, level: slot.level, ...(slot.region ? { region: slot.region } : {}) }] : rest;
+  return { ...config, notHeld: next.sort((a, b) => a.year - b.year || (a.level ?? "").localeCompare(b.level ?? "")) };
 }
 
 /**
@@ -69,7 +84,8 @@ export interface ContestCoverage {
   /** Quizzes with no year in their title, ID or fields. */
   unplaced: CoverageQuiz[];
   totals: { have: number; missing: number; duplicate: number; expected: number };
-  configured: boolean;
+  /** The saved settings; empty when none were saved. */
+  config: ContestCoverageConfig;
 }
 
 /** Mock tests, practice sets and samples are not the contest's papers. */
@@ -177,5 +193,5 @@ export function buildContestCoverage(levels: CoverageLevel[], quizzes: CoverageQ
     if (status === "missing") totals.missing += 1;
     cells.push({ level: level.topicId, year, region, status, quizzes: papers, extras });
   }
-  return { levels, years, regions, cells, unplaced, totals, configured: Boolean(config) };
+  return { levels, years, regions, cells, unplaced, totals, config: settings };
 }

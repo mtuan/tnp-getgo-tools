@@ -26,7 +26,7 @@ export function V3FolderView({ route, ...table }: ComponentProps<typeof V3Folder
   const tab = routeTab(route);
   const folderRoute = v3ContentRoute(rootRoute, currentPath);
   return <>
-    <ui.Tabs<FolderTab> variant="underline" ariaLabel={copy.tabsLabel} value={tab}
+    <ui.Tabs<FolderTab> variant="underline" className="v3-folder-tabs" ariaLabel={copy.tabsLabel} value={tab}
       onChange={next => onRouteChange(next === "coverage" ? `${folderRoute}?tab=coverage` : folderRoute)}
       items={[{ id: "contents", label: copy.tabContents }, { id: "coverage", label: copy.tabCoverage }]} />
     {tab === "coverage"

@@ -8,7 +8,7 @@ import type { AmcImportDesktopApi } from "../../features/amc-import/domain/amc-i
 import type { WebGitDesktopApi } from "../../features/deployment/domain/web-git.js";
 import type { PdfSourceBundleDesktopApi } from "../../features/topics/domain/pdf-source-bundle.js";
 import type { QuizExamSplitDesktopApi } from "../../features/topics/domain/quiz-exam-split.js";
-import type { ContestCoverage } from "../../features/topics/domain/contest-coverage.js";
+import type { ContestCoverage, ContestCoverageConfig } from "../../features/topics/domain/contest-coverage.js";
 import type { GetGoAccessPolicy } from "../../features/payment-packages/domain/access-policy.js";
 
 export const contentStatuses = [
@@ -1120,6 +1120,8 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   listContentV3FolderChildren(relativePath: string): Promise<Array<{ path: string; label: string; hasChildren: boolean; acceptsQuizzes: boolean }>>;
   /** Which levels, years and regions a content-v3 contest folder has quizzes for. */
   loadContestCoverage(relativePath: string): Promise<ContestCoverage>;
+  /** Saves the folder's coverage settings in its manifest and returns the coverage they give. */
+  saveContestCoverageConfig(relativePath: string, config: ContestCoverageConfig): Promise<ContestCoverage>;
   createContentV3Folder(parentPath: string, name: string): Promise<{ path: string; label: string; hasChildren: boolean; acceptsQuizzes: boolean }>;
   createContentV3Topic(parentPath: string, topic: ContentV2Topic): Promise<void>;
   saveContentV3FolderInfo(relativePath: string, info: { name: string; description: string; subjects: string[]; grades: number[]; folder?: ContentV3FolderMetadataInput }): Promise<void>;

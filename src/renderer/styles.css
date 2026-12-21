@@ -15118,42 +15118,99 @@ body {
 }
 
 /* Content V3 folder: Coverage tab (levels × years × regions). */
+.v3-folder-tabs {
+  margin-bottom: 16px;
+}
 .contest-coverage {
   display: grid;
+  min-width: 0;
   gap: 16px;
 }
+.contest-coverage-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
 .contest-coverage-legend {
-  margin: 0;
-  color: var(--muted, #64748b);
-  font-size: 0.85em;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  color: var(--muted);
+  font-size: calc(13px + var(--interface-font-size-increase));
+}
+.contest-coverage-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.contest-coverage-grid {
+  min-width: 0;
+}
+.contest-coverage-grid .ui-data-table-horizontal table {
+  width: max-content;
+  min-width: 100%;
+}
+.contest-coverage-grid th.contest-coverage-level,
+.contest-coverage-grid td.contest-coverage-level {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 180px;
+  max-width: 240px;
+  background: white;
+  box-shadow: 1px 0 var(--line);
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+@media (prefers-color-scheme: dark) {
+  .contest-coverage-grid th.contest-coverage-level,
+  .contest-coverage-grid td.contest-coverage-level {
+    background: #0f172a;
+  }
 }
 .contest-coverage-cell {
   display: inline-flex;
-  gap: 3px;
+  flex-wrap: nowrap;
+  gap: 4px;
   justify-content: center;
 }
 .contest-coverage-slot.ui-status-badge {
-  min-width: 30px;
+  display: inline-flex;
+  min-width: 38px;
   justify-content: center;
+  gap: 3px;
+  padding-inline: 7px;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
-  padding-inline: 5px;
 }
 .contest-coverage-slot.is-empty {
   display: inline-block;
-  min-width: 30px;
+  min-width: 38px;
+}
+.contest-coverage-slot.is-empty.is-sample {
+  height: 22px;
+  border: 1px dashed var(--line);
+  border-radius: 999px;
 }
 .contest-coverage-region {
-  opacity: 0.7;
-  margin-right: 2px;
-  font-size: 0.8em;
+  opacity: 0.75;
+  font-size: 0.85em;
 }
 .contest-coverage-section {
   display: grid;
   gap: 8px;
 }
-.contest-coverage-section h3 {
+.contest-coverage-section h3,
+.contest-coverage-settings-heading {
   margin: 0;
   font-size: 1em;
+}
+.contest-coverage-settings-heading {
+  margin-top: 16px;
 }
 .contest-coverage-links {
   display: flex;

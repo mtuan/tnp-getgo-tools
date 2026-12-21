@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildContestCoverage, coverageCellKey, type CoverageQuiz } from "../src/features/topics/domain/contest-coverage.js";
+import { buildContestCoverage, coverageCellKey, setSlotNotHeld, type CoverageQuiz } from "../src/features/topics/domain/contest-coverage.js";
 
 const levels = [
   { topicId: "ikmc-main-ecolier", title: "Ecolier", order: 1 },
@@ -48,5 +48,11 @@ test("coverage.json sets the years, removes regions and marks years not held", (
   assert.equal(cell(coverage, "ikmc-main-ecolier", 2019, "").status, "missing");
   assert.equal(cell(coverage, "ikmc-main-ecolier", 2021, "").status, "not-held");
   assert.equal(cell(coverage, "ikmc-main-cadet", 2022, "").status, "not-expected");
-  assert.equal(coverage.configured, true);
+  assert.equal(coverage.config.from, 2019);
+});
+
+test("marks one slot not held and back", () => {
+  const marked = setSlotNotHeld({ notHeld: [{ year: 2021 }] }, { level: "ikmc-main-cadet", year: 2020, region: "Euro" }, true);
+  assert.deepEqual(marked.notHeld, [{ year: 2020, level: "ikmc-main-cadet", region: "Euro" }, { year: 2021 }]);
+  assert.deepEqual(setSlotNotHeld(marked, { level: "ikmc-main-cadet", year: 2020, region: "Euro" }, false).notHeld, [{ year: 2021 }]);
 });
