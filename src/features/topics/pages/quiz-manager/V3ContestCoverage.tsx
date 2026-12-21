@@ -77,14 +77,16 @@ const needsWork = (cell: CoverageCell) => cell.status === "missing" || cell.stat
  * missing slot opens the source files that could fill it, a slot with several quizzes opens them side by side.
  * Below: the contest's source catalog and the quizzes no year could be read for.
  */
-export function V3ContestCoverage({ locale, folderPath, onNavigate }: {
-  locale: AppSettings["locale"]; folderPath: string; onNavigate(route: string): void;
+export function V3ContestCoverage({ locale, folderPath, focus, onNavigate }: {
+  locale: AppSettings["locale"]; folderPath: string;
+  /** Only the years and levels with a missing or duplicated slot; the toggle is in the folder's tab row. */
+  focus: boolean;
+  onNavigate(route: string): void;
 }) {
   const copy = coverageCopy(locale);
   const [coverage, setCoverage] = useState<ContestCoverage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [focus, setFocus] = useState(true);
   const [action, setAction] = useState<SlotAction | null>(null);
   const [loadCount, setLoadCount] = useState(0);
   useEffect(() => {
@@ -121,18 +123,10 @@ export function V3ContestCoverage({ locale, folderPath, onNavigate }: {
       onNotHeld={(target, notHeld) => void setNotHeld(target, notHeld).catch(reason => setError(errorText(reason)))} />;
   };
   return <div className="contest-coverage">
-    {coverage && <ui.SummaryStrip items={[
-      { label: copy.expected, value: coverage.totals.expected },
-      { label: copy.status.have, value: coverage.totals.have },
-      { label: copy.status.missing, value: coverage.totals.missing },
-      { label: copy.status.duplicate, value: coverage.totals.duplicate },
-    ]} />}
     <div className="contest-coverage-toolbar">
-      <ui.SegmentedControl ariaLabel={copy.showLabel} value={focus ? "problems" : "all"} onValueChange={value => setFocus(value === "problems")}
-        options={[{ value: "problems", label: copy.showProblems }, { value: "all", label: copy.showAll }]} />
+      <CoverageLegend copy={copy} regions={regions} rounds={rounds} />
       <ui.Button icon={<Settings2 />} disabled={!coverage} onClick={() => setSettingsOpen(true)}>{copy.settings}</ui.Button>
     </div>
-    <CoverageLegend copy={copy} regions={regions} rounds={rounds} />
     <div className="contest-coverage-grid">
       <ui.DataTable<number> horizontalScroll rows={years} rowKey={year => String(year)} ariaLabel={copy.gridLabel}
         loading={!coverage && 6} loadingLabel={copy.loading} emptyText={coverage?.levels.length ? copy.noProblems : copy.noLevels} columns={[

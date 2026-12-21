@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { IpcMain } from "electron";
-import { loadContestCoverage, saveContestCoverageConfig } from "../repository/contest-coverage-repository.js";
+import { contestOfFolder, loadContestCoverage, saveContestCoverageConfig } from "../repository/contest-coverage-repository.js";
 import { placeInContestArchive } from "../repository/contest-source-import.js";
 import { pdfsToRead, readSourceCandidateFiles } from "../repository/contest-source-candidates-repository.js";
 import { readPdfContents } from "./source-pdf-contents.js";
@@ -24,7 +24,7 @@ export function registerContestCoverageIpc(ipcMain: IpcMain, { repositoryRoot }:
   // A source paper for a missing slot goes into the contest's own archive with that slot's level and year; the
   // renderer then converts the returned file with the archive import.
   ipcMain.handle("content-v3:coverage:place-source", async (_event, relativePathValue: unknown, sourcePath: unknown, slot: unknown, pages: unknown) => {
-    const contest = path.basename(folderPath(relativePathValue));
+    const contest = contestOfFolder(folderPath(relativePathValue));
     const { level, year } = (slot ?? {}) as { level?: unknown; year?: unknown };
     return placeInContestArchive(await repositoryRoot(), contest, sourcePath, { level, year }, pages);
   });
@@ -32,7 +32,7 @@ export function registerContestCoverageIpc(ipcMain: IpcMain, { repositoryRoot }:
   // renderer loads the coverage again.
   ipcMain.handle("content-v3:coverage:read-pdfs", async (_event, relativePathValue: unknown) => {
     const root = await repositoryRoot();
-    const contest = path.basename(folderPath(relativePathValue));
+    const contest = contestOfFolder(folderPath(relativePathValue));
     // Files of no known contest are first read in part; those whose title names the contest are then read whole.
     let read = 0, total = 0;
     for (let pass = 0; pass < 2; pass += 1) {

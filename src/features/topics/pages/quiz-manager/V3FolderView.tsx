@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import { useState, type ComponentProps } from "react";
 import * as ui from "../../../../shared/ui";
 import { v3ContentRoute } from "../../domain/content-v3-folders";
 import { v3FolderRows } from "../../domain/v3-folder-rows";
@@ -21,16 +21,21 @@ function routeTab(route: string | undefined): FolderTab {
 export function V3FolderView({ route, ...table }: ComponentProps<typeof V3FolderContentsTable> & { route?: string }) {
   const { snapshot, currentPath, locale, rootRoute, onRouteChange } = table;
   const copy = (locale === "vi" ? vi : en).contestCoverage;
+  const [focus, setFocus] = useState(true);
   const hasLevels = Boolean(currentPath && snapshot && v3FolderRows(snapshot, currentPath).some(row => row.kind === "topic"));
   if (!hasLevels) return <V3FolderContentsTable {...table} />;
   const tab = routeTab(route);
   const folderRoute = v3ContentRoute(rootRoute, currentPath);
   return <>
-    <ui.Tabs<FolderTab> variant="underline" className="v3-folder-tabs" ariaLabel={copy.tabsLabel} value={tab}
-      onChange={next => onRouteChange(next === "coverage" ? `${folderRoute}?tab=coverage` : folderRoute)}
-      items={[{ id: "contents", label: copy.tabContents }, { id: "coverage", label: copy.tabCoverage }]} />
+    <div className="v3-folder-tabs">
+      <ui.Tabs<FolderTab> variant="underline" ariaLabel={copy.tabsLabel} value={tab}
+        onChange={next => onRouteChange(next === "coverage" ? `${folderRoute}?tab=coverage` : folderRoute)}
+        items={[{ id: "contents", label: copy.tabContents }, { id: "coverage", label: copy.tabCoverage }]} />
+      {tab === "coverage" && <ui.SegmentedControl ariaLabel={copy.showLabel} value={focus ? "problems" : "all"} onValueChange={value => setFocus(value === "problems")}
+        options={[{ value: "problems", label: copy.showProblems }, { value: "all", label: copy.showAll }]} />}
+    </div>
     {tab === "coverage"
-      ? <V3ContestCoverage locale={locale} folderPath={currentPath} onNavigate={onRouteChange} />
+      ? <V3ContestCoverage locale={locale} folderPath={currentPath} focus={focus} onNavigate={onRouteChange} />
       : <V3FolderContentsTable {...table} />}
   </>;
 }

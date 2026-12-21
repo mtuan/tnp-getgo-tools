@@ -19,7 +19,7 @@ export function V3CoverageMissingDialog({ folderPath, cell, slot, candidates, co
   const toast = ui.useToast();
   const [converting, setConverting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const contestFolder = folderPath.split("/").filter(Boolean).pop()?.toLowerCase() ?? "";
+  const contestFolder = folderPath.split("/").filter(Boolean)[0]?.toLowerCase() ?? "";
   const convert = async (file: SourceCandidate) => {
     setConverting(rowKey(file));
     try {

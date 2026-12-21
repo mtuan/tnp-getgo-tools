@@ -75,6 +75,9 @@ async function readLevels(repository: string, directory: string): Promise<{ leve
   return { levels, quizzes };
 }
 
+/** The contest of a content-v3 folder: its first segment ("SEAMO" for "SEAMO/SEAMO X"). */
+export const contestOfFolder = (relativePath: string) => relativePath.split(/[\\/]/).filter(Boolean)[0] ?? "";
+
 function contestDirectory(repository: string, relativePath: string) {
   const contentRoot = path.join(repository, "content-v3");
   const directory = path.resolve(contentRoot, relativePath);
@@ -95,8 +98,9 @@ export async function loadContestCoverage(repository: string, relativePath: stri
   const directory = contestDirectory(repository, relativePath);
   const [{ levels, quizzes }, config, files] = await Promise.all([readLevels(repository, directory), readCoverageConfig(directory),
     readSourceCandidateFiles(repository).catch(() => null)]);
-  // The folder's name is the contest the source files name ("ITMC"); papers there mark slots that were held.
-  const contest = path.basename(directory);
+  // The top folder's name is the contest the source files name ("ITMC", also for "SEAMO/National Round");
+  // papers there mark slots that were held.
+  const contest = contestOfFolder(relativePath);
   if (!files) return buildContestCoverage(levels, quizzes, config);
   const coverage = buildContestCoverage(levels, quizzes, config, sourcePaperSlots(contest, levels, files));
   return { ...coverage, sources: matchSourceCandidates(contest, coverage, files) };

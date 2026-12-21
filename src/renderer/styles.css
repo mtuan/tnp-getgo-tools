@@ -15119,6 +15119,11 @@ body {
 
 /* Content V3 folder: Coverage tab (levels × years × regions). */
 .v3-folder-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
   margin-bottom: 16px;
 }
 .contest-coverage {
