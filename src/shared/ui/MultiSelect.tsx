@@ -90,7 +90,7 @@ export function MultiSelect({
             className="schema-select-menu schema-select-portal multi"
             style={{
               left: dropdown.position.left,
-              width: dropdown.position.width,
+              minWidth: dropdown.position.width,
               top: dropdown.openUp ? "auto" : dropdown.position.top,
               bottom: dropdown.openUp ? dropdown.position.bottom : "auto",
             }}

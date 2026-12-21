@@ -8006,6 +8006,9 @@ tbody tr:hover {
   position: fixed;
   z-index: 100;
   right: auto;
+  /* At least the trigger's width (set inline), wider when its options need it. */
+  width: max-content;
+  max-width: min(480px, calc(100vw - 16px));
 }
 .schema-select.open-up .schema-select-menu {
   top: auto;
