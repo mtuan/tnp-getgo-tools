@@ -115,6 +115,7 @@ async function readLevels(repository: string, directory: string): Promise<{ leve
       levels.push(level);
       byName.set(round === undefined ? levelName(topic.title) : key, level);
     }
+    if (round !== undefined && !level.rounds?.includes(round)) level.rounds = [...level.rounds ?? [], round];
     const loaded = await Promise.all(topic.quizNames.map(quiz => readQuiz(repository, topic.topicId, topic.directory, quiz)));
     // A main-round folder leaves a quiz's round to its title ("Grade 6 Pre NE" in ITMC/Round 1 is Pre-NE).
     for (const quiz of loaded) if (quiz) quizzes.push({ ...quiz, topicId: level.topicId, ...(round ? { storedRound: round } : {}) });

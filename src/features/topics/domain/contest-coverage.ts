@@ -12,7 +12,11 @@ import type { ContestSourceCandidates } from "./contest-source-candidates.js";
  * year to the contest's latest year in that region.
  */
 
-export interface CoverageLevel { topicId: string; title: string; order: number }
+export interface CoverageLevel {
+  topicId: string; title: string; order: number;
+  /** The round folders this level has a topic in ("" for the main round), when the contest keeps rounds in folders. */
+  rounds?: string[];
+}
 
 export interface CoverageQuiz {
   topicId: string;
@@ -217,6 +221,7 @@ export function buildContestCoverage(levels: CoverageLevel[], quizzes: CoverageQ
   }
   const notHeld = (level: string, year: number, region: string, round: string) => (settings.notHeld ?? []).some(item =>
     item.year === year && (!item.level || item.level === level) && (!item.region || item.region === region) && (item.round === undefined || item.round === round));
+  const folderRounds = new Set(levels.flatMap(level => level.rounds ?? []).filter(Boolean));
   const cells: CoverageCell[] = [];
   const totals = { have: 0, missing: 0, duplicate: 0, expected: 0 };
   for (const level of levels) for (const year of years) for (const region of regions) for (const round of rounds) {
@@ -224,7 +229,9 @@ export function buildContestCoverage(levels: CoverageLevel[], quizzes: CoverageQ
     const papers = all.filter(quiz => !isExtra(quiz));
     const extras = all.filter(isExtra);
     const range = ranges.get(`${level.topicId}|${region}`);
-    const inRange = Boolean(range && year >= (range.from ?? year) && year <= (range.to ?? year)) && (!round || roundYears.has(`${round}|${year}`));
+    // A round kept in its own folder (SEAMO X) is expected only for the levels that have a topic there.
+    const levelHasRound = !round || !folderRounds.has(round) || Boolean(level.rounds?.includes(round));
+    const inRange = Boolean(range && year >= (range.from ?? year) && year <= (range.to ?? year)) && (!round || roundYears.has(`${round}|${year}`)) && levelHasRound;
     const skipped = notHeld(level.topicId, year, region, round);
     const expected = (inRange || fromSources.has(coverageCellKey(level.topicId, year, region, round))) && !skipped;
     const status: CoverageCellStatus = hasDuplicatePapers(papers) ? "duplicate" : papers.length ? "have"
