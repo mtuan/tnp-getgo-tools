@@ -10,7 +10,7 @@ import vi from "../../../shared/localization/vi.json";
 export type SourceFilePanelTab = "preview" | "info";
 
 /** A stored PDF, read through the preload bridge into a blob URL, opened at the row's first page. */
-function SourcePdfPreview({ file, copy }: { file: SourceSiteFile; copy: typeof en.sourceSites }) {
+function SourcePdfPreview({ file, active, copy }: { file: SourceSiteFile; active: boolean; copy: typeof en.sourceSites }) {
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const pdf = file.path && file.extension === "pdf" ? file.path : "";
@@ -35,8 +35,9 @@ function SourcePdfPreview({ file, copy }: { file: SourceSiteFile; copy: typeof e
   if (!pdf) return <ui.EmptyState scope="section" title={file.path ? copy.previewNotPdf : copy.previewNotDownloaded} />;
   if (error) return <ui.EmptyState scope="section" title={copy.previewFailed} description={error} />;
   if (!url) return <ui.PageLoading label={copy.previewLoading} />;
-  const src = file.pages ? `${url}#page=${file.pages[0]}` : url;
-  return <iframe key={src} src={src} title={file.name} />;
+  // Fit to the panel's width; the viewer is mounted only while its tab shows, so it measures the panel, not a hidden box.
+  const src = `${url}#${file.pages ? `page=${file.pages[0]}&` : ""}view=FitH`;
+  return active ? <iframe key={src} src={src} title={file.name} /> : null;
 }
 
 /** The files table's right side: the selected file's PDF (Preview) and its details, editable by hand (Info). */
@@ -65,7 +66,7 @@ export function SourceFilePanel({ locale, file, actions, tab, onTabChange, onClo
     <ui.Tabs ariaLabel={copy.previewPanel} variant="underline" value={tab} onChange={onTabChange}
       items={[{ id: "preview", label: copy.previewTab, icon: <FileText /> }, { id: "info", label: copy.infoTab, icon: <Info /> }]} />
     <ui.TabPanels className="source-file-panel-body" value={tab} items={[
-      { id: "preview", content: <div className="source-file-panel-pdf"><SourcePdfPreview file={file} copy={copy} /></div> },
+      { id: "preview", content: <div className="source-file-panel-pdf"><SourcePdfPreview file={file} active={tab === "preview"} copy={copy} /></div> },
       { id: "info", content: <SourceFileFactsForm key={file.key} locale={locale} file={file} onSaved={onSaved} /> },
     ]} />
   </aside>;
