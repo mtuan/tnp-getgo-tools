@@ -29,12 +29,23 @@ export async function cachedSourceExtraction(root: string, pdf: string): Promise
   return await extractionOf(directory, sha) ? directory : null;
 }
 
+/** Extractions running now, by the PDF's SHA-256: two copies of one PDF extracted at once share the work. */
+const running = new Map<string, Promise<"cached" | "extracted">>();
+
 /** Extracts a stored source PDF (path relative to sources/) into the cache, unless it is there already. */
 export async function cacheSourceExtraction(root: string, file: string): Promise<"cached" | "extracted"> {
   if (file.split("/").includes("..")) throw new Error(`Invalid source path: ${file}`);
   const pdf = path.join(root, "sources", ...file.split("/"));
   const sha = await sha256(pdf);
   const directory = path.join(sourceExtractCacheFolder(root), sha);
+  const pending = running.get(directory);
+  if (pending) return pending.then(() => "cached");
+  const task = extractInto(root, pdf, sha, directory).finally(() => running.delete(directory));
+  running.set(directory, task);
+  return task;
+}
+
+async function extractInto(root: string, pdf: string, sha: string, directory: string): Promise<"cached" | "extracted"> {
   if (await extractionOf(directory, sha)) return "cached";
   await fs.rm(directory, { recursive: true, force: true });
   await fs.mkdir(path.dirname(directory), { recursive: true });

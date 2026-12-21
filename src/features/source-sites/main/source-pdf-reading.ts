@@ -1,8 +1,12 @@
+import os from "node:os";
 import { pdfsToRead, readSourceCandidateFiles } from "../../topics/repository/contest-source-candidates-repository.js";
 import { cachedPdfContents } from "../../topics/repository/source-pdf-contents-cache.js";
 import { readPdfContents } from "../../topics/main/source-pdf-contents.js";
 import { cacheSourceExtraction } from "../../topics/main/source-pdf-extract-cache.js";
 import type { SourcePdfSyncProgress } from "../../source-pdf-sync/main/source-pdf-sync-service.js";
+
+/** How many PDFs are extracted at once: one per spare CPU core, from 2 to 6. */
+export const extractionWorkers = () => Math.max(2, Math.min(6, os.availableParallelism() - 2));
 
 /** The downloaded PDFs of the given sites (every site when none are given), each once, by path under sources/. */
 export async function downloadedPdfs(root: string, siteIds?: string[]): Promise<string[]> {
@@ -42,18 +46,30 @@ export async function readSourcePdfs(root: string, scope: { siteIds?: string[]; 
     all.forEach(file => whole.add(file));
     await run(pending.map(file => ({ file })), `${pending.length} of ${all.length} PDFs to read`);
   }
-  // Full extractions for later imports; those saved before are kept.
+  // Full extractions for later imports, several PDFs at a time; those saved before are kept. Progress is reported
+  // one PDF at a time, so a pause holds every worker at its next report.
   const files = [...whole].sort();
-  await progress.setTotal(files.length, `Extracting ${files.length} PDFs for import`);
-  for (const file of files) {
-    try {
-      if (await cacheSourceExtraction(root, file) === "extracted") extracted += 1;
-      await progress.advance(`Extracted ${file}`);
-    } catch (cause) {
-      failed += 1;
-      await progress.warn(`Could not extract ${file}: ${cause instanceof Error ? cause.message.split("\n")[0] : String(cause)}`);
-      await progress.advance(`Skipped ${file}`);
+  const workers = extractionWorkers();
+  await progress.setTotal(files.length, `Extracting ${files.length} PDFs for import, ${workers} at a time`);
+  let reports = Promise.resolve();
+  const report = (task: () => Promise<void>) => (reports = reports.then(task));
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(workers, files.length) }, async () => {
+    while (next < files.length) {
+      const file = files[next++];
+      try {
+        if (await cacheSourceExtraction(root, file) === "extracted") extracted += 1;
+        await report(() => progress.advance(`Extracted ${file}`));
+      } catch (cause) {
+        // A cancel stops every worker; a PDF that could not be extracted is skipped.
+        if (/cancelled/i.test(cause instanceof Error ? cause.message : "")) throw cause;
+        failed += 1;
+        await report(async () => {
+          await progress.warn(`Could not extract ${file}: ${cause instanceof Error ? cause.message.split("\n")[0] : String(cause)}`);
+          await progress.advance(`Skipped ${file}`);
+        });
+      }
     }
-  }
+  }));
   return { read, failed, known, extracted };
 }
