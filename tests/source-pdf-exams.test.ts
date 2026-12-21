@@ -1,0 +1,49 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { buildContestCoverage, coverageCellKey, detectRound } from "../src/features/topics/domain/contest-coverage.js";
+import { matchSourceCandidates, sourceFileFacts, sourcePaperSlots, type SourceCandidateFile } from "../src/features/topics/domain/contest-source-candidates.js";
+import { pdfOutline, summarizePage } from "../src/features/topics/domain/source-pdf-exams.js";
+
+const title = "Tổng hợp đề thi kỳ thi ITMC khối 4";
+const contents = {
+  pageCount: 9,
+  pages: [
+    summarizePage(1, `${title}\n1\nĐỀ SỐ 01:\n2018 Preliminary National Examinations (Pre-NE)\n1. Question one`),
+    summarizePage(2, `${title}\n2\n3. Question three`),
+    summarizePage(3, `${title}\n3\nĐỀ SỐ 02:\n2019 National Examinations\nCâu 1: ...`),
+    summarizePage(6, `${title}\n6\n12. Last question\nĐỀ SỐ 03:\n2019 Preliminary National Examinations (Pre-NE)\n1. ...`),
+  ],
+};
+
+test("finds the exams of a compilation with their pages and headings", () => {
+  const outline = pdfOutline(contents);
+  assert.equal(outline.title, title);
+  assert.deepEqual(outline.exams.map(exam => exam.pages), [[1, 2], [3, 6], [6, 9]]);
+  assert.equal(outline.exams[0].heading, "ĐỀ SỐ 01: 2018 Preliminary National Examinations (Pre-NE)");
+});
+
+test("reads contest, year, level and round from an exam heading", () => {
+  const [first, second] = pdfOutline(contents).exams;
+  const file = (exam: typeof first): SourceCandidateFile => ({ siteId: "codemath-vn-2", siteName: "codemath.vn", url: "", path: "codemath-vn/undated/x.pdf",
+    folder: "codemath-vn", documentTitle: title, pages: exam.pages, heading: exam.heading });
+  assert.deepEqual(sourceFileFacts(file(first)), { contest: "ITMC", year: 2018, level: "grade-4", round: "Pre-NE", kind: "paper" });
+  assert.deepEqual(sourceFileFacts(file(second)), { contest: "ITMC", year: 2019, level: "grade-4", kind: "paper" });
+  assert.equal(detectRound("Grade 6 Pre NE"), "Pre-NE");
+  assert.equal(detectRound("Grade 6 2019"), undefined);
+});
+
+test("keeps rounds apart in coverage and matches an exam to its round", () => {
+  const levels = [{ topicId: "itmc-main-grade-4", title: "Grade 4", order: 1 }];
+  const quizzes = [{ topicId: "itmc-main-grade-4", quizId: "itmc-grade-4-2019", title: "Grade 4 2019" }];
+  const files = pdfOutline(contents).exams.map((exam): SourceCandidateFile => ({ siteId: "codemath-vn-2", siteName: "codemath.vn", url: "",
+    path: "codemath-vn/undated/x.pdf", folder: "codemath-vn", documentTitle: title, pages: exam.pages, heading: exam.heading }));
+  const coverage = buildContestCoverage(levels, quizzes, null, sourcePaperSlots("ITMC", levels, files));
+  assert.deepEqual(coverage.rounds, ["", "Pre-NE"]);
+  const cell = (year: number, round: string) => coverage.cells.find(item => coverageCellKey(item.level, item.year, item.region, item.round) === coverageCellKey("itmc-main-grade-4", year, "", round))!;
+  assert.equal(cell(2019, "").status, "have");
+  assert.equal(cell(2018, "Pre-NE").status, "missing");
+  assert.equal(cell(2019, "Pre-NE").status, "missing");
+  assert.equal(cell(2018, "").status, "not-expected");
+  const matched = matchSourceCandidates("ITMC", coverage, files);
+  assert.deepEqual(matched.cells[coverageCellKey("itmc-main-grade-4", 2018, "", "Pre-NE")].map(item => [item.match, item.pages]), [["exact", [1, 2]]]);
+});

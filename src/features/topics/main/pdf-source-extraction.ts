@@ -117,7 +117,7 @@ async function loadExtraction(sourcePdf: string, extractDirectory: string): Prom
   };
 }
 
-async function findPython(): Promise<string> {
+export async function findPython(): Promise<string> {
   const candidates = process.platform === "win32"
     ? ["python", "py", "python3"]
     : ["python3", "/opt/homebrew/Caskroom/miniconda/base/bin/python3", "python"];

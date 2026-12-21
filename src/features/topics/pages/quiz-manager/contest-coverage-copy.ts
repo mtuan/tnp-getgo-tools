@@ -27,6 +27,6 @@ export function shortTitles(levels: CoverageLevel[]): Map<string, string> {
   return new Map(levels.map(level => [level.topicId, level.title.slice(shared.length) || level.title]));
 }
 
-/** "Grade 4 · 2020 · Inter". */
-export const slotName = (cell: Pick<CoverageCell, "level" | "year" | "region">, titles: Map<string, string>) =>
-  [titles.get(cell.level) ?? cell.level, cell.year, cell.region].filter(Boolean).join(" · ");
+/** "Grade 4 · 2020 · Inter · Pre-NE". */
+export const slotName = (cell: Pick<CoverageCell, "level" | "year" | "region" | "round">, titles: Map<string, string>) =>
+  [titles.get(cell.level) ?? cell.level, cell.year, cell.region, cell.round].filter(Boolean).join(" · ");

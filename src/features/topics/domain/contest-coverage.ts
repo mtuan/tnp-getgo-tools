@@ -41,19 +41,21 @@ export const contestCoverageConfigSchema = yearRange.extend({
   defaultRegion: z.string().optional(),
   regionYears: z.record(z.string(), yearRange).optional(),
   levels: z.record(z.string(), yearRange.extend({ regions: z.record(z.string(), z.union([yearRange, z.literal(false)])).optional() })).optional(),
-  /** Slots that were never held. A missing level or region means every level or region of that year. */
-  notHeld: z.array(z.object({ year, level: z.string().optional(), region: z.string().optional() })).optional(),
+  /** The round sub-columns, in order ("" is the main round), e.g. ["", "Pre-NE"]. */
+  rounds: z.array(z.string().trim()).optional(),
+  /** Slots that were never held. A missing level, region or round means every one of that year. */
+  notHeld: z.array(z.object({ year, level: z.string().optional(), region: z.string().optional(), round: z.string().optional() })).optional(),
 });
 
 export type CoverageYearRange = z.infer<typeof yearRange>;
 export type ContestCoverageConfig = z.infer<typeof contestCoverageConfigSchema>;
 
 /** The settings with one slot marked not held, or no longer marked (a whole-year or whole-level entry is left alone). */
-export function setSlotNotHeld(config: ContestCoverageConfig, slot: { level: string; year: number; region: string }, notHeld: boolean): ContestCoverageConfig {
+export function setSlotNotHeld(config: ContestCoverageConfig, slot: { level: string; year: number; region: string; round?: string }, notHeld: boolean): ContestCoverageConfig {
   const same = (item: NonNullable<ContestCoverageConfig["notHeld"]>[number]) =>
-    item.year === slot.year && item.level === slot.level && (item.region ?? "") === slot.region;
+    item.year === slot.year && item.level === slot.level && (item.region ?? "") === slot.region && item.round === slot.round;
   const rest = (config.notHeld ?? []).filter(item => !same(item));
-  const next = notHeld ? [...rest, { year: slot.year, level: slot.level, ...(slot.region ? { region: slot.region } : {}) }] : rest;
+  const next = notHeld ? [...rest, { year: slot.year, level: slot.level, ...(slot.region ? { region: slot.region } : {}), ...(slot.round !== undefined ? { round: slot.round } : {}) }] : rest;
   return { ...config, notHeld: next.sort((a, b) => a.year - b.year || (a.level ?? "").localeCompare(b.level ?? "")) };
 }
 
@@ -64,12 +66,14 @@ export function setSlotNotHeld(config: ContestCoverageConfig, slot: { level: str
  */
 export type CoverageCellStatus = "have" | "duplicate" | "missing" | "not-held" | "not-expected";
 
-export interface PlacedQuiz extends CoverageQuiz { year: number; region: string }
+export interface PlacedQuiz extends CoverageQuiz { year: number; region: string; round: string }
 
 export interface CoverageCell {
   level: string;
   year: number;
   region: string;
+  /** "" for the main round. */
+  round: string;
   status: CoverageCellStatus;
   /** The papers that fill the slot. */
   quizzes: PlacedQuiz[];
@@ -81,8 +85,10 @@ export interface ContestCoverage {
   levels: CoverageLevel[];
   /** Oldest first. */
   years: number[];
-  /** [""] when no quiz names a region and coverage.json lists none. */
+  /** [""] when no quiz names a region and the settings list none. */
   regions: string[];
+  /** The main round "" first, then the other rounds quizzes or source papers name ("Pre-NE"). */
+  rounds: string[];
   cells: CoverageCell[];
   /** Quizzes with no year in their title, ID or fields. */
   unplaced: CoverageQuiz[];
@@ -97,11 +103,24 @@ export interface ContestCoverage {
 const extraPattern = /\b(?:mock|practice|sample|demo|trial|luyen tap|thu)\b/i;
 const isExtra = (quiz: CoverageQuiz) => quiz.status === "deprecated" || extraPattern.test(`${quiz.title} ${quiz.quizId.replace(/-/g, " ")}`);
 
-/** The year and region a quiz is for; the region is empty when nothing names one. */
-export function quizSlot(quiz: CoverageQuiz): { year?: number; region?: string } {
+/**
+ * The round a title or file names, other than the main round: "Pre NE", "Preliminary National Examinations" →
+ * "Pre-NE"; "National Final" → "Final"; "Vòng 2" → "Round 2". Undefined for the main round.
+ */
+export function detectRound(value: string): string | undefined {
+  const text = value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/[^a-z0-9]+/g, " ");
+  if (/\bpre ?ne\b|\bpreliminary\b|\bvong so loai\b|\bso khao\b/.test(text)) return "Pre-NE";
+  if (/\b(?:final|chung ket)\b/.test(text)) return "Final";
+  if (/\b(?:heat|vong loai)\b/.test(text)) return "Heat";
+  const round = /\b(?:round|vong) ?([2-9])\b/.exec(text);
+  return round ? `Round ${round[1]}` : undefined;
+}
+
+/** The year, region and round a quiz is for; the region is empty when nothing names one, the round for the main round. */
+export function quizSlot(quiz: CoverageQuiz): { year?: number; region?: string; round: string } {
   const detected = detectQuizIconParts(quiz.title, quiz.quizId);
   const year = Number(detected.year ?? (quiz.storedYear ? detectYear(quiz.storedYear) : undefined)) || undefined;
-  return { year, region: quiz.storedRegion || detected.region };
+  return { year, region: quiz.storedRegion || detected.region, round: detectRound(`${quiz.title} ${quiz.quizId.replace(/-/g, " ")}`) ?? "" };
 }
 
 /**
@@ -125,7 +144,8 @@ export function hasDuplicatePapers(papers: CoverageQuiz[]): boolean {
   return false;
 }
 
-export const coverageCellKey = (level: string, year: number, region: string) => `${level}|${year}|${region}`;
+export const coverageCellKey = (level: string, year: number, region: string, round = "") =>
+  round ? `${level}|${year}|${region}|${round}` : `${level}|${year}|${region}`;
 
 function expectedRange(config: ContestCoverageConfig, level: string, region: string, firstYear: number | undefined, contestFirst: number, contestLast: number): CoverageYearRange | null {
   const levelConfig = config.levels?.[level];
@@ -142,7 +162,7 @@ function expectedRange(config: ContestCoverageConfig, level: string, region: str
  * slot was held, so it is expected in the default region even outside the level's inferred years.
  */
 export function buildContestCoverage(levels: CoverageLevel[], quizzes: CoverageQuiz[], config: ContestCoverageConfig | null,
-  sourceSlots: Array<{ level: string; year: number; region?: string }> = []): ContestCoverage {
+  sourceSlots: Array<{ level: string; year: number; region?: string; round?: string }> = []): ContestCoverage {
   const settings = config ?? {};
   const levelIds = new Set(levels.map(level => level.topicId));
   const slotted = quizzes.filter(quiz => levelIds.has(quiz.topicId)).map(quiz => ({ quiz, ...quizSlot(quiz) }));
@@ -151,14 +171,20 @@ export function buildContestCoverage(levels: CoverageLevel[], quizzes: CoverageQ
   const placed: PlacedQuiz[] = [];
   const unplaced: CoverageQuiz[] = [];
   for (const item of slotted) {
-    if (item.year) placed.push({ ...item.quiz, year: item.year, region: item.region ?? defaultRegion });
+    if (item.year) placed.push({ ...item.quiz, year: item.year, region: item.region ?? defaultRegion, round: item.round });
     else unplaced.push(item.quiz);
   }
   const foundRegions = [...new Set(placed.map(quiz => quiz.region))];
   const regions = settings.regions ?? (foundRegions.length ? [defaultRegion, ...foundRegions.filter(region => region !== defaultRegion).sort()].filter((region, index, all) => all.indexOf(region) === index) : [defaultRegion]);
   const counted = placed.filter(quiz => !isExtra(quiz));
-  // A source paper without a region is the default region's edition.
-  const fromSources = new Set(sourceSlots.map(slot => coverageCellKey(slot.level, slot.year, slot.region && regions.includes(slot.region) ? slot.region : defaultRegion)));
+  // The main round first, then the rounds quizzes or source papers name; a round is expected only in the years it was held.
+  const rounds = settings.rounds ?? ["", ...[...new Set([...placed.map(quiz => quiz.round), ...sourceSlots.map(slot => slot.round ?? "")])].filter(Boolean).sort()];
+  const roundYears = new Set([...placed.map(quiz => `${quiz.round}|${quiz.year}`), ...sourceSlots.map(slot => `${slot.round ?? ""}|${slot.year}`)]);
+  // A source paper without a region is the default region's edition; one of a region the folder does not hold
+  // (a USA edition of an Inter/Euro contest) marks nothing.
+  const regionsNamed = regions.some(Boolean);
+  const fromSources = new Set(sourceSlots.filter(slot => !slot.region || !regionsNamed || regions.includes(slot.region))
+    .map(slot => coverageCellKey(slot.level, slot.year, slot.region && regions.includes(slot.region) ? slot.region : defaultRegion, slot.round)));
 
   // Per region: the contest's first and last year; per level and region: the level's first year.
   const regionSpan = new Map<string, { first: number; last: number }>();
@@ -184,27 +210,28 @@ export function buildContestCoverage(levels: CoverageLevel[], quizzes: CoverageQ
 
   const bySlot = new Map<string, PlacedQuiz[]>();
   for (const quiz of placed) {
-    const key = coverageCellKey(quiz.topicId, quiz.year, quiz.region);
+    const key = coverageCellKey(quiz.topicId, quiz.year, quiz.region, quiz.round);
     bySlot.set(key, [...bySlot.get(key) ?? [], quiz]);
   }
-  const notHeld = (level: string, year: number, region: string) => (settings.notHeld ?? []).some(item =>
-    item.year === year && (!item.level || item.level === level) && (!item.region || item.region === region));
+  const notHeld = (level: string, year: number, region: string, round: string) => (settings.notHeld ?? []).some(item =>
+    item.year === year && (!item.level || item.level === level) && (!item.region || item.region === region) && (item.round === undefined || item.round === round));
   const cells: CoverageCell[] = [];
   const totals = { have: 0, missing: 0, duplicate: 0, expected: 0 };
-  for (const level of levels) for (const year of years) for (const region of regions) {
-    const all = bySlot.get(coverageCellKey(level.topicId, year, region)) ?? [];
+  for (const level of levels) for (const year of years) for (const region of regions) for (const round of rounds) {
+    const all = bySlot.get(coverageCellKey(level.topicId, year, region, round)) ?? [];
     const papers = all.filter(quiz => !isExtra(quiz));
     const extras = all.filter(isExtra);
     const range = ranges.get(`${level.topicId}|${region}`);
-    const inRange = Boolean(range && year >= (range.from ?? year) && year <= (range.to ?? year));
-    const expected = (inRange || fromSources.has(coverageCellKey(level.topicId, year, region))) && !notHeld(level.topicId, year, region);
+    const inRange = Boolean(range && year >= (range.from ?? year) && year <= (range.to ?? year)) && (!round || roundYears.has(`${round}|${year}`));
+    const skipped = notHeld(level.topicId, year, region, round);
+    const expected = (inRange || fromSources.has(coverageCellKey(level.topicId, year, region, round))) && !skipped;
     const status: CoverageCellStatus = hasDuplicatePapers(papers) ? "duplicate" : papers.length ? "have"
-      : notHeld(level.topicId, year, region) ? "not-held" : expected ? "missing" : "not-expected";
+      : skipped ? "not-held" : expected ? "missing" : "not-expected";
     if (expected) totals.expected += 1;
     if (status === "have") totals.have += 1;
     if (status === "duplicate") totals.duplicate += 1;
     if (status === "missing") totals.missing += 1;
-    cells.push({ level: level.topicId, year, region, status, quizzes: papers, extras });
+    cells.push({ level: level.topicId, year, region, round, status, quizzes: papers, extras });
   }
-  return { levels, years, regions, cells, unplaced, totals, config: settings };
+  return { levels, years, regions, rounds, cells, unplaced, totals, config: settings };
 }

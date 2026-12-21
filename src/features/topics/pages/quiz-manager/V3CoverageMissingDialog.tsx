@@ -6,6 +6,8 @@ import type { SourceCandidate } from "../../domain/contest-source-candidates";
 import { errorText, fill, type CoverageCopy } from "./contest-coverage-copy";
 import { V3CoverageSourceFiles } from "./V3CoverageSourceFiles";
 
+const rowKey = (file: SourceCandidate) => `${file.path}#${file.pages?.join("-") ?? ""}`;
+
 /**
  * A missing slot: the source files that could fill it, best first. A downloaded paper of the same level and year
  * converts straight into the slot; undated files and compilations can only be opened, to look for the paper inside.
@@ -19,9 +21,9 @@ export function V3CoverageMissingDialog({ folderPath, cell, slot, candidates, co
   const [error, setError] = useState<string | null>(null);
   const contestFolder = folderPath.split("/").filter(Boolean).pop()?.toLowerCase() ?? "";
   const convert = async (file: SourceCandidate) => {
-    setConverting(file.path!);
+    setConverting(rowKey(file));
     try {
-      const placed = await window.getgo.placeContestSourceFile(folderPath, file.path!, { level: cell.level, year: cell.year });
+      const placed = await window.getgo.placeContestSourceFile(folderPath, file.path!, { level: cell.level, year: cell.year }, file.pages);
       await window.getgo.startArchiveV3Import({ includeFiles: [placed], aiProvider: "auto", dynamic: false });
       toast.show({ title: copy.convertStarted, description: copy.convertStartedDescription, job: true });
     } catch (cause) { toast.show({ title: copy.convertFailed, description: errorText(cause), variant: "error" }); }
@@ -38,7 +40,7 @@ export function V3CoverageMissingDialog({ folderPath, cell, slot, candidates, co
       status={{ title: copy.matchColumn, sortValue: file => file.match, render: file =>
         <ui.StatusBadge tone={file.match === "exact" ? "primary" : "neutral"}>{copy.match[file.match]}</ui.StatusBadge> }}
       convert={file => file.match === "exact" && file.path ? {
-        busy: converting === file.path, title: fill(copy.convertHelp, { folder: contestFolder }), run: () => void convert(file),
+        busy: converting === rowKey(file), title: fill(copy.convertHelp, { folder: contestFolder }), run: () => void convert(file),
       } : undefined} />
   </ui.DialogFrame>;
 }

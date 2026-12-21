@@ -1,5 +1,7 @@
 import { archiveFolders, readArchiveIndex, readScanResult, readSourceSites } from "../../source-sites/main/source-sites-repository.js";
-import type { SourceCandidateFile } from "../domain/contest-source-candidates.js";
+import { sourceFileFacts, type SourceCandidateFile } from "../domain/contest-source-candidates.js";
+import { pdfOutline } from "../domain/source-pdf-exams.js";
+import { cachedPdfContents } from "./source-pdf-contents-cache.js";
 
 /**
  * Every file the source sites stored (each archive folder's index.json) or found on their last scan and did not
@@ -33,5 +35,34 @@ export async function readSourceCandidateFiles(root: string): Promise<SourceCand
       });
     }
   }
-  return files;
+  return withPdfContents(root, files);
+}
+
+/**
+ * Files whose PDF was read get its title; a PDF that holds several exams becomes one file per exam, with its pages
+ * and heading, so each exam is catalogued and matched on its own.
+ */
+async function withPdfContents(root: string, files: SourceCandidateFile[]): Promise<SourceCandidateFile[]> {
+  const contents = await cachedPdfContents(root, files.flatMap(file => file.path ? [file.path] : []));
+  return files.flatMap(file => {
+    const read = file.path ? contents.get(file.path) : undefined;
+    if (!read) return [file];
+    const outline = pdfOutline(read);
+    const titled = { ...file, ...(outline.title ? { documentTitle: outline.title } : {}) };
+    return outline.exams.length ? outline.exams.map(exam => ({ ...titled, pages: exam.pages, heading: exam.heading })) : [titled];
+  });
+}
+
+/**
+ * The stored PDFs worth reading for a contest: its files whose name leaves the year or level unknown, and its
+ * compilations, plus files of no known contest from the sites that carry the contest's papers.
+ */
+export function pdfsToRead(contest: string, files: SourceCandidateFile[]): string[] {
+  const wanted = contest.toUpperCase();
+  const facts = files.filter(file => file.path?.toLowerCase().endsWith(".pdf") && !file.documentTitle && !file.pages)
+    .map(file => ({ file, facts: sourceFileFacts(file) }));
+  const sites = new Set(facts.filter(item => item.facts.contest === wanted).map(item => item.file.siteId));
+  return [...new Set(facts.filter(({ file, facts: read }) => read.kind !== "answers" && read.kind !== "other"
+    && (read.contest === wanted ? !read.year || !read.level || read.kind === "compilation" : !read.contest && sites.has(file.siteId)))
+    .map(item => item.file.path!))];
 }
