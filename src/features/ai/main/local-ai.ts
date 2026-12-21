@@ -391,6 +391,14 @@ function staticAnswerLatexErrors(value: QuizQuestionRecord | StaticQuestionAnswe
   return labelledLatexRenderErrors(texts)
 }
 
+/** The stored correct answer, as an unchanged answer-only result carries it. */
+function storedStaticAnswer(question: QuizQuestionRecord) {
+  const answer = question.answer && typeof question.answer === "object" && !Array.isArray(question.answer)
+    ? question.answer as Record<string, unknown> : {}
+  const correct = answer.correct === undefined || answer.correct === null ? "" : String(answer.correct)
+  return { correctChoice: answer.choices && typeof answer.choices === "object" ? correct : "", correctValue: correct }
+}
+
 type StaticAnswerInput = { question: QuizQuestionRecord; context?: Record<string, unknown>; imagePaths?: string[]; revisionInstruction?: string; comment?: string; imageAction?: ConversationImageAction; formatTable?: boolean; formatLatex?: boolean }
 
 export async function solveStaticQuestion(codex: CliAiProvider, input: StaticAnswerInput): Promise<StaticQuestionAnswerResult> {
@@ -464,6 +472,13 @@ export async function solveStaticQuestion(codex: CliAiProvider, input: StaticAns
     })
     const value = response.output as Partial<StaticQuestionAnswerResult>
     const explanation = value.explanation
+    const reply = typeof value.aiResponse === "string" ? value.aiResponse.trim() : ""
+    // The AI could not solve or fix the question (the picture lacks a fact, say) and said why instead of writing
+    // explanations. Show its reply and keep the question as it is, rather than failing the job.
+    if (reply && (!explanation || typeof explanation.en !== "string" || typeof explanation.vi !== "string"
+      || !explanation.en.trim() || !explanation.vi.trim()))
+      return { verdict: "needs_review", aiResponse: reply, answerOnly: true, ...storedStaticAnswer(input.question),
+        explanation: { en: "", vi: "" }, model: response.model }
     if (typeof value.correctChoice !== "string" || typeof value.correctValue !== "string"
       || !explanation || typeof explanation.en !== "string" || typeof explanation.vi !== "string"
       || !explanation.en.trim() || !explanation.vi.trim())
