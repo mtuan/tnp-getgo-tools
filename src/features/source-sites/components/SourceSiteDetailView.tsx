@@ -131,7 +131,7 @@ export function SourceSiteDetailView({ locale, siteId, onNavigate }: { locale: A
       titleAction={<ui.Button className="ui-page-header-folder" variant="icon" icon={<Pencil />} disabled={!site} aria-label={copy.editSite} title={copy.editSite}
         onClick={() => setEditing(true)} />}
       actions={<ui.ActionMenu label={running ?? copy.siteActions} triggerIcon={running ? <span className="ui-button-spinner" aria-hidden="true" /> : undefined}
-        disabled={!site} items={[
+        menuClassName="source-site-actions-menu" disabled={!site} items={[
           { id: "scan", label: folder ? copy.refreshFolder : copy.rescan, icon: RefreshCw, disabled: detail?.activity === "scanning", onSelect: () => void rescan() },
           ...(folder ? [] : [{ id: "download", label: copy.downloadSelected.replace("{count}", String(toDownload.length)), description: copy.downloadAllHelp, icon: Download,
             disabled: !toDownload.length || Boolean(starting) || detail?.activity === "downloading", onSelect: () => void download() }]),

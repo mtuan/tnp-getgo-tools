@@ -2448,6 +2448,9 @@ main {
 
 /* The quiz Fix menu shows long labels and help text: widen it and wrap instead of cutting text off. */
 .ui-action-menu.quiz-fix-menu { width: min(360px, calc(100vw - 16px)); }
+/* A source site's actions: room for the counts and the one-line help under each. */
+.ui-action-menu.source-site-actions-menu { width: min(400px, calc(100vw - 16px)); }
+.source-site-actions-menu .ui-action-menu-item-text > small { overflow: visible; white-space: normal; text-overflow: clip; }
 .quiz-fix-menu .ui-action-menu-item-text > span,
 .quiz-fix-menu .ui-action-menu-item-text > small { overflow: visible; white-space: normal; text-overflow: clip; }
 .quiz-fix-menu > button { align-items: flex-start; }
