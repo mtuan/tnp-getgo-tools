@@ -374,13 +374,17 @@ export function registerContentV2CrudIpc(ipcMain: IpcMain, { repositoryRoot }: D
     const sha256 = createHash("sha256").update(bytes).digest("hex");
     const filename = `copied-${sha256.slice(0, 20)}${extension}`;
     const displaySize = await pickerAssetDisplaySize(path.dirname(source), name, bytes, sha256);
-    const target = path.join(path.dirname(destination), "assets");
-    await fs.mkdir(target, { recursive: true });
-    await fs.writeFile(path.join(target, filename), bytes);
+    // An image of this quiz is used as it is. Only one from another quiz is copied in, because a quiz
+    // reads and publishes only its own assets folder.
+    if (path.resolve(source) !== path.resolve(destination)) {
+      const target = path.join(path.dirname(destination), "assets");
+      await fs.mkdir(target, { recursive: true });
+      await fs.writeFile(path.join(target, filename), bytes);
+    }
     const sized = (assetPath: string) => displaySize
       ? formatImageAssetReference({ path: assetPath, ...displaySize, customSize: true })
       : `asset:${assetPath}`;
-    return { reference: sized(source === destination ? name : filename), preview: `data:${mime[extension]};base64,${bytes.toString("base64")}` };
+    return { reference: sized(path.resolve(source) === path.resolve(destination) ? name : filename), preview: `data:${mime[extension]};base64,${bytes.toString("base64")}` };
   });
 
   ipcMain.handle("content-v2:quiz:source-extract:image:read", async (_event, manifestPathValue: unknown, assetValue: unknown) =>

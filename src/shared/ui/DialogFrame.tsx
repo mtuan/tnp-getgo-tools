@@ -132,17 +132,20 @@ export function DialogFrame({
     const dialogId = Symbol("dialog");
     escapeDialogStack.push(dialogId);
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Enter" && presentation === "modal"
+      // Enter runs the primary (submit) button of the top modal or drawer, when it is the only one and enabled.
+      if (event.key === "Enter"
         && escapeDialogStack.at(-1) === dialogId
         && !event.defaultPrevented && !event.isComposing && !event.repeat
         && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey
-        && !busy && !submitDisabled && !hideFooter && footer === undefined
-        && !onDelete && !leadingAction) {
+        && !busy && !submitDisabled && !hideFooter) {
         const form = formRef.current;
         const eventTarget = event.target instanceof Element ? event.target : null;
         const target = eventTarget && form?.closest('[role="dialog"]')?.contains(eventTarget) ? eventTarget : null;
-        // Preserve editing, pickers, and the native activation of focused controls.
-        if (target?.closest('textarea, [contenteditable="true"], button, a, select, [role="combobox"], [role="listbox"], [role="menu"], [role="dialog"] [role="dialog"]')) return;
+        // An option that is already chosen (a pressed toggle, such as a picked image) accepts it.
+        const chosenOption = target?.closest('button[aria-pressed="true"]')
+          && !target.closest('[role="listbox"], [role="menu"], [role="dialog"] [role="dialog"]');
+        // Otherwise preserve editing, pickers, and the native activation of focused controls.
+        if (!chosenOption && target?.closest('textarea, [contenteditable="true"], [contenteditable="plaintext-only"], button, a, select, [role="combobox"], [role="listbox"], [role="menu"], [role="dialog"] [role="dialog"]')) return;
         const submitters = form?.querySelectorAll<HTMLButtonElement>('button[type="submit"]:not(:disabled)');
         if (form && submitters?.length === 1) {
           event.preventDefault();
@@ -167,7 +170,7 @@ export function DialogFrame({
       const index = escapeDialogStack.indexOf(dialogId);
       if (index >= 0) escapeDialogStack.splice(index, 1);
     };
-  }, [busy, onClose, presentation, submitDisabled, hideFooter, footer, onDelete, leadingAction]);
+  }, [busy, onClose, presentation, submitDisabled, hideFooter]);
   async function remove() {
     if (!onDelete) return;
     setDeleting(true);

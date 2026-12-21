@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { BrushCleaning, FileUp, Languages, ScanLine, Sigma, SquareSplitHorizontal, Wrench } from "lucide-react";
+import { BrushCleaning, FileUp, Languages, ScanLine, Sigma, Sparkles, SquareSplitHorizontal, Wrench } from "lucide-react";
 import type { AppSettings, ContestQuizQuestionRecord } from "../../../../shared/domain/models";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
@@ -63,7 +63,7 @@ export function useQuizNormalizationTarget(targets: QuizNormalizationTargets | u
   useLayoutEffect(() => targets?.register(number, () => current.current()), [targets, number]);
 }
 
-export function QuizNormalizeQuestions({ targets, locale, questions, sharedCode, disabled, saveMany, reviewTab, queueArtwork, queueConvertLatex, queueFillMissing, listAssets, splitExams }: {
+export function QuizNormalizeQuestions({ targets, locale, questions, sharedCode, disabled, saveMany, reviewTab, queueArtwork, queueConvertLatex, queueConvertDynamic, queueFillMissing, listAssets, splitExams }: {
   targets: QuizNormalizationTargets;
   locale: AppSettings["locale"];
   questions: ContestQuizQuestionRecord[];
@@ -74,6 +74,7 @@ export function QuizNormalizeQuestions({ targets, locale, questions, sharedCode,
   queueArtwork?: (mode: "remap" | "reextract" | "reimport" | "ai") => Promise<void>;
   /** Queues the Convert LaTeX job for every question of this quiz; undefined until Tools restarts with that job. */
   queueConvertLatex?: () => Promise<void>;
+  queueConvertDynamic?: () => Promise<void>;
   /** Queues the job that translates the language the PDF did not print, then fills missing answers and explanations. */
   queueFillMissing?: () => Promise<void>;
   /** File names under the quiz's assets folder, as used after `asset:`. */
@@ -192,6 +193,20 @@ export function QuizNormalizeQuestions({ targets, locale, questions, sharedCode,
     }
   }
 
+  async function queueDynamic() {
+    if (!queueConvertDynamic || disabled || busy || queuing || !ready) return;
+    setQueuing(true);
+    try {
+      await queueConvertDynamic();
+      toast.show({ title: copy.convertDynamicQueued, job: true });
+    } catch (cause) {
+      console.error("Unable to queue dynamic conversion", cause);
+      toast.show({ title: copy.convertDynamicFailed, variant: "error" });
+    } finally {
+      setQueuing(false);
+    }
+  }
+
   return <>
     <ui.ActionMenu compact color="primary" label={copy.fix} triggerIcon={<Wrench size={16} />} menuClassName="quiz-fix-menu"
       // Splitting stays available while editors are still loading: repeated numbers keep some editors from registering.
@@ -213,6 +228,9 @@ export function QuizNormalizeQuestions({ targets, locale, questions, sharedCode,
         { id: "convert-latex", label: copy.convertLatex, icon: Sigma, disabled: !queueConvertLatex || !ready,
           description: queueConvertLatex ? copy.convertLatexHelp : copy.convertLatexUnavailable,
           onSelect: () => void queueLatex() },
+        { id: "convert-dynamic", label: copy.convertDynamic, icon: Sparkles, disabled: !queueConvertDynamic || !ready,
+          description: queueConvertDynamic ? copy.convertDynamicHelp : copy.convertDynamicUnavailable,
+          onSelect: () => void queueDynamic() },
         ...(splitExams ? [{ id: "split-exams", label: copy.splitExams.action, icon: SquareSplitHorizontal,
           description: copy.splitExams.help, onSelect: () => setSplitOpen(true) }] : []),
       ]} />

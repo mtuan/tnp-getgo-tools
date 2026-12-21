@@ -4,6 +4,7 @@
     "symbol": "Ký hiệu",
     "table": "Bảng",
     "latex": "Công thức LaTeX",
+    "image": "Hình ảnh",
     "needsCaret": "Hãy bấm vào ô nội dung câu hỏi trước"
   },
   "inlineLatexEditor": {
@@ -2322,6 +2323,11 @@
     "convertLatexQueued": "Đã thêm tác vụ chuyển sang LaTeX",
     "convertLatexFailed": "Không thể thêm tác vụ chuyển sang LaTeX. Hãy thử lại.",
     "convertLatexUnavailable": "Khởi động lại GetGo Tools để dùng chức năng chuyển sang LaTeX.",
+    "convertDynamic": "Chuyển sang động",
+    "convertDynamicHelp": "Chuyển mọi câu tĩnh đã duyệt thành câu động thực sự. Theo dõi tiến độ trong Tác vụ.",
+    "convertDynamicQueued": "Đã thêm tác vụ chuyển sang động",
+    "convertDynamicFailed": "Không thể thêm tác vụ chuyển sang động. Hãy thử lại.",
+    "convertDynamicUnavailable": "Khởi động lại GetGo Tools để dùng chức năng chuyển sang động.",
     "remap": "Gắn lại hình ảnh",
     "remapHelp": "Khôi phục các liên kết hình ảnh từ bản trích xuất PDF đã lưu.",
     "remapQueued": "Đã thêm tác vụ gắn lại hình ảnh",

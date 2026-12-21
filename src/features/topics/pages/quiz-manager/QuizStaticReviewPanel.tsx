@@ -11,7 +11,7 @@ import { useQuizNormalizationTarget, type QuizNormalizationTargets } from "./Qui
 import { useSearchHighlights, type QuestionSearchPreview } from "./QuizSearchReplace";
 import { applyAiAnswer } from "../../../quiz-editor/domain/apply-ai-answer";
 import { QuizReviewToggle } from "./QuizReviewToggle";
-import { QuestionInlinePreviewEditor, type InlineQuestionEditorCopy } from "./QuestionInlinePreviewEditor";
+import { QuestionInlinePreviewEditor, type InlineImageChooser, type InlineQuestionEditorCopy } from "./QuestionInlinePreviewEditor";
 import { StaticQuestionAiTurns } from "./QuestionAiConversation";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
@@ -126,6 +126,7 @@ export function QuizStaticReviewPanel({
   const [draft, setDraft] = useState<ContestQuizQuestionRecord | null>(null);
   const [searchPreview, setSearchPreview] = useState<QuestionSearchPreview | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const chooseInlineImage = useRef<InlineImageChooser | null>(null);
   const [saving, setSaving] = useState(false);
   const [aiOptions, setAiOptions] = useState<ui.FormValues | null>(null);
   const [answering, setAnswering] = useState(false);
@@ -326,7 +327,7 @@ export function QuizStaticReviewPanel({
           {noteAction}
           {draft ? (
             <>
-              <InlineInsertHeaderAction locale={locale} />
+              <InlineInsertHeaderAction locale={locale} chooseImage={chooseInlineImage} />
               <ui.Button variant="icon" color="primary" title={conversationLabel} aria-label={conversationLabel} icon={<Sparkles size={16} />} disabled={saving} onClick={() => setAiOptions({ comment: "" })} />
               <span className="question-preview-actions-separator" role="separator" aria-orientation="vertical" />
               <ui.Button variant="icon" title={copy.discardInlineEdit} aria-label={copy.discardInlineEdit} icon={<X size={16} />} disabled={saving} onClick={() => {
@@ -359,7 +360,7 @@ export function QuizStaticReviewPanel({
         {error && <ui.ErrorFrame message={error} />}
         {draft && draftHeadingBadge ? draftHeadingBadge(draft, setDraft) : headingBadge}
         {draft
-          ? <QuestionInlinePreviewEditor showHeading={!listMode && !heading} hideAnswer={textOnly} draft={draft} setDraft={setDraft} manifestPath={manifestPath} hasSourcePdf={hasSourcePdf} supportedLanguages={supportedLanguages} locale={locale} copy={copy} />
+          ? <QuestionInlinePreviewEditor showHeading={!listMode && !heading} hideAnswer={textOnly} draft={draft} setDraft={setDraft} manifestPath={manifestPath} hasSourcePdf={hasSourcePdf} supportedLanguages={supportedLanguages} locale={locale} copy={copy} chooseImageRef={chooseInlineImage} />
           : <ui.QuestionReviewPreview hideAnswer={textOnly} heading={listMode || heading ? undefined : questionHeading} explanationPreferenceKey={listMode ? `static-review-explanation:${aiRoute}` : undefined} question={shownPreview.question} params={shownPreview.params} manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale} />}
       </div>
       {aiOptions && <ui.DialogFrame className="question-ai-chat" presentation="drawer" title={`${questionHeading} · ${(locale === "vi" ? vi : en).quizCompare.aiConversationTitle}`} busy={false} error={error}
