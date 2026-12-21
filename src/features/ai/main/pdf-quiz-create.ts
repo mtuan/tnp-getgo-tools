@@ -9,6 +9,22 @@ import type { trackPdfImport } from "./pdf-import-progress.js";
 import { backfillSavedPdfQuiz } from "./pdf-quiz-backfill.js";
 import { createPdfPageSubset } from "./pdf-page-subset.js";
 import { planQuizExamSplit, splitQuizByExam } from "../../topics/main/quiz-exam-split.js";
+import { detectQuizIconParts, dominantTheme, planQuizIcon } from "../../topics/domain/quiz-icon-detection.js";
+import { parseTextContentIcon } from "../../../shared/domain/content-icon.js";
+
+/**
+ * The icon a new quiz gets, like the bulk icon update: the year from its title or ID (not the year field, which can
+ * default to the import year), plus a country flag and region badge when the title names one, in the theme most
+ * quizzes beside it use (else the topic's).
+ */
+async function newQuizIcon(quizzesDirectory: string, topicIcon: unknown, title: string, quizId: string) {
+  const siblings = await fs.readdir(quizzesDirectory, { withFileTypes: true }).catch(() => []);
+  const icons = await Promise.all(siblings.filter(entry => entry.isDirectory()).map(entry =>
+    fs.readFile(path.join(quizzesDirectory, entry.name, "manifest.json"), "utf8")
+      .then(text => (JSON.parse(text) as { fields?: { icon?: unknown } }).fields?.icon, () => undefined)));
+  const plan = planQuizIcon(undefined, detectQuizIconParts(title, quizId), dominantTheme(icons) ?? parseTextContentIcon(topicIcon)?.theme);
+  return plan.action === "set" ? plan.icon : undefined;
+}
 
 /**
  * A PDF with several exams restarts its numbering at question 1 for each exam, which the import saves as
@@ -52,7 +68,7 @@ export async function createV3QuizFromPdf(
     const result = await withGroupedContentV3(root, async () => {
       const topicDirectory = contentTopicDirectory(root, topicId);
       const topicDocument = JSON.parse(await fs.readFile(contentTopicManifestPath(root, topicId), "utf8"));
-      const topic = (topicDocument.type === "topic" ? topicDocument.fields : topicDocument) as { grades?: unknown };
+      const topic = (topicDocument.type === "topic" ? topicDocument.fields : topicDocument) as { grades?: unknown; icon?: unknown };
       const destination = contentQuizDirectory(root, topicId, input.quizId);
       const exists = await fs.access(destination).then(() => true, error => {
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
@@ -73,6 +89,7 @@ export async function createV3QuizFromPdf(
       if (input.sourcePages?.length) await createPdfPageSubset(input.sourcePdfPath, sectionSource, input.sourcePages);
       const order = [...(await fs.readdir(topicDirectory, { withFileTypes: true }))]
         .filter(entry => entry.isDirectory()).length;
+      const icon = await newQuizIcon(path.dirname(destination), topic.icon, input.title, input.quizId);
       const { reimportPdfQuiz } = await import("./pdf-quiz-reimport.js");
       const created = await reimportPdfQuiz(root, contentTopicManifestPath(root, topicId), jobId, codex, cancelled, progress, destination, {
         sourcePdfPath: sectionSource,
@@ -95,6 +112,7 @@ export async function createV3QuizFromPdf(
           grade: input.grade || (Array.isArray(topic.grades) && topic.grades.length ? topic.grades.join("–") : "unspecified"),
           round: input.round,
           year: input.year,
+          ...(icon ? { icon } : {}),
           supportedLanguages: input.supportedLanguages,
           status: "draft",
           order,

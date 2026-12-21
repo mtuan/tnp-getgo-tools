@@ -29,6 +29,10 @@ Create reviewable GetGo content from a PDF without treating page screenshots as 
 
 Read [references/source-content.md](source-content.md) when creating or debugging mappings.
 
+## Quiz icon
+
+A new quiz gets a text icon like the other quizzes: the year from its title (or its ID; never the default year field), plus a country flag and region badge when the title or ID names one (Euro gives the EU flag and Euro badge; Inter, Canada, USA, Singapore and so on likewise), in the theme most quizzes in the same folder use, else the topic's. Tools sets it on PDF import from the same rules as `npm run update:v3-quiz-icons`; when creating a quiz by hand, follow them too. Never leave a dated paper without an icon.
+
 ## Image extraction quality
 
 The goal is every figure complete, correct and in the right place: body figures, inline figures, picture choices and choices that mix text and images.
