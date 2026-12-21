@@ -35,20 +35,43 @@ export function gridLevels(folder: string, coverage: ContestCoverage): GridLevel
 }
 
 const needsWork = (cell: CoverageCell) => cell.status === "missing" || cell.status === "duplicate";
+const counted = (cell: CoverageCell) => cell.status === "have" || cell.status === "duplicate" || cell.status === "missing";
+
+/** A column of the table: one level in one round and region, or a level only the sources have. */
+export interface GridColumn { key: string; level: GridLevel; round: string; region: string }
+
+/** Per round ("" first): papers held (once or more) out of those expected, and how many are held twice. */
+export function roundTotals(coverage: ContestCoverage): Array<{ round: string; have: number; expected: number; duplicate: number }> {
+  return coverage.rounds.map(round => {
+    const cells = coverage.cells.filter(cell => cell.round === round && counted(cell));
+    return { round, expected: cells.length, have: cells.filter(cell => cell.status !== "missing").length,
+      duplicate: cells.filter(cell => cell.status === "duplicate").length };
+  }).filter(item => item.expected > 0);
+}
 
 /**
- * The years (newest first) and levels the table shows. `focus`: only those with a missing or duplicated paper,
- * or a source paper of a level with no topic.
+ * The columns (level × round × region, youngest level first) and years (newest first) the table shows: every
+ * slot that holds or expects a paper. `focus`: only those with a missing or duplicated paper, or a source paper
+ * of a level with no topic.
  */
-export function gridShape(folder: string, coverage: ContestCoverage, focus: boolean): { levels: GridLevel[]; years: number[] } {
-  const all = gridLevels(folder, coverage);
-  const sourceYears = all.filter(level => !level.topicId)
-    .flatMap(level => sourceOnlyFiles(coverage, level.slug).map(file => file.facts.year).filter((year): year is number => year !== undefined));
-  const years = [...new Set([...coverage.years, ...sourceYears])].sort((a, b) => b - a);
-  if (!focus) return { levels: all, years };
-  const problem = (level: GridLevel, year?: number) => level.topicId
-    ? coverage.cells.some(cell => cell.level === level.topicId && (year === undefined || cell.year === year) && needsWork(cell))
-    : sourceOnlyFiles(coverage, level.slug, year).length > 0;
-  const levels = all.filter(level => problem(level));
-  return { levels, years: years.filter(year => levels.some(level => problem(level, year))) };
+export function gridShape(folder: string, coverage: ContestCoverage, focus: boolean): { columns: GridColumn[]; years: number[] } {
+  const keep = (cell: CoverageCell) => focus ? needsWork(cell) : cell.status !== "not-expected" || cell.quizzes.length + cell.extras.length > 0;
+  const columns: GridColumn[] = [];
+  const years = new Set<number>();
+  for (const level of gridLevels(folder, coverage)) {
+    if (!level.topicId) {
+      const files = sourceOnlyFiles(coverage, level.slug).filter(file => file.facts.year !== undefined);
+      if (!files.length) continue;
+      columns.push({ key: level.key, level, round: "", region: "" });
+      files.forEach(file => years.add(file.facts.year!));
+      continue;
+    }
+    for (const round of coverage.rounds) for (const region of coverage.regions) {
+      const cells = coverage.cells.filter(cell => cell.level === level.topicId && cell.round === round && cell.region === region && keep(cell));
+      if (!cells.length) continue;
+      columns.push({ key: `${level.key}|${region}|${round}`, level, round, region });
+      cells.forEach(cell => years.add(cell.year));
+    }
+  }
+  return { columns, years: [...years].sort((a, b) => b - a) };
 }

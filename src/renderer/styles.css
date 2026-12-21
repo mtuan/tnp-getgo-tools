@@ -15138,6 +15138,17 @@ body {
   margin: 0;
   font-size: 1.1em;
 }
+.contest-structure-column {
+  display: inline-grid;
+  justify-items: center;
+  gap: 2px;
+}
+.contest-structure-column small {
+  color: var(--muted);
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: normal;
+}
 .contest-structure-summary {
   display: inline-flex;
   flex-wrap: wrap;

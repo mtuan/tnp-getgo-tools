@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildContestCoverage, type CoverageQuiz } from "../src/features/topics/domain/contest-coverage.js";
 import { matchSourceCandidates, sourcePaperSlots, type SourceCandidateFile } from "../src/features/topics/domain/contest-source-candidates.js";
-import { gridLevels, gridShape } from "../src/features/topics/domain/contest-grid.js";
+import { gridLevels, gridShape, roundTotals } from "../src/features/topics/domain/contest-grid.js";
 
 const file = (name: string, extra: Partial<SourceCandidateFile> = {}): SourceCandidateFile =>
   ({ siteId: "gmaths", siteName: "gmaths", url: `https://example.org/${name}`, path: `gmaths/undated/${name}`, folder: "gmaths", ...extra });
@@ -23,6 +23,20 @@ test("lays out a contest's table: levels youngest first, a level only the source
   assert.deepEqual(gridShape("ITMC", coverage, false).years, [2020, 2019, 2018, 2017]);
   // Focused: Grade 2's missing 2019 paper and Grade 3's 2017 source paper; Grade 4 is complete.
   const focused = gridShape("ITMC", coverage, true);
-  assert.deepEqual(focused.levels.map(level => level.key), ["itmc-main-grade-2", "source:grade-3"]);
+  assert.deepEqual(focused.columns.map(column => column.key), ["itmc-main-grade-2||", "source:grade-3"]);
   assert.deepEqual(focused.years, [2019, 2017]);
+  assert.deepEqual(roundTotals(coverage), [{ round: "", have: 5, expected: 6, duplicate: 0 }]);
+});
+
+test("gives each round its own column, only for the levels that have it", () => {
+  const levels = [{ topicId: "seamo-main-paper-a", title: "Paper A", order: 1, rounds: [""] }, { topicId: "seamo-main-paper-b", title: "Paper B", order: 2, rounds: ["", "SEAMO X"] }];
+  const quizzes: CoverageQuiz[] = [
+    { topicId: "seamo-main-paper-a", quizId: "a-2020", title: "Paper A 2020" },
+    { topicId: "seamo-main-paper-b", quizId: "b-2020", title: "Paper B 2020" },
+    { topicId: "seamo-main-paper-b", quizId: "xb-2020", title: "X Paper B 2020", storedRound: "SEAMO X" },
+  ];
+  const coverage = buildContestCoverage(levels, quizzes, null);
+  assert.deepEqual(gridShape("SEAMO", coverage, false).columns.map(column => [column.level.slug, column.round]),
+    [["paper-a", ""], ["paper-b", ""], ["paper-b", "SEAMO X"]]);
+  assert.deepEqual(roundTotals(coverage).map(total => [total.round, total.have, total.expected]), [["", 2, 2], ["SEAMO X", 1, 1]]);
 });

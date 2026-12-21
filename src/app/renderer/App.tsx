@@ -1018,7 +1018,7 @@ export function App() {
             )}
             {settings.repositoryPath && view === "v2-contests" && (
               <Suspense fallback={<PageLoading label={settings.locale === "vi" ? "Đang tải trang" : "Loading page"} />}>
-                <ContestStructurePage locale={settings.locale} onNavigate={goToRoute} />
+                <ContestStructurePage locale={settings.locale} route={currentRoute} onNavigate={goToRoute} />
               </Suspense>
             )}
             {settings.repositoryPath && view === "v2-source-sites" && (
