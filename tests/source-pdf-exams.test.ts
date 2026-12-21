@@ -98,5 +98,7 @@ test("a paper's instructions on its first lines do not make it an answer key", (
 test("answer sheet instructions a site lists with the answers are other documents", () => {
   const file: SourceCandidateFile = { siteId: "itmc-vn", siteName: "itmc.vn", url: "", path: "itmc-vn/2023/9._HD_DIEN_PHIEU_TLTN_ITMC_2023_CHUAN.pdf", folder: "itmc-vn", level: "answers" };
   assert.equal(sourceFileFacts(file).kind, "other");
+  // As the site lists it: its link text says "Answer Sheet", and its banner "ITMC ROUND 4 … ANSWER SHEET".
+  assert.equal(sourceFileFacts({ ...file, label: "Instructions for Completing the Multiple-Choice Answer Sheet", documentTitle: "ITMC ROUND 4 ANSWER SHEET" }).kind, "other");
   assert.equal(sourceFileFacts({ ...file, path: "itmc-vn/2023/Answer-Grade-5.pdf" }).kind, "answers");
 });

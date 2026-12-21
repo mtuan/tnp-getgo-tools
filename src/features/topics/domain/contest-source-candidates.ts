@@ -75,6 +75,8 @@ const contestFolders: Record<string, string> = { ikmc: "IKMC", iksc: "IKSC", ikl
 const answerWords = /\b(?:answers?|answer ?key|dap ?an|loi ?giai|solutions?|huong dan giai)\b/;
 const otherWords = /\b(?:ket ?qua|xep ?hang|results?|ranking|danh ?sach|ds|the ?le|rules?|noi ?quy|so ?tay|handbook|thu ?moi|invitation|cam ?on|phieu|registration|dang ?ky|phu ?luc|certificate|giay ?chung ?nhan|hinh ?anh|hdt\d*|hoi ?dong)\b/;
 const practiceWords = /\b(?:thi ?thu|mock|practice|luyen|on ?tap|chu ?de|bai ?tap|bai ?toan|sample|demo|trial|suy ?luan)\b/;
+/** An answer sheet or how to fill one in: a form, though it says "answer". */
+const formWords = /\b(?:answer ?sheets?|phieu ?tra ?loi|phieu ?tltn|tltn|instructions? for|huong ?dan ?dien)\b/;
 const compilationWords = /\b(?:tong ?hop|tuyen ?tap|collection|compilation)\b/;
 
 /** The level a file name gives: "grade 4", "khoi 4", "lop4" → "grade-4"; "Seamo X Paper B" → "x-paper-b"; Kangaroo levels. */
@@ -109,7 +111,7 @@ function kangarooLevel(level: string | undefined, text: string): string | undefi
 
 /** What a piece of text says is: an answer key, a non-paper, a practice set, a compilation or a paper. */
 function kindOf(text: string, compilations = true): SourceFileKind {
-  return answerWords.test(text) ? "answers" : otherWords.test(text) ? "other" : practiceWords.test(text) ? "practice"
+  return formWords.test(text) ? "other" : answerWords.test(text) ? "answers" : otherWords.test(text) ? "other" : practiceWords.test(text) ? "practice"
     : compilations && compilationWords.test(text) ? "compilation" : "paper";
 }
 
