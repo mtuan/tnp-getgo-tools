@@ -3,6 +3,7 @@ import { Download, FileInput, Pencil, RefreshCw, ScanText } from "lucide-react";
 import type { AppSettings } from "../../../shared/domain/models";
 import { isFolderSite, type SourceSiteDetail, type SourceSiteFile } from "../domain/source-sites";
 import { SourceSiteEditor } from "./SourceSiteEditor";
+import { SourceFileFactsDialog } from "./SourceFileFactsDialog";
 import { convertible, downloadable, SourceSiteFilesTable } from "./SourceSiteFilesTable";
 import { errorMessage } from "./error-message";
 import * as ui from "../../../shared/ui";
@@ -18,6 +19,7 @@ export function SourceSiteDetailView({ locale, siteId, onNavigate }: { locale: A
   const [detail, setDetail] = useState<SourceSiteDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const [editingFile, setEditingFile] = useState<SourceSiteFile | null>(null);
   const [starting, setStarting] = useState<"download" | "convert" | null>(null);
   // Static only unless asked: bulk reparses want the Static questions first, Dynamic can follow per quiz.
   const [dynamic, setDynamic] = useState(false);
@@ -124,7 +126,9 @@ export function SourceSiteDetailView({ locale, siteId, onNavigate }: { locale: A
       </>} />
     {error ? <ui.ErrorFrame message={error} />
       : <SourceSiteFilesTable locale={locale} files={detail?.files ?? []} loading={!detail} converting={convertingRows}
-        onOpenFile={openFile} onConvertFile={file => void convertFile(file)} onNavigate={onNavigate} />}
+        onOpenFile={openFile} onConvertFile={file => void convertFile(file)} onEditFile={setEditingFile} onNavigate={onNavigate} />}
+    {editingFile && <SourceFileFactsDialog locale={locale} file={editingFile} onClose={() => setEditingFile(null)}
+      onSaved={() => { setEditingFile(null); void load(); }} />}
     {editing && site && <SourceSiteEditor locale={locale} site={site} onClose={() => setEditing(false)}
       onSaved={saved => { setDetail(current => current && { ...current, site: saved }); setEditing(false); }}
       onDeleted={() => { setEditing(false); onNavigate(sourceSitesRoute); }} />}

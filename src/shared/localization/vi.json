@@ -1175,6 +1175,14 @@
     "details": "Chi tiết lỗi"
   },
   "sourceSites": {
+    "region": "Khu vực",
+    "editFacts": "Sửa thông tin",
+    "editFactsManual": "Sửa thông tin (đã sửa tay)",
+    "factsTitle": "Thông tin tệp",
+    "factsSaveFailed": "Không lưu được thông tin.",
+    "factsReset": "Dùng giá trị tự nhận",
+    "factsResetHelp": "Bỏ các giá trị đã sửa tay và dùng lại những gì Tools đọc được.",
+    "factsRoundHelp": "Để trống cho vòng chính.",
     "filterAll": "Tất cả",
     "fileType": "Loại",
     "fileType_quiz": "Đề",

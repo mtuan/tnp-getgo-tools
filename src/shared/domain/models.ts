@@ -1,3 +1,4 @@
+import type { ManualFileFacts } from "../../features/topics/domain/contest-source-candidates.js";
 import type { ContentV3FolderMetadataInput } from "../../features/topics/domain/content-v3-folder-metadata.js";
 import type { ContentIcon } from "./content-icon.js";
 import type { StartupEnvironmentDesktopApi } from "../../features/settings/domain/startup-environment.js"; import type { AvatarSetDesktopApi } from "../../features/avatar-sets/domain/avatar-set.js";
@@ -1449,6 +1450,8 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
    * none are given), or with `contest`, the ones that contest needs.
    */
   readSourceSitePdfs(ids?: string[], contest?: string): Promise<void>;
+  /** Sets the facts of one source file (its key, or path#a-b for one exam of a PDF) by hand; null clears them. */
+  saveSourceFileFacts(key: string, facts: ManualFileFacts | null): Promise<ManualFileFacts | null>;
   openSourceSiteUrl(url: string): Promise<void>;
   setAiMigrationConcurrency(
     concurrency: number,

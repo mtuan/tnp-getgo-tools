@@ -1,3 +1,4 @@
+import type { ManualFileFacts } from "../../topics/domain/contest-source-candidates.js";
 import { extractLinks, levelFromLabel, safeDecode, yearFromLabel, type HtmlLink, type SourcePaperKind } from "../../source-pdf-sync/domain/source-pdf-sync.js";
 
 /**
@@ -355,6 +356,8 @@ export interface SourceSiteFile {
   heading?: string;
   /** What the file is: a quiz, several quizzes (a compilation not split yet), answers, practice or other. */
   kind?: SourceSiteFileKind;
+  /** What someone set by hand (kept in sources/source-file-facts.json); it wins over what was read. */
+  manual?: ManualFileFacts;
   /** Whether the PDF itself was read: in whole, or only its first pages. */
   pdfRead?: "whole" | "partial";
 }

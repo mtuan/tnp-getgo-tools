@@ -1,5 +1,6 @@
 import { archiveFolders, readArchiveIndex, readScanResult, readSourceSites } from "../../source-sites/main/source-sites-repository.js";
-import { sourceFileFacts, type SourceCandidateFile } from "../domain/contest-source-candidates.js";
+import { readManualFileFacts } from "../../source-sites/main/source-file-facts-repository.js";
+import { manualFactsFor, sourceFileFacts, type SourceCandidateFile } from "../domain/contest-source-candidates.js";
 import { pdfOutline } from "../domain/source-pdf-exams.js";
 import { cachedPdfContents } from "./source-pdf-contents-cache.js";
 
@@ -35,7 +36,11 @@ export async function readSourceCandidateFiles(root: string): Promise<SourceCand
       });
     }
   }
-  return withPdfContents(root, files);
+  const manual = await readManualFileFacts(root);
+  return (await withPdfContents(root, files)).map(file => {
+    const facts = manualFactsFor(manual, file);
+    return facts ? { ...file, manual: facts } : file;
+  });
 }
 
 /**

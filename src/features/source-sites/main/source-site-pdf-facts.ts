@@ -1,6 +1,7 @@
-import { sourceFileFacts, type SourceCandidateFile, type SourceFileKind } from "../../topics/domain/contest-source-candidates.js";
+import { manualFactsFor, sourceFileFacts, type ManualFileFacts, type SourceCandidateFile, type SourceFileKind } from "../../topics/domain/contest-source-candidates.js";
 import { pdfOutline, type PdfContents } from "../../topics/domain/source-pdf-exams.js";
 import { cachedPdfContents } from "../../topics/repository/source-pdf-contents-cache.js";
+import { readManualFileFacts } from "./source-file-facts-repository.js";
 import type { SourceSite, SourceSiteFile, SourceSiteFileKind } from "../domain/source-sites.js";
 
 const kinds: Record<SourceFileKind, SourceSiteFileKind> = { paper: "quiz", compilation: "quizzes", answers: "answers", practice: "practice", other: "other" };
@@ -12,10 +13,11 @@ const kinds: Record<SourceFileKind, SourceSiteFileKind> = { paper: "quiz", compi
  */
 export async function withPdfFacts(root: string, site: Pick<SourceSite, "id" | "name" | "folder">, rows: SourceSiteFile[]): Promise<SourceSiteFile[]> {
   const contents = await cachedPdfContents(root, rows.filter(row => row.path && row.extension === "pdf").map(row => row.path));
-  return rows.flatMap(row => describe(site, row, row.path ? contents.get(row.path) : undefined));
+  const manual = await readManualFileFacts(root);
+  return rows.flatMap(row => describe(site, row, row.path ? contents.get(row.path) : undefined, manual));
 }
 
-export function describe(site: Pick<SourceSite, "id" | "name" | "folder">, row: SourceSiteFile, read: PdfContents | undefined): SourceSiteFile[] {
+export function describe(site: Pick<SourceSite, "id" | "name" | "folder">, row: SourceSiteFile, read: PdfContents | undefined, manual: Record<string, ManualFileFacts> = {}): SourceSiteFile[] {
   const candidate: SourceCandidateFile = {
     siteId: site.id, siteName: site.name, url: row.url, folder: row.path ? row.path.split("/")[0] : site.folder,
     ...(row.path ? { path: row.path } : {}), ...(row.label ? { label: row.label } : {}), ...(row.year ? { year: row.year } : {}),
@@ -24,11 +26,14 @@ export function describe(site: Pick<SourceSite, "id" | "name" | "folder">, row: 
   const outline = read && pdfOutline(read);
   const base = { ...candidate, ...(outline?.title ? { documentTitle: outline.title } : {}), ...(read?.partial ? { partlyRead: true } : {}) };
   const pdfRead = read ? { pdfRead: read.partial ? "partial" as const : "whole" as const } : {};
-  const withFacts = (file: SourceCandidateFile, extra: Partial<SourceSiteFile>): SourceSiteFile => {
+  const withFacts = (described: SourceCandidateFile, extra: Partial<SourceSiteFile>): SourceSiteFile => {
+    const set = manualFactsFor(manual, { ...(row.path ? { path: row.path } : {}), url: row.url, ...(described.pages ? { pages: described.pages } : {}) });
+    const file = set ? { ...described, manual: set } : described;
     const facts = sourceFileFacts(file);
     return {
-      ...row, ...pdfRead, ...extra, kind: row.extension && row.extension !== "pdf" ? "other" : kinds[facts.kind],
-      ...(facts.contest ? { contest: facts.contest } : {}), ...(facts.year ? { year: facts.year } : {}), ...(facts.level && row.level !== "answers" && row.level !== "other" ? { level: facts.level } : {}),
+      ...row, ...pdfRead, ...extra, ...(set ? { manual: set } : {}),
+      kind: row.extension && row.extension !== "pdf" && !set?.kind ? "other" : kinds[facts.kind],
+      ...(facts.contest ? { contest: facts.contest } : {}), ...(facts.year ? { year: facts.year } : {}), ...(facts.level && (set?.level || (row.level !== "answers" && row.level !== "other")) ? { level: facts.level } : {}),
       ...(facts.round ? { round: facts.round } : {}), ...(facts.region ? { region: facts.region } : {}),
     };
   };

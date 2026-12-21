@@ -1,4 +1,4 @@
-import { ExternalLink, FileDown, FileInput, FileText, Link2 } from "lucide-react";
+import { ExternalLink, FileDown, FileInput, FileText, Link2, Pencil } from "lucide-react";
 import type { AppSettings } from "../../../shared/domain/models";
 import type { SourceFileStatus, SourceSiteFile, SourceSiteFileKind } from "../domain/source-sites";
 import * as ui from "../../../shared/ui";
@@ -13,7 +13,7 @@ export const downloadable = (file: SourceSiteFile) => file.status === "found";
 export const convertible = (file: SourceSiteFile) => file.status === "ready" || file.status === "failed";
 
 /** A site's found and downloaded files: what each is (contest, year, level, round, type) and its actions. */
-export function SourceSiteFilesTable({ locale, files, loading = false, converting, onOpenFile, onConvertFile, onNavigate }: {
+export function SourceSiteFilesTable({ locale, files, loading = false, converting, onOpenFile, onConvertFile, onEditFile, onNavigate }: {
   locale: AppSettings["locale"];
   files: SourceSiteFile[];
   /** While the site loads: the table's columns with skeleton rows. */
@@ -23,6 +23,8 @@ export function SourceSiteFilesTable({ locale, files, loading = false, convertin
   onOpenFile(file: SourceSiteFile): void;
   /** Converts this one file into its V3 target. */
   onConvertFile?(file: SourceSiteFile): void;
+  /** Sets the file's contest, year, grade, round, region and type by hand. */
+  onEditFile?(file: SourceSiteFile): void;
   onNavigate(route: string): void;
 }) {
   const copy = (locale === "vi" ? vi : en).sourceSites;
@@ -49,8 +51,10 @@ export function SourceSiteFilesTable({ locale, files, loading = false, convertin
           render: file => file.round && file.kind !== "other" ? file.round : roundOf(file) ? <ui.CellText muted>{roundOf(file)}</ui.CellText> : "—" },
         { key: "kind", title: copy.fileType, width: 130, filter: { type: "multi-select", value: file => file.kind, options: kindOptions }, sortValue: file => file.kind ?? "", render: file => file.kind
           ? <ui.StatusBadge tone={kindTones[file.kind]}>{copy[`fileType_${file.kind}`]}</ui.StatusBadge> : "—" },
-        { key: "actions", title: "", role: "actions", width: 176, align: "right", render: file => <div className="source-site-file-actions"
+        { key: "actions", title: "", role: "actions", width: 212, align: "right", render: file => <div className="source-site-file-actions"
           onClick={event => event.stopPropagation()}>
+          {onEditFile && <ui.TableActionButton variant={file.manual ? "primary" : "outline"} icon={<Pencil />} aria-label={copy.editFacts}
+            title={file.manual ? copy.editFactsManual : copy.editFacts} onClick={() => onEditFile(file)} />}
           {onConvertFile && convertible(file) && !file.pages && <ui.TableActionButton variant="outline" icon={<FileInput />} loading={converting?.has(file.key)}
             disabled={converting?.has(file.key)} aria-label={copy.convertFile}
             title={file.target?.folder ? copy.convertFileHelp.replace("{folder}", file.target.folder) : copy.convertFile} onClick={() => onConvertFile(file)} />}

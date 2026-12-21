@@ -1176,6 +1176,14 @@
     "details": "Error details"
   },
   "sourceSites": {
+    "region": "Region",
+    "editFacts": "Edit details",
+    "editFactsManual": "Edit details (set by hand)",
+    "factsTitle": "File details",
+    "factsSaveFailed": "Could not save the details.",
+    "factsReset": "Use detected",
+    "factsResetHelp": "Remove the values set by hand and go back to what Tools reads.",
+    "factsRoundHelp": "Leave empty for the main round.",
     "filterAll": "All",
     "fileType": "Type",
     "fileType_quiz": "Quiz",

@@ -14,6 +14,7 @@ async function knownSourceUrls(root: string) {
     for (const entry of await readArchiveIndex(root, folder)) for (const url of [entry.url, ...entry.aliases ?? []]) if (url) urls.add(url);
   return urls;
 }
+import { saveManualFileFacts } from "./source-file-facts-repository.js";
 import { sourceSiteDetail, sourceSiteOverviews } from "./source-site-status.js";
 import { isFolderSite } from "../domain/source-sites.js";
 
@@ -61,6 +62,8 @@ export function registerSourceSitesIpc(ipcMain: IpcMain, repositoryRoot: () => P
     if (Array.isArray(ids) && ids.length && !chosen.length) throw new Error("This site no longer exists.");
     await scanJobs.start({ read: { siteIds: chosen.map(site => site.id), label: chosen.length ? chosen.map(site => site.name).join(", ") : "All source sites" } });
   });
+  // Sets (or with null, clears) the facts someone set by hand for one file or one exam of a PDF.
+  ipcMain.handle("source-sites:file-facts:save", async (_event, key: unknown, facts: unknown) => saveManualFileFacts(await repositoryRoot(), key, facts));
   ipcMain.handle("source-sites:open-url", async (_event, url: unknown) => {
     const root = await repositoryRoot();
     // Only links Tools itself found are opened: a site's start page, a file of its last scan, or a stored file's

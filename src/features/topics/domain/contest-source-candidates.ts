@@ -29,6 +29,22 @@ export interface SourceCandidateFile {
   heading?: string;
   /** Only the PDF's first pages were read: its exams are not known yet. */
   partlyRead?: boolean;
+  /** What someone set by hand for this file (or this exam of it); it wins over everything read. */
+  manual?: ManualFileFacts;
+}
+
+/** Facts set by hand for a source file. `round: "main"` is the main round. */
+export interface ManualFileFacts { contest?: string; year?: number; level?: string; round?: string; region?: string; kind?: SourceFileKind }
+
+/** The key a file's manual facts are kept under: its path (with the exam's pages for one exam of a PDF), or its link. */
+export const manualFactsKey = (file: { path?: string; url: string; pages?: [number, number] }) =>
+  file.path ? (file.pages ? `${file.path}#${file.pages[0]}-${file.pages[1]}` : file.path) : file.url;
+
+/** A file's manual facts: those set for the whole file, then those set for its exam. */
+export function manualFactsFor(stored: Record<string, ManualFileFacts>, file: { path?: string; url: string; pages?: [number, number] }): ManualFileFacts | undefined {
+  const whole = stored[file.path ?? file.url];
+  const exam = file.pages ? stored[manualFactsKey(file)] : undefined;
+  return whole || exam ? { ...whole, ...exam } : undefined;
 }
 
 export type SourceFileKind = "paper" | "compilation" | "answers" | "practice" | "other";
@@ -145,10 +161,18 @@ export function sourceFileFacts(file: SourceCandidateFile): SourceFileFacts {
   // A name that says it is something else (a form, results, rules) wins over a site listing it with the answers.
   const kind: SourceFileKind = namedKind === "other" || file.level === "other" ? "other" : file.level === "answers" ? "answers"
     : exam ? (fileKind === "paper" || fileKind === "compilation" || (fileKind === "practice" && dated) ? kindOf(heading, false) : fileKind) : fileKind;
-  return {
+  const manual = file.manual ?? {};
+  const facts: SourceFileFacts = {
     ...(contest ? { contest } : {}), ...(year ? { year } : {}), ...(level ? { level } : {}), ...(region ? { region } : {}),
     ...(round ? { round } : {}), kind,
   };
+  if (manual.contest) facts.contest = manual.contest.toUpperCase();
+  if (manual.year) facts.year = manual.year;
+  if (manual.level) facts.level = manual.level;
+  if (manual.region) facts.region = manual.region;
+  if (manual.round) { if (manual.round === "main") delete facts.round; else facts.round = manual.round; }
+  if (manual.kind) facts.kind = manual.kind;
+  return facts;
 }
 
 /** A level topic's level: "itmc-main-grade-4" → "grade-4", "seamo-main-x-paper-a" → "x-paper-a", "ikmc-main-pre-ecolier" → "pre-ecolier". */
