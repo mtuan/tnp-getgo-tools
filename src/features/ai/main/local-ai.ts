@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { aiSkillModulesFor, aiSkillText } from "./ai-skill.js"
+import { repairLatexEscapes, repairProposalLatexEscapes } from "../domain/latex-escape-repair.js"
 import { requestsStaticQuestionEdit } from "../domain/static-question-edit-intent.js";
 import { validateAiAssetFormat } from "../domain/validate-ai-assets.js";
 import {
@@ -263,7 +264,8 @@ export class LocalAiService {
 
   async createDynamicQuestionProposal(input: { question: QuizQuestionRecord; context?: Record<string, unknown>; instructions?: string; provider?: "openai" | "cli" }): Promise<DynamicQuestionProposalResult> {
     const service = input.provider === "cli" ? this.cliService : this.service
-    return service.createProposal({ question: toAiQuestion(input.question), context: input.context, instructions: withLatexInstruction(input.question, input.instructions) })
+    const result = await service.createProposal({ question: toAiQuestion(input.question), context: input.context, instructions: withLatexInstruction(input.question, input.instructions) })
+    return { ...result, proposal: repairProposalLatexEscapes(result.proposal) }
   }
 
   async fixDynamicQuestion(input: { originalQuestion: QuizQuestionRecord; currentCode: NonNullable<QuizQuestionRecord["advancedDynamic"]>; currentSummary: GetGoDynamicQuestionSummary; context?: Record<string, unknown>; diagnostics?: string[]; instructions: string; provider?: "openai" | "cli" }): Promise<DynamicQuestionFixResult> {
@@ -301,7 +303,7 @@ export class LocalAiService {
         throw new Error("AI returned duplicate code fields.");
       const staticQuestionChanges = requestsStaticQuestionEdit(input.instructions)
         ? result.staticQuestionChanges : [];
-      return { changes: result.changes, staticQuestionChanges: staticQuestionChanges.map(change => ({
+      return { changes: result.changes.map(change => ({ ...change, source: repairLatexEscapes(change.source) })), staticQuestionChanges: staticQuestionChanges.map(change => ({
         path: change.path, operation: change.operation, reason: change.reason,
         ...(change.operation === "set" ? { value: JSON.parse(change.valueJson) } : {}),
       })),
@@ -311,7 +313,8 @@ export class LocalAiService {
     }
     const { paramsGeneratorTs, questionGeneratorTs, originParamsTs, explanationGeneratorTs } = input.currentCode
     const service = input.provider === "cli" ? this.cliService : this.service
-    return service.fixProposal({ originalQuestion: toAiQuestion(input.originalQuestion), currentCode: { paramsGeneratorTs, questionGeneratorTs, originParamsTs, explanationGeneratorTs }, currentSummary: input.currentSummary, context: input.context, diagnostics: input.diagnostics, instructions: withLatexInstruction(input.originalQuestion, input.instructions) ?? input.instructions })
+    const fixed = await service.fixProposal({ originalQuestion: toAiQuestion(input.originalQuestion), currentCode: { paramsGeneratorTs, questionGeneratorTs, originParamsTs, explanationGeneratorTs }, currentSummary: input.currentSummary, context: input.context, diagnostics: input.diagnostics, instructions: withLatexInstruction(input.originalQuestion, input.instructions) ?? input.instructions })
+    return { ...fixed, changes: fixed.changes.map(change => ({ ...change, source: repairLatexEscapes(change.source) })) }
   }
 
   answerStaticQuestion(input: StaticAnswerInput): Promise<StaticQuestionAnswerResult> {

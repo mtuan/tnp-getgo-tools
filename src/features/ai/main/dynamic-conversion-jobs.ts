@@ -56,16 +56,6 @@ const maxQuizConcurrency = 4
 
 const generateCommand = dynamicConversationCommands.find(command => command.name === "/generate")!
 
-/** The person's rules for turning a reviewed Static question into a truly dynamic one. */
-const conversionGuidance = [
-  "Make this a truly dynamic question: put every value that can safely vary into paramsGeneratorTs, so random draws give genuinely different questions.",
-  "A text-only question must become truly dynamic. Return no changes only when no safe variation exists, and then say why in the reply.",
-  "For a question with images, inspect the attached images first. Randomize it when the images are decorative or carry no number, count, length, label, position or shape that the question or answer depends on. Keep every image reference exactly as in Static. When an image does carry such values, still vary any text values that do not depend on it.",
-  "Fixed picture answer choices: keep every choice image exactly as in Static. Work out the value or pattern each picture shows. Where the parameters can vary so that a different picture is the answer, let it be the answer only on draws where it is possible and the unique correct choice. Not every picture has to be able to become the answer; pictures that can never be the unique answer simply stay distractors. When the pictures fix which one is correct, the question is still dynamic: shuffle the order of the choices (the correct letter moves with its picture) and vary any wording, names or values that do not depend on the pictures. Do not return no changes just because not every picture can become correct.",
-  "Every value the answer depends on must be computed in the generator from the parameters for each draw, never copied from Static. When a varied case (another start, direction or case) needs facts read from an image, encode those facts as data once and derive each draw's answer from them. Drop any variation you cannot compute with certainty and keep the rest.",
-  "Also vary the case asked when Static allows it, for example greatest or smallest, most or fewest, longest or shortest, before or after, more or less. The original parameters must still ask the Static case.",
-  "Return no changes only when nothing at all can vary, not even the choice order (for example the choices are drawn inside the question image or the wording refers to choice letters), and then explain why in one or two sentences in the reply.",
-].join(" ")
 
 export function parseDynamicConversionRequest(value: unknown): DynamicConversionRequest {
   const input = value && typeof value === "object" ? value as Record<string, unknown> : {}
@@ -298,8 +288,8 @@ async function convertQuestion(
         currentSummary: { parameterizedValues: [], explanation: "Static question to convert.", assumptions: [], warnings: [], confidence: 1 },
         context: { ...context, ...(diagnostics.length ? { previousAttemptValidationFailures: diagnostics } : {}) },
         instructions: attempt === 0
-          ? `${generateCommand.name} ${conversionGuidance}`
-          : `${generateCommand.name} The current code is your previous attempt. It was run and failed the checks listed in context.previousAttemptValidationFailures. Fix every one of them: with the original parameters the output must equal Static character for character, including line breaks, blank lines, list markers, spaces and symbols, and every random draw must be valid with exactly one correct answer. Keep the question truly dynamic. ${conversionGuidance}`,
+          ? generateCommand.name
+          : `${generateCommand.name} The current code is your previous attempt. It was run and failed the checks listed in context.previousAttemptValidationFailures. Fix every one of them: with the original parameters the output must equal Static character for character, including line breaks, blank lines, list markers, spaces and symbols, and every random draw must be valid with exactly one correct answer. Keep the question truly dynamic.`,
         provider: "cli",
       })
       if (runtime.cancelled) return { status: "cancelled" }

@@ -6,6 +6,7 @@ import { competitionQuestionV2Schema, contentV2QuizSchema, contentV2TopicSchema 
 import { codexQuestionGeneratorMarker } from "../domain/bulk-question-generation.js";
 import { compileDynamicQuestion } from "./dynamic-question-compiler.js";
 import { buildDynamicQuestionAiRequest, GetGoDynamicQuestionAiService, validateDynamicQuestionProposal } from "@tnp/getgo-logics/authoring";
+import { repairLatexEscapes, repairProposalLatexEscapes } from "../domain/latex-escape-repair.js";
 import type { DynamicPreviewValidator } from "./dynamic-preview-validation.js";
 import type { CliAiProvider } from "./cli-ai-provider.js";
 import { sanitizeQuestionForAi } from "../domain/ai-question-sanitizer.js";
@@ -161,7 +162,7 @@ export async function generateV3DynamicQuestions(
         const rows = (response.output as { questions?: { questionId: string; proposal: unknown }[] })?.questions;
         for (const row of Array.isArray(rows) ? rows : []) {
           if (proposals.has(row.questionId)) proposals.set(row.questionId, undefined);
-          else proposals.set(row.questionId, row.proposal);
+          else proposals.set(row.questionId, row.proposal && typeof row.proposal === "object" ? repairProposalLatexEscapes(row.proposal) : row.proposal);
         }
       } catch (error) {
         batchError = error;
@@ -298,7 +299,7 @@ export async function validateV3DynamicQuestions(
           },
         });
         const code = { ...dynamic };
-        for (const { field, source } of fix.changes) code[field] = source;
+        for (const { field, source } of fix.changes) code[field] = repairLatexEscapes(source);
         if (!code.paramsGeneratorTs.includes(codexQuestionGeneratorMarker))
           code.paramsGeneratorTs = `${codexQuestionGeneratorMarker}\n${code.paramsGeneratorTs}`;
         repaired = { ...code, compiledJs: await compileDynamicQuestion({ ...original, advancedDynamic: code }),
