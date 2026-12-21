@@ -39,13 +39,13 @@ export function V3CoverageSourceFiles<T extends Row>({ rows, copy, ariaLabel, em
   const name = (file: Row) => (file.path ?? file.url).split("/").pop() ?? file.url;
   return <ui.DataTable<T> rows={rows} rowKey={file => file.path ?? file.url} ariaLabel={ariaLabel} emptyText={emptyText} emptyScope="section"
     preferenceKey="contest-coverage-source-files" columns={[
-      { key: "file", title: copy.file, sortValue: name, render: file => <div className="v3-folder-entry-copy">
+      { key: "file", title: copy.file, sortValue: name, render: file => <div className="v3-folder-entry-copy contest-coverage-file">
         <strong title={file.path ?? file.url}>{name(file)}</strong><ui.CellText lines={1} muted title={file.label}>{file.siteName}</ui.CellText>
       </div> },
-      { key: "year", title: copy.year, width: 80, sortValue: file => file.facts.year ?? 0, render: file => file.facts.year ?? "—" },
-      { key: "level", title: copy.level, width: 120, sortValue: file => file.facts.level ?? "", render: file => file.facts.level ?? "—" },
-      { key: "region", title: copy.region, width: 100, sortValue: file => file.facts.region ?? "", render: file => file.facts.region ?? "—" },
-      { key: "kind", title: copy.kindColumn, width: 120, sortValue: file => file.facts.kind, render: file => copy.kind[file.facts.kind] },
+      { key: "year", title: copy.year, width: 72, sortValue: file => file.facts.year ?? 0, render: file => file.facts.year ?? "—" },
+      { key: "level", title: copy.level, width: 100, sortValue: file => file.facts.level ?? "", render: file => file.facts.level ?? "—" },
+      { key: "region", title: copy.region, width: 90, sortValue: file => file.facts.region ?? "", render: file => file.facts.region ?? "—" },
+      { key: "kind", title: copy.kindColumn, width: 110, sortValue: file => file.facts.kind, render: file => copy.kind[file.facts.kind] },
       { key: "status", title: status.title, width: 190, sortValue: status.sortValue, render: status.render },
       { key: "actions", title: "", role: "actions", width: 150, align: "right", render: file => <FileActions file={file} copy={copy} convert={convert?.(file)} /> },
     ]} />;

@@ -15218,8 +15218,12 @@ body {
   margin: 0;
   color: var(--muted);
 }
+.v3-folder-entry-copy.contest-coverage-file strong {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .crud-dialog.contest-coverage-missing.presentation-modal {
-  width: min(1100px, 94vw);
+  width: min(1400px, 96vw);
   max-width: none;
 }
 .crud-dialog.contest-coverage-compare.presentation-modal {
