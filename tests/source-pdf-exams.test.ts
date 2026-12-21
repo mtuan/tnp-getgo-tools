@@ -73,4 +73,6 @@ test("skips a table of contents and stops a heading at the first section", () =>
     documentTitle: "", pages: [3, 5], heading });
   assert.equal(sourceFileFacts(exam(outline.exams[0].heading, "Tong_hop_de_thi_ITMC_khoi_2.pdf")).kind, "paper");
   assert.equal(sourceFileFacts(exam("Đề 01", "mathx-10-de-thi-thu-itmc-lop5.pdf")).kind, "practice");
+  // A review book's exam that names the year it was set is a real paper.
+  assert.equal(sourceFileFacts({ ...exam(outline.exams[1].heading, "Tong_hop_de_thi_ITMC_khoi_5.pdf"), documentTitle: "Tài liệu ôn tập ITMC khối 5" }).kind, "paper");
 });
