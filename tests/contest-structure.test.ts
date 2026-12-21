@@ -35,3 +35,10 @@ test("builds contest › level › year › round with quizzes, sources and leve
   // Only what needs work: the missing papers and the Grade 3 paper with no topic.
   assert.deepEqual(labels(problemsOnly(tree)!), ["ITMC", [["grade-2", ["2019"]], ["grade-3", ["2019"]], ["grade-4", ["2020"]]]]);
 });
+
+test("orders Kangaroo levels youngest first", () => {
+  const levels = ["junior", "ecolier", "pre-ecolier", "benjamin"].map((slug, order) => ({ topicId: `ikmc-main-${slug}`, title: slug, order }));
+  const coverage = buildContestCoverage(levels, levels.map(level => ({ topicId: level.topicId, quizId: `${level.topicId}-2020`, title: `${level.title} 2020` })), null);
+  const tree = contestStructure("IKMC", coverage, { ...names, levelTitle: id => id.replace("ikmc-main-", "") });
+  assert.deepEqual(tree.children!.map(node => node.label), ["pre-ecolier", "ecolier", "benjamin", "junior"]);
+});

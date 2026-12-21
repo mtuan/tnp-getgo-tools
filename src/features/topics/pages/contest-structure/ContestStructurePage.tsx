@@ -41,7 +41,8 @@ export function ContestStructurePage({ locale, onNavigate }: { locale: AppSettin
 
   const titles = useMemo(() => new Map((contests ?? []).map(({ folder, coverage: item }) => [folder, shortTitles(item.levels)])), [contests]);
   const trees = useMemo(() => (contests ?? []).map(({ folder, coverage: item }) => contestStructure(folder, item, {
-    contest: folder, levelTitle: id => titles.get(folder)?.get(id) ?? id, slugTitle, mainRound: coverage.mainRound, noYear: copy.noYear,
+    // "IKLC PreEcolier" → "PreEcolier": the contest is the row above.
+    contest: folder, levelTitle: id => (titles.get(folder)?.get(id) ?? id).replace(new RegExp(`^${folder}\\s+`, "i"), ""), slugTitle, mainRound: coverage.mainRound, noYear: copy.noYear,
   })), [contests, titles, coverage.mainRound, copy.noYear]);
   const shown = focus ? trees.map(problemsOnly).filter((node): node is StructureNode => Boolean(node)) : trees;
 

@@ -62,10 +62,16 @@ function leafCounts(cell: CoverageCell | undefined, sources: CatalogFile[], noTo
   return counts;
 }
 
-/** Grade levels in grade order, then the rest in their topic order. */
+const kangarooLevels = ["pre-ecolier", "ecolier", "benjamin", "cadet", "junior", "student"];
+
+/** Levels youngest first: grades by number, Kangaroo levels and SEAMO papers in their order, the rest by topic order. */
 const levelOrder = (slug: string, order: number) => {
   const grade = /^grade-(\d+)$/.exec(slug)?.[1];
-  return grade ? Number(grade) : 100 + order;
+  if (grade) return Number(grade);
+  const kangaroo = kangarooLevels.indexOf(slug);
+  if (kangaroo >= 0) return kangaroo;
+  const paper = /^paper-([a-f])$/.exec(slug)?.[1];
+  return paper ? paper.charCodeAt(0) - 96 : 100 + order;
 };
 
 const shown = (cell: CoverageCell) => cell.status !== "not-expected" || cell.quizzes.length > 0 || cell.extras.length > 0;
