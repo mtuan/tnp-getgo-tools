@@ -13,6 +13,33 @@ export interface DataColumn<T> {
   role?: "actions";
   render(row: T, index: number): ReactNode;
   sortValue?(row: T): string | number;
+  /**
+   * Header groups above this column, outermost first ("Main round" › "Grade 4"). Neighbouring columns with the
+   * same group keys share one header cell spanning them; a column with fewer groups spans the rows below its own.
+   */
+  groups?: Array<{ key: string; title: ReactNode }>;
+}
+
+/** One header row: its cells, each spanning columns and rows. A leaf cell carries its column. */
+type HeaderCell<T> = { key: string; title: ReactNode; colSpan: number; rowSpan: number; column?: DataColumn<T> };
+
+/** The header rows of columns that may be grouped: group cells span their columns, leaf cells the rows below. */
+export function dataTableHeaderRows<T>(columns: DataColumn<T>[]): HeaderCell<T>[][] {
+  const depth = Math.max(0, ...columns.map(column => column.groups?.length ?? 0));
+  const rows: HeaderCell<T>[][] = Array.from({ length: depth + 1 }, () => []);
+  for (let level = 0; level <= depth; level += 1) {
+    columns.forEach((column, index) => {
+      const groups = column.groups ?? [];
+      if (level === groups.length) rows[level].push({ key: column.key, title: column.title, colSpan: 1, rowSpan: depth - level + 1, column });
+      if (level >= groups.length) return;
+      const path = groups.slice(0, level + 1).map(group => group.key).join("\u0000");
+      const previous = columns[index - 1]?.groups;
+      const last = rows[level][rows[level].length - 1];
+      if (previous && previous.length > level && previous.slice(0, level + 1).map(group => group.key).join("\u0000") === path && last && !last.column) last.colSpan += 1;
+      else rows[level].push({ key: `group:${path}:${index}`, title: groups[level].title, colSpan: 1, rowSpan: 1 });
+    });
+  }
+  return rows.filter(row => row.length);
 }
 
 export interface DataTableProps<T> {
@@ -49,8 +76,11 @@ function columnClassName<T>(column: DataColumn<T>): string | undefined {
     .join(" ") || undefined;
 }
 
-export function DataTableHeader<T>({ columns }: { columns: DataColumn<T>[] }) {
-  return <tr>{columns.map((column) => <th className={columnClassName(column)} style={{ width: column.width, textAlign: column.align }} key={column.key}>{column.title}</th>)}</tr>;
+export function DataTableHeader<T>({ columns, renderTitle }: { columns: DataColumn<T>[]; renderTitle?(column: DataColumn<T>): ReactNode }) {
+  return <>{dataTableHeaderRows(columns).map((row, rowIndex) => <tr key={rowIndex}>{row.map(cell => cell.column
+    ? <th className={columnClassName(cell.column)} style={{ width: cell.column.width, textAlign: cell.column.align }} key={cell.key}
+      rowSpan={cell.rowSpan > 1 ? cell.rowSpan : undefined}>{renderTitle ? renderTitle(cell.column) : cell.title}</th>
+    : <th className="ui-data-table-group" colSpan={cell.colSpan > 1 ? cell.colSpan : undefined} scope="colgroup" key={cell.key}>{cell.title}</th>)}</tr>)}</>;
 }
 
 export function DataTableColumns<T>({ columns }: { columns: DataColumn<T>[] }) {
@@ -154,36 +184,26 @@ export function DataTable<T>({
       <div className="ui-data-table-scroll">
         <table aria-label={ariaLabel}>
           <thead>
-            <tr>
-              {columns.map((column) => (
-                <th
-                  className={columnClassName(column)}
-                  style={{ width: column.width, textAlign: column.align }}
-                  key={column.key}
-                >
-                  {column.sortValue && !onRowMove ? (
-                    <button
-                      type="button"
-                      className="ui-data-table-sort"
-                      aria-label={`Sort by ${String(column.title)}`}
-                      aria-pressed={sort?.key === column.key}
-                      onClick={() => setSort((current) => {
-                        const next = current?.key === column.key
-                          ? { key: column.key, direction: current.direction === "asc" ? "desc" : "asc" }
-                          : { key: column.key, direction: "asc" as const };
-                        if (preferenceKey) writePreference(`${preferenceKey}:sort`, next);
-                        return next as { key: string; direction: "asc" | "desc" };
-                      })}
-                    >
-                      <span>{column.title}</span>
-                      {sort?.key === column.key
-                        ? sort.direction === "asc" ? <ArrowUp /> : <ArrowDown />
-                        : <ArrowUpDown />}
-                    </button>
-                  ) : column.title}
-                </th>
-              ))}
-            </tr>
+            <DataTableHeader columns={columns} renderTitle={column => column.sortValue && !onRowMove ? (
+              <button
+                type="button"
+                className="ui-data-table-sort"
+                aria-label={`Sort by ${String(column.title)}`}
+                aria-pressed={sort?.key === column.key}
+                onClick={() => setSort((current) => {
+                  const next = current?.key === column.key
+                    ? { key: column.key, direction: current.direction === "asc" ? "desc" : "asc" }
+                    : { key: column.key, direction: "asc" as const };
+                  if (preferenceKey) writePreference(`${preferenceKey}:sort`, next);
+                  return next as { key: string; direction: "asc" | "desc" };
+                })}
+              >
+                <span>{column.title}</span>
+                {sort?.key === column.key
+                  ? sort.direction === "asc" ? <ArrowUp /> : <ArrowDown />
+                  : <ArrowUpDown />}
+              </button>
+            ) : column.title} />
           </thead>
           <tbody>
             {displayedRows.map((row, index) => {

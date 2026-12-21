@@ -50,28 +50,29 @@ export function roundTotals(coverage: ContestCoverage): Array<{ round: string; h
 }
 
 /**
- * The columns (level × round × region, youngest level first) and years (newest first) the table shows: every
- * slot that holds or expects a paper. `focus`: only those with a missing or duplicated paper, or a source paper
- * of a level with no topic.
+ * The columns and years (newest first) the table shows: every slot that holds or expects a paper, grouped by
+ * round, then level (youngest first), then region; levels only the sources have come last. `focus`: only the
+ * slots with a missing or duplicated paper, or a source paper of a level with no topic.
  */
 export function gridShape(folder: string, coverage: ContestCoverage, focus: boolean): { columns: GridColumn[]; years: number[] } {
   const keep = (cell: CoverageCell) => focus ? needsWork(cell) : cell.status !== "not-expected" || cell.quizzes.length + cell.extras.length > 0;
   const columns: GridColumn[] = [];
   const years = new Set<number>();
-  for (const level of gridLevels(folder, coverage)) {
-    if (!level.topicId) {
-      const files = sourceOnlyFiles(coverage, level.slug).filter(file => file.facts.year !== undefined);
-      if (!files.length) continue;
-      columns.push({ key: level.key, level, round: "", region: "" });
-      files.forEach(file => years.add(file.facts.year!));
-      continue;
-    }
-    for (const round of coverage.rounds) for (const region of coverage.regions) {
+  const levels = gridLevels(folder, coverage);
+  for (const round of coverage.rounds) for (const level of levels) {
+    if (!level.topicId) continue;
+    for (const region of coverage.regions) {
       const cells = coverage.cells.filter(cell => cell.level === level.topicId && cell.round === round && cell.region === region && keep(cell));
       if (!cells.length) continue;
       columns.push({ key: `${level.key}|${region}|${round}`, level, round, region });
       cells.forEach(cell => years.add(cell.year));
     }
+  }
+  for (const level of levels.filter(item => !item.topicId)) {
+    const files = sourceOnlyFiles(coverage, level.slug).filter(file => file.facts.year !== undefined);
+    if (!files.length) continue;
+    columns.push({ key: level.key, level, round: "", region: "" });
+    files.forEach(file => years.add(file.facts.year!));
   }
   return { columns, years: [...years].sort((a, b) => b - a) };
 }

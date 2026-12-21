@@ -54,7 +54,7 @@ export function GridLegend({ copy, structure }: { copy: CoverageCopy; structure:
 /** "grade-3" → "Grade 3": a level only the source sites have. */
 const slugTitle = (slug: string) => slug.split("-").map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
 
-/** One contest's table: a row per year, a column per level and round (and region, where the contest has several). */
+/** One contest's table: a row per year; columns grouped by round, then level (then region, where the contest has several). */
 export function ContestCoverageGrid({ folder, coverage, columns, years, titles, focus, copy, structure, onAction }: {
   folder: string; coverage: ContestCoverage; columns: GridColumn[]; years: number[]; titles: Map<string, string>; focus: boolean;
   copy: CoverageCopy; structure: StructureCopy; onAction(action: GridAction): void;
@@ -77,16 +77,20 @@ export function ContestCoverageGrid({ folder, coverage, columns, years, titles, 
     if (!cell || (cell.status === "not-expected" && !cell.extras.length) || (focus && cell.status !== "missing" && cell.status !== "duplicate")) return empty;
     return <Slot cell={cell} candidates={candidates[key]} label={name} copy={copy} onAction={onAction} />;
   };
-  // The header names the level, and under it the round (and the region where there are several).
+  // Headers group by round, then level; with several regions each level spans a column per region.
+  const regions = coverage.regions.length > 1;
   const header = (column: GridColumn) => {
-    const detail = [column.level.topicId ? column.round || copy.mainRound : structure.noTopic, coverage.regions.length > 1 ? column.region : ""].filter(Boolean).join(" · ");
-    return <span className="contest-structure-column"><strong>{levelTitle(column)}</strong><small>{detail}</small></span>;
+    if (!column.level.topicId) return { groups: [{ key: "source", title: structure.noTopic }], title: levelTitle(column) };
+    const round = { key: `round:${column.round}`, title: column.round || copy.mainRound };
+    return regions
+      ? { groups: [round, { key: `level:${column.level.key}`, title: levelTitle(column) }], title: column.region }
+      : { groups: [round], title: levelTitle(column) };
   };
   return <div className="contest-coverage-grid">
     <ui.DataTable<number> horizontalScroll rows={years} rowKey={year => String(year)} ariaLabel={fill(structure.tableLabel, { contest: folder })}
       emptyText={structure.noProblems} emptyScope="section" columns={[
         { key: "year", title: copy.year, width: 80, className: "contest-coverage-year", render: year => <strong>{year}</strong> },
-        ...columns.map(column => ({ key: column.key, title: header(column), align: "center" as const, width: 110,
+        ...columns.map(column => ({ key: column.key, ...header(column), align: "center" as const, width: 110,
           render: (year: number) => render(column, year) })),
       ]} />
   </div>;

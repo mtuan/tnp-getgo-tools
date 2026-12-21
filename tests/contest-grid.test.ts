@@ -28,15 +28,18 @@ test("lays out a contest's table: levels youngest first, a level only the source
   assert.deepEqual(roundTotals(coverage), [{ round: "", have: 5, expected: 6, duplicate: 0 }]);
 });
 
-test("gives each round its own column, only for the levels that have it", () => {
-  const levels = [{ topicId: "seamo-main-paper-a", title: "Paper A", order: 1, rounds: [""] }, { topicId: "seamo-main-paper-b", title: "Paper B", order: 2, rounds: ["", "SEAMO X"] }];
+test("groups the columns by round, then level, each round only for the levels that have it", () => {
+  const levels = [{ topicId: "seamo-main-paper-a", title: "Paper A", order: 1, rounds: [""] }, { topicId: "seamo-main-paper-b", title: "Paper B", order: 2, rounds: ["", "SEAMO X"] },
+    { topicId: "seamo-main-paper-c", title: "Paper C", order: 3, rounds: ["", "SEAMO X"] }];
   const quizzes: CoverageQuiz[] = [
     { topicId: "seamo-main-paper-a", quizId: "a-2020", title: "Paper A 2020" },
     { topicId: "seamo-main-paper-b", quizId: "b-2020", title: "Paper B 2020" },
     { topicId: "seamo-main-paper-b", quizId: "xb-2020", title: "X Paper B 2020", storedRound: "SEAMO X" },
+    { topicId: "seamo-main-paper-c", quizId: "c-2020", title: "Paper C 2020" },
+    { topicId: "seamo-main-paper-c", quizId: "xc-2020", title: "X Paper C 2020", storedRound: "SEAMO X" },
   ];
   const coverage = buildContestCoverage(levels, quizzes, null);
   assert.deepEqual(gridShape("SEAMO", coverage, false).columns.map(column => [column.level.slug, column.round]),
-    [["paper-a", ""], ["paper-b", ""], ["paper-b", "SEAMO X"]]);
-  assert.deepEqual(roundTotals(coverage).map(total => [total.round, total.have, total.expected]), [["", 2, 2], ["SEAMO X", 1, 1]]);
+    [["paper-a", ""], ["paper-b", ""], ["paper-c", ""], ["paper-b", "SEAMO X"], ["paper-c", "SEAMO X"]]);
+  assert.deepEqual(roundTotals(coverage).map(total => [total.round, total.have, total.expected]), [["", 3, 3], ["SEAMO X", 2, 2]]);
 });

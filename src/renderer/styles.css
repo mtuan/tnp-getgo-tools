@@ -8814,6 +8814,16 @@ button.danger svg {
   height: 54px;
   padding: 8px 11px;
 }
+/* A grouped header (DataColumn.groups): the group's name centred over its columns, ruled off from the row below. */
+.ui-data-table th.ui-data-table-group {
+  height: 32px;
+  text-align: center;
+  border-bottom: 1px solid var(--line);
+  border-inline: 1px solid var(--line);
+}
+.ui-data-table thead th[rowspan] {
+  vertical-align: middle;
+}
 /* Long cell text never spills into the next column; use ui.CellText to cap it at a few lines. */
 .ui-data-table td {
   overflow-wrap: anywhere;
@@ -15137,17 +15147,6 @@ body {
 .contest-structure-heading h3 {
   margin: 0;
   font-size: 1.1em;
-}
-.contest-structure-column {
-  display: inline-grid;
-  justify-items: center;
-  gap: 2px;
-}
-.contest-structure-column small {
-  color: var(--muted);
-  font-weight: 400;
-  text-transform: none;
-  letter-spacing: normal;
 }
 .contest-structure-summary {
   display: inline-flex;
