@@ -13,6 +13,14 @@ export function v3TopicRelativePath(filePath: string) {
     .replace(/\/(?:manifest|topic)\.json$/, "");
 }
 
+/**
+ * Whether a path segment may name a Content V3 folder: letters (any script), digits, spaces and simple punctuation,
+ * as in "National Round" or "SEAMO (BACKUP)"; never "." or "..", a separator, or padding spaces.
+ */
+export function isContentV3FolderName(segment: string): boolean {
+  return /^[\p{L}\p{M}\p{N}_\-() .,&'+]+$/u.test(segment) && segment.trim() === segment && !/^\.+$/.test(segment);
+}
+
 export function v3ContentRoute(base: string, relativePath: string) {
   const suffix = relativePath.split("/").filter(Boolean).map(encodeURIComponent).join("/");
   return `${base}/${suffix}`;

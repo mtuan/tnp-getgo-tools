@@ -4,13 +4,14 @@ import { contestOfFolder, loadContestCoverage, saveContestCoverageConfig } from 
 import { placeInContestArchive } from "../repository/contest-source-import.js";
 import { pdfsToRead, readSourceCandidateFiles } from "../repository/contest-source-candidates-repository.js";
 import { readPdfContents } from "./source-pdf-contents.js";
+import { isContentV3FolderName } from "../domain/content-v3-folders.js";
 
 interface Dependencies { repositoryRoot(): Promise<string> }
 
 function folderPath(value: unknown): string {
   if (typeof value !== "string") throw new Error("Invalid folder path.");
   const segments = value.split("/").filter(Boolean);
-  if (!segments.length || !segments.every(segment => /^[A-Za-z0-9_() -]+$/.test(segment) && segment !== ".." && segment !== "."))
+  if (!segments.length || !segments.every(isContentV3FolderName))
     throw new Error("Invalid folder path.");
   return segments.join(path.sep);
 }

@@ -31,6 +31,7 @@ import { contentV3FolderKind } from "../repository/content-v3-folder-kind.js";
 import { listContentV3FolderChildren } from "../repository/content-v3-folder-children.js";
 import { moveContentV3Quiz } from "../repository/content-v3-quiz-move.js";
 import { contentV3FolderManifestSchema } from "../domain/content-v3-folder-manifest.js";
+import { isContentV3FolderName } from "../domain/content-v3-folders.js";
 
 interface Dependencies { repositoryRoot(): Promise<string> }
 const idPattern = /^[a-z][a-z0-9_-]*$/;
@@ -38,7 +39,7 @@ const idPattern = /^[a-z][a-z0-9_-]*$/;
 function contentV3RelativePath(value: unknown, label: string): string {
   if (typeof value !== "string") throw new Error(`Invalid ${label}.`);
   const segments = value.split("/").filter(Boolean);
-  if (!segments.every(segment => /^[A-Za-z0-9_-]+$/.test(segment))) throw new Error(`Invalid ${label}.`);
+  if (!segments.every(isContentV3FolderName)) throw new Error(`Invalid ${label}.`);
   return segments.join(path.sep);
 }
 
@@ -87,7 +88,7 @@ export function registerContentV2CrudIpc(ipcMain: IpcMain, { repositoryRoot }: D
   ipcMain.handle("content-v3:folder:show", async (_event, relativePathValue: unknown) => {
     if (typeof relativePathValue !== "string") throw new Error("Invalid folder path.");
     const segments = relativePathValue.split("/").filter(Boolean);
-    if (!segments.every(segment => /^[A-Za-z0-9_-]+$/.test(segment))) throw new Error("Invalid folder path.");
+    if (!segments.every(isContentV3FolderName)) throw new Error("Invalid folder path.");
     const root = path.join(await repositoryRoot(), "content-v3");
     const directory = path.resolve(root, ...segments);
     const relative = path.relative(root, directory);
