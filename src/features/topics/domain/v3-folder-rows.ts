@@ -29,6 +29,7 @@ const parentPath = (value: string) => value.split("/").slice(0, -1).join("/");
 
 export function v3FolderRows(snapshot: RepositoryViewData, currentPath: string): V3FolderRow[] {
   const rows = new Map<string, V3FolderRow>();
+  const folders = new Map<string, V3FolderTotals>();
   const topics = snapshot.contentV2.topics.map(topic => ({ topic, path: v3TopicRelativePath(topic.filePath) }));
   for (const { topic, path } of topics) {
     if (parentPath(path) === currentPath) rows.set(path, {
@@ -39,17 +40,22 @@ export function v3FolderRows(snapshot: RepositoryViewData, currentPath: string):
     if (!remainder.includes("/")) continue;
     const child = remainder.split("/")[0];
     const childPath = currentPath ? `${currentPath}/${child}` : child;
-    if (!rows.has(childPath)) rows.set(childPath, {
-      path: childPath, kind: "folder", title: child, description: childPath,
-      folderTotals: { quizCount: 0, questionCount: 0, staticReviewedQuestionCount: 0, dynamicReviewedQuestionCount: 0 },
+    const totals = folders.get(childPath) ?? { quizCount: 0, questionCount: 0, staticReviewedQuestionCount: 0, dynamicReviewedQuestionCount: 0 };
+    folders.set(childPath, totals);
+    totals.quizCount += topic.quizCount ?? 0;
+    totals.questionCount = addCount(totals.questionCount, topic.questionCount);
+    totals.staticReviewedQuestionCount = addCount(totals.staticReviewedQuestionCount, topic.staticReviewedQuestionCount);
+    totals.dynamicReviewedQuestionCount = addCount(totals.dynamicReviewedQuestionCount, topic.dynamicReviewedQuestionCount);
+  }
+  for (const [childPath, folderTotals] of folders) {
+    const own = rows.get(childPath)?.topic;
+    // A folder with its own information (SEAMO/SEAMO X, shown as "International Round") holds topics, not quizzes:
+    // it is a folder named by that information. One that also holds quizzes stays a topic.
+    if (own && own.quizCount > 0) continue;
+    rows.set(childPath, {
+      path: childPath, kind: "folder", title: own?.title ?? childPath.split("/").pop() ?? childPath,
+      description: own ? own.description || childPath : childPath, folderTotals,
     });
-    const totals = rows.get(childPath)?.folderTotals;
-    if (totals) {
-      totals.quizCount += topic.quizCount ?? 0;
-      totals.questionCount = addCount(totals.questionCount, topic.questionCount);
-      totals.staticReviewedQuestionCount = addCount(totals.staticReviewedQuestionCount, topic.staticReviewedQuestionCount);
-      totals.dynamicReviewedQuestionCount = addCount(totals.dynamicReviewedQuestionCount, topic.dynamicReviewedQuestionCount);
-    }
   }
   const currentTopic = topics.find(item => item.path === currentPath)?.topic;
   if (currentTopic) for (const contentQuiz of snapshot.contentV2.quizzes.filter(item => item.topicId === currentTopic.id)) {

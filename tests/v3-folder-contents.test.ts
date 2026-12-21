@@ -147,3 +147,14 @@ test("shows the grades a topic, its quizzes and a folder of topics are for", () 
   assert.deepEqual(v3RowGrades({ kind: "quiz", path: "q", title: "", description: "", contentQuiz: { topicId: "paper-b" } } as never, topics), [3, 4]);
   assert.equal(gradesLabel(v3RowGrades({ kind: "folder", path: "SEAMO/SEAMO X", title: "", description: "" }, topics)), "3–6");
 });
+
+test("shows a folder with its own information as a folder named by it, not as a topic", () => {
+  const topic = (id: string, file: string, quizCount: number, title = id) => ({ id, title, description: "", grades: [], quizCount, filePath: `/repo/content-v3/${file}` });
+  const seamo = { contentV2: { topics: [
+    topic("seamo-x", "SEAMO/SEAMO X/manifest.json", 0, "International Round"),
+    topic("seamo-main-x-paper-b", "SEAMO/SEAMO X/seamo-main-x-paper-b/topic.json", 3),
+    topic("seamo-main-paper-a", "SEAMO/National Round/seamo-main-paper-a/topic.json", 8),
+  ], quizzes: [] }, quizzes: [] } as never;
+  const rows = v3FolderRows(seamo, "SEAMO");
+  assert.deepEqual(rows.map(row => [row.kind, row.title, row.folderTotals?.quizCount]), [["folder", "International Round", 3], ["folder", "National Round", 8]]);
+});
