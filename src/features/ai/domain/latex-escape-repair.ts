@@ -101,7 +101,7 @@ export function repairLatexEscapes(source: string): string {
 /** The generator fields of a proposal or a list of changes, with LaTeX escapes repaired. */
 export function repairProposalLatexEscapes<T extends object>(proposal: T): T {
   const fields = ["paramsGeneratorTs", "questionGeneratorTs", "originParamsTs", "explanationGeneratorTs"] as const;
-  const result: Record<string, unknown> = { ...proposal };
+  const result = { ...proposal } as Record<string, unknown>;
   for (const field of fields)
     if (typeof result[field] === "string") result[field] = repairLatexEscapes(result[field] as string);
   return result as T;
