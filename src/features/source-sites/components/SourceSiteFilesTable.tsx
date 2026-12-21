@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { ExternalLink, FileDown, FileInput, FileText, Link2 } from "lucide-react";
+import { ExternalLink, FileInput, FileText, Link2 } from "lucide-react";
 import type { ManualFact, SourceFileKind } from "../../topics/domain/contest-source-candidates";
 import { SourceFileFactCell } from "./SourceFileFactCell";
 import type { AppSettings } from "../../../shared/domain/models";
@@ -70,23 +70,22 @@ export function SourceSiteFilesTable({ locale, files, loading = false, compact =
       emptyScope="section" onRowClick={file => onSelectFile(file)} selectedRowKey={selectedKey ?? ""} defaultSort={{ key: "year", direction: "desc" }} columns={[
         { key: "file", title: copy.file, filter: { type: "text", placeholder: copy.searchPlaceholder,
           value: file => `${file.path} ${file.label ?? ""} ${file.heading ?? ""} ${file.url}` }, sortValue: file => file.path || file.label || file.url, render: file => <div className="v3-folder-entry">
-          <span className="manager-list-icon manager-list-icon-default" aria-hidden="true">{file.path ? <FileText /> : <FileDown />}</span>
           <div className="v3-folder-entry-copy"><strong>{file.path ? file.name : file.label || file.url}{file.pages && <small className="source-site-pages">{` · ${fill(copy.pages, { from: file.pages[0], to: file.pages[1] })}`}</small>}</strong>
             <span title={file.heading ?? file.url}>{file.heading ?? (file.path ? file.label || file.url : file.url)}</span></div>
         </div> },
+        { key: "kind", title: copy.fileType, width: compact ? 120 : 136, filter: { type: "multi-select", value: file => file.kind, options: kindOptions }, sortValue: file => file.kind ?? "",
+          render: file => onSetFact ? cell(file, "kind", file.kind ? siteKinds[file.kind] : "", kindChoices, {})
+            : file.kind ? <ui.StatusBadge tone={kindTones[file.kind]}>{copy[`fileType_${file.kind}`]}</ui.StatusBadge> : "—" },
         { key: "contest", title: copy.contest, width: compact ? 104 : 120, filter: { type: "multi-select", value: file => file.contest }, sortValue: file => file.contest ?? "",
           render: file => cell(file, "contest", file.contest ?? "", choices.contest, { allowCustom: text => /^[\p{L}\p{N} ._-]{1,40}$/u.test(text) }) },
-        { key: "year", title: copy.year, width: 116, filter: { type: "multi-select", value: file => file.year ? String(file.year) : undefined }, sortValue: file => file.year ?? 0,
-          render: file => cell(file, "year", file.year ? String(file.year) : "", choices.year, { allowCustom: text => /^(19|20)\d\d$/.test(text) }) },
         { key: "level", title: copy.level, width: compact ? 116 : 140, filter: { type: "multi-select", value: file => file.level }, sortValue: file => file.level ?? "",
           render: file => cell(file, "level", file.level ?? "", choices.level, { allowCustom: anyText }) },
+        { key: "year", title: copy.year, width: 116, filter: { type: "multi-select", value: file => file.year ? String(file.year) : undefined }, sortValue: file => file.year ?? 0,
+          render: file => cell(file, "year", file.year ? String(file.year) : "", choices.year, { allowCustom: text => /^(19|20)\d\d$/.test(text) }) },
         { key: "round", title: copy.round, width: compact ? 104 : 120, filter: { type: "multi-select", value: roundOf }, sortValue: file => roundOf(file) ?? "",
           render: file => cell(file, "round", roundValue(file), choices.round, { allowCustom: anyText }) },
         { key: "region", title: copy.region, width: compact ? 100 : 116, filter: { type: "multi-select", value: file => file.region }, sortValue: file => file.region ?? "",
           render: file => cell(file, "region", file.region ?? "", choices.region, { allowCustom: anyText }) },
-        { key: "kind", title: copy.fileType, width: compact ? 120 : 136, filter: { type: "multi-select", value: file => file.kind, options: kindOptions }, sortValue: file => file.kind ?? "",
-          render: file => onSetFact ? cell(file, "kind", file.kind ? siteKinds[file.kind] : "", kindChoices, {})
-            : file.kind ? <ui.StatusBadge tone={kindTones[file.kind]}>{copy[`fileType_${file.kind}`]}</ui.StatusBadge> : "—" },
         ...(compact ? [] : [{ key: "actions", title: "", role: "actions" as const, width: 212, align: "right" as const, render: (file: SourceSiteFile) =>
           <SourceFileActions locale={locale} file={file} converting={converting} onOpenFile={onOpenFile} onConvertFile={onConvertFile} onNavigate={onNavigate} /> }]),
       ]} />
