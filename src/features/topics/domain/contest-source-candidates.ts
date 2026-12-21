@@ -138,13 +138,17 @@ const textYear = (value: string) => {
 const kangarooGrades: Array<[number, string]> = [[2, "pre-ecolier"], [4, "ecolier"], [6, "benjamin"], [8, "cadet"], [10, "junior"], [12, "student"]];
 /**
  * The levels a contest's papers can have, for picking one by hand: the Kangaroo levels for IKMC, IKSC and IKLC; for
- * another contest those its files already have (`seen`), or school grades when they have none.
+ * another contest kindergarten, then the levels its files already have (`seen`), or school grades when they have none.
  */
+/** The level of a kindergarten (mầm non) paper. */
+export const kindergarten = "kindergarten";
+
 export function contestLevels(contest: string | undefined, seen: string[]): string[] {
   const name = contest?.toUpperCase();
   if (name === "IKMC" || name === "IKSC" || name === "IKLC") return kangarooGrades.map(([, level]) => level);
-  const known = [...new Set(seen.filter(level => level && level !== "answers" && level !== "other"))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-  return known.length ? known : Array.from({ length: 12 }, (_, index) => `grade-${index + 1}`);
+  const known = [...new Set(seen.filter(level => level && level !== "answers" && level !== "other" && level !== kindergarten))]
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  return [kindergarten, ...known.length ? known : Array.from({ length: 12 }, (_, index) => `grade-${index + 1}`)];
 }
 
 /** A Kangaroo paper is named by grade on Vietnamese sites ("khối 1-2", "Levels 1 and 2"): the level for that grade. */
