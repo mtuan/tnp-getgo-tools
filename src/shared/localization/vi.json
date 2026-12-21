@@ -1175,6 +1175,7 @@
     "details": "Chi tiết lỗi"
   },
   "sourceSites": {
+    "filterAll": "Tất cả",
     "fileType": "Loại",
     "fileType_quiz": "Đề",
     "fileType_quizzes": "Nhiều đề",

@@ -1,4 +1,3 @@
-import { useMemo, useState } from "react";
 import { ExternalLink, FileDown, FileInput, FileText, Link2 } from "lucide-react";
 import type { AppSettings } from "../../../shared/domain/models";
 import type { SourceFileStatus, SourceSiteFile, SourceSiteFileKind } from "../domain/source-sites";
@@ -17,7 +16,7 @@ export const convertible = (file: SourceSiteFile) => file.status === "ready" || 
 export function SourceSiteFilesTable({ locale, files, loading = false, converting, onOpenFile, onConvertFile, onNavigate }: {
   locale: AppSettings["locale"];
   files: SourceSiteFile[];
-  /** While the site loads: the filters and the table's columns with skeleton rows. */
+  /** While the site loads: the table's columns with skeleton rows. */
   loading?: boolean;
   /** Keys of files whose own Convert was just started. */
   converting?: ReadonlySet<string>;
@@ -27,41 +26,28 @@ export function SourceSiteFilesTable({ locale, files, loading = false, convertin
   onNavigate(route: string): void;
 }) {
   const copy = (locale === "vi" ? vi : en).sourceSites;
-  const [statuses, setStatuses] = useState<string[]>([]);
-  const [query, setQuery] = useState("");
   const fill = (text: string, values: Record<string, string | number>) => text.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? ""));
-  const statusLabel = (status: SourceFileStatus) => copy[`status_${status}`];
-  const search = query.trim().toLowerCase();
-  const rows = useMemo(() => files.filter(file => (!statuses.length || statuses.includes(file.status))
-    && (!search || `${file.path} ${file.label ?? ""} ${file.contest ?? ""} ${file.round ?? ""} ${file.heading ?? ""} ${file.target?.title ?? ""}`.toLowerCase().includes(search))), [files, statuses, search]);
-
-  const filters: ui.FormSchema[] = [[
-    { type: "multi-select", name: "statuses", label: copy.statusFilter, placeholder: copy.allStatuses,
-      options: sourceFileStatuses.map(status => ({ value: status, label: statusLabel(status) })) },
-    { type: "search", name: "query", label: copy.search, placeholder: copy.searchPlaceholder },
-  ]];
+  // What the Round column shows, so its filter offers the same words.
+  const roundOf = (file: SourceSiteFile) => file.kind === "other" ? undefined : file.round
+    ?? (file.contest && (file.kind === "quiz" || file.kind === "quizzes") ? copy.mainRound : undefined);
+  const kindOptions = (["quiz", "quizzes", "answers", "practice", "other"] as const).map(kind => ({ value: kind, label: copy[`fileType_${kind}`] }));
 
   return <div className="source-site-files">
-    <div className="source-site-files-toolbar">
-      <ui.Form fields={filters} values={{ statuses, query }} autoFocus={false} onChange={(name, value) => {
-        if (name === "statuses" && Array.isArray(value)) setStatuses(value.map(String));
-        if (name === "query" && typeof value === "string") setQuery(value);
-      }} />
-    </div>
-    <ui.DataTable rows={rows} loading={loading} loadingLabel={copy.loading} rowKey={file => file.key} ariaLabel={copy.filesLabel} preferenceKey="source-site-files"
-      emptyText={files.length ? copy.noMatches : copy.noFiles} emptyDescription={files.length ? undefined : copy.noFilesDescription}
+    <ui.DataTable rows={files} loading={loading} loadingLabel={copy.loading} rowKey={file => file.key} ariaLabel={copy.filesLabel} preferenceKey="source-site-files"
+      emptyText={copy.noFiles} emptyDescription={copy.noFilesDescription} filterEmptyText={copy.noMatches} filterAllLabel={copy.filterAll}
       emptyScope="section" onRowClick={onOpenFile} defaultSort={{ key: "year", direction: "desc" }} columns={[
-        { key: "file", title: copy.file, sortValue: file => file.path || file.label || file.url, render: file => <div className="v3-folder-entry">
+        { key: "file", title: copy.file, filter: { type: "text", placeholder: copy.searchPlaceholder,
+          value: file => `${file.path} ${file.label ?? ""} ${file.heading ?? ""} ${file.url}` }, sortValue: file => file.path || file.label || file.url, render: file => <div className="v3-folder-entry">
           <span className="manager-list-icon manager-list-icon-default" aria-hidden="true">{file.path ? <FileText /> : <FileDown />}</span>
           <div className="v3-folder-entry-copy"><strong>{file.path ? file.name : file.label || file.url}{file.pages && <small className="source-site-pages">{` · ${fill(copy.pages, { from: file.pages[0], to: file.pages[1] })}`}</small>}</strong>
             <span title={file.heading ?? file.url}>{file.heading ?? (file.path ? file.label || file.url : file.url)}</span></div>
         </div> },
-        { key: "contest", title: copy.contest, width: 110, sortValue: file => file.contest ?? "", render: file => file.contest ?? "—" },
-        { key: "year", title: copy.year, width: 80, sortValue: file => file.year ?? 0, render: file => file.year ?? "—" },
-        { key: "level", title: copy.level, width: 140, sortValue: file => file.level ?? "", render: file => file.level ?? "—" },
-        { key: "round", title: copy.round, width: 110, sortValue: file => file.round ?? "", render: file => file.kind === "other" ? "—" : file.round
-          ?? (file.contest && (file.kind === "quiz" || file.kind === "quizzes") ? <ui.CellText muted>{copy.mainRound}</ui.CellText> : "—") },
-        { key: "kind", title: copy.fileType, width: 120, sortValue: file => file.kind ?? "", render: file => file.kind
+        { key: "contest", title: copy.contest, width: 120, filter: { type: "multi-select", value: file => file.contest }, sortValue: file => file.contest ?? "", render: file => file.contest ?? "—" },
+        { key: "year", title: copy.year, width: 100, filter: { type: "multi-select", value: file => file.year ? String(file.year) : undefined }, sortValue: file => file.year ?? 0, render: file => file.year ?? "—" },
+        { key: "level", title: copy.level, width: 140, filter: { type: "multi-select", value: file => file.level }, sortValue: file => file.level ?? "", render: file => file.level ?? "—" },
+        { key: "round", title: copy.round, width: 120, filter: { type: "multi-select", value: roundOf }, sortValue: file => roundOf(file) ?? "",
+          render: file => file.round && file.kind !== "other" ? file.round : roundOf(file) ? <ui.CellText muted>{roundOf(file)}</ui.CellText> : "—" },
+        { key: "kind", title: copy.fileType, width: 130, filter: { type: "multi-select", value: file => file.kind, options: kindOptions }, sortValue: file => file.kind ?? "", render: file => file.kind
           ? <ui.StatusBadge tone={kindTones[file.kind]}>{copy[`fileType_${file.kind}`]}</ui.StatusBadge> : "—" },
         { key: "actions", title: "", role: "actions", width: 176, align: "right", render: file => <div className="source-site-file-actions"
           onClick={event => event.stopPropagation()}>

@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { readPreference, writePreference } from "./preferences";
 import { EmptyState } from "./EmptyState";
 import { Skeleton } from "./Skeleton";
+import { DataTableFilterRow, filterDataRows, type DataColumnFilter, type DataTableFilterValues } from "./DataTableFilters";
 
 export interface DataColumn<T> {
   key: string;
@@ -13,6 +14,8 @@ export interface DataColumn<T> {
   role?: "actions";
   render(row: T, index: number): ReactNode;
   sortValue?(row: T): string | number;
+  /** Gives the column a control in the table's filter row (shown when any column has one). */
+  filter?: DataColumnFilter<T>;
   /**
    * Header groups above this column, outermost first ("Main round" › "Grade 4"). Neighbouring columns with the
    * same group keys share one header cell spanning them; a column with fewer groups spans the rows below its own.
@@ -68,6 +71,10 @@ export interface DataTableProps<T> {
    */
   loading?: boolean | number;
   loadingLabel?: string;
+  /** Shown in the table when the filter row leaves no rows. */
+  filterEmptyText?: string;
+  /** The "any value" choice of list filters. */
+  filterAllLabel?: string;
 }
 
 function columnClassName<T>(column: DataColumn<T>): string | undefined {
@@ -125,7 +132,17 @@ export function DataTable<T>({
   preferenceKey,
   loading = false,
   loadingLabel,
+  filterEmptyText = "No rows match the filters.",
+  filterAllLabel = "All",
 }: DataTableProps<T>) {
+  const filterable = columns.some(column => column.filter);
+  const [filters, setFilters] = useState<DataTableFilterValues>(() => preferenceKey && filterable ? readPreference(`${preferenceKey}:filters`, {}) : {});
+  const setFilter = (key: string, value: string | string[]) => setFilters(current => {
+    const next = { ...current, [key]: value };
+    if (preferenceKey) writePreference(`${preferenceKey}:filters`, next);
+    return next;
+  });
+  const filteredRows = useMemo(() => filterable ? filterDataRows(rows, columns, filters) : rows, [columns, filterable, filters, rows]);
   const [dragging, setDragging] = useState<number | null>(null);
   const [dragOver, setDragOver] = useState<number | null>(null);
   const [sort, setSort] = useState<{
@@ -135,14 +152,14 @@ export function DataTable<T>({
     ? readPreference(`${preferenceKey}:sort`, defaultSort ? { key: defaultSort.key, direction: defaultSort.direction ?? "asc" as const } : null)
     : defaultSort ? { key: defaultSort.key, direction: defaultSort.direction ?? "asc" } : null);
   const displayedRows = useMemo(() => {
-    if (!sort || onRowMove) return rows;
+    if (!sort || onRowMove) return filteredRows;
     const column = columns.find((item) => item.key === sort.key);
-    if (!column?.sortValue) return rows;
+    if (!column?.sortValue) return filteredRows;
     const collator = new Intl.Collator(sortLocale, {
       sensitivity: "base",
       numeric: true,
     });
-    return rows
+    return filteredRows
       .map((row, index) => ({ row, index }))
       .sort((left, right) => {
         const leftValue = column.sortValue!(left.row);
@@ -154,7 +171,7 @@ export function DataTable<T>({
         return (comparison || left.index - right.index) * (sort.direction === "asc" ? 1 : -1);
       })
       .map((item) => item.row);
-  }, [columns, onRowMove, rows, sort, sortLocale]);
+  }, [columns, onRowMove, filteredRows, sort, sortLocale]);
   if (loading) return (
     <div className={`ui-data-table ui-data-table-loading ${embedded ? "ui-data-table-embedded" : ""}`.trim()} aria-busy="true">
       <div className="ui-data-table-scroll">
@@ -206,8 +223,10 @@ export function DataTable<T>({
                   : <ArrowUpDown />}
               </button>
             ) : column.title} />
+            {filterable && <DataTableFilterRow columns={columns} rows={rows} values={filters} allLabel={filterAllLabel} onChange={setFilter} />}
           </thead>
           <tbody>
+            {!displayedRows.length && <tr><td className="ui-data-table-filter-empty" colSpan={columns.length}>{filterEmptyText}</td></tr>}
             {displayedRows.map((row, index) => {
               const currentRowKey = rowKey(row, index);
               return <DataTableRow key={currentRowKey} row={row} index={index} currentRowKey={currentRowKey} columns={columns} clickable={Boolean(onRowClick)} reorderable={Boolean(onRowMove)} selected={selectedRowKey !== undefined ? selectedRowKey === currentRowKey : selectedRowIndex === index} dragging={dragging === index} dragOver={dragOver === index && dragging !== index} onClick={onRowClick ? () => onRowClick(row, index) : undefined} onDragStart={onRowMove ? (event) => { event.dataTransfer.effectAllowed = "move"; setDragging(index); } : undefined} onDragOver={onRowMove ? (event) => { event.preventDefault(); event.dataTransfer.dropEffect = "move"; setDragOver(index); } : undefined} onDrop={onRowMove ? (event) => { event.preventDefault(); if (dragging !== null && dragging !== index) onRowMove(dragging, index); setDragging(null); setDragOver(null); } : undefined} onDragEnd={onRowMove ? () => { setDragging(null); setDragOver(null); } : undefined} />;

@@ -1176,6 +1176,7 @@
     "details": "Error details"
   },
   "sourceSites": {
+    "filterAll": "All",
     "fileType": "Type",
     "fileType_quiz": "Quiz",
     "fileType_quizzes": "Quizzes",
