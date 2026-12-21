@@ -184,7 +184,7 @@ export class SourcePdfSyncJobManager {
       } else if (job.read) {
         const totals = await readSourcePdfs(await this.repositoryRoot(), job.read, progress);
         job.status = "completed"; job.completed = job.total;
-        job.progressLabel = `Read ${totals.read} PDFs; ${totals.known} were read before, ${totals.failed} could not be read`;
+        job.progressLabel = `Read ${totals.read} PDFs and extracted ${totals.extracted} for import; ${totals.known} were read before, ${totals.failed} failed`;
       } else if (job.download) {
         const totals = await downloadSourceSiteFiles(await this.repositoryRoot(), job.download.siteId, job.download.urls, progress, this.browserFetch);
         job.status = "completed"; job.completed = job.total;
