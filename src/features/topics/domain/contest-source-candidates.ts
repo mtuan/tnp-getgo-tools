@@ -140,7 +140,8 @@ export function sourceFileFacts(file: SourceCandidateFile): SourceFileFacts {
   const namedKind = kindOf(named);
   const fileKind: SourceFileKind = namedKind !== "paper" ? namedKind : compilationWords.test(title) ? "compilation" : "paper";
   const dated = exam && textYear(file.heading ?? "") !== undefined;
-  const kind: SourceFileKind = file.level === "answers" ? "answers" : file.level === "other" ? "other"
+  // A name that says it is something else (a form, results, rules) wins over a site listing it with the answers.
+  const kind: SourceFileKind = namedKind === "other" || file.level === "other" ? "other" : file.level === "answers" ? "answers"
     : exam ? (fileKind === "paper" || fileKind === "compilation" || (fileKind === "practice" && dated) ? kindOf(heading, false) : fileKind) : fileKind;
   return {
     ...(contest ? { contest } : {}), ...(year ? { year } : {}), ...(level ? { level } : {}), ...(region ? { region } : {}),

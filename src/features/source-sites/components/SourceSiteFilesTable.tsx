@@ -59,7 +59,7 @@ export function SourceSiteFilesTable({ locale, files, loading = false, convertin
         { key: "contest", title: copy.contest, width: 110, sortValue: file => file.contest ?? "", render: file => file.contest ?? "—" },
         { key: "year", title: copy.year, width: 80, sortValue: file => file.year ?? 0, render: file => file.year ?? "—" },
         { key: "level", title: copy.level, width: 140, sortValue: file => file.level ?? "", render: file => file.level ?? "—" },
-        { key: "round", title: copy.round, width: 110, sortValue: file => file.round ?? "", render: file => file.round
+        { key: "round", title: copy.round, width: 110, sortValue: file => file.round ?? "", render: file => file.kind === "other" ? "—" : file.round
           ?? (file.contest && (file.kind === "quiz" || file.kind === "quizzes") ? <ui.CellText muted>{copy.mainRound}</ui.CellText> : "—") },
         { key: "kind", title: copy.fileType, width: 120, sortValue: file => file.kind ?? "", render: file => file.kind
           ? <ui.StatusBadge tone={kindTones[file.kind]}>{copy[`fileType_${file.kind}`]}</ui.StatusBadge> : "—" },

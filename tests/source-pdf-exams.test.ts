@@ -94,3 +94,9 @@ test("a paper's instructions on its first lines do not make it an answer key", (
   assert.equal(sourceFileFacts({ ...file, path: "itmc/2018/Answer-grade-5.pdf" }).kind, "answers");
   assert.equal(sourceFileFacts({ ...file, documentTitle: "Tổng hợp đề thi ITMC khối 5" }).kind, "compilation");
 });
+
+test("answer sheet instructions a site lists with the answers are other documents", () => {
+  const file: SourceCandidateFile = { siteId: "itmc-vn", siteName: "itmc.vn", url: "", path: "itmc-vn/2023/9._HD_DIEN_PHIEU_TLTN_ITMC_2023_CHUAN.pdf", folder: "itmc-vn", level: "answers" };
+  assert.equal(sourceFileFacts(file).kind, "other");
+  assert.equal(sourceFileFacts({ ...file, path: "itmc-vn/2023/Answer-Grade-5.pdf" }).kind, "answers");
+});
