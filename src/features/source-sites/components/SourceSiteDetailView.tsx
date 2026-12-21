@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
-import { Download, FileInput, Pencil, RefreshCw, ScanText } from "lucide-react";
+import { Download, FileInput, Pencil, RefreshCw, ScanText, Sparkles } from "lucide-react";
 import type { AppSettings } from "../../../shared/domain/models";
 import { isFolderSite, type SourceSiteDetail, type SourceSiteFile } from "../domain/source-sites";
 import { SourceSiteEditor } from "./SourceSiteEditor";
@@ -30,8 +30,6 @@ export function SourceSiteDetailView({ locale, siteId, onNavigate }: { locale: A
   const [panelWidth, setPanelWidth] = useState(() => readPreference(panelWidthKey, 460));
   const layout = useRef<HTMLDivElement>(null);
   const [starting, setStarting] = useState<"download" | "convert" | null>(null);
-  // Static only unless asked: bulk reparses want the Static questions first, Dynamic can follow per quiz.
-  const [dynamic, setDynamic] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -68,15 +66,16 @@ export function SourceSiteDetailView({ locale, siteId, onNavigate }: { locale: A
     } catch (cause) { toast.show({ title: copy.downloadFailed, description: errorMessage(cause), variant: "error" }); }
     finally { setStarting(null); }
   };
-  const startConvert = async (files: SourceSiteFile[]) => {
+  // Static only parses the PDF; with Dynamic it also generates and checks Dynamic versions (about three times as long).
+  const startConvert = async (files: SourceSiteFile[], dynamic: boolean) => {
     // A PDF with several quizzes has a row per quiz; the import takes the file once.
     await window.getgo.startArchiveV3Import({ includeFiles: [...new Set(files.map(file => file.path))], aiProvider: "auto", dynamic });
     toast.show({ title: copy.convertStarted, description: copy.convertStartedDescription, job: true });
     await load();
   };
-  const convert = async () => {
+  const convert = async (dynamic: boolean) => {
     setStarting("convert");
-    try { await startConvert(toConvert); }
+    try { await startConvert(toConvert, dynamic); }
     catch (cause) { toast.show({ title: copy.convertFailed, description: errorMessage(cause), variant: "error" }); }
     finally { setStarting(null); }
   };
@@ -84,7 +83,7 @@ export function SourceSiteDetailView({ locale, siteId, onNavigate }: { locale: A
   const [convertingRows, setConvertingRows] = useState<ReadonlySet<string>>(new Set());
   const convertFile = async (file: SourceSiteFile) => {
     setConvertingRows(current => new Set(current).add(file.key));
-    try { await startConvert([file]); }
+    try { await startConvert([file], false); }
     catch (cause) { toast.show({ title: copy.convertFailed, description: errorMessage(cause), variant: "error" }); }
     finally { setConvertingRows(current => { const next = new Set(current); next.delete(file.key); return next; }); }
   };
@@ -123,25 +122,26 @@ export function SourceSiteDetailView({ locale, siteId, onNavigate }: { locale: A
   };
 
   const site = detail?.site;
+  // While a job runs for this site, the actions button says which.
+  const running = detail?.activity === "scanning" ? copy.scanning : detail?.activity === "downloading" || starting === "download" ? copy.downloading
+    : detail?.activity === "reading" || reading ? copy.readingPdfs : convertingFiles || starting === "convert" ? copy.convertingNow : undefined;
   const selected = selectedKey ? detail?.files.find(file => file.key === selectedKey) : undefined;
   return <section className="v2-job-page source-sites-page">
     <ui.PageHeader title={site?.name ?? copy.title}
-      actions={<>
-        <ui.Button icon={<Pencil />} disabled={!site} onClick={() => setEditing(true)}>{copy.edit}</ui.Button>
-        <ui.Button icon={<RefreshCw />} loading={detail?.activity === "scanning"} disabled={!site} onClick={() => void rescan()}>
-          {detail?.activity === "scanning" ? copy.scanning : folder ? copy.refreshFolder : copy.rescan}</ui.Button>
-        <ui.Button icon={<ScanText />} loading={reading || detail?.activity === "reading"} disabled={!site} title={copy.readPdfsHelp} onClick={() => void readPdfs()}>{copy.readPdfs}</ui.Button>
-        {!folder && <ui.Button icon={<Download />} loading={detail?.activity === "downloading" || starting === "download"}
-          disabled={!toDownload.length || Boolean(starting)} title={copy.downloadAllHelp} onClick={() => void download()}>
-          {detail?.activity === "downloading" ? copy.downloading : copy.downloadSelected.replace("{count}", String(toDownload.length))}
-        </ui.Button>}
-        <span title={copy.dynamicHelp}><ui.SegmentedControl ariaLabel={copy.dynamicCode} value={dynamic ? "on" : "off"} disabled={Boolean(starting)}
-          options={[{ value: "off", label: copy.dynamicOff }, { value: "on", label: copy.dynamicOn }]} onValueChange={value => setDynamic(value === "on")} /></span>
-        <ui.Button variant="solid" icon={<FileInput />} loading={convertingFiles || starting === "convert"}
-          disabled={!toConvert.length || Boolean(starting)} title={copy.convertAllHelp} onClick={() => void convert()}>
-          {convertingFiles ? copy.convertingNow : copy.convertSelected.replace("{count}", String(toConvert.length))}
-        </ui.Button>
-      </>} />
+      titleAction={<ui.Button className="ui-page-header-folder" variant="icon" icon={<Pencil />} disabled={!site} aria-label={copy.editSite} title={copy.editSite}
+        onClick={() => setEditing(true)} />}
+      actions={<ui.ActionMenu label={running ?? copy.siteActions} triggerIcon={running ? <span className="ui-button-spinner" aria-hidden="true" /> : undefined}
+        disabled={!site} items={[
+          { id: "scan", label: folder ? copy.refreshFolder : copy.rescan, icon: RefreshCw, disabled: detail?.activity === "scanning", onSelect: () => void rescan() },
+          ...(folder ? [] : [{ id: "download", label: copy.downloadSelected.replace("{count}", String(toDownload.length)), description: copy.downloadAllHelp, icon: Download,
+            disabled: !toDownload.length || Boolean(starting) || detail?.activity === "downloading", onSelect: () => void download() }]),
+          { id: "parse", label: copy.readPdfs, description: copy.readPdfsHelp, icon: ScanText, disabled: reading || detail?.activity === "reading", onSelect: () => void readPdfs() },
+          { id: "separator", type: "separator" as const },
+          { id: "convert-static", label: copy.convertStatic.replace("{count}", String(toConvert.length)), description: copy.convertStaticHelp, icon: FileInput,
+            disabled: !toConvert.length || Boolean(starting) || convertingFiles, onSelect: () => void convert(false) },
+          { id: "convert-dynamic", label: copy.convertDynamic.replace("{count}", String(toConvert.length)), description: copy.convertDynamicHelp, icon: Sparkles,
+            disabled: !toConvert.length || Boolean(starting) || convertingFiles, onSelect: () => void convert(true) },
+        ]} />} />
     <div ref={layout} className={`source-site-files-layout${selected ? " has-panel" : ""}`}
       style={selected ? { "--source-file-panel-width": `${panelWidth}px` } as CSSProperties : undefined}>
       {error ? <ui.ErrorFrame message={error} />
