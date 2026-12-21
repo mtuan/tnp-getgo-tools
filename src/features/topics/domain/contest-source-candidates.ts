@@ -136,6 +136,17 @@ const textYear = (value: string) => {
 };
 
 const kangarooGrades: Array<[number, string]> = [[2, "pre-ecolier"], [4, "ecolier"], [6, "benjamin"], [8, "cadet"], [10, "junior"], [12, "student"]];
+/**
+ * The levels a contest's papers can have, for picking one by hand: the Kangaroo levels for IKMC, IKSC and IKLC; for
+ * another contest those its files already have (`seen`), or school grades when they have none.
+ */
+export function contestLevels(contest: string | undefined, seen: string[]): string[] {
+  const name = contest?.toUpperCase();
+  if (name === "IKMC" || name === "IKSC" || name === "IKLC") return kangarooGrades.map(([, level]) => level);
+  const known = [...new Set(seen.filter(level => level && level !== "answers" && level !== "other"))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  return known.length ? known : Array.from({ length: 12 }, (_, index) => `grade-${index + 1}`);
+}
+
 /** A Kangaroo paper is named by grade on Vietnamese sites ("khối 1-2", "Levels 1 and 2"): the level for that grade. */
 function kangarooLevel(level: string | undefined, text: string): string | undefined {
   const grade = /^grade-(\d+)$/.exec(level ?? "")?.[1] ?? /\blevels? (\d{1,2})\b/.exec(text)?.[1];

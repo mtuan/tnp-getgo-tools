@@ -29,3 +29,10 @@ test("one fact changed in the table: set, typed year, back to what is read", asy
   assert.equal(withManualFact({ kind: "paper" }, "kind", ""), null);
   assert.throws(() => withManualFact(undefined, "year", "21"));
 });
+
+test("a row's grade is picked among its contest's levels", async () => {
+  const { contestLevels } = await import("../src/features/topics/domain/contest-source-candidates.js");
+  assert.deepEqual(contestLevels("ikmc", ["grade-3"]), ["pre-ecolier", "ecolier", "benjamin", "cadet", "junior", "student"]);
+  assert.deepEqual(contestLevels("ITMC", ["grade-10", "grade-2", "answers"]), ["grade-2", "grade-10"]);
+  assert.equal(contestLevels(undefined, []).length, 12);
+});

@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { ExternalLink, FileInput, FileText, Link2 } from "lucide-react";
-import type { ManualFact, SourceFileKind } from "../../topics/domain/contest-source-candidates";
+import { contestLevels, type ManualFact, type SourceFileKind } from "../../topics/domain/contest-source-candidates";
 import { SourceFileFactCell } from "./SourceFileFactCell";
 import type { AppSettings } from "../../../shared/domain/models";
 import type { SourceFileStatus, SourceSiteFile, SourceSiteFileKind } from "../domain/source-sites";
@@ -52,10 +52,15 @@ export function SourceSiteFilesTable({ locale, files, loading = false, compact =
   const choices = useMemo(() => {
     const distinct = (values: Array<string | undefined>) => [...new Set(values.filter((value): value is string => Boolean(value)))]
       .sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map(value => ({ value, label: value }));
+    const seen = new Map<string, string[]>();
+    for (const file of files) if (file.level) seen.set(file.contest ?? "", [...seen.get(file.contest ?? "") ?? [], file.level]);
+    const levels = new Map([...new Set(["", ...files.map(file => file.contest ?? "")])]
+      .map(contest => [contest, contestLevels(contest || undefined, seen.get(contest) ?? []).map(value => ({ value, label: value }))]));
     return {
       contest: distinct(files.map(file => file.contest)),
       year: distinct(files.map(file => file.year ? String(file.year) : undefined)).reverse(),
-      level: distinct(files.map(file => file.level)),
+      // A row's grade is picked among its contest's levels (Ecolier for IKMC, grade-3 for ITMC, …).
+      level: (contest: string | undefined) => levels.get(contest ?? "") ?? [],
       round: [{ value: "main", label: copy.mainRound }, ...distinct(files.map(file => file.round))],
       region: distinct(files.map(file => file.region)),
     };
@@ -79,7 +84,7 @@ export function SourceSiteFilesTable({ locale, files, loading = false, compact =
         { key: "contest", title: copy.contest, width: compact ? 104 : 120, filter: { type: "multi-select", value: file => file.contest }, sortValue: file => file.contest ?? "",
           render: file => cell(file, "contest", file.contest ?? "", choices.contest, { allowCustom: text => /^[\p{L}\p{N} ._-]{1,40}$/u.test(text) }) },
         { key: "level", title: copy.level, width: compact ? 116 : 140, filter: { type: "multi-select", value: file => file.level }, sortValue: file => file.level ?? "",
-          render: file => cell(file, "level", file.level ?? "", choices.level, { allowCustom: anyText }) },
+          render: file => cell(file, "level", file.level ?? "", choices.level(file.contest), { allowCustom: anyText }) },
         { key: "year", title: copy.year, width: 116, filter: { type: "multi-select", value: file => file.year ? String(file.year) : undefined }, sortValue: file => file.year ?? 0,
           render: file => cell(file, "year", file.year ? String(file.year) : "", choices.year, { allowCustom: text => /^(19|20)\d\d$/.test(text) }) },
         { key: "round", title: copy.round, width: compact ? 104 : 120, filter: { type: "multi-select", value: roundOf }, sortValue: file => roundOf(file) ?? "",
