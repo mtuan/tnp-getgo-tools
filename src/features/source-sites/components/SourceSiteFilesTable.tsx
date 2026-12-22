@@ -36,7 +36,7 @@ export function SourceSiteFilesTable({ locale, files, loading = false, compact =
   /** Converts this one file into its V3 target. */
   onConvertFile?(file: SourceSiteFile): void;
   /** Sets one fact (contest, year, grade, round, region, type) by hand; "" takes it back to what is read. */
-  onSetFact?(file: SourceSiteFile, fact: ManualFact, value: string, custom: boolean): void;
+  onSetFact?(file: SourceSiteFile, fact: ManualFact, value: string | null, custom: boolean): void;
   /** Values added by hand, offered in the dropdowns. */
   vocabulary?: SourceFileVocabulary;
   onNavigate(route: string): void;
@@ -44,12 +44,12 @@ export function SourceSiteFilesTable({ locale, files, loading = false, compact =
   const copy = (locale === "vi" ? vi : en).sourceSites;
   const fill = (text: string, values: Record<string, string | number>) => text.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? ""));
   // What the Round column shows, so its filter offers the same words.
-  const roundOf = (file: SourceSiteFile) => file.kind === "other" ? undefined : file.round
-    ?? (file.contest && (file.kind === "quiz" || file.kind === "quizzes") ? copy.mainRound : undefined);
+  // The round a row shows: its own, or the main round when that was set by hand. A file with none shows "—".
+  const roundOf = (file: SourceSiteFile) => file.round ?? (file.manual?.round === "main" ? copy.mainRound : undefined);
   const kindOptions = (["quiz", "quizzes", "answers", "practice", "other"] as const).map(kind => ({ value: kind, label: copy[`fileType_${kind}`] }));
   // The Type cell picks among the catalog's kinds (paper, compilation, …), labelled as the column shows them.
   const kindChoices = kindOptions.map(option => ({ value: siteKinds[option.value], label: option.label }));
-  const roundValue = (file: SourceSiteFile) => file.round && file.kind !== "other" ? file.round : roundOf(file) ? "main" : "";
+  const roundValue = (file: SourceSiteFile) => file.round ?? (file.manual?.round === "main" ? "main" : "");
   const anyText = (text: string) => text.length <= 40;
   // Each editable column offers the values the site's files already have.
   // Each dropdown offers the values the files have and those added by hand; grades, rounds and regions by contest.

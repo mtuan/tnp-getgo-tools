@@ -30,11 +30,14 @@ export function describe(site: Pick<SourceSite, "id" | "name" | "folder">, row: 
     const set = manualFactsFor(manual, { ...(row.path ? { path: row.path } : {}), url: row.url, ...(described.pages ? { pages: described.pages } : {}) });
     const file = set ? { ...described, manual: set } : described;
     const facts = sourceFileFacts(file);
+    // Facts cleared by hand are dropped from the row too, not only left unset.
+    const cleared = Object.fromEntries((["contest", "year", "level", "round", "region"] as const)
+      .filter(fact => set?.[fact] === "" || set?.[fact] === 0).map(fact => [fact, undefined]));
     return {
       ...row, ...pdfRead, ...extra, ...(set ? { manual: set } : {}), ...(set?.type ? { customType: set.type } : {}),
       kind: row.extension && row.extension !== "pdf" && !set?.kind ? "other" : kinds[facts.kind],
       ...(facts.contest ? { contest: facts.contest } : {}), ...(facts.year ? { year: facts.year } : {}), ...(facts.level && (set?.level || (row.level !== "answers" && row.level !== "other")) ? { level: facts.level } : {}),
-      ...(facts.round ? { round: facts.round } : {}), ...(facts.region ? { region: facts.region } : {}),
+      ...(facts.round ? { round: facts.round } : {}), ...(facts.region ? { region: facts.region } : {}), ...cleared,
     };
   };
   const exams = outline && !read?.partial ? outline.exams : [];

@@ -50,13 +50,14 @@ export const manualFactsKey = (file: { path?: string; url: string; pages?: [numb
 export type ManualFact = Exclude<keyof ManualFileFacts, "type">;
 
 /**
- * The manual facts with one changed: a value sets it ("main" for the main round, a year as digits), "" takes it back
- * to what is read. null when none is left.
+ * The manual facts with one changed: a value sets it ("main" for the main round, a year as digits), "" clears it
+ * (the file has none), null takes it back to what is read. null when none is left.
  */
-export function withManualFact(manual: ManualFileFacts | undefined, fact: ManualFact, value: string): ManualFileFacts | null {
+export function withManualFact(manual: ManualFileFacts | undefined, fact: ManualFact, value: string | null): ManualFileFacts | null {
   const next: ManualFileFacts = { ...manual };
-  const text = value.trim();
-  if (!text) { delete next[fact]; if (fact === "kind") delete next.type; }
+  const text = value?.trim() ?? null;
+  if (text === null) { delete next[fact]; if (fact === "kind") delete next.type; }
+  else if (!text) { if (fact === "year") next.year = 0; else if (fact !== "kind") next[fact] = ""; }
   else if (fact === "year") { if (!/^\d{4}$/.test(text)) throw new Error("A year has four digits."); next.year = Number(text); }
   else if (fact === "kind") {
     // One of the catalog's kinds, or a type named by hand, catalogued as other.
@@ -208,11 +209,12 @@ export function sourceFileFacts(file: SourceCandidateFile): SourceFileFacts {
     ...(contest ? { contest } : {}), ...(year ? { year } : {}), ...(level ? { level } : {}), ...(region ? { region } : {}),
     ...(round ? { round } : {}), kind,
   };
-  if (manual.contest) facts.contest = manual.contest.toUpperCase();
-  if (manual.year) facts.year = manual.year;
-  if (manual.level) facts.level = manual.level;
-  if (manual.region) facts.region = manual.region;
-  if (manual.round) { if (manual.round === "main") delete facts.round; else facts.round = manual.round; }
+  // A fact set to "" (a year to 0) by hand is cleared: the file has none, whatever is read.
+  if (manual.contest !== undefined) { if (manual.contest) facts.contest = manual.contest.toUpperCase(); else delete facts.contest; }
+  if (manual.year !== undefined) { if (manual.year) facts.year = manual.year; else delete facts.year; }
+  if (manual.level !== undefined) { if (manual.level) facts.level = manual.level; else delete facts.level; }
+  if (manual.region !== undefined) { if (manual.region) facts.region = manual.region; else delete facts.region; }
+  if (manual.round !== undefined) { if (manual.round && manual.round !== "main") facts.round = manual.round; else delete facts.round; }
   if (manual.kind) facts.kind = manual.kind;
   return facts;
 }

@@ -5,6 +5,8 @@ import type en from "../../../shared/localization/en.json";
 
 /** The value that takes a fact back to what Tools reads (offered once it was set by hand). */
 export const autoValue = "__auto";
+/** The value that clears a fact: the file has none. */
+export const emptyValue = "__empty";
 
 /**
  * One editable fact of a row: a dropdown of the values known for it, ending with "Other value…" to type a new one.
@@ -19,11 +21,16 @@ export function SourceFileFactCell({ file, fact, value, options, copy, allowCust
   /** Typed text it takes; without it, only the options. */
   allowCustom?(text: string): boolean;
   /** `custom`: the value was typed in, to be kept for the other files' dropdowns too. */
-  onChange(file: SourceSiteFile, fact: ManualFact, value: string, custom: boolean): void;
+  /** `value`: null takes the fact back to what is read, "" clears it. `custom`: typed in, to be kept for the other files too. */
+  onChange(file: SourceSiteFile, fact: ManualFact, value: string | null, custom: boolean): void;
 }) {
   const manual = file.manual?.[fact] !== undefined;
-  const choices = manual ? [...options, { value: autoValue, label: copy.autoDetected }] : options;
-  const change = (next: string, custom = false) => { if (next !== value || custom) onChange(file, fact, next === autoValue ? "" : next, custom); };
+  // An empty choice first (not for the type, which every file has), "use detected" last once it was set by hand.
+  const choices = [...fact !== "kind" && value ? [{ value: emptyValue, label: "—" }] : [], ...options, ...manual ? [{ value: autoValue, label: copy.autoDetected }] : []];
+  const change = (next: string, custom = false) => {
+    if (next === value && !custom) return;
+    onChange(file, fact, next === autoValue ? null : next === emptyValue ? "" : next, custom);
+  };
   return <div className={`source-fact-cell${manual ? " is-manual" : ""}`} title={manual ? copy.setByHand : undefined} onClick={event => event.stopPropagation()}>
     {allowCustom
       ? <ui.ComboSelect value={value} options={choices} placeholder="—" ariaLabel={copy[fact === "kind" ? "fileType" : fact]} customLabel={copy.customValue}

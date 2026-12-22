@@ -45,3 +45,9 @@ test("facts set by hand win over what the name and the PDF tell, for the file or
   const sheet = describe(site, { ...row, name: "form.xlsx", path: "gmaths-edu-vn/form.xlsx", extension: "xlsx" }, undefined, { "gmaths-edu-vn/form.xlsx": { kind: "answers" } });
   assert.equal(sheet[0].kind, "answers");
 });
+
+test("facts cleared by hand leave the row empty, whatever the name tells", () => {
+  const named = { ...row, name: "Grade-6_ITMC2019_Pre-NE.pdf", path: "gmaths-edu-vn/2019/Grade-6_ITMC2019_Pre-NE.pdf", year: 2019, level: "grade-6" };
+  const [only] = describe(site, named, undefined, { [named.path]: { round: "", year: 0, level: "" } });
+  assert.deepEqual([only.contest, only.year, only.level, only.round], ["ITMC", undefined, undefined, undefined]);
+});

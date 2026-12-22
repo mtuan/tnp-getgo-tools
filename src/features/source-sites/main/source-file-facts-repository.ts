@@ -12,9 +12,11 @@ import { addVocabulary, emptyVocabulary, type SourceFileVocabulary } from "../do
 const factsPath = (root: string) => path.join(root, "sources", "source-file-facts.json");
 
 const text = z.string().trim().min(1).max(80);
+// "" (a year 0) is a fact cleared by hand.
+const cleared = z.string().trim().max(80);
 export const manualFileFactsSchema = z.object({
-  contest: text.optional(), year: z.number().int().min(1950).max(2100).optional(), level: text.optional(),
-  round: text.optional(), region: text.optional(), kind: z.enum(["paper", "compilation", "answers", "practice", "other"]).optional(), type: text.optional(),
+  contest: cleared.optional(), year: z.union([z.literal(0), z.number().int().min(1950).max(2100)]).optional(), level: cleared.optional(),
+  round: cleared.optional(), region: cleared.optional(), kind: z.enum(["paper", "compilation", "answers", "practice", "other"]).optional(), type: text.optional(),
 }).strict();
 
 export async function readManualFileFacts(root: string): Promise<Record<string, ManualFileFacts>> {

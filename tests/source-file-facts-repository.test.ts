@@ -25,8 +25,11 @@ test("one fact changed in the table: set, typed year, back to what is read", asy
   const { withManualFact } = await import("../src/features/topics/domain/contest-source-candidates.js");
   assert.deepEqual(withManualFact(undefined, "contest", "IKMC"), { contest: "IKMC" });
   assert.deepEqual(withManualFact({ contest: "IKMC" }, "year", "2021"), { contest: "IKMC", year: 2021 });
-  assert.deepEqual(withManualFact({ contest: "IKMC", round: "main" }, "contest", ""), { round: "main" });
-  assert.equal(withManualFact({ kind: "paper" }, "kind", ""), null);
+  assert.deepEqual(withManualFact({ contest: "IKMC", round: "main" }, "contest", null), { round: "main" });
+  assert.equal(withManualFact({ kind: "paper" }, "kind", null), null);
+  // "" clears a fact by hand: the file has none, whatever is read.
+  assert.deepEqual(withManualFact({ kind: "paper" }, "round", ""), { kind: "paper", round: "" });
+  assert.deepEqual(withManualFact(undefined, "year", ""), { year: 0 });
   assert.throws(() => withManualFact(undefined, "year", "21"));
 });
 
