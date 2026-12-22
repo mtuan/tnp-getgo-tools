@@ -533,6 +533,18 @@ test("a quiz's saved questions are read for a preview without changing its files
   await fs.writeFile(path.join(directory, "questions", "q2.json"), JSON.stringify({ question_no: 2, text_en: "Two" }));
   await fs.writeFile(path.join(directory, "questions", "q1.json"), JSON.stringify({ question_no: 1, text_en: "One" }));
   const records = await readSavedQuizQuestions(manifestPath);
-  assert.deepEqual(records.map(record => record.question_no), [1, 2]);
+  assert.deepEqual(records.map(item => "record" in item ? item.record.question_no : item.question.id), [1, 2]);
   assert.equal(await fs.readFile(manifestPath, "utf8"), "{}\n");
+});
+
+test("a content-v3 question is read in its content format, for the preview to show its text", async () => {
+  const { readSavedQuizQuestions } = await import("../src/features/quiz-editor/repository/quiz-questions-read.js");
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "getgo-read-v2-"));
+  await fs.mkdir(path.join(directory, "questions"));
+  const sample = { schemaVersion: 2, id: "q1", order: 0, status: "reviewed", type: "competition-question", text: { en: "Six points", vi: "Sáu điểm" },
+    answer: { type: "multiple_choice", choices: { A: "1", B: "2" }, correct: "A" }, explanation: { en: "Because", vi: "Vì" } };
+  await fs.writeFile(path.join(directory, "questions", "q1.json"), JSON.stringify(sample));
+  const [item] = await readSavedQuizQuestions(path.join(directory, "manifest.json"));
+  assert.ok("question" in item && item.question.type === "competition-question");
+  assert.deepEqual("question" in item && "text" in item.question ? item.question.text : null, { en: "Six points", vi: "Sáu điểm" });
 });

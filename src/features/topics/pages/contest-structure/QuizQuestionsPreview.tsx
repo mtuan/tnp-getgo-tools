@@ -3,6 +3,7 @@ import * as ui from "../../../../shared/ui";
 import { QuestionPreview } from "../../../../shared/ui/QuestionPreview";
 import type { ContestQuizQuestionRecord, QuizQuestionRecord } from "../../../../shared/domain/models";
 import { questionService } from "../../../quiz-editor/components/question-service";
+import { toManagerQuestion } from "../ContentV2QuizManager";
 
 // Contest quizzes' questions ("competition-question", "question" or none): not alphabet or pronunciation ones.
 const isContestQuestion = (record: QuizQuestionRecord): record is ContestQuizQuestionRecord =>
@@ -16,7 +17,10 @@ export function QuizQuestionsPreview({ manifestPath, loading, failed, empty }: {
     let active = true;
     setRecords(null);
     setError(null);
-    window.getgo.readSavedQuizQuestions(manifestPath).then(items => { if (active) setRecords(items.filter(isContestQuestion)); },
+    // Content-v3 questions are read as the quiz pages read them, into the editor's records.
+    window.getgo.readSavedQuizQuestions(manifestPath).then(items => {
+      if (active) setRecords(items.map(item => "question" in item ? toManagerQuestion(item.question) : item.record).filter(isContestQuestion));
+    },
       cause => { if (active) setError(cause instanceof Error ? cause.message : String(cause)); });
     return () => { active = false; };
   }, [manifestPath]);
