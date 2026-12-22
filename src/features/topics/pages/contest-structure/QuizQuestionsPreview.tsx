@@ -4,7 +4,9 @@ import { QuestionPreview } from "../../../../shared/ui/QuestionPreview";
 import type { ContestQuizQuestionRecord, QuizQuestionRecord } from "../../../../shared/domain/models";
 import { questionService } from "../../../quiz-editor/components/question-service";
 
-const isContestQuestion = (record: QuizQuestionRecord): record is ContestQuizQuestionRecord => !record.type || record.type === "question";
+// Contest quizzes' questions ("competition-question", "question" or none): not alphabet or pronunciation ones.
+const isContestQuestion = (record: QuizQuestionRecord): record is ContestQuizQuestionRecord =>
+  (record.type as string | undefined) !== "alphabet" && (record.type as string | undefined) !== "pronunciation-sound";
 
 /** A converted quiz's questions as players see them (their saved Static form), one after another. */
 export function QuizQuestionsPreview({ manifestPath, loading, failed, empty }: { manifestPath: string; loading: string; failed: string; empty: string }) {
