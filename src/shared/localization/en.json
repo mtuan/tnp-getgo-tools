@@ -1176,6 +1176,7 @@
     "details": "Error details"
   },
   "sourceSites": {
+    "filteredReadOnly": "Filtered by this column: clear its filter to change it",
     "showQuizzes": "Show or hide this PDF's quizzes",
     "quizCount": "{count} quizzes",
     "customValue": "Other value…",

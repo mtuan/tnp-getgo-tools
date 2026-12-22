@@ -1,4 +1,4 @@
-import { memo, useMemo, useState, type DragEvent, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useState, type DragEvent, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { readPreference, writePreference } from "./preferences";
 import { EmptyState } from "./EmptyState";
@@ -80,6 +80,8 @@ export interface DataTableProps<T> {
   rowGroup?: DataRowGroup<T>;
   /** The group toggle's accessible name. */
   groupToggleLabel?: string;
+  /** Told the filter row's values, at first and on each change (to lock a filtered column's edits, say). */
+  onFiltersChange?(values: DataTableFilterValues): void;
 }
 
 function columnClassName<T>(column: DataColumn<T>): string | undefined {
@@ -141,6 +143,7 @@ export function DataTable<T>({
   filterAllLabel = "All",
   rowGroup,
   groupToggleLabel = "Show or hide",
+  onFiltersChange,
 }: DataTableProps<T>) {
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const filterable = columns.some(column => column.filter);
@@ -150,6 +153,7 @@ export function DataTable<T>({
     if (preferenceKey) writePreference(`${preferenceKey}:filters`, next);
     return next;
   });
+  useEffect(() => { onFiltersChange?.(filters); }, [filters, onFiltersChange]);
   const filteredRows = useMemo(() => filterable ? filterDataRows(rows, columns, filters) : rows, [columns, filterable, filters, rows]);
   const [dragging, setDragging] = useState<number | null>(null);
   const [dragOver, setDragOver] = useState<number | null>(null);

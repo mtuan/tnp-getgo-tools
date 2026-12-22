@@ -8953,6 +8953,17 @@ button.danger svg {
 @media (prefers-color-scheme: dark) {
   .ui-data-table tbody tr.ui-data-table-group-row { background: #0f172a; }
 }
+/* A fact cell in a filtered column: its value only, lined up with the dropdowns' text. */
+.source-fact-cell.is-locked {
+  display: block;
+  padding-inline: 9px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: default;
+}
+
 /* Source sites: a PDF's row over its quizzes: its name, how many quizzes, the site's link text. */
 .source-site-file-group {
   display: flex;

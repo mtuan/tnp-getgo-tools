@@ -1175,6 +1175,7 @@
     "details": "Chi tiết lỗi"
   },
   "sourceSites": {
+    "filteredReadOnly": "Đang lọc theo cột này: bỏ lọc để sửa",
     "showQuizzes": "Hiện hoặc ẩn các đề của PDF này",
     "quizCount": "{count} đề",
     "customValue": "Giá trị khác…",

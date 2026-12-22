@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { ExternalLink, FileInput, FileText, Link2 } from "lucide-react";
 import type { ManualFact, SourceFileKind } from "../../topics/domain/contest-source-candidates";
 import { emptyVocabulary, factChoices, type SourceFileVocabulary } from "../domain/source-file-vocabulary";
@@ -69,12 +69,17 @@ export function SourceSiteFilesTable({ locale, files, loading = false, compact =
   // Each dropdown offers the values the files have and those added by hand; grades, rounds and regions by contest.
   const choices = useMemo(() => factChoices(files, vocabulary ?? emptyVocabulary()), [files, vocabulary]);
   const listed = (values: string[]) => values.map(value => ({ value, label: value }));
+  // A column filtered by a value shows its values without the dropdown, so a filtered row is not changed by accident.
+  const [filtered, setFiltered] = useState<ReadonlySet<string>>(new Set());
+  const onFiltersChange = useCallback((values: ui.DataTableFilterValues) => setFiltered(new Set(Object.entries(values)
+    .filter(([, value]) => Array.isArray(value) ? value.length > 0 : Boolean(value)).map(([key]) => key))), []);
   const cell = (file: SourceSiteFile, fact: ManualFact, value: string, options: ui.SelectOption[], extra: { allowCustom?(text: string): boolean }) =>
-    onSetFact ? <SourceFileFactCell file={file} fact={fact} value={value} options={options} copy={copy} onChange={onSetFact} {...extra} />
+    onSetFact && filtered.has(fact) ? <span className="source-fact-cell is-locked" title={copy.filteredReadOnly}>{options.find(option => option.value === value)?.label || value || "—"}</span>
+    : onSetFact ? <SourceFileFactCell file={file} fact={fact} value={value} options={options} copy={copy} onChange={onSetFact} {...extra} />
       : options.find(option => option.value === value)?.label || value || "—";
 
   return <div className="source-site-files">
-    <ui.DataTable rows={files} loading={loading} groupToggleLabel={copy.showQuizzes} rowGroup={{
+    <ui.DataTable rows={files} loading={loading} onFiltersChange={onFiltersChange} groupToggleLabel={copy.showQuizzes} rowGroup={{
       // The quizzes of one PDF stay together under a row naming the PDF.
       key: file => file.pages ? file.path : undefined,
       header: quizzes => <div className="source-site-file-group"><strong title={quizzes[0].path}>{displayName(quizzes[0])}</strong>
