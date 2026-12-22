@@ -36,7 +36,7 @@ export function SourceFileFactCell({ file, fact, value, options, copy, allowCust
   return <div className={`source-fact-cell${manual ? " is-manual" : ""}`} title={readOnly ? copy.filteredReadOnly : manual ? copy.setByHand : undefined} onClick={event => event.stopPropagation()}>
     {allowCustom
       ? <ui.ComboSelect value={value} options={choices} placeholder="—" ariaLabel={copy[fact === "kind" ? "fileType" : fact]} customLabel={copy.customValue}
-        customPlaceholder={copy.customValuePlaceholder} allowCustom={allowCustom} disabled={readOnly} onValueChange={change} />
-      : <ui.Select value={value} options={choices} placeholder="—" ariaLabel={copy[fact === "kind" ? "fileType" : fact]} disabled={readOnly} onValueChange={change} />}
+        customPlaceholder={copy.customValuePlaceholder} allowCustom={allowCustom} readOnly={readOnly} onValueChange={change} />
+      : <ui.Select value={value} options={choices} placeholder="—" ariaLabel={copy[fact === "kind" ? "fileType" : fact]} readOnly={readOnly} onValueChange={change} />}
   </div>;
 }

@@ -10,7 +10,7 @@ import { useSelectDropdown, type SelectOption } from "./Select"
  * value need not be one of the options; it is then shown as it is.
  */
 export function ComboSelect({ value, options, onValueChange, placeholder = "Select…", customLabel, customPlaceholder, allowCustom = () => true,
-  disabled = false, className, ariaLabel, title }: {
+  disabled = false, readOnly = false, className, ariaLabel, title }: {
   value?: string
   options: SelectOption[]
   onValueChange(value: string, custom: boolean): void
@@ -21,7 +21,10 @@ export function ComboSelect({ value, options, onValueChange, placeholder = "Sele
   customPlaceholder: string
   /** Whether typed text (trimmed) may be taken as the value. */
   allowCustom?(text: string): boolean
+  /** Can't be clicked. */
   disabled?: boolean
+  /** Opens to show the values, but none can be chosen or typed. */
+  readOnly?: boolean
   className?: string
   ariaLabel?: string
   title?: string
@@ -59,12 +62,12 @@ export function ComboSelect({ value, options, onValueChange, placeholder = "Sele
       aria-expanded={dropdown.open} onKeyDown={dropdown.onTriggerKeyDown} onClick={() => dropdown.setOpen(current => !current)}>
       <span className={selected || value ? "" : "placeholder"}>{selected?.label ?? (value || placeholder)}</span><ChevronDown />
     </button>
-    {dropdown.open && createPortal(<div id={menuId} ref={dropdown.menuRef} className="schema-select-menu schema-select-portal ui-combo-select-menu" role="listbox"
+    {dropdown.open && createPortal(<div id={menuId} ref={dropdown.menuRef} className={`schema-select-menu schema-select-portal ui-combo-select-menu${readOnly ? " is-readonly" : ""}`} role="listbox" aria-readonly={readOnly || undefined}
       style={{ left: dropdown.position.menuLeft, minWidth: Math.max(dropdown.position.width, 200), top: dropdown.openUp ? "auto" : dropdown.position.top, bottom: dropdown.openUp ? dropdown.position.bottom : "auto" }}
       onKeyDown={dropdown.onMenuKeyDown}>
       {options.map(option => <button type="button" role="option" aria-selected={option.value === value} tabIndex={-1} className={option.value === value ? "selected" : ""}
-        onClick={() => choose(option.value, false)} key={option.value}><span>{option.label}</span>{option.value === value && <Check />}</button>)}
-      {typing
+        aria-disabled={readOnly || undefined} onClick={() => readOnly ? dropdown.close(true) : choose(option.value, false)} key={option.value}><span>{option.label}</span>{option.value === value && <Check />}</button>)}
+      {readOnly ? null : typing
         ? <div className="ui-combo-select-custom-input"><Input ref={inputRef} aria-label={customPlaceholder} placeholder={customPlaceholder} value={text}
           aria-invalid={Boolean(typed) && !valid} onChange={event => setText(event.target.value)} onKeyDown={inputKeyDown} /></div>
         : <button type="button" role="option" aria-selected={false} tabIndex={-1} className="ui-combo-select-custom" onClick={() => setTyping(true)}>
