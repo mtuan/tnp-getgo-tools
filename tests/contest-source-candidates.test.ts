@@ -59,3 +59,9 @@ test("the contests are those the source files name and those added by hand", asy
   const named = contestsNamed([file("TIMO-2022-Khoi-4.pdf"), file("de-thi-asmo.pdf", { contest: "asmo" }), file("so-tay.pdf")], ["Big Bay Bei"]);
   assert.deepEqual([...named], [["BIG BAY BEI", 0], ["TIMO", 1], ["ASMO", 1]]);
 });
+
+test("a file named …-KEY is an answer key", async () => {
+  const { sourceFileFacts } = await import("../src/features/topics/domain/contest-source-candidates.js");
+  const facts = sourceFileFacts({ siteId: "s", siteName: "S", url: "https://x/k.pdf", folder: "codemath-vn", path: "codemath-vn/2026/other-codemath-vn-2-DE-THI-TIMO-1-VONG-QUOC-TE-2025-2026-KEY.pdf" });
+  assert.equal(facts.kind, "answers");
+});

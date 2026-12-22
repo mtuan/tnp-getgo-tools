@@ -19,12 +19,16 @@ export function ContestDetail({ folder, coverage, started, focus, titles, copy, 
 }) {
   const text = copy.matrix;
   const matrix = useMemo(() => contestMatrix(folder, coverage), [folder, coverage]);
+  // Papers that name no round sit in the main round; where the contest's rounds are all named (TIMO's Pre-NE, Heat,
+  // Final) and no folder says it has a main round, that column is the papers whose round is not known.
+  const unknownRound = !coverage.cells.some(cell => cell.round === "") && matrix.columns.some(item => item.round !== "");
+  const roundTitle = (round: string) => round === "" && unknownRound ? text.unknownRound : roundName(round);
   const totals = matrixTotals(matrix);
   const [open, setOpen] = useState<MatrixCell | null>(null);
   const years = focus ? matrix.years.filter(year => Object.values(matrix.cells).some(cell => cell.year === year
     && (cell.status === "available" || cell.status === "missing" || cell.duplicate))) : matrix.years;
   const column = open && matrix.columns.find(item => item.round === open.round && item.grade === open.grade);
-  const slot = open && column ? [folder, roundName(open.round), (column.topicId && titles.get(column.topicId)) || gradeTitle(open.grade), open.year].join(" · ") : "";
+  const slot = open && column ? [folder, roundTitle(open.round), (column.topicId && titles.get(column.topicId)) || gradeTitle(open.grade), open.year].join(" · ") : "";
   const unplaced = matrix.unplaced.files;
   return <section className="contest-structure-section">
     {!started && <p className="contest-coverage-hint">{fill(copy.notStartedHint, { name: folder })}</p>}
@@ -35,7 +39,7 @@ export function ContestDetail({ folder, coverage, started, focus, titles, copy, 
       {unplaced.length > 0 && <ui.StatusBadge tone="neutral">{fill(text.total.unplaced, { count: unplaced.length })}</ui.StatusBadge>}
     </div>
     {matrix.columns.length > 0
-      ? <ContestMatrixGrid folder={folder} matrix={matrix} years={years} titles={titles} copy={copy} roundName={roundName} onOpen={setOpen} />
+      ? <ContestMatrixGrid folder={folder} matrix={matrix} years={years} titles={titles} copy={copy} roundName={roundTitle} onOpen={setOpen} />
       : <ui.EmptyState scope="section" title={text.noTable} />}
     <MatrixLegend copy={text} />
     {(unplaced.length > 0 || matrix.unplaced.quizzes.length > 0) && <section className="contest-structure-unplaced">
