@@ -168,7 +168,7 @@ export function planDetectedContexts(questions: readonly ContentV2Question[], de
 /** Runs one quiz: detect, save contexts and links, then re-solve the linked questions. */
 async function detectQuizContexts(
   job: AiMigrationJob, root: string, target: DetectContextsTarget, runtime: AiMigrationRuntime, codex: CliAiProvider,
-  counts: DetectContextsCounts, validatePreview: DynamicPreviewValidator | undefined, details: string[],
+  counts: DetectContextsCounts, validatePreview: DynamicPreviewValidator | undefined, details: string[], persist: () => Promise<void>,
 ) {
   const questions = await withGroupedContentV3(root, () => quizQuestions(root, target))
   if (questions.some(isCompetitionContext)) { counts.skipped += 1; details.push("Skipped: this quiz already has context questions."); return }
@@ -230,25 +230,51 @@ async function detectQuizContexts(
     details.push(`Created ${plan.id} for ${plan.updates.map(update => update.question.id).join(", ")}.`)
   }
   await resolveLinkedQuestions(job, root, target, saved.flatMap(plan => plan.updates.map(update => update.question.id)),
-    runtime, counts, validatePreview, details)
+    runtime, counts, validatePreview, details, persist)
+}
+
+/** Linked questions of one quiz re-solved at the same time. */
+const questionConcurrency = 4
+
+/** Runs `solve` on every item, a few at a time. The first error stops new items, waits for the running ones, then throws. */
+export async function forEachConcurrently<T>(items: readonly T[], limit: number, solve: (item: T) => Promise<void>, stopped: () => boolean) {
+  let next = 0
+  let failed = false
+  const worker = async () => {
+    while (!failed && !stopped() && next < items.length)
+      await solve(items[next++]).catch(cause => { failed = true; throw cause })
+  }
+  const results = await Promise.allSettled(Array.from({ length: Math.min(limit, items.length) }, worker))
+  const rejected = results.find((result): result is PromiseRejectedResult => result.status === "rejected")
+  if (rejected) throw rejected.reason
 }
 
 /** Re-solves linked questions with their context; fixes are saved as pending reviews. */
 async function resolveLinkedQuestions(
   job: AiMigrationJob, root: string, target: DetectContextsTarget, questionIds: readonly string[], runtime: AiMigrationRuntime,
   counts: DetectContextsCounts, validatePreview: DynamicPreviewValidator | undefined, details: string[],
+  persist: () => Promise<void>, solved?: (questionId: string) => void,
 ) {
-  for (const questionId of questionIds) {
+  const task = storedAiQuestionTasks(job).find(item => item.id === detectContextsTaskId(target))
+  if (task) { task.total = questionIds.length; task.completed = 0 }
+  const active = new Set<string>()
+  await forEachConcurrently(questionIds, questionConcurrency, async questionId => {
     await waitWhilePaused(runtime)
     if (runtime.cancelled) return
-    job.currentQuestion = `${target.title} · ${questionId}`
+    active.add(questionId)
+    job.currentQuestion = `${target.title} · ${[...active].join(", ")}`
+    await persist()
     const outcome = await verifyQuestion(root, target, questionId, runtime, validatePreview)
     if (outcome.status === "cancelled") return
     if (outcome.status === "fixed" || outcome.status === "restyled") { counts.fixed += 1; details.push(`${questionId} re-solved and ${outcome.status === "fixed" ? "answer fixed" : "explanation rewritten"}${outcome.message ? `: ${outcome.message}` : "."}`) }
     else if (outcome.status === "verified") counts.unchanged += 1
     else if (outcome.status === "needs_review") { counts.needsReview += 1; details.push(`${questionId} needs review${outcome.message ? `: ${outcome.message}` : "."}`) }
     else if (outcome.status === "failed") { counts.failed += 1; details.push(`${questionId} re-solve failed: ${outcome.message ?? "AI check failed."}`) }
-  }
+    active.delete(questionId)
+    solved?.(questionId)
+    if (task) task.completed = (task.completed ?? 0) + 1
+    await persist()
+  }, () => runtime.cancelled)
 }
 
 /** Runs one quiz of a "fix" job: corrects its contexts, then re-solves the questions that gained text or pictures. */
@@ -270,12 +296,8 @@ async function fixContexts(
     job.context.contextRechecks = pending
     await persist()
   }
-  while (pending[key].length) {
-    await resolveLinkedQuestions(job, root, target, pending[key].slice(0, 1), runtime, counts, validatePreview, details)
-    if (runtime.cancelled) return
-    pending[key] = pending[key].slice(1)
-    await persist()
-  }
+  await resolveLinkedQuestions(job, root, target, pending[key], runtime, counts, validatePreview, details, persist,
+    questionId => { pending[key] = pending[key].filter(id => id !== questionId) })
 }
 
 export async function runDetectContexts(
@@ -296,7 +318,7 @@ export async function runDetectContexts(
     const details: string[] = []
     try {
       if (request.mode === "fix") await fixContexts(job, root, target, runtime, codex, counts, validatePreview, details, persist)
-      else await detectQuizContexts(job, root, target, runtime, codex, counts, validatePreview, details)
+      else await detectQuizContexts(job, root, target, runtime, codex, counts, validatePreview, details, persist)
       if (runtime.cancelled) return
       counts.quizzes += 1
       job.processed += 1

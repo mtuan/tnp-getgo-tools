@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ContentV2Question } from "../src/features/topics/domain/content-v2.js";
-import { parseDetectContextsRequest, planDetectedContexts } from "../src/features/ai/main/detect-contexts-jobs.js";
+import { forEachConcurrently, parseDetectContextsRequest, planDetectedContexts } from "../src/features/ai/main/detect-contexts-jobs.js";
 
 const lead = "Use the following information for questions 22 to 24. France won the 2018 World Cup.";
 const question = (number: number, en: string, extra: Record<string, unknown> = {}) => ({
@@ -52,4 +52,23 @@ test("the job request needs quizzes and a provider", () => {
     quizzes: [{ topicId: "itmc", quizId: "q-2019", title: "2019" }] }).mode, "fix");
   assert.deepEqual(parseDetectContextsRequest({ title: " ITMC ", route: "/v2", provider: "auto",
     quizzes: [{ topicId: "itmc", quizId: "q-2019", title: "2019" }, { topicId: "itmc", quizId: "q-2019", title: "2019" }] }).quizzes.length, 1);
+});
+
+test("questions run a few at a time, and an outage stops new ones after the running ones finish", async () => {
+  let running = 0, most = 0;
+  const done: number[] = [];
+  const solve = (failAt?: number) => async (item: number) => {
+    running += 1; most = Math.max(most, running);
+    await new Promise(resolve => setTimeout(resolve, 5));
+    running -= 1;
+    if (item === failAt) throw new Error("usage limit");
+    done.push(item);
+  };
+  await forEachConcurrently([1, 2, 3, 4, 5, 6, 7], 3, solve(), () => false);
+  assert.equal(most, 3);
+  assert.deepEqual([...done].sort(), [1, 2, 3, 4, 5, 6, 7]);
+  done.length = 0;
+  await assert.rejects(forEachConcurrently([1, 2, 3, 4, 5, 6, 7], 3, solve(1), () => false), /usage limit/);
+  assert.equal(running, 0);
+  assert.ok(done.length < 6);
 });
