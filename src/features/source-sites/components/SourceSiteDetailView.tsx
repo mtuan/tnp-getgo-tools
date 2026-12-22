@@ -107,9 +107,11 @@ export function SourceSiteDetailView({ locale, siteId, onNavigate }: { locale: A
     } catch (cause) { toast.show({ title: copy.readPdfsFailed, description: errorMessage(cause), variant: "error" }); }
     finally { setReading(false); }
   };
-  // A fact changed in the table is saved at once (kept apart from what is read), then the site reloads.
-  const setFact = async (file: SourceSiteFile, fact: ManualFact, value: string) => {
+  // A fact changed in the table is saved at once (kept apart from what is read), then the site reloads. A typed-in
+  // contest, grade, round or region is also kept for every file's dropdown, a grade, round or region under its contest.
+  const setFact = async (file: SourceSiteFile, fact: ManualFact, value: string, custom: boolean) => {
     try {
+      if (custom && value && fact !== "year" && fact !== "kind") await window.getgo.addSourceFileValue(fact, fact === "contest" ? undefined : file.contest, value);
       const key = manualFactsKey({ ...(file.path ? { path: file.path } : {}), url: file.url, ...(file.pages ? { pages: file.pages } : {}) });
       await window.getgo.saveSourceFileFacts(key, withManualFact(file.manual, fact, value));
       await load();
@@ -147,7 +149,7 @@ export function SourceSiteDetailView({ locale, siteId, onNavigate }: { locale: A
       {error ? <ui.ErrorFrame message={error} />
         : <SourceSiteFilesTable locale={locale} files={detail?.files ?? []} loading={!detail} compact={Boolean(selected)} converting={convertingRows}
           selectedKey={selected?.key} onSelectFile={file => setSelectedKey(file.key)} onOpenFile={openFile} onConvertFile={file => void convertFile(file)}
-          onSetFact={(file, fact, value) => void setFact(file, fact, value)} onNavigate={onNavigate} />}
+          vocabulary={detail?.vocabulary} onSetFact={(file, fact, value, custom) => void setFact(file, fact, value, custom)} onNavigate={onNavigate} />}
       {selected && <ui.ResizeHandle ariaLabel={copy.resizePreview} value={panelWidth} min={panelMinWidth}
       max={(layout.current?.clientWidth ?? 1200) - tableMinWidth} onChange={setPanelWidth} onCommit={width => writePreference(panelWidthKey, width)} />}
     {selected && <SourceFilePanel locale={locale} file={selected} onClose={() => setSelectedKey(null)}

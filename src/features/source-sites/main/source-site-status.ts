@@ -9,6 +9,7 @@ import {
 import { fileSha256, saveFileHashCache, useFileHashCache } from "./file-hash.js";
 import { archiveFolders, entryOfSite, indexedFile, readArchiveIndex, readScanResult, readSourceSites } from "./source-sites-repository.js";
 import { withPdfFacts } from "./source-site-pdf-facts.js";
+import { readSourceFileVocabulary } from "./source-file-facts-repository.js";
 import { isBackupFolder } from "../../content-v3-deploy/main/v3-local-catalog.js";
 
 interface V3Quiz extends ExistingV3Quiz { route: string; canonicalSource?: string }
@@ -166,6 +167,6 @@ export function sourceSiteDetail(root: string, id: unknown, jobs: DynamicQuestio
     const site = (await readSourceSites(root)).find(item => item.id === id);
     if (!site) throw new Error("This site no longer exists.");
     const files = await siteFiles(root, site, await readIndexes(root), await v3Quizzes(root), jobs, await v3TopicFolders(root));
-    return { site, files: await withPdfFacts(root, site, files) };
+    return { site, files: await withPdfFacts(root, site, files), vocabulary: await readSourceFileVocabulary(root) };
   });
 }

@@ -14774,20 +14774,24 @@ body {
   color: var(--accent-600);
   font-weight: 600;
 }
-.ui-combo-select-search {
-  position: sticky;
-  z-index: 1;
-  top: 0;
-  margin: 0 -5px 4px;
-  padding: 6px 6px 5px;
-  background: inherit;
+.ui-combo-select-custom-input {
+  margin: 4px -1px 0;
+  padding: 4px 0 0;
+  border-top: 1px solid var(--line);
 }
-.ui-combo-select-custom {
+.ui-combo-select-custom-input .ui-input > input {
+  min-height: 34px;
+  padding-block: 0;
+}
+.schema-select-menu > .ui-combo-select-custom {
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 8px 8px;
   color: var(--accent-600);
 }
 @media (prefers-color-scheme: dark) {
   .source-fact-cell.is-manual .schema-select > button > span:first-child,
-  .ui-combo-select-custom {
+  .schema-select-menu > .ui-combo-select-custom {
     color: var(--accent-300);
   }
 }

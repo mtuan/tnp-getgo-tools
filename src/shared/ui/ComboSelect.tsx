@@ -1,26 +1,24 @@
-import { Check, ChevronDown, Plus, Search } from "lucide-react"
+import { Check, ChevronDown, Plus } from "lucide-react"
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react"
 import { createPortal } from "react-dom"
 import { Input } from "./Input"
 import { useSelectDropdown, type SelectOption } from "./Select"
 
-const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/gi, "d").toLocaleLowerCase()
-
 /**
- * A Select whose menu starts with a box to type in: it narrows the options, and Enter takes the first match or, when
- * none matches and `allowCustom` accepts it, the typed text itself (shown as "Use “…”"). The value need not be one
- * of the options; it is then shown as it is.
+ * A Select that ends with a "custom" item: choosing it turns the item into a text box, and Enter takes the typed
+ * value (when `allowCustom` accepts it), reported with `custom: true` so the caller can keep it for next time. The
+ * value need not be one of the options; it is then shown as it is.
  */
-export function ComboSelect({ value, options, onValueChange, placeholder = "Select…", searchPlaceholder, customLabel, allowCustom = () => true,
+export function ComboSelect({ value, options, onValueChange, placeholder = "Select…", customLabel, customPlaceholder, allowCustom = () => true,
   disabled = false, className, ariaLabel, title }: {
   value?: string
   options: SelectOption[]
-  onValueChange(value: string): void
+  onValueChange(value: string, custom: boolean): void
   placeholder?: string
-  /** The type-in box's placeholder and accessible name. */
-  searchPlaceholder: string
-  /** The menu item that takes the typed text: `Use "{text}"`. */
-  customLabel(text: string): string
+  /** The last item, which opens the text box ("Other value…"). */
+  customLabel: string
+  /** The text box's placeholder and accessible name. */
+  customPlaceholder: string
   /** Whether typed text (trimmed) may be taken as the value. */
   allowCustom?(text: string): boolean
   disabled?: boolean
@@ -30,28 +28,28 @@ export function ComboSelect({ value, options, onValueChange, placeholder = "Sele
 }) {
   const dropdown = useSelectDropdown()
   const menuId = useId()
-  const searchRef = useRef<HTMLInputElement>(null)
-  const [search, setSearch] = useState("")
+  const inputRef = useRef<HTMLInputElement>(null)
+  const [typing, setTyping] = useState(false)
+  const [text, setText] = useState("")
+  useEffect(() => { if (!dropdown.open) { setTyping(false); setText("") } }, [dropdown.open])
   useEffect(() => {
-    if (!dropdown.open) return
-    setSearch("")
-    const frame = window.requestAnimationFrame(() => searchRef.current?.focus())
+    if (!typing) return
+    const frame = window.requestAnimationFrame(() => inputRef.current?.focus())
     return () => window.cancelAnimationFrame(frame)
-  }, [dropdown.open])
+  }, [typing])
   const selected = options.find(option => option.value === value)
-  const typed = search.trim()
-  const visible = typed ? options.filter(option => plain(`${typeof option.label === "string" ? option.label : ""} ${option.value}`).includes(plain(typed))) : options
-  const custom = typed && allowCustom(typed) && !options.some(option => plain(option.value) === plain(typed)) ? typed : ""
-  const choose = (next: string) => { onValueChange(next); dropdown.close(true) }
-  const searchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    // Typing belongs to the box; only arrows, Enter and Escape reach the list.
+  const typed = text.trim()
+  const valid = Boolean(typed) && allowCustom(typed)
+  const choose = (next: string, custom: boolean) => { onValueChange(next, custom); dropdown.close(true) }
+  const inputKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    // Typing belongs to the box; Enter takes the value, Escape goes back to the list.
     event.stopPropagation()
-    if (event.key === "Escape") { event.preventDefault(); dropdown.close(true) }
-    if (event.key === "ArrowDown") { event.preventDefault(); dropdown.focusItem("first") }
+    if (event.key === "Escape") { event.preventDefault(); setTyping(false); setText(""); dropdown.focusItem("last") }
     if (event.key === "Enter") {
       event.preventDefault()
-      if (visible[0]) choose(visible[0].value)
-      else if (custom) choose(custom)
+      if (!valid) return
+      const existing = options.find(option => option.value.toLocaleLowerCase() === typed.toLocaleLowerCase())
+      choose(existing?.value ?? typed, !existing)
     }
   }
   return <div className={["schema-select", "ui-combo-select", dropdown.open && "open", dropdown.openUp && "open-up", className].filter(Boolean).join(" ")} ref={dropdown.ref}>
@@ -62,12 +60,13 @@ export function ComboSelect({ value, options, onValueChange, placeholder = "Sele
     {dropdown.open && createPortal(<div id={menuId} ref={dropdown.menuRef} className="schema-select-menu schema-select-portal ui-combo-select-menu" role="listbox"
       style={{ left: dropdown.position.menuLeft, minWidth: Math.max(dropdown.position.width, 200), top: dropdown.openUp ? "auto" : dropdown.position.top, bottom: dropdown.openUp ? dropdown.position.bottom : "auto" }}
       onKeyDown={dropdown.onMenuKeyDown}>
-      <div className="ui-combo-select-search"><Input ref={searchRef} leftIcon={<Search />} type="search" aria-label={searchPlaceholder} placeholder={searchPlaceholder}
-        value={search} onChange={event => setSearch(event.target.value)} onKeyDown={searchKeyDown} /></div>
-      {visible.map(option => <button type="button" role="option" aria-selected={option.value === value} tabIndex={-1} className={option.value === value ? "selected" : ""}
-        onClick={() => choose(option.value)} key={option.value}><span>{option.label}</span>{option.value === value && <Check />}</button>)}
-      {custom && <button type="button" role="option" aria-selected={false} tabIndex={-1} className="ui-combo-select-custom" onClick={() => choose(custom)}>
-        <span>{customLabel(custom)}</span><Plus /></button>}
+      {options.map(option => <button type="button" role="option" aria-selected={option.value === value} tabIndex={-1} className={option.value === value ? "selected" : ""}
+        onClick={() => choose(option.value, false)} key={option.value}><span>{option.label}</span>{option.value === value && <Check />}</button>)}
+      {typing
+        ? <div className="ui-combo-select-custom-input"><Input ref={inputRef} aria-label={customPlaceholder} placeholder={customPlaceholder} value={text}
+          aria-invalid={Boolean(typed) && !valid} onChange={event => setText(event.target.value)} onKeyDown={inputKeyDown} /></div>
+        : <button type="button" role="option" aria-selected={false} tabIndex={-1} className="ui-combo-select-custom" onClick={() => setTyping(true)}>
+          <span>{customLabel}</span><Plus /></button>}
     </div>, document.body)}
   </div>
 }

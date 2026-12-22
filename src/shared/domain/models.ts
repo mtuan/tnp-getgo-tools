@@ -1454,6 +1454,9 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   readSourceSitePdfs(ids?: string[], contest?: string): Promise<void>;
   /** Sets the facts of one source file (its key, or path#a-b for one exam of a PDF) by hand; null clears them. */
   saveSourceFileFacts(key: string, facts: ManualFileFacts | null): Promise<ManualFileFacts | null>;
+  /** Adds a value to every source site's dropdowns: a contest, or a grade, round or region of `contest`. */
+  addSourceFileValue(fact: import("../../features/source-sites/domain/source-file-vocabulary.js").VocabularyFact, contest: string | undefined, value: string):
+    Promise<import("../../features/source-sites/domain/source-file-vocabulary.js").SourceFileVocabulary>;
   openSourceSiteUrl(url: string): Promise<void>;
   setAiMigrationConcurrency(
     concurrency: number,

@@ -1175,6 +1175,8 @@
     "details": "Chi tiết lỗi"
   },
   "sourceSites": {
+    "customValue": "Giá trị khác…",
+    "customValuePlaceholder": "Nhập giá trị mới rồi nhấn Enter",
     "siteActions": "Thao tác",
     "editSite": "Sửa trang nguồn",
     "convertStatic": "Chuyển Static ({count})",
@@ -1183,8 +1185,6 @@
     "convertDynamicHelp": "Tạo và kiểm tra thêm bản Dynamic (lâu gấp khoảng 3 lần)",
     "autoDetected": "Dùng giá trị tự nhận",
     "setByHand": "Đã sửa tay; đọc lại PDF vẫn giữ nguyên.",
-    "typeOrPick": "Gõ hoặc chọn…",
-    "useValue": "Dùng “{value}”",
     "resizePreview": "Đổi độ rộng khung xem trước",
     "previewPanel": "Xem trước tệp",
     "closePreview": "Đóng xem trước",

@@ -14,7 +14,7 @@ async function knownSourceUrls(root: string) {
     for (const entry of await readArchiveIndex(root, folder)) for (const url of [entry.url, ...entry.aliases ?? []]) if (url) urls.add(url);
   return urls;
 }
-import { saveManualFileFacts } from "./source-file-facts-repository.js";
+import { addSourceFileVocabulary, saveManualFileFacts } from "./source-file-facts-repository.js";
 import { sourceSiteDetail, sourceSiteOverviews } from "./source-site-status.js";
 import { isFolderSite } from "../domain/source-sites.js";
 
@@ -64,6 +64,9 @@ export function registerSourceSitesIpc(ipcMain: IpcMain, repositoryRoot: () => P
   });
   // Sets (or with null, clears) the facts someone set by hand for one file or one exam of a PDF.
   ipcMain.handle("source-sites:file-facts:save", async (_event, key: unknown, facts: unknown) => saveManualFileFacts(await repositoryRoot(), key, facts));
+  // Adds a value to the dropdowns: a contest, or a grade, round or region of a contest.
+  ipcMain.handle("source-sites:vocabulary:add", async (_event, fact: unknown, contest: unknown, value: unknown) =>
+    addSourceFileVocabulary(await repositoryRoot(), fact, contest, value));
   ipcMain.handle("source-sites:open-url", async (_event, url: unknown) => {
     const root = await repositoryRoot();
     // Only links Tools itself found are opened: a site's start page, a file of its last scan, or a stored file's

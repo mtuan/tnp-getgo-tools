@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { ExternalLink, FileInput, FileText, Link2 } from "lucide-react";
-import { contestLevels, type ManualFact, type SourceFileKind } from "../../topics/domain/contest-source-candidates";
+import type { ManualFact, SourceFileKind } from "../../topics/domain/contest-source-candidates";
+import { emptyVocabulary, factChoices, type SourceFileVocabulary } from "../domain/source-file-vocabulary";
 import { SourceFileFactCell } from "./SourceFileFactCell";
 import type { AppSettings } from "../../../shared/domain/models";
 import type { SourceFileStatus, SourceSiteFile, SourceSiteFileKind } from "../domain/source-sites";
@@ -18,7 +19,7 @@ export const downloadable = (file: SourceSiteFile) => file.status === "found";
 export const convertible = (file: SourceSiteFile) => file.status === "ready" || file.status === "failed";
 
 /** A site's found and downloaded files: what each is (contest, year, level, round, region, type), editable in place, and its actions. */
-export function SourceSiteFilesTable({ locale, files, loading = false, compact = false, converting, selectedKey, onSelectFile, onOpenFile, onConvertFile, onSetFact, onNavigate }: {
+export function SourceSiteFilesTable({ locale, files, loading = false, compact = false, converting, selectedKey, onSelectFile, onOpenFile, onConvertFile, onSetFact, vocabulary, onNavigate }: {
   locale: AppSettings["locale"];
   files: SourceSiteFile[];
   /** While the site loads: the table's columns with skeleton rows. */
@@ -35,7 +36,9 @@ export function SourceSiteFilesTable({ locale, files, loading = false, compact =
   /** Converts this one file into its V3 target. */
   onConvertFile?(file: SourceSiteFile): void;
   /** Sets one fact (contest, year, grade, round, region, type) by hand; "" takes it back to what is read. */
-  onSetFact?(file: SourceSiteFile, fact: ManualFact, value: string): void;
+  onSetFact?(file: SourceSiteFile, fact: ManualFact, value: string, custom: boolean): void;
+  /** Values added by hand, offered in the dropdowns. */
+  vocabulary?: SourceFileVocabulary;
   onNavigate(route: string): void;
 }) {
   const copy = (locale === "vi" ? vi : en).sourceSites;
@@ -49,22 +52,9 @@ export function SourceSiteFilesTable({ locale, files, loading = false, compact =
   const roundValue = (file: SourceSiteFile) => file.round && file.kind !== "other" ? file.round : roundOf(file) ? "main" : "";
   const anyText = (text: string) => text.length <= 40;
   // Each editable column offers the values the site's files already have.
-  const choices = useMemo(() => {
-    const distinct = (values: Array<string | undefined>) => [...new Set(values.filter((value): value is string => Boolean(value)))]
-      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map(value => ({ value, label: value }));
-    const seen = new Map<string, string[]>();
-    for (const file of files) if (file.level) seen.set(file.contest ?? "", [...seen.get(file.contest ?? "") ?? [], file.level]);
-    const levels = new Map([...new Set(["", ...files.map(file => file.contest ?? "")])]
-      .map(contest => [contest, contestLevels(contest || undefined, seen.get(contest) ?? []).map(value => ({ value, label: value }))]));
-    return {
-      contest: distinct(files.map(file => file.contest)),
-      year: distinct(files.map(file => file.year ? String(file.year) : undefined)).reverse(),
-      // A row's grade is picked among its contest's levels (Ecolier for IKMC, grade-3 for ITMC, …).
-      level: (contest: string | undefined) => levels.get(contest ?? "") ?? [],
-      round: [{ value: "main", label: copy.mainRound }, ...distinct(files.map(file => file.round))],
-      region: distinct(files.map(file => file.region)),
-    };
-  }, [files, copy.mainRound]);
+  // Each dropdown offers the values the files have and those added by hand; grades, rounds and regions by contest.
+  const choices = useMemo(() => factChoices(files, vocabulary ?? emptyVocabulary()), [files, vocabulary]);
+  const listed = (values: string[]) => values.map(value => ({ value, label: value }));
   const cell = (file: SourceSiteFile, fact: ManualFact, value: string, options: ui.SelectOption[], extra: { allowCustom?(text: string): boolean }) =>
     onSetFact ? <SourceFileFactCell file={file} fact={fact} value={value} options={options} copy={copy} onChange={onSetFact} {...extra} />
       : options.find(option => option.value === value)?.label || value || "—";
@@ -82,15 +72,15 @@ export function SourceSiteFilesTable({ locale, files, loading = false, compact =
           render: file => onSetFact ? cell(file, "kind", file.kind ? siteKinds[file.kind] : "", kindChoices, {})
             : file.kind ? <ui.StatusBadge tone={kindTones[file.kind]}>{copy[`fileType_${file.kind}`]}</ui.StatusBadge> : "—" },
         { key: "contest", title: copy.contest, width: compact ? 104 : 120, filter: { type: "multi-select", value: file => file.contest }, sortValue: file => file.contest ?? "",
-          render: file => cell(file, "contest", file.contest ?? "", choices.contest, { allowCustom: text => /^[\p{L}\p{N} ._-]{1,40}$/u.test(text) }) },
+          render: file => cell(file, "contest", file.contest ?? "", listed(choices.contests), { allowCustom: text => /^[\p{L}\p{N} ._-]{1,40}$/u.test(text) }) },
         { key: "level", title: copy.level, width: compact ? 116 : 140, filter: { type: "multi-select", value: file => file.level }, sortValue: file => file.level ?? "",
-          render: file => cell(file, "level", file.level ?? "", choices.level(file.contest), { allowCustom: anyText }) },
+          render: file => cell(file, "level", file.level ?? "", listed(choices.levels(file.contest)), { allowCustom: anyText }) },
         { key: "year", title: copy.year, width: 116, filter: { type: "multi-select", value: file => file.year ? String(file.year) : undefined }, sortValue: file => file.year ?? 0,
-          render: file => cell(file, "year", file.year ? String(file.year) : "", choices.year, { allowCustom: text => /^(19|20)\d\d$/.test(text) }) },
+          render: file => cell(file, "year", file.year ? String(file.year) : "", listed(choices.years), { allowCustom: text => /^(19|20)\d\d$/.test(text) }) },
         { key: "round", title: copy.round, width: compact ? 104 : 120, filter: { type: "multi-select", value: roundOf }, sortValue: file => roundOf(file) ?? "",
-          render: file => cell(file, "round", roundValue(file), choices.round, { allowCustom: anyText }) },
+          render: file => cell(file, "round", roundValue(file), [{ value: "main", label: copy.mainRound }, ...listed(choices.rounds(file.contest))], { allowCustom: anyText }) },
         { key: "region", title: copy.region, width: compact ? 100 : 116, filter: { type: "multi-select", value: file => file.region }, sortValue: file => file.region ?? "",
-          render: file => cell(file, "region", file.region ?? "", choices.region, { allowCustom: anyText }) },
+          render: file => cell(file, "region", file.region ?? "", listed(choices.regions(file.contest)), { allowCustom: anyText }) },
         ...(compact ? [] : [{ key: "actions", title: "", role: "actions" as const, width: 212, align: "right" as const, render: (file: SourceSiteFile) =>
           <SourceFileActions locale={locale} file={file} converting={converting} onOpenFile={onOpenFile} onConvertFile={onConvertFile} onNavigate={onNavigate} /> }]),
       ]} />

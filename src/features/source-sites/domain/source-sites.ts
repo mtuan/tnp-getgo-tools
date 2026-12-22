@@ -1,4 +1,5 @@
 import type { ManualFileFacts } from "../../topics/domain/contest-source-candidates.js";
+import type { SourceFileVocabulary } from "./source-file-vocabulary.js";
 import { extractLinks, levelFromLabel, safeDecode, yearFromLabel, type HtmlLink, type SourcePaperKind } from "../../source-pdf-sync/domain/source-pdf-sync.js";
 
 /**
@@ -371,7 +372,13 @@ export interface SourceSiteOverview { site: SourceSite; found: number; files: nu
 export type SourceSiteActivity = "scanning" | "downloading" | "reading";
 /** `activity`: per site id, the scan or download a job is doing for it now. */
 export interface SourceSiteList { sites: SourceSiteOverview[]; activity: Record<string, SourceSiteActivity> }
-export interface SourceSiteDetail { site: SourceSite; files: SourceSiteFile[]; activity?: SourceSiteActivity }
+export interface SourceSiteDetail {
+  site: SourceSite;
+  files: SourceSiteFile[];
+  activity?: SourceSiteActivity;
+  /** Values added by hand for the files' facts, offered in every site's dropdowns. */
+  vocabulary?: SourceFileVocabulary;
+}
 
 /** A local folder source: no address, scan or download. */
 export const isFolderSite = (site: Pick<SourceSite, "kind">) => site.kind === "folder";

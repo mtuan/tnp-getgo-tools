@@ -445,6 +445,7 @@ const api: DesktopApi = {
   downloadSourceSiteFiles: (id: string, urls: string[]) => ipcRenderer.invoke("source-sites:download", id, urls) as Promise<void>,
   readSourceSitePdfs: (ids?: string[], contest?: string) => ipcRenderer.invoke("source-sites:read-pdfs", ids ?? [], contest) as Promise<void>,
   saveSourceFileFacts: (key: string, facts: unknown) => ipcRenderer.invoke("source-sites:file-facts:save", key, facts),
+  addSourceFileValue: (fact, contest, value) => ipcRenderer.invoke("source-sites:vocabulary:add", fact, contest, value),
   openSourceSiteUrl: (url: string) => ipcRenderer.invoke("source-sites:open-url", url) as Promise<void>,
   setAiMigrationConcurrency: (concurrency) =>
     ipcRenderer.invoke("ai-migration:concurrency", concurrency),

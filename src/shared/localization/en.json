@@ -1176,6 +1176,8 @@
     "details": "Error details"
   },
   "sourceSites": {
+    "customValue": "Other value…",
+    "customValuePlaceholder": "Type a new value, then Enter",
     "siteActions": "Actions",
     "editSite": "Edit source site",
     "convertStatic": "Convert Static ({count})",
@@ -1184,8 +1186,6 @@
     "convertDynamicHelp": "Also generate and check Dynamic versions (about 3× as long)",
     "autoDetected": "Use detected",
     "setByHand": "Set by hand; reading the PDFs again keeps it.",
-    "typeOrPick": "Type or pick…",
-    "useValue": "Use “{value}”",
     "resizePreview": "Resize the preview",
     "previewPanel": "File preview",
     "closePreview": "Close preview",
