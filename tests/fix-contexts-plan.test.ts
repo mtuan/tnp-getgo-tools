@@ -12,7 +12,7 @@ const context = (id: string, order: number, en: string, extra: Record<string, un
 });
 const uses = (...numbers: number[]) => numbers.map(number => ({ questionId: `q${number}`, text_en: `Q${number}`, text_vn: `VI Q${number}` }));
 const proposed = (extra: Partial<ProposedContext>): ProposedContext =>
-  ({ contextId: "", key: "group", text_en: "Look.", text_vn: "VI Look.", images: [], questions: [], ...extra });
+  ({ contextId: "", key: "group", text_en: "Look.", text_vn: "VI Look.", images: [], printedBefore: "", questions: [], ...extra });
 
 // One text-only context for the whole paper; each page's picture sits on its first question.
 const pictures: ContentV2Question[] = [context("ctx-look", -0.5, "Look."),
@@ -35,6 +35,20 @@ test("a picture shared by a page moves to a context of its own, before the page'
   // Only the questions that could not see their picture are solved again.
   assert.deepEqual(plan.recheck, ["q2", "q4"]);
   assert.deepEqual(plan.removed, []);
+});
+
+test("a context stays where the source prints it, even when the next question uses an earlier context", () => {
+  const quiz = [context("ctx-a", -0.5, "Start"), question(1, "Q1", { contextRef: "ctx-a" }), question(2, "Q2", { contextRef: "ctx-a" }),
+    context("ctx-b", 1.5, "End"), question(3, "Q3", { contextRef: "ctx-b" })];
+  const fix = (printedBefore: string) => planContextFix(quiz, { contexts: [
+    proposed({ contextId: "ctx-a", text_en: "Start", text_vn: "VI Start", printedBefore: "q1", questions: uses(1, 2) }),
+    proposed({ contextId: "ctx-b", text_en: "End", text_vn: "VI End", printedBefore, questions: uses(3) }),
+  ], standalone: [], notes: [] });
+  assert.deepEqual(fix("q2").contexts.map(item => [item.id, item.order]), [["ctx-b", 0.5]]);
+  assert.deepEqual(fix("q2").updates, []);
+  assert.deepEqual(fix("q3").contexts, []);
+  // Two contexts printed in a row keep their order.
+  assert.deepEqual(fix("q1").contexts.map(item => [item.id, item.order]), [["ctx-b", -0.25]]);
 });
 
 test("contexts that are already right are left alone", () => {

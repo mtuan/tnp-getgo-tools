@@ -10,6 +10,8 @@ export interface ProposedContext {
   text_en: string
   text_vn: string
   images: string[]
+  /** The first question printed after the context, which may use another context. */
+  printedBefore: string
   questions: Array<{ questionId: string; text_en: string; text_vn: string }>
 }
 
@@ -113,14 +115,19 @@ export function planContextFix(questions: readonly ContentV2Question[], proposed
     }
     const vi = item.text_vn.trim() || joinedText(existing?.text.vi)
     const linked = users.map(user => numbered.get(user.questionId)!).sort((left, right) => left.order - right.order)
-    const first = linked[0].order
+    // Where the source prints it, and never after a question that uses it.
+    const first = Math.min(linked[0].order, numbered.get(item.printedBefore)?.order ?? Infinity)
     const previous = [...numbered.values()].filter(question => question.order < first).at(-1)?.order ?? first - 1
+    let order = (previous + first) / 2
+    // A context printed right after another one follows it.
+    while (final.some(entry => entry.context.order >= order && entry.context.order < first))
+      order = (Math.max(...final.map(entry => entry.context.order).filter(value => value < first)) + first) / 2
     const placed = existing && existing.order > previous && existing.order < first
     const inline = new Set([...inlineImageAssetReferences(en), ...inlineImageAssetReferences(vi)].map(imagePathOf))
     const context: CompetitionQuestionV2 = {
       ...(existing ?? { schemaVersion: 2, id: claimContextId(item.key, index, ids), type: "competition-question",
         kind: contextQuestionKind, status: "pending", answer: {} }),
-      order: placed ? existing.order : (previous + first) / 2,
+      order: placed ? existing.order : order,
       text: { ...existing?.text,
         ...(existing && joinedText(existing.text.en) === en ? {} : { en }),
         ...(vi === joinedText(existing?.text.vi) ? {} : { vi }) },

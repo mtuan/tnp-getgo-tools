@@ -52,3 +52,15 @@ test("a context before the first question can be loaded", async () => {
   const context = contentV2QuestionSchema.parse(await read(quiz, "ctx-story"));
   assert.equal(context.order, -0.5);
 });
+
+test("a context is placed where the paper prints it, not at the first question that uses it", async () => {
+  const { quiz, placed } = await importedQuiz([21, 22, 23, 24]);
+  await writePdfImportContexts(quiz, [
+    { key: "a", text: "Story A", textVi: "", elementIds: [], questions: [21, 23], printedBefore: 21 },
+    { key: "b", text: "Story B", textVi: "", elementIds: [], questions: [24], printedBefore: 23 },
+    { key: "c", text: "Story C", textVi: "", elementIds: [], questions: [22], printedBefore: 23 },
+  ], placed, new Set(), new Set());
+  assert.equal((await read(quiz, "ctx-b")).order, 1.5);
+  // Never after a question that uses it.
+  assert.equal((await read(quiz, "ctx-c")).order, 0.5);
+});

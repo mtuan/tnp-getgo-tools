@@ -20,7 +20,7 @@ const object = (properties: Record<string, unknown>) =>
   ({ type: "object", additionalProperties: false, required: Object.keys(properties), properties })
 const outputSchema = object({
   contexts: { type: "array", items: object({
-    contextId: string, key: string, text_en: string, text_vn: string, images: strings,
+    contextId: string, key: string, text_en: string, text_vn: string, images: strings, printedBefore: string,
     questions: { type: "array", items: object({ questionId: string, text_en: string, text_vn: string }) },
   }) },
   standalone: strings,
@@ -33,7 +33,8 @@ const systemPrompt = "Fix the context questions of this quiz, following the getg
   + " the PDF's text and pictures in reading order, when known. The quiz's pictures are attached; context.imageFiles gives"
   + " each one's reference and file name. Return the complete list of contexts the quiz should have, including those that"
   + " are already right. For each: contextId, the ID of the current context it keeps or corrects (empty for a new one);"
-  + " key; text_en and text_vn; images, using only references from context.imageFiles; and questions, every question that"
+  + " key; text_en and text_vn; images, using only references from context.imageFiles; printedBefore, the ID of the first"
+  + " question printed after it in the source, whether or not that question uses it; and questions, every question that"
   + " uses it, with its own text in text_en and text_vn after removing the lead-in and nothing else changed."
   + " List every remaining question ID in standalone: each question appears exactly once in the answer."
   + " In notes, name in one sentence each anything you could not fix, such as a shared picture that is not attached."

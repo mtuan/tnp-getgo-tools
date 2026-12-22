@@ -16,6 +16,8 @@ export interface PdfContextRow {
   textVi: string;
   elementIds: string[];
   questions: number[];
+  /** The number of the first question printed after the context. Missing in imports saved before it was asked for. */
+  printedBefore?: number;
 }
 
 const string = { type: "string" };
@@ -23,13 +25,15 @@ export const pdfContextProperties = {
   key: string, text: string, textVi: string,
   elementIds: { type: "array", items: string },
   questions: { type: "array", items: { type: "integer" } },
+  printedBefore: { type: "integer" },
 };
 
 export const pdfContextsInstruction = " When several questions share a lead-in printed once before them, such as"
   + " “Use the following information to answer questions 22 to 24”, a data table, a story or a set of rules, return it"
   + " once in contexts: a short lowercase key naming it (for example fifa-2018), its verbatim English and Vietnamese text"
   + " (Vietnamese empty if absent), the IDs of its text elements in reading order, and the printed numbers of every"
-  + " question that uses it. Keep the lead-in sentence that names the questions. Do not repeat the shared text inside"
+  + " question that uses it, and in printedBefore the number of the first question printed after it, whether or not that"
+  + " question uses it. Keep the lead-in sentence that names the questions. Do not repeat the shared text inside"
   + " those questions or list its element IDs on them. A sentence that belongs to only one question is not a context."
   + " Return an empty contexts array when the paper has none.";
 
@@ -64,6 +68,7 @@ export async function writePdfImportContexts(
   const warnings: string[] = [];
   const linked = new Set<string>();
   const ids = new Set<string>();
+  const orders = new Set<number>();
   for (const [index, context] of contexts.entries()) {
     const users = [...new Set(context.questions)]
       .map(number => placed.find(question => question.number === number))
@@ -82,9 +87,15 @@ export async function writePdfImportContexts(
       if (!keep) warnings.push(`Context ${id}: skipped unknown or already assigned source element ${elementId}.`);
       return keep;
     });
-    const firstOrder = Math.min(...users.map(question => question.order));
+    // Where the paper prints it, and never after a question that uses it.
+    const firstOrder = Math.min(...users.map(question => question.order),
+      placed.find(question => question.number === context.printedBefore)?.order ?? Infinity);
+    // Contexts printed one after another keep that order.
+    let order = firstOrder - 0.5;
+    while (orders.has(order)) order = (order + firstOrder) / 2;
+    orders.add(order);
     await writeJson(path.join(quizDirectory, "questions", `${id}.json`), {
-      schemaVersion: 2, id, order: firstOrder - 0.5, type: "competition-question", kind: "context", status: "draft",
+      schemaVersion: 2, id, order, type: "competition-question", kind: "context", status: "draft",
       text: { en: text, ...(context.textVi?.trim() ? { vi: normalizeQuestionText(context.textVi) } : {}) },
       assets: [], answer: {},
     });
