@@ -1,3 +1,4 @@
+import { detectRound } from "../../topics/domain/contest-coverage.js";
 import { manualFactsFor, manualFactsParts, sourceFileFacts, type ManualFileFacts, type SourceCandidateFile, type SourceFileKind } from "../../topics/domain/contest-source-candidates.js";
 import { pdfOutline, type PdfContents } from "../../topics/domain/source-pdf-exams.js";
 import { cachedPdfContents } from "../../topics/repository/source-pdf-contents-cache.js";
@@ -44,6 +45,15 @@ export function describe(site: Pick<SourceSite, "id" | "name" | "folder">, row: 
   };
   const exams = outline && !read?.partial ? outline.exams : [];
   if (exams.length < 2) return [withFacts(base, {})];
-  return exams.map(exam => withFacts({ ...base, pages: exam.pages, heading: exam.heading },
-    { key: `${row.key}#${exam.pages[0]}-${exam.pages[1]}`, pages: exam.pages, heading: exam.heading }));
+  // A compilation names the round once per section ("ĐỀ SỐ 1: Đề thi Vòng loại…", then "ĐỀ SỐ 2", "ĐỀ SỐ 3"), so a
+  // quiz whose heading names neither a round nor a year is in the round of the quiz before it. A heading with a year
+  // and no round ("2019 National Examinations") is a paper of the main round.
+  let sectionRound: string | undefined;
+  return exams.map(exam => {
+    const file = withFacts({ ...base, pages: exam.pages, heading: exam.heading },
+      { key: `${row.key}#${exam.pages[0]}-${exam.pages[1]}`, pages: exam.pages, heading: exam.heading });
+    const named = detectRound(exam.heading);
+    sectionRound = named ?? sectionRound;
+    return !named && sectionRound && !/(?<!\d)(?:19|20)\d\d(?!\d)/.test(exam.heading) && file.manual?.round === undefined ? { ...file, round: sectionRound } : file;
+  });
 }

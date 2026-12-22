@@ -52,3 +52,13 @@ test("facts cleared by hand leave the row empty, whatever the name tells", () =>
   const [only] = describe(site, named, undefined, { [named.path]: { round: "", year: 0, level: "" } });
   assert.deepEqual([only.contest, only.year, only.level, only.round], ["ITMC", undefined, undefined, undefined]);
 });
+
+test("a quiz whose heading names no round is in the round of the quiz before it", () => {
+  const rows = describe(site, row, { pageCount: 9, pages: [
+    summarizePage(1, `${title}\nĐỀ SỐ 1: Đề thi Vòng loại quốc gia 2020\n1. Question`),
+    summarizePage(3, `${title}\nĐỀ SỐ 2\n1. Question`),
+    summarizePage(5, `${title}\nĐỀ SỐ 1: Vòng Chung kết\n1. Question`),
+    summarizePage(7, `${title}\nĐỀ SỐ 2\n1. Question`),
+  ] }, { [`${row.path}#7-9`]: { round: "" } });
+  assert.deepEqual(rows.map(item => item.round), ["Heat", "Heat", "Final", undefined]);
+});
