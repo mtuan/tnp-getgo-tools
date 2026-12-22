@@ -1,4 +1,4 @@
-import type { ManualFileFacts } from "../../topics/domain/contest-source-candidates.js";
+import type { ManualFactsParts, ManualFileFacts } from "../../topics/domain/contest-source-candidates.js";
 import type { SourceFileVocabulary } from "./source-file-vocabulary.js";
 import { extractLinks, levelFromLabel, safeDecode, yearFromLabel, type HtmlLink, type SourcePaperKind } from "../../source-pdf-sync/domain/source-pdf-sync.js";
 
@@ -361,6 +361,8 @@ export interface SourceSiteFile {
   customType?: string;
   /** What someone set by hand (kept in sources/source-file-facts.json); it wins over what was read. */
   manual?: ManualFileFacts;
+  /** One quiz of a PDF that holds several: its manual facts set for the whole PDF and for this quiz alone. */
+  manualParts?: ManualFactsParts;
   /** Whether the PDF itself was read: in whole, or only its first pages. */
   pdfRead?: "whole" | "partial";
 }

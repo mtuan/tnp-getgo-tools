@@ -70,9 +70,19 @@ export function withManualFact(manual: ManualFileFacts | undefined, fact: Manual
 
 /** A file's manual facts: those set for the whole file, then those set for its exam. */
 export function manualFactsFor(stored: Record<string, ManualFileFacts>, file: { path?: string; url: string; pages?: [number, number] }): ManualFileFacts | undefined {
-  const whole = stored[file.path ?? file.url];
-  const exam = file.pages ? stored[manualFactsKey(file)] : undefined;
+  const { whole, exam } = manualFactsParts(stored, file);
   return whole || exam ? { ...whole, ...exam } : undefined;
+}
+
+/** Where a file's manual facts come from: those of the whole file, and those of its exam with the key they are kept under. */
+export interface ManualFactsParts { whole?: ManualFileFacts; exam?: ManualFileFacts; examKey?: string }
+
+export function manualFactsParts(stored: Record<string, ManualFileFacts>, file: { path?: string; url: string; pages?: [number, number] }): ManualFactsParts {
+  const whole = stored[file.path ?? file.url];
+  // An exam is found by its first page too, so facts set by hand stay with it when its last page is read anew.
+  const examKey = !file.pages ? undefined : stored[manualFactsKey(file)] ? manualFactsKey(file)
+    : Object.keys(stored).find(key => key.startsWith(`${file.path}#${file.pages![0]}-`));
+  return { ...(whole ? { whole } : {}), ...(examKey ? { exam: stored[examKey], examKey } : {}) };
 }
 
 export type SourceFileKind = "paper" | "compilation" | "answers" | "practice" | "other";

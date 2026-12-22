@@ -1,4 +1,4 @@
-import { manualFactsFor, sourceFileFacts, type ManualFileFacts, type SourceCandidateFile, type SourceFileKind } from "../../topics/domain/contest-source-candidates.js";
+import { manualFactsFor, manualFactsParts, sourceFileFacts, type ManualFileFacts, type SourceCandidateFile, type SourceFileKind } from "../../topics/domain/contest-source-candidates.js";
 import { pdfOutline, type PdfContents } from "../../topics/domain/source-pdf-exams.js";
 import { cachedPdfContents } from "../../topics/repository/source-pdf-contents-cache.js";
 import { readManualFileFacts } from "./source-file-facts-repository.js";
@@ -27,14 +27,16 @@ export function describe(site: Pick<SourceSite, "id" | "name" | "folder">, row: 
   const base = { ...candidate, ...(outline?.title ? { documentTitle: outline.title } : {}), ...(read?.partial ? { partlyRead: true } : {}) };
   const pdfRead = read ? { pdfRead: read.partial ? "partial" as const : "whole" as const } : {};
   const withFacts = (described: SourceCandidateFile, extra: Partial<SourceSiteFile>): SourceSiteFile => {
-    const set = manualFactsFor(manual, { ...(row.path ? { path: row.path } : {}), url: row.url, ...(described.pages ? { pages: described.pages } : {}) });
+    const where = { ...(row.path ? { path: row.path } : {}), url: row.url, ...(described.pages ? { pages: described.pages } : {}) };
+    const set = manualFactsFor(manual, where);
+    const parts = described.pages ? manualFactsParts(manual, where) : undefined;
     const file = set ? { ...described, manual: set } : described;
     const facts = sourceFileFacts(file);
     // Facts cleared by hand are dropped from the row too, not only left unset.
     const cleared = Object.fromEntries((["contest", "year", "level", "round", "region"] as const)
       .filter(fact => set?.[fact] === "" || set?.[fact] === 0).map(fact => [fact, undefined]));
     return {
-      ...row, ...pdfRead, ...extra, ...(set ? { manual: set } : {}), ...(set?.type ? { customType: set.type } : {}),
+      ...row, ...pdfRead, ...extra, ...(set ? { manual: set } : {}), ...(parts && (parts.whole || parts.exam) ? { manualParts: parts } : {}), ...(set?.type ? { customType: set.type } : {}),
       kind: row.extension && row.extension !== "pdf" && !set?.kind ? "other" : kinds[facts.kind],
       ...(facts.contest ? { contest: facts.contest } : {}), ...(facts.year ? { year: facts.year } : {}), ...(facts.level && (set?.level || (row.level !== "answers" && row.level !== "other")) ? { level: facts.level } : {}),
       ...(facts.round ? { round: facts.round } : {}), ...(facts.region ? { region: facts.region } : {}), ...cleared,

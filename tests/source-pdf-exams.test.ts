@@ -102,3 +102,16 @@ test("answer sheet instructions a site lists with the answers are other document
   assert.equal(sourceFileFacts({ ...file, label: "Instructions for Completing the Multiple-Choice Answer Sheet", documentTitle: "ITMC ROUND 4 ANSWER SHEET" }).kind, "other");
   assert.equal(sourceFileFacts({ ...file, path: "itmc-vn/2023/Answer-Grade-5.pdf" }).kind, "answers");
 });
+
+test("a running header does not hide where an exam starts, and an answer key at the back is not more exams", () => {
+  const header = (page: number) => `${page - 1}\nKỲ THI OLYMPIC TOÁN HỌC QUỐC TẾ TIMO (Thailand)\nFERMAT Education: Số 6A1`;
+  const page = (number: number, text: string) => summarizePage(number, `${header(number)}\n${text}`);
+  const outline = pdfOutline({ pageCount: 12, version: 4, pages: [
+    page(1, "TÀI LIỆU ÔN TẬP TIMO KHỐI 5"), page(2, "MỤC LỤC"),
+    page(3, "ĐỀ SỐ 1: Đề thi vòng loại quốc gia 2020-2021\nLogical Thinking / Tư duy lô-gic\n1. Question"), page(4, "15."),
+    page(5, "ĐỀ SỐ 2\nLogical Thinking\n1. Question"), page(6, "12."), page(7, "18."),
+    page(8, "ĐÁP ÁN THAM KHẢO\nĐỀ SỐ 1: Vòng loại quốc gia 2020-2021\nLogical Thinking"),
+    page(9, "ĐỀ SỐ 2\nLogical Thinking"), page(10, "HEAT ROUND ANSWER SHEET"), page(11, "THÔNG TIN LIÊN HỆ"), page(12, ""),
+  ] });
+  assert.deepEqual(outline.exams.map(exam => exam.pages), [[3, 4], [5, 7]]);
+});

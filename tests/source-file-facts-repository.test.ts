@@ -39,3 +39,12 @@ test("a row's grade is picked among its contest's levels", async () => {
   assert.deepEqual(contestLevels("ITMC", ["grade-10", "grade-2", "answers"]), ["kindergarten", "grade-2", "grade-10"]);
   assert.equal(contestLevels(undefined, []).length, 13);
 });
+
+test("a quiz's facts set by hand stay with it when its last page is read anew", async () => {
+  const { manualFactsFor, manualFactsParts } = await import("../src/features/topics/domain/contest-source-candidates.js");
+  const stored = { "s/a.pdf": { kind: "paper" as const }, "s/a.pdf#13-17": { year: 2020 } };
+  const quiz = { path: "s/a.pdf", url: "", pages: [13, 16] as [number, number] };
+  assert.deepEqual(manualFactsFor(stored, quiz), { kind: "paper", year: 2020 });
+  assert.deepEqual(manualFactsParts(stored, quiz), { whole: { kind: "paper" }, exam: { year: 2020 }, examKey: "s/a.pdf#13-17" });
+  assert.deepEqual(manualFactsParts(stored, { ...quiz, pages: [17, 20] }), { whole: { kind: "paper" } });
+});

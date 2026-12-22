@@ -112,8 +112,20 @@ export function SourceSiteDetailView({ locale, siteId, onNavigate }: { locale: A
   const setFact = async (file: SourceSiteFile, fact: ManualFact, value: string | null, custom: boolean) => {
     try {
       if (custom && value && fact !== "year") await window.getgo.addSourceFileValue(fact, fact === "contest" || fact === "kind" ? undefined : file.contest, value);
-      const key = manualFactsKey({ ...(file.path ? { path: file.path } : {}), url: file.url, ...(file.pages ? { pages: file.pages } : {}) });
-      await window.getgo.saveSourceFileFacts(key, withManualFact(file.manual, fact, value));
+      if (file.pages && file.path && fact !== "region") {
+        // One quiz of a PDF that holds several: the type, contest, grade, year and round are set for the whole PDF,
+        // so every quiz of it takes them; a quiz's own value for that fact gives way.
+        await window.getgo.saveSourceFileFacts(file.path, withManualFact(file.manualParts?.whole, fact, value));
+        const siblings = (detail?.files ?? []).filter(row => row.path === file.path && row.manualParts?.examKey);
+        for (const row of new Map(siblings.map(item => [item.manualParts!.examKey!, item])).values()) {
+          const own = row.manualParts!.exam;
+          if (own?.[fact] === undefined && !(fact === "kind" && own?.type)) continue;
+          await window.getgo.saveSourceFileFacts(row.manualParts!.examKey!, withManualFact(own, fact, null));
+        }
+      } else {
+        const key = manualFactsKey({ ...(file.path ? { path: file.path } : {}), url: file.url, ...(file.pages ? { pages: file.pages } : {}) });
+        await window.getgo.saveSourceFileFacts(key, withManualFact(file.manual, fact, value));
+      }
       await load();
     } catch (cause) { toast.show({ title: copy.factsSaveFailed, description: errorMessage(cause), variant: "error" }); }
   };
