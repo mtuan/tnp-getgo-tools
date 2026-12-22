@@ -15542,24 +15542,15 @@ body {
 .contest-compare-panes { min-height: 0; flex: 1; }
 .contest-compare-panes > .source-file-panel-pdf { overflow: auto; border-radius: 10px; }
 .contest-compare-pairs { display: grid; min-height: 0; flex: 1; align-content: start; gap: 10px; overflow: auto; }
+/* A pair of questions starts at the same height on both sides. */
 .contest-compare-row {
   display: grid;
+  align-items: start;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 4px 12px;
   padding: 8px;
   border-radius: 10px;
   background: var(--soft);
-}
-.contest-compare-row-state { grid-column: 1 / -1; }
-.contest-compare-row.is-answer { box-shadow: inset 3px 0 0 #dc2626; }
-.contest-compare-row.is-text { box-shadow: inset 3px 0 0 #d97706; }
-.contest-compare-missing {
-  display: grid;
-  place-items: center;
-  min-height: 60px;
-  color: var(--theme-text-muted);
-  border: 1px dashed #cbd5e1;
-  border-radius: 8px;
 }
 .contest-compare-row .contest-cell-question { padding-bottom: 0; border-bottom: 0; }
 .contest-cell-marked { display: grid; gap: 4px; font-size: calc(12px + var(--interface-font-size-increase)); }

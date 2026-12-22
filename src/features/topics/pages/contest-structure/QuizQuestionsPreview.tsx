@@ -28,15 +28,6 @@ export function useQuizQuestions(manifestPath: string | undefined) {
   return { records, error };
 }
 
-/** A question's words (English, else Vietnamese) and its correct answer's value, as players see them. */
-export function comparedQuestion(record: ContestQuizQuestionRecord): { text: string; answer: string } {
-  const { question } = questionService.loadStatic(record);
-  const text = questionText(question.text_en).trim() || questionText(question.text_vn);
-  const answer = question.answer as { choices?: Record<string, unknown>; correct?: unknown } | undefined;
-  const correct = Array.isArray(answer?.correct) ? answer.correct : [answer?.correct];
-  return { text, answer: correct.map(key => questionText(answer?.choices?.[String(key)] ?? key)).join("; ") };
-}
-
 /**
  * One question as players see it (its saved Static form): one language, English where it has it; numbered, the number
  * opening its own text ("**7.** Which key…", bold so it is not read as a list, shown only); choices side by side; no

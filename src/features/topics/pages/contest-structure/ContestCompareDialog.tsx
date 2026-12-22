@@ -2,19 +2,15 @@ import { useState, type ReactNode } from "react";
 import * as ui from "../../../../shared/ui";
 import type { CatalogFile } from "../../domain/contest-source-candidates";
 import type { PlacedQuiz } from "../../domain/contest-coverage";
-import { pairQuestions, pairTotals, type PairState } from "../../domain/quiz-compare";
 import { SourcePdfPreview } from "../../../source-sites/components/SourcePdfPreview";
 import type en from "../../../../shared/localization/en.json";
-import type { ContestQuizQuestionRecord } from "../../../../shared/domain/models";
-import { fill } from "../quiz-manager/contest-coverage-copy";
-import { QuizQuestionCard, QuizQuestionsPreview, comparedQuestion, useQuizQuestions } from "./QuizQuestionsPreview";
+import { QuizQuestionCard, QuizQuestionsPreview, useQuizQuestions } from "./QuizQuestionsPreview";
 
 /** Something of a cell to compare: a converted quiz, or one copy of a source paper. */
 export type CompareItem = { key: string; label: string } & ({ kind: "file"; file: CatalogFile } | { kind: "quiz"; quiz: PlacedQuiz });
 
 type CompareCopy = typeof en.contestStructure.matrix.compare;
 
-const pairTones: Record<PairState, "success" | "warning" | "danger" | "neutral"> = { same: "success", text: "warning", answer: "danger", left: "neutral", right: "neutral" };
 const fileName = (file: CatalogFile) => (file.path ?? file.url).split("/").pop() ?? file.url;
 
 /** One side: a quiz's questions, or a copy's PDF at its pages. */
@@ -25,34 +21,26 @@ function ComparePane({ item, copy, sourceCopy }: { item: CompareItem; copy: Comp
     : <ui.EmptyState scope="section" title={copy.failed} />;
 }
 
-/** Two quizzes question by question: the same question side by side (paired by its words), with how they differ. */
+/** Two quizzes question by question: 1 beside 1, 2 beside 2, …; the longer quiz's extra questions face a blank. */
 function QuizPairs({ left, right, copy }: { left: PlacedQuiz; right: PlacedQuiz; copy: CompareCopy }) {
   const a = useQuizQuestions(left.manifestPath);
   const b = useQuizQuestions(right.manifestPath);
   if (a.error || b.error) return <ui.EmptyState scope="section" title={copy.failed} description={a.error ?? b.error ?? ""} />;
   if (!a.records || !b.records) return <ui.PageLoading label={copy.loading} />;
-  const [leftRecords, rightRecords] = [a.records, b.records];
-  const rows = pairQuestions(a.records.map(comparedQuestion), b.records.map(comparedQuestion));
-  const totals = pairTotals(rows);
-  const card = (records: ContestQuizQuestionRecord[], index: number | undefined, quiz: PlacedQuiz) => index === undefined
-    ? <div className="contest-compare-missing">{copy.noPair}</div>
-    : <QuizQuestionCard record={records[index]} number={index + 1} manifestPath={quiz.manifestPath!} />;
+  const sides = [{ records: a.records, quiz: left }, { records: b.records, quiz: right }];
   return <div className="contest-compare-pairs">
-    <div className="contest-structure-summary">
-      {(Object.keys(totals) as PairState[]).map(state => totals[state] > 0 &&
-        <ui.StatusBadge key={state} tone={pairTones[state]}>{fill(copy.total[state], { count: totals[state] })}</ui.StatusBadge>)}
-    </div>
-    {rows.map(row => <div key={`${row.left ?? "-"}|${row.right ?? "-"}`} className={`contest-compare-row is-${row.state}`}>
-      <div className="contest-compare-row-state"><ui.StatusBadge tone={pairTones[row.state]}>{copy.state[row.state]}</ui.StatusBadge></div>
-      {card(leftRecords, row.left, left)}
-      {card(rightRecords, row.right, right)}
+    {Array.from({ length: Math.max(a.records.length, b.records.length) }, (_, index) => <div key={index} className="contest-compare-row">
+      {sides.map(({ records, quiz }, side) => records[index]
+        ? <QuizQuestionCard key={side} record={records[index]} number={index + 1} manifestPath={quiz.manifestPath!} />
+        : <div key={side} />)}
     </div>)}
   </div>;
 }
 
 /**
  * In the page, not over it: Chrome's PDF viewer does not draw under the modal's fixed layer.
- * Two things of one cell side by side, to tell whether they are the same paper: two quizzes question by question,
+ * Two things of one cell side by side, to tell whether they are the same paper: two quizzes question by question
+ * (by number),
  * or a quiz (or copy) beside a source PDF. Keeping one marks the other as its duplicate; nothing is deleted.
  */
 export function ContestCompareDialog({ items, first, copy, sourceCopy, actions, onKeep, onClose }: {
