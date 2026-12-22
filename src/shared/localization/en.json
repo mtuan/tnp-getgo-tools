@@ -1177,7 +1177,7 @@
   },
   "sourceSites": {
     "customValue": "Other value…",
-    "customValuePlaceholder": "Type a new value, then Enter",
+    "customValuePlaceholder": "New value, then Enter",
     "siteActions": "Actions",
     "editSite": "Edit source site",
     "convertStatic": "Convert Static ({count})",

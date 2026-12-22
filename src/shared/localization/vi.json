@@ -1176,7 +1176,7 @@
   },
   "sourceSites": {
     "customValue": "Giá trị khác…",
-    "customValuePlaceholder": "Nhập giá trị mới rồi nhấn Enter",
+    "customValuePlaceholder": "Giá trị mới, nhấn Enter",
     "siteActions": "Thao tác",
     "editSite": "Sửa trang nguồn",
     "convertStatic": "Chuyển Static ({count})",
