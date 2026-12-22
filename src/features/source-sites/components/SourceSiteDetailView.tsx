@@ -4,7 +4,7 @@ import type { AppSettings } from "../../../shared/domain/models";
 import { isFolderSite, type SourceSiteDetail, type SourceSiteFile } from "../domain/source-sites";
 import { SourceSiteEditor } from "./SourceSiteEditor";
 import { SourceFilePanel } from "./SourceFilePanel";
-import { manualFactsKey, withManualFact, type ManualFact } from "../../topics/domain/contest-source-candidates";
+import { useFactSaves } from "./useFactSaves";
 import { convertible, downloadable, SourceFileActions, SourceSiteFilesTable } from "./SourceSiteFilesTable";
 import { errorMessage } from "./error-message";
 import { sourceSiteRoute, sourceSitesRoute } from "../domain/source-site-routes";
@@ -109,30 +109,11 @@ export function SourceSiteDetailView({ locale, siteId, selectedKey, onNavigate }
     } catch (cause) { toast.show({ title: copy.readPdfsFailed, description: errorMessage(cause), variant: "error" }); }
     finally { setReading(false); }
   };
-  // A fact changed in the table is saved at once (kept apart from what is read), then the site reloads. A typed-in
-  // contest, grade, round or region is also kept for every file's dropdown, a grade, round or region under its contest.
-  const sharedFacts = new Set<ManualFact>(["kind", "contest", "level"]);
-  const setFact = async (file: SourceSiteFile, fact: ManualFact, value: string | null, custom: boolean) => {
-    try {
-      if (custom && value && fact !== "year") await window.getgo.addSourceFileValue(fact, fact === "contest" || fact === "kind" ? undefined : file.contest, value);
-      if (file.pages && file.path && sharedFacts.has(fact)) {
-        // One quiz of a PDF that holds several: the type, contest and grade are set for the whole PDF, so every quiz
-        // of it takes them; a quiz's own value for that fact gives way. Its year, round and region are its own.
-        await window.getgo.saveSourceFileFacts(file.path, withManualFact(file.manualParts?.whole, fact, value));
-        const siblings = (detail?.files ?? []).filter(row => row.path === file.path && row.manualParts?.examKey);
-        for (const row of new Map(siblings.map(item => [item.manualParts!.examKey!, item])).values()) {
-          const own = row.manualParts!.exam;
-          if (own?.[fact] === undefined && !(fact === "kind" && own?.type)) continue;
-          await window.getgo.saveSourceFileFacts(row.manualParts!.examKey!, withManualFact(own, fact, null));
-        }
-      } else {
-        const key = manualFactsKey({ ...(file.path ? { path: file.path } : {}), url: file.url, ...(file.pages ? { pages: file.pages } : {}) });
-        // A quiz's own entry holds only its own facts, not those it takes from the whole PDF.
-        await window.getgo.saveSourceFileFacts(key, withManualFact(file.pages ? file.manualParts?.exam : file.manual, fact, value));
-      }
-      await load();
-    } catch (cause) { toast.show({ title: copy.factsSaveFailed, description: errorMessage(cause), variant: "error" }); }
-  };
+  // A fact picked in the table shows at once and is saved in the background (see useFactSaves). A typed-in contest,
+  // grade, round or region is also kept for every file's dropdown, a grade, round or region under its contest.
+  const factSaveFailed = useCallback((cause: unknown) =>
+    toast.show({ title: copy.factsSaveFailed, description: errorMessage(cause), variant: "error" }), [toast, copy.factsSaveFailed]);
+  const factSaves = useFactSaves({ files: detail?.files ?? [], addValue: window.getgo.addSourceFileValue, reload: load, onFailed: factSaveFailed });
   const openFile = (file: SourceSiteFile) => {
     if (!file.path) return;
     if (file.extension !== "pdf") return void window.getgo.openSourceSiteUrl(file.url).catch(() => undefined);
@@ -165,7 +146,7 @@ export function SourceSiteDetailView({ locale, siteId, selectedKey, onNavigate }
       {error ? <ui.ErrorFrame message={error} />
         : <SourceSiteFilesTable locale={locale} files={detail?.files ?? []} loading={!detail} compact={Boolean(selected)} converting={convertingRows}
           selectedKey={selected?.key} onSelectFile={file => setSelectedKey(file.key)} onOpenFile={openFile} onConvertFile={file => void convertFile(file)}
-          vocabulary={detail?.vocabulary} indexSite={detail?.site.indexSite} onSetFact={(file, fact, value, custom) => void setFact(file, fact, value, custom)} onNavigate={onNavigate} />}
+          vocabulary={detail?.vocabulary} indexSite={detail?.site.indexSite} onSetFact={factSaves.setFact} pendingFacts={factSaves.pending} onNavigate={onNavigate} />}
       {selected && <ui.ResizeHandle ariaLabel={copy.resizePreview} value={panelWidth} min={panelMinWidth}
       max={(layout.current?.clientWidth ?? 1200) - tableMinWidth} onChange={setPanelWidth} onCommit={width => writePreference(panelWidthKey, width)} />}
     {selected && <SourceFilePanel locale={locale} file={selected} onClose={() => setSelectedKey(null)}
