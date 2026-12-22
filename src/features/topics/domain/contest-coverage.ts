@@ -68,6 +68,20 @@ export function withDuplicate(marks: DuplicateMark[], item: string, keep: string
   return keep ? [...rest, { item, keep }] : rest;
 }
 
+/** Two quizzes or copies of a cell checked and found to be different papers: both kept, counted apart. */
+export type DistinctPair = [string, string];
+
+/** A contest's marks: copies set aside for a better one, and pairs checked to be different papers. */
+export interface ContestMarks { duplicates: DuplicateMark[]; distinct: DistinctPair[] }
+
+export const pairKey = (a: string, b: string) => [a, b].sort().join("\u0000");
+
+/** The pairs with `a` and `b` marked as different papers, or (distinct false) no longer marked. */
+export function withDistinct(pairs: DistinctPair[], a: string, b: string, distinct: boolean): DistinctPair[] {
+  const rest = pairs.filter(pair => pairKey(...pair) !== pairKey(a, b));
+  return distinct ? [...rest, [a, b].sort() as DistinctPair] : rest;
+}
+
 /** The settings with one slot marked not held, or no longer marked (a whole-year or whole-level entry is left alone). */
 export function setSlotNotHeld(config: ContestCoverageConfig, slot: { level: string; year: number; region: string; round?: string }, notHeld: boolean): ContestCoverageConfig {
   const same = (item: NonNullable<ContestCoverageConfig["notHeld"]>[number]) =>
@@ -117,6 +131,8 @@ export interface ContestCoverage {
   sources?: ContestSourceCandidates;
   /** Quizzes and source files marked as copies of a better one (kept with the sources, see contest-duplicates). */
   duplicates?: DuplicateMark[];
+  /** Pairs checked and found to be different papers (kept with the sources, see contest-duplicates). */
+  distinct?: DistinctPair[];
   /** The display names round folders give their round in their manifest ("SEAMO X" → International Round). */
   roundTitles?: Record<string, { en?: string; vi?: string }>;
 }

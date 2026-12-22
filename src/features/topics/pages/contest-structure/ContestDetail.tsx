@@ -17,11 +17,12 @@ const panelWidthKey = "contest-cell-panel-width";
  * One contest: how much of it is converted, its table of years by round and grade, then the papers whose year or
  * grade could not be read. `focus`: only the years with a paper to convert, missing or held twice.
  */
-export function ContestDetail({ folder, route, coverage, started, focus, titles, copy, coverageCopy, sourceCopy, roundName, onNavigate, onSetHeld, onMark, onConverting }: {
+export function ContestDetail({ folder, route, coverage, started, focus, titles, copy, coverageCopy, sourceCopy, roundName, onNavigate, onSetHeld, onMark, onDistinct, onConverting }: {
   folder: string; route: string; coverage: ContestCoverage; started: boolean; focus: boolean; titles: Map<string, string>;
   copy: StructureCopy; coverageCopy: CoverageCopy; sourceCopy: typeof en.sourceSites; roundName(round: string): string; onNavigate(route: string): void;
   onSetHeld(slots: CoverageCell[], held: boolean): Promise<void>;
   onMark(item: string, keep: string | null): Promise<void>;
+  onDistinct(a: string, b: string, distinct: boolean): Promise<void>;
   onConverting(jobIds: string[]): void;
 }) {
   const text = copy.matrix;
@@ -67,7 +68,7 @@ export function ContestDetail({ folder, route, coverage, started, focus, titles,
       {open && <ContestCellPanel key={open.key} cell={open} slot={slot} topicId={column?.topicId} folder={folder} copy={copy} coverage={coverageCopy}
         sourceCopy={sourceCopy} compareHost={compareHost} onNavigate={onNavigate} chosen={selection?.item} onChoose={item => openCell(open, item)} onClose={() => openCell(null)}
         onHeld={started && open.slots.length ? held => onSetHeld(open.slots, held) : undefined}
-        onMark={onMark} onConverting={onConverting} />}
+        onMark={onMark} onDistinct={onDistinct} onConverting={onConverting} />}
     </div>
     <MatrixLegend copy={text} />
     {(unplaced.length > 0 || matrix.unplaced.quizzes.length > 0) && <section className="contest-structure-unplaced">

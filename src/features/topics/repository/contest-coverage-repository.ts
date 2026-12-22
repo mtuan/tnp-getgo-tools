@@ -195,7 +195,7 @@ export async function loadAllContestCoverage(repository: string): Promise<Array<
   return Promise.all([...started.map(folder => ({ folder, started: true })), ...waiting.map(folder => ({ folder, started: false }))]
     .map(async ({ folder, started: has }) => {
       const marks = duplicates[folder.toUpperCase()];
-      return { folder, started: has, coverage: { ...await loadContestCoverage(repository, folder, files), ...(marks?.length ? { duplicates: marks } : {}) } };
+      return { folder, started: has, coverage: { ...await loadContestCoverage(repository, folder, files), ...marks } };
     }));
 }
 

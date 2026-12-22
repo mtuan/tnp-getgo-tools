@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildContestCoverage, withDuplicate } from "../src/features/topics/domain/contest-coverage.js";
+import { buildContestCoverage, withDistinct, withDuplicate } from "../src/features/topics/domain/contest-coverage.js";
 import { contestMatrix, fileItemKey, matrixCellKey } from "../src/features/topics/domain/contest-matrix.js";
 import type { CatalogFile } from "../src/features/topics/domain/contest-source-candidates.js";
 
@@ -67,4 +67,31 @@ test("byte-identical files on two sites are one copy of the paper, the other kep
   assert.deepEqual(cell.papers.map(paper => paper.copies.length), [1]);
   assert.deepEqual(cell.papers[0].twins[fileItemKey(a)].map(twin => twin.siteId), ["monsu-vn"]);
   assert.equal(cell.duplicate, false);
+});
+
+test("two copies checked to be different papers are both kept and counted; a new copy brings the warning back", () => {
+  const coverage = buildContestCoverage([], [], null);
+  const facts = { contest: "IKMC", kind: "paper", level: "pre-ecolier", year: 2024 } as const;
+  const a = file("pre-2024-euro.pdf", facts);
+  const b = file("pre-2024.pdf", facts);
+  const distinct = withDistinct([], fileItemKey(b), fileItemKey(a), true);
+  const cellOf = (catalog: CatalogFile[]) => contestMatrix("IKMC", { ...coverage, distinct, sources: { catalog, cells: {}, scanned: { files: 3, papers: 3 } } })
+    .cells[matrixCellKey("", "pre-ecolier", 2024)];
+  const cell = cellOf([a, b]);
+  assert.equal(cell.duplicate, false);
+  assert.deepEqual(cell.papers.map(paper => paper.copies.length), [1, 1]);
+  assert.deepEqual(cell.distinct, [[fileItemKey(a), fileItemKey(b)].sort()]);
+  // A third copy, not checked against the others yet: the cell warns again.
+  assert.equal(cellOf([a, b, file("pre-2024-new.pdf", facts)]).duplicate, true);
+  assert.deepEqual(withDistinct(distinct, fileItemKey(a), fileItemKey(b), false), []);
+});
+
+test("two quizzes of a cell checked to be different papers stop the warning", () => {
+  const level = { topicId: "ikmc-pre-ecolier", title: "Pre-Ecolier", order: 1 };
+  const quizzes = ["euro", "main"].map(id => ({ topicId: "ikmc-pre-ecolier", quizId: `2024-${id}`, title: id, year: 2024 }));
+  const coverage = buildContestCoverage([level], quizzes, { from: 2024, to: 2024 });
+  const key = matrixCellKey("", "pre-ecolier", 2024);
+  assert.equal(contestMatrix("IKMC", coverage).cells[key].duplicate, true);
+  const distinct = withDistinct([], "quiz:ikmc-pre-ecolier/2024-euro", "quiz:ikmc-pre-ecolier/2024-main", true);
+  assert.equal(contestMatrix("IKMC", { ...coverage, distinct }).cells[key].duplicate, false);
 });

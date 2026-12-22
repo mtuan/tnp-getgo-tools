@@ -2,7 +2,7 @@ import path from "node:path";
 import type { IpcMain } from "electron";
 import { contestOfFolder, loadAllContestCoverage, loadContestCoverage, saveContestCoverageConfig } from "../repository/contest-coverage-repository.js";
 import { placeInContestArchive } from "../repository/contest-source-import.js";
-import { saveContestDuplicate } from "../repository/contest-duplicates-repository.js";
+import { saveContestDistinct, saveContestDuplicate } from "../repository/contest-duplicates-repository.js";
 import { isContentV3FolderName } from "../domain/content-v3-folders.js";
 import { readSavedQuizQuestions } from "../../quiz-editor/repository/quiz-questions-read.js";
 
@@ -31,6 +31,8 @@ export function registerContestCoverageIpc(ipcMain: IpcMain, { repositoryRoot }:
   // A contest's duplicate marks, kept with the sources: a contest with no folder yet can have them.
   ipcMain.handle("content-v3:contest-duplicate:save", async (_event, contest: unknown, item: unknown, keep: unknown) =>
     saveContestDuplicate(await repositoryRoot(), contest, item, keep));
+  ipcMain.handle("content-v3:contest-distinct:save", async (_event, contest: unknown, a: unknown, b: unknown, distinct: unknown) =>
+    saveContestDistinct(await repositoryRoot(), contest, a, b, distinct));
   ipcMain.handle("content-v3:coverage", async (_event, relativePathValue: unknown) =>
     loadContestCoverage(await repositoryRoot(), folderPath(relativePathValue)));
   ipcMain.handle("content-v3:coverage:save", async (_event, relativePathValue: unknown, config: unknown) =>

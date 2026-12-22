@@ -1,4 +1,4 @@
-import type { ContestCoverage, CoverageCell, CoverageQuiz, PlacedQuiz } from "./contest-coverage.js";
+import { pairKey, type ContestCoverage, type CoverageCell, type CoverageQuiz, type DistinctPair, type PlacedQuiz } from "./contest-coverage.js";
 import { levelSlug, plainText, type CatalogFile } from "./contest-source-candidates.js";
 import { levelRank } from "./contest-grid.js";
 
@@ -47,6 +47,8 @@ export interface MatrixCell {
   slots: CoverageCell[];
   /** Quizzes and copies marked as duplicates of another: shown, not counted. */
   marked: MatrixMarked[];
+  /** Pairs of the cell's quizzes and copies checked and found to be different papers: both kept and counted. */
+  distinct: DistinctPair[];
 }
 
 export interface MatrixColumn { key: string; round: string; grade: string; topicId?: string }
@@ -109,6 +111,10 @@ export function contestMatrix(folder: string, coverage: ContestCoverage): Contes
   const slugTopic = new Map([...topicSlug].map(([topic, slug]) => [slug, topic]));
   const order = new Map(coverage.levels.map(level => [levelSlug(level.topicId, folder), level.order]));
   const keepOf = new Map((coverage.duplicates ?? []).map(entry => [entry.item, entry.keep]));
+  const distinct = new Set((coverage.distinct ?? []).map(pair => pairKey(...pair)));
+  const apart = (a: string, b: string) => distinct.has(pairKey(a, b));
+  // Some two of these not yet checked: a copy or quiz still to decide on.
+  const undecided = (keys: string[]) => keys.some((a, index) => keys.slice(index + 1).some(b => !apart(a, b)));
   const held = (cell: CoverageCell) => cell.status !== "not-expected" || cell.quizzes.length + cell.extras.length > 0;
 
   // Columns: each round's grades, from the folder's slots and the source papers.
@@ -144,7 +150,15 @@ export function contestMatrix(folder: string, coverage: ContestCoverage): Contes
       if (file.twins?.length) (entry.twins[fileItemKey(same ?? file)] ??= []).push(...file.twins as CatalogFile[]);
       byPaper.set(paper.key, entry);
     }
-    const found = [...byPaper.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    // A copy checked to differ from every other copy of its paper is a paper of its own.
+    const found = [...byPaper.values()].flatMap(paper => {
+      const keys = paper.copies.map(fileItemKey);
+      const alone = paper.copies.filter((_, index) => keys.length > 1 && keys.every((other, at) => at === index || apart(keys[index], other)));
+      if (!alone.length) return [paper];
+      const rest = paper.copies.filter(copy => !alone.includes(copy));
+      return [...rest.length ? [{ ...paper, copies: rest }] : [],
+        ...alone.map(copy => ({ ...paper, key: `${paper.key}|${fileItemKey(copy)}`, copies: [copy], quizzes: [] }))];
+    }).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     const allQuizzes = slots.flatMap(slot => slot.quizzes);
     const quizzes = allQuizzes.filter(quiz => !keepOf.has(quizItemKey(quiz)));
     const marked: MatrixMarked[] = [
@@ -160,10 +174,14 @@ export function contestMatrix(folder: string, coverage: ContestCoverage): Contes
       : !slots.length && roundYears.has(`${column.round}|${year}`) ? "missing"
       : "none";
     // A paper held twice, or more quizzes than papers: what is left once the marked copies are set aside.
-    const duplicate = found.some(paper => paper.copies.length > 1 || paper.quizzes.length > 1) || quizzes.length > Math.max(1, found.length);
-    if (status === "none" && !extras.length && !marked.length) continue;
+    // Pairs checked to be different papers no longer count; a new copy or quiz brings the warning back for itself.
+    const duplicate = found.some(paper => undecided(paper.copies.map(fileItemKey)) || undecided(paper.quizzes.map(quizItemKey)))
+      || (quizzes.length > Math.max(1, found.length) && undecided(quizzes.map(quizItemKey)));
+    const inCell = new Set([...all.map(fileItemKey), ...allQuizzes.map(quizItemKey)]);
+    const pairs = (coverage.distinct ?? []).filter(([a, b]) => inCell.has(a) && inCell.has(b));
+    if (status === "none" && !extras.length && !marked.length && !pairs.length) continue;
     const key = matrixCellKey(column.round, column.grade, year);
-    cells[key] = { key, round: column.round, grade: column.grade, year, status, papers: found, quizzes, extras, duplicate, slots, marked };
+    cells[key] = { key, round: column.round, grade: column.grade, year, status, papers: found, quizzes, extras, duplicate, slots, marked, distinct: pairs };
   }
   return {
     columns: columns.filter(column => years.some(year => cells[matrixCellKey(column.round, column.grade, year)])),

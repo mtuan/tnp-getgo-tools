@@ -4,6 +4,7 @@ import { CircleOff, Columns2, ExternalLink, FileInput, FileText, Link2, RotateCc
 import * as ui from "../../../../shared/ui";
 import type { PlacedQuiz } from "../../domain/contest-coverage";
 import type { CatalogFile } from "../../domain/contest-source-candidates";
+import { pairKey } from "../../domain/contest-coverage";
 import { fileItemKey, quizItemKey, type MatrixCell, type MatrixPaper } from "../../domain/contest-matrix";
 import { sourceSiteRoute } from "../../../source-sites/domain/source-site-routes";
 import { SourcePdfPreview } from "../../../source-sites/components/SourcePdfPreview";
@@ -45,7 +46,7 @@ const fileItem = (file: CatalogFile, paper?: MatrixPaper, name?: string): Item =
  * One cell of a contest's table, beside it: a dropdown of its papers' quizzes and copies, then the chosen one, a
  * converted quiz's questions or a source file's PDF, with where it comes from and its actions.
  */
-export function ContestCellPanel({ cell, slot, topicId, folder, copy, coverage, sourceCopy, compareHost, chosen, onChoose, onNavigate, onHeld, onMark, onConverting, onClose }: {
+export function ContestCellPanel({ cell, slot, topicId, folder, copy, coverage, sourceCopy, compareHost, chosen, onChoose, onNavigate, onHeld, onMark, onDistinct, onConverting, onClose }: {
   cell: MatrixCell; slot: string; topicId?: string; folder: string; copy: StructureCopy; coverage: CoverageCopy; sourceCopy: typeof en.sourceSites;
   /** Where the comparison opens, in place of the table. */
   compareHost: HTMLElement | null;
@@ -54,6 +55,8 @@ export function ContestCellPanel({ cell, slot, topicId, folder, copy, coverage, 
   onNavigate(route: string): void; onHeld?(held: boolean): Promise<void>;
   /** Marks `item` as a duplicate of `keep`, or (keep null) no longer; absent where marks cannot be saved. */
   onMark?(item: string, keep: string | null): Promise<void>;
+  /** Marks two of the cell's quizzes or copies as different papers (both kept), or no longer. */
+  onDistinct?(a: string, b: string, distinct: boolean): Promise<void>;
   /** Import jobs started from here, so the table is read again when they finish. */
   onConverting(jobIds: string[]): void;
   onClose(): void;
@@ -138,8 +141,13 @@ export function ContestCellPanel({ cell, slot, topicId, folder, copy, coverage, 
         </ui.CellText>
         <div className="source-file-panel-actions">{fileActions(file, item.paper)}</div>
       </div>).flatMap((line, index) => [line, twinLines(item.paper!.copies[index], item.paper)])}
-      {cell.marked.length > 0 && <div className="contest-cell-marked">
+      {cell.marked.length + cell.distinct.length > 0 && <div className="contest-cell-marked">
         <strong>{text.markedTitle}</strong>
+        {cell.distinct.map(([a, b]) => <div key={pairKey(a, b)} className="contest-cell-source is-detail">
+          <ui.CellText lines={2} muted>{fill(text.distinctOf, { a: labelOf(a), b: labelOf(b) })}</ui.CellText>
+          {onDistinct && <ui.Button variant="icon" icon={<Undo2 />} aria-label={text.undistinct} title={text.undistinct}
+            onClick={() => void onDistinct(a, b, false).catch(cause => toast.show({ title: text.unmarkFailed, description: errorText(cause), variant: "error" }))} />}
+        </div>)}
         {cell.marked.map(entry => <div key={entry.key} className="contest-cell-source is-detail">
           <ui.CellText lines={2} muted>{fill(text.markedOf, { item: labelOf(entry.key), keep: labelOf(entry.keep) })}</ui.CellText>
           {onMark && <ui.Button variant="icon" icon={<Undo2 />} aria-label={text.unmark} title={text.unmark}
@@ -150,7 +158,8 @@ export function ContestCellPanel({ cell, slot, topicId, folder, copy, coverage, 
     {comparing && compareHost && createPortal(<ContestCompareDialog items={compareItems} first={item?.key} copy={text.compare} sourceCopy={sourceCopy}
       actions={entry => entry.kind === "file" ? fileActions(entry.file, (entry as Item).paper)
         : entry.quiz.route && <ui.Button variant="icon" icon={<ExternalLink />} aria-label={coverage.openQuiz} title={coverage.openQuiz} onClick={() => onNavigate(entry.quiz.route!)} />}
-      onKeep={onMark ? (keep, duplicate) => onMark(duplicate.key, keep.key) : undefined} onClose={() => setComparing(false)} />, compareHost)}
+      onKeep={onMark ? (keep, duplicate) => onMark(duplicate.key, keep.key) : undefined}
+      distinct={new Set(cell.distinct.map(pair => pairKey(...pair)))} onDistinct={onDistinct} onClose={() => setComparing(false)} />, compareHost)}
     <div className="source-file-panel-pdf">
       {!item ? <ui.EmptyState scope="section" title={text.noPapers} description={text.statusHint[cell.status]} />
         : item.kind === "file" ? <SourcePdfPreview pdf={item.file.path?.toLowerCase().endsWith(".pdf") ? item.file.path : ""} page={item.file.pages?.[0]}
