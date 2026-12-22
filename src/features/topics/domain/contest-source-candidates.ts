@@ -34,14 +34,20 @@ export interface SourceCandidateFile {
 }
 
 /** Facts set by hand for a source file. `round: "main"` is the main round. */
-export interface ManualFileFacts { contest?: string; year?: number; level?: string; round?: string; region?: string; kind?: SourceFileKind }
+export interface ManualFileFacts {
+  contest?: string; year?: number; level?: string; round?: string; region?: string; kind?: SourceFileKind;
+  /** A type named by hand ("Đề minh họa"): shown as the file's type, catalogued as "other". */
+  type?: string;
+}
+
+const sourceFileKinds: SourceFileKind[] = ["paper", "compilation", "answers", "practice", "other"];
 
 /** The key a file's manual facts are kept under: its path (with the exam's pages for one exam of a PDF), or its link. */
 export const manualFactsKey = (file: { path?: string; url: string; pages?: [number, number] }) =>
   file.path ? (file.pages ? `${file.path}#${file.pages[0]}-${file.pages[1]}` : file.path) : file.url;
 
 /** A fact someone can set by hand. */
-export type ManualFact = keyof ManualFileFacts;
+export type ManualFact = Exclude<keyof ManualFileFacts, "type">;
 
 /**
  * The manual facts with one changed: a value sets it ("main" for the main round, a year as digits), "" takes it back
@@ -50,9 +56,13 @@ export type ManualFact = keyof ManualFileFacts;
 export function withManualFact(manual: ManualFileFacts | undefined, fact: ManualFact, value: string): ManualFileFacts | null {
   const next: ManualFileFacts = { ...manual };
   const text = value.trim();
-  if (!text) delete next[fact];
+  if (!text) { delete next[fact]; if (fact === "kind") delete next.type; }
   else if (fact === "year") { if (!/^\d{4}$/.test(text)) throw new Error("A year has four digits."); next.year = Number(text); }
-  else if (fact === "kind") next.kind = text as SourceFileKind;
+  else if (fact === "kind") {
+    // One of the catalog's kinds, or a type named by hand, catalogued as other.
+    if (sourceFileKinds.includes(text as SourceFileKind)) { next.kind = text as SourceFileKind; delete next.type; }
+    else { next.kind = "other"; next.type = text; }
+  }
   else next[fact] = text;
   return Object.keys(next).length ? next : null;
 }

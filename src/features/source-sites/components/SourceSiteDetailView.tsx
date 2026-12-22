@@ -111,7 +111,7 @@ export function SourceSiteDetailView({ locale, siteId, onNavigate }: { locale: A
   // contest, grade, round or region is also kept for every file's dropdown, a grade, round or region under its contest.
   const setFact = async (file: SourceSiteFile, fact: ManualFact, value: string, custom: boolean) => {
     try {
-      if (custom && value && fact !== "year" && fact !== "kind") await window.getgo.addSourceFileValue(fact, fact === "contest" ? undefined : file.contest, value);
+      if (custom && value && fact !== "year") await window.getgo.addSourceFileValue(fact, fact === "contest" || fact === "kind" ? undefined : file.contest, value);
       const key = manualFactsKey({ ...(file.path ? { path: file.path } : {}), url: file.url, ...(file.pages ? { pages: file.pages } : {}) });
       await window.getgo.saveSourceFileFacts(key, withManualFact(file.manual, fact, value));
       await load();

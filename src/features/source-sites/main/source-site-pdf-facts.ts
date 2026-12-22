@@ -31,7 +31,7 @@ export function describe(site: Pick<SourceSite, "id" | "name" | "folder">, row: 
     const file = set ? { ...described, manual: set } : described;
     const facts = sourceFileFacts(file);
     return {
-      ...row, ...pdfRead, ...extra, ...(set ? { manual: set } : {}),
+      ...row, ...pdfRead, ...extra, ...(set ? { manual: set } : {}), ...(set?.type ? { customType: set.type } : {}),
       kind: row.extension && row.extension !== "pdf" && !set?.kind ? "other" : kinds[facts.kind],
       ...(facts.contest ? { contest: facts.contest } : {}), ...(facts.year ? { year: facts.year } : {}), ...(facts.level && (set?.level || (row.level !== "answers" && row.level !== "other")) ? { level: facts.level } : {}),
       ...(facts.round ? { round: facts.round } : {}), ...(facts.region ? { region: facts.region } : {}),

@@ -14,7 +14,7 @@ const factsPath = (root: string) => path.join(root, "sources", "source-file-fact
 const text = z.string().trim().min(1).max(80);
 export const manualFileFactsSchema = z.object({
   contest: text.optional(), year: z.number().int().min(1950).max(2100).optional(), level: text.optional(),
-  round: text.optional(), region: text.optional(), kind: z.enum(["paper", "compilation", "answers", "practice", "other"]).optional(),
+  round: text.optional(), region: text.optional(), kind: z.enum(["paper", "compilation", "answers", "practice", "other"]).optional(), type: text.optional(),
 }).strict();
 
 export async function readManualFileFacts(root: string): Promise<Record<string, ManualFileFacts>> {
@@ -44,7 +44,7 @@ export async function saveManualFileFacts(root: string, key: unknown, value: unk
 /** Values added by hand for the facts (contests, and each contest's grades, rounds and regions), kept with the sources. */
 const vocabularyPath = (root: string) => path.join(root, "sources", "source-file-vocabulary.json");
 const byContest = z.record(z.string().max(80), z.array(text));
-const vocabularySchema = z.object({ contests: z.array(text), levels: byContest, rounds: byContest, regions: byContest });
+const vocabularySchema = z.object({ contests: z.array(text), types: z.array(text).default([]), levels: byContest, rounds: byContest, regions: byContest });
 
 export async function readSourceFileVocabulary(root: string): Promise<SourceFileVocabulary> {
   const stored = await fs.readFile(vocabularyPath(root), "utf8").then(JSON.parse).catch(() => null) as unknown;
@@ -54,7 +54,7 @@ export async function readSourceFileVocabulary(root: string): Promise<SourceFile
 
 /** Adds one value: a contest, or a grade, round or region of a contest. */
 export async function addSourceFileVocabulary(root: string, fact: unknown, contest: unknown, value: unknown): Promise<SourceFileVocabulary> {
-  const input = z.object({ fact: z.enum(["contest", "level", "round", "region"]), contest: z.string().max(80).optional(), value: text })
+  const input = z.object({ fact: z.enum(["contest", "kind", "level", "round", "region"]), contest: z.string().max(80).optional(), value: text })
     .parse({ fact, contest: typeof contest === "string" ? contest : undefined, value });
   const next = addVocabulary(await readSourceFileVocabulary(root), input.fact, input.contest, input.value);
   await fs.mkdir(path.dirname(vocabularyPath(root)), { recursive: true });

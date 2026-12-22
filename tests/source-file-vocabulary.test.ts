@@ -31,3 +31,12 @@ test("the vocabulary is saved with the sources and bad input is refused", async 
     await assert.rejects(addSourceFileVocabulary(root, "round", "TIMO", ""));
   } finally { await rm(root, { recursive: true, force: true }); }
 });
+
+test("a type named by hand is catalogued as other and offered everywhere", async () => {
+  const { withManualFact } = await import("../src/features/topics/domain/contest-source-candidates.js");
+  assert.deepEqual(withManualFact({ year: 2020 }, "kind", "Đề minh họa"), { year: 2020, kind: "other", type: "Đề minh họa" });
+  assert.deepEqual(withManualFact({ kind: "other", type: "Đề minh họa" }, "kind", "paper"), { kind: "paper" });
+  assert.equal(withManualFact({ kind: "other", type: "Đề minh họa" }, "kind", ""), null);
+  const vocabulary = addVocabulary(emptyVocabulary(), "kind", undefined, "Đề minh họa");
+  assert.deepEqual(factChoices([{ customType: "Sách" }], vocabulary).types, ["Đề minh họa", "Sách"]);
+});

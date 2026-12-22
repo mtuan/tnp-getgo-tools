@@ -68,8 +68,9 @@ export function SourceSiteFilesTable({ locale, files, loading = false, compact =
           <div className="v3-folder-entry-copy"><strong>{file.path ? file.name : file.label || file.url}{file.pages && <small className="source-site-pages">{` · ${fill(copy.pages, { from: file.pages[0], to: file.pages[1] })}`}</small>}</strong>
             <span title={file.heading ?? file.url}>{file.heading ?? (file.path ? file.label || file.url : file.url)}</span></div>
         </div> },
-        { key: "kind", title: copy.fileType, width: compact ? 120 : 136, filter: { type: "multi-select", value: file => file.kind, options: kindOptions }, sortValue: file => file.kind ?? "",
-          render: file => onSetFact ? cell(file, "kind", file.kind ? siteKinds[file.kind] : "", kindChoices, {})
+        { key: "kind", title: copy.fileType, width: compact ? 120 : 136, filter: { type: "multi-select", value: file => file.customType ?? file.kind,
+          options: [...kindOptions, ...listed(choices.types)] }, sortValue: file => file.customType ?? file.kind ?? "",
+          render: file => onSetFact ? cell(file, "kind", file.customType ?? (file.kind ? siteKinds[file.kind] : ""), [...kindChoices, ...listed(choices.types)], { allowCustom: anyText })
             : file.kind ? <ui.StatusBadge tone={kindTones[file.kind]}>{copy[`fileType_${file.kind}`]}</ui.StatusBadge> : "—" },
         { key: "contest", title: copy.contest, width: compact ? 104 : 120, filter: { type: "multi-select", value: file => file.contest }, sortValue: file => file.contest ?? "",
           render: file => cell(file, "contest", file.contest ?? "", listed(choices.contests), { allowCustom: text => /^[\p{L}\p{N} ._-]{1,40}$/u.test(text) }) },

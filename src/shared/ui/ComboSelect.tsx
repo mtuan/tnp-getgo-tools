@@ -48,7 +48,9 @@ export function ComboSelect({ value, options, onValueChange, placeholder = "Sele
     if (event.key === "Enter") {
       event.preventDefault()
       if (!valid) return
-      const existing = options.find(option => option.value.toLocaleLowerCase() === typed.toLocaleLowerCase())
+      // A typed name of an option already there ("Đề", "paper") picks that option.
+      const existing = options.find(option => [option.value, typeof option.label === "string" ? option.label : ""]
+        .some(name => name.toLocaleLowerCase() === typed.toLocaleLowerCase()))
       choose(existing?.value ?? typed, !existing)
     }
   }

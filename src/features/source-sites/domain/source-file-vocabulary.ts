@@ -6,15 +6,17 @@ import { contestLevels } from "../../topics/domain/contest-source-candidates.js"
  */
 export interface SourceFileVocabulary {
   contests: string[];
+  /** Types named by hand ("Đề minh họa"), beside the fixed ones. */
+  types: string[];
   levels: Record<string, string[]>;
   rounds: Record<string, string[]>;
   regions: Record<string, string[]>;
 }
 
-/** The facts whose values can be added: a contest, or a contest's grade, round or region. */
-export type VocabularyFact = "contest" | "level" | "round" | "region";
+/** The facts whose values can be added: a contest, a type, or a contest's grade, round or region. */
+export type VocabularyFact = "contest" | "kind" | "level" | "round" | "region";
 
-export const emptyVocabulary = (): SourceFileVocabulary => ({ contests: [], levels: {}, rounds: {}, regions: {} });
+export const emptyVocabulary = (): SourceFileVocabulary => ({ contests: [], types: [], levels: {}, rounds: {}, regions: {} });
 
 const sorted = (values: Iterable<string>) => [...new Set(values)].filter(Boolean).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 const contestKey = (contest: string | undefined) => (contest ?? "").trim().toUpperCase();
@@ -24,6 +26,7 @@ const lists = { level: "levels", round: "rounds", region: "regions" } as const;
 export function addVocabulary(vocabulary: SourceFileVocabulary, fact: VocabularyFact, contest: string | undefined, value: string): SourceFileVocabulary {
   const text = value.trim();
   if (!text) return vocabulary;
+  if (fact === "kind") return { ...vocabulary, types: sorted([...vocabulary.types ?? [], text]) };
   if (fact === "contest") return { ...vocabulary, contests: sorted([...vocabulary.contests, text.toUpperCase()]) };
   const list = lists[fact];
   const key = contestKey(contest);
@@ -31,11 +34,13 @@ export function addVocabulary(vocabulary: SourceFileVocabulary, fact: Vocabulary
 }
 
 /** A source file's facts, as the table's dropdowns need them. */
-interface FileFacts { contest?: string; level?: string; round?: string; region?: string; year?: number }
+interface FileFacts { contest?: string; level?: string; round?: string; region?: string; year?: number; customType?: string }
 
 /** What each fact's dropdown offers: the values the files have and those added by hand, grades, rounds and regions by contest. */
 export interface FactChoices {
   contests: string[];
+  /** Types named by hand, beside the fixed ones. */
+  types: string[];
   years: string[];
   levels(contest: string | undefined): string[];
   rounds(contest: string | undefined): string[];
@@ -56,6 +61,7 @@ export function factChoices(files: FileFacts[], vocabulary: SourceFileVocabulary
   const regions = byContest(file => file.region, vocabulary.regions);
   return {
     contests: sorted([...files.flatMap(file => file.contest ? [file.contest] : []), ...vocabulary.contests]),
+    types: sorted([...files.flatMap(file => file.customType ? [file.customType] : []), ...vocabulary.types ?? []]),
     years: sorted(files.flatMap(file => file.year ? [String(file.year)] : [])).reverse(),
     levels: contest => { const { seen, added } = levels(contest); return [...new Set([...contestLevels(contest, seen), ...sorted(added)])]; },
     rounds: contest => { const { seen, added } = rounds(contest); return sorted([...seen, ...added]); },

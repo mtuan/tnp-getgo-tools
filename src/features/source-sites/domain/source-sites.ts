@@ -357,6 +357,8 @@ export interface SourceSiteFile {
   heading?: string;
   /** What the file is: a quiz, several quizzes (a compilation not split yet), answers, practice or other. */
   kind?: SourceSiteFileKind;
+  /** A type named by hand ("Đề minh họa"); `kind` is then "other". */
+  customType?: string;
   /** What someone set by hand (kept in sources/source-file-facts.json); it wins over what was read. */
   manual?: ManualFileFacts;
   /** Whether the PDF itself was read: in whole, or only its first pages. */
