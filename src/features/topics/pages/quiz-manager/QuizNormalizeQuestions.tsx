@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { BrushCleaning, FileUp, Languages, ScanLine, Sigma, Sparkles, SquareSplitHorizontal, Wrench } from "lucide-react";
+import { BookOpenText, BrushCleaning, FileUp, Languages, ScanLine, Sigma, Sparkles, SquareSplitHorizontal, Wrench } from "lucide-react";
 import type { AppSettings, ContestQuizQuestionRecord } from "../../../../shared/domain/models";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
@@ -63,7 +63,7 @@ export function useQuizNormalizationTarget(targets: QuizNormalizationTargets | u
   useLayoutEffect(() => targets?.register(number, () => current.current()), [targets, number]);
 }
 
-export function QuizNormalizeQuestions({ targets, locale, questions, sharedCode, disabled, saveMany, reviewTab, queueArtwork, queueConvertLatex, queueConvertDynamic, queueFillMissing, listAssets, splitExams }: {
+export function QuizNormalizeQuestions({ targets, locale, questions, sharedCode, disabled, saveMany, reviewTab, queueArtwork, queueConvertLatex, queueConvertDynamic, queueFixContexts, queueFillMissing, listAssets, splitExams }: {
   targets: QuizNormalizationTargets;
   locale: AppSettings["locale"];
   questions: ContestQuizQuestionRecord[];
@@ -75,6 +75,8 @@ export function QuizNormalizeQuestions({ targets, locale, questions, sharedCode,
   /** Queues the Convert LaTeX job for every question of this quiz; undefined until Tools restarts with that job. */
   queueConvertLatex?: () => Promise<void>;
   queueConvertDynamic?: () => Promise<void>;
+  /** Queues the job that corrects this quiz's context questions from its source. */
+  queueFixContexts?: () => Promise<void>;
   /** Queues the job that translates the language the PDF did not print, then fills missing answers and explanations. */
   queueFillMissing?: () => Promise<void>;
   /** File names under the quiz's assets folder, as used after `asset:`. */
@@ -207,6 +209,20 @@ export function QuizNormalizeQuestions({ targets, locale, questions, sharedCode,
     }
   }
 
+  async function queueContexts() {
+    if (!queueFixContexts || disabled || busy || queuing || !ready) return;
+    setQueuing(true);
+    try {
+      await queueFixContexts();
+      toast.show({ title: copy.fixContexts.queued, job: true });
+    } catch (cause) {
+      console.error("Unable to queue the context question fix", cause);
+      toast.show({ title: copy.fixContexts.failed, variant: "error" });
+    } finally {
+      setQueuing(false);
+    }
+  }
+
   return <>
     <ui.ActionMenu compact color="primary" label={copy.fix} triggerIcon={<Wrench size={16} />} menuClassName="quiz-fix-menu"
       // Splitting stays available while editors are still loading: repeated numbers keep some editors from registering.
@@ -225,6 +241,9 @@ export function QuizNormalizeQuestions({ targets, locale, questions, sharedCode,
         { id: "fill-missing", label: copy.fillMissing.action, icon: Languages, disabled: !queueFillMissing || !ready,
           description: queueFillMissing ? copy.fillMissing.help : copy.artworkUnavailable,
           onSelect: () => void queueFill() },
+        { id: "fix-contexts", label: copy.fixContexts.action, icon: BookOpenText, disabled: !queueFixContexts || !ready,
+          description: queueFixContexts ? copy.fixContexts.help : copy.fixContexts.unavailable,
+          onSelect: () => void queueContexts() },
         { id: "convert-latex", label: copy.convertLatex, icon: Sigma, disabled: !queueConvertLatex || !ready,
           description: queueConvertLatex ? copy.convertLatexHelp : copy.convertLatexUnavailable,
           onSelect: () => void queueLatex() },

@@ -48,6 +48,8 @@ test("lead-ins touching reviewed questions, single questions or claimed question
 
 test("the job request needs quizzes and a provider", () => {
   assert.throws(() => parseDetectContextsRequest({ title: "ITMC", route: "/", provider: "auto", quizzes: [] }));
+  assert.equal(parseDetectContextsRequest({ title: "ITMC", route: "/v2", provider: "auto", mode: "fix",
+    quizzes: [{ topicId: "itmc", quizId: "q-2019", title: "2019" }] }).mode, "fix");
   assert.deepEqual(parseDetectContextsRequest({ title: " ITMC ", route: "/v2", provider: "auto",
     quizzes: [{ topicId: "itmc", quizId: "q-2019", title: "2019" }, { topicId: "itmc", quizId: "q-2019", title: "2019" }] }).quizzes.length, 1);
 });

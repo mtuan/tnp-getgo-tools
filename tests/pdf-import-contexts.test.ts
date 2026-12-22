@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { writePdfImportContexts } from "../src/features/ai/main/pdf-import-contexts.js";
+import { contentV2QuestionSchema } from "../src/features/topics/domain/content-v2.js";
 
 async function importedQuiz(numbers: number[]) {
   const quiz = await fs.mkdtemp(path.join(os.tmpdir(), "getgo-pdf-contexts-"));
@@ -43,4 +44,11 @@ test("contexts with no text or no imported questions are skipped, and a question
   assert.deepEqual(result.written.map(item => item.id), ["ctx-a"]);
   assert.equal((await read(quiz, "ctx-a")).text.vi, "Truyện A");
   assert.equal(result.warnings.length, 3);
+});
+
+test("a context before the first question can be loaded", async () => {
+  const { quiz, placed } = await importedQuiz([1, 2]);
+  await writePdfImportContexts(quiz, [{ key: "story", text: "Story", textVi: "", elementIds: [], questions: [1, 2] }], placed, new Set(), new Set());
+  const context = contentV2QuestionSchema.parse(await read(quiz, "ctx-story"));
+  assert.equal(context.order, -0.5);
 });

@@ -36,6 +36,7 @@ import { DynamicBulkReviewRevision, QuizDynamicBulkReview, reloadDynamicReviewEd
 import { QuizNormalizationScope, QuizNormalizeQuestions } from "./QuizNormalizeQuestions";
 import { convertLatexAvailable } from "./V3ConvertLatex";
 import { convertDynamicAvailable } from "./V3ConvertDynamic";
+import { detectContextsAvailable } from "./V3DetectContexts";
 import { isAiCliProviderPreference } from "../../../../shared/domain/ai-cli-provider";
 import { QuestionSearchReplace } from "./QuizSearchReplace";
 
@@ -330,6 +331,12 @@ export function renderQuizOverview(context: QuizOverviewContext) {
                 queueConvertDynamic={convertDynamicAvailable() ? async () => {
                   const settings = await window.getgo.getSettings();
                   await window.getgo.startDynamicConversionJob({ title: quiz.title, route: quizReviewRoute,
+                    provider: isAiCliProviderPreference(settings.aiCliProvider) ? settings.aiCliProvider : "auto",
+                    quizzes: [{ topicId: quiz.contest, quizId: quiz.id, title: quiz.title }] });
+                } : undefined}
+                queueFixContexts={detectContextsAvailable() ? async () => {
+                  const settings = await window.getgo.getSettings();
+                  await window.getgo.startDetectContextsJob({ title: quiz.title, route: quizReviewRoute, mode: "fix",
                     provider: isAiCliProviderPreference(settings.aiCliProvider) ? settings.aiCliProvider : "auto",
                     quizzes: [{ topicId: quiz.contest, quizId: quiz.id, title: quiz.title }] });
                 } : undefined}

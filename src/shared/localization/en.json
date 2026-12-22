@@ -2371,6 +2371,13 @@
     "fixSection": "Fix",
     "aiSection": "AI",
     "reimportSource": "Re-import source",
+    "fixContexts": {
+      "action": "Fix context questions",
+      "help": "Compares the shared passages and pictures with the source, then adds, corrects and links context questions. Changed questions go back to unreviewed.",
+      "queued": "Context question fix added to Jobs",
+      "failed": "Could not queue the context question fix. Try again.",
+      "unavailable": "Restart GetGo Tools to enable this."
+    },
     "convertLatex": "Convert LaTeX",
     "convertLatexHelp": "Format the math in every question as LaTeX, then update dynamic versions. Changed questions go back to unreviewed.",
     "convertLatexQueued": "LaTeX conversion added to Jobs",

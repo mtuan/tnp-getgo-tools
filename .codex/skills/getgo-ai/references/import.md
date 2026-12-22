@@ -134,3 +134,14 @@ Some papers print a lead-in once for several questions: "Use the following infor
 - Detect it from printed wording that names a question range, or from data printed before a group of questions that all depend on it. A sentence that belongs to one question only is not a context.
 - Return it in `contexts` with a short lowercase `key` (for example `fifa-2018`), its verbatim English and Vietnamese text (keep the lead-in sentence, tables as Markdown), its text element IDs, and the printed numbers of every question that uses it. Do not repeat its text or element IDs in those questions.
 - Tools saves it as `questions/ctx-<key>.json` with `kind: "context"`, no answer and an `order` just before the first question that uses it, and sets `contextRef` on each question that uses it. It shows as Context A, B, … in Tools and as a lettered step on the web. Contexts are reviewed like any other question.
+
+### Fixing a quiz's contexts
+
+This task corrects the contexts of a quiz that is already imported. Decide them again from the source, not from the contexts the quiz has now.
+
+- Group questions by what the source shares between them: a passage, a table, a set of rules, or a picture printed above several questions that ask about it. Each shared item is its own context, used only by the questions that need it. A picture strip on every page gives one context per page; one passage for the whole paper gives one context.
+- Put a shared picture in its context's images, not on the first question that uses it. Questions such as "Look at picture 1" or "Who tells Arthur where to find a sword?" need the picture above them even when it is stored on another question. A picture that only one question uses, or that decorates the page (a logo, a border), stays where it is.
+- Use the page order and the look of each picture to decide which questions continue it. A question after a page break may still belong to the previous picture.
+- Copy the lead-in verbatim. An instruction printed once for several groups ("Read, look at the pictures and answer the questions.") is repeated in each group's context. Leave the text empty only when nothing is printed.
+- Keep the stored Vietnamese text. When the quiz has Vietnamese questions and a context has none, translate it faithfully.
+- Reuse the ID of a current context for the group that starts where it starts. Keep a context that is already right exactly as it is.

@@ -147,10 +147,11 @@ export function registerBackgroundJobsIpc(
       };
     })() : job.scope === "detect-contexts" ? (() => {
       const counts = detectContextsCounts(job);
-      const settings = (job.context.detectContexts ?? {}) as { route?: string };
+      const settings = (job.context.detectContexts ?? {}) as { route?: string; mode?: string };
+      const action = settings.mode === "fix" ? "Context fix" : "Context detection";
       return {
         id: job.id, kind: "ai-migrate" as const,
-        name: `Detect contexts · ${job.quizTitle}`,
+        name: `${settings.mode === "fix" ? "Fix" : "Detect"} contexts · ${job.quizTitle}`,
         description: `${job.processed}/${job.total} quizzes · ${counts.contexts} contexts · ${counts.linked} questions linked · ${counts.fixed} re-solved with fixes · ${counts.unchanged} unchanged · ${counts.needsReview} need review · ${counts.failed} failed · ${counts.skipped} skipped`,
         status: job.status, completed: job.processed, total: job.total,
         progressLabel: job.currentQuestion ?? `${job.processed}/${job.total}`,
@@ -160,10 +161,10 @@ export function registerBackgroundJobsIpc(
         retryable: ["failed", "cancelled"].includes(job.status), error: job.errors.at(-1)?.message, aiProviders: job.aiProviders,
         report: createAiQuestionJobReport(job),
         logs: [
-          { timestamp: job.createdAt, stream: "system" as const, message: "Context detection queued." },
-          ...(job.startedAt ? [{ timestamp: job.startedAt, stream: "system" as const, message: "Context detection started." }] : []),
+          { timestamp: job.createdAt, stream: "system" as const, message: `${action} queued.` },
+          ...(job.startedAt ? [{ timestamp: job.startedAt, stream: "system" as const, message: `${action} started.` }] : []),
           ...job.errors.map(error => ({ timestamp: job.finishedAt ?? job.startedAt ?? job.createdAt, stream: "stderr" as const, message: `${error.questionNo}: ${error.message}` })),
-          ...(job.finishedAt ? [{ timestamp: job.finishedAt, stream: "system" as const, message: `Context detection ${job.status}.` }] : []),
+          ...(job.finishedAt ? [{ timestamp: job.finishedAt, stream: "system" as const, message: `${action} ${job.status}.` }] : []),
         ],
       };
     })() : job.scope === "verify-answers" ? (() => {
