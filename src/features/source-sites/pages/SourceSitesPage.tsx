@@ -9,7 +9,8 @@ import * as ui from "../../../shared/ui";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
 
-export const sourceSitesRoute = "/v2/topics/source-sites";
+export { sourceSitesRoute } from "../domain/source-site-routes";
+import { sourceSitesRoute, sourceSiteFileFromRoute } from "../domain/source-site-routes";
 
 /** The site id of a /v2/topics/source-sites/<id> route, or "" for the list. */
 export function sourceSiteIdFromRoute(route: string): string {
@@ -25,7 +26,7 @@ export function formatDate(value: string | undefined, locale: AppSettings["local
 /** Source sites: rescan them for new papers, edit the list, and open a site to convert its files. */
 export function SourceSitesPage({ locale, route, onNavigate }: { locale: AppSettings["locale"]; route: string; onNavigate(route: string): void }) {
   const siteId = sourceSiteIdFromRoute(route);
-  if (siteId) return <SourceSiteDetailView key={siteId} locale={locale} siteId={siteId} onNavigate={onNavigate} />;
+  if (siteId) return <SourceSiteDetailView key={siteId} locale={locale} siteId={siteId} selectedKey={sourceSiteFileFromRoute(route)} onNavigate={onNavigate} />;
   return <SourceSiteList locale={locale} onNavigate={onNavigate} />;
 }
 

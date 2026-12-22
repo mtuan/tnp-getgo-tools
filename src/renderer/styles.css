@@ -14923,11 +14923,10 @@ body {
   align-items: center;
   gap: 4px;
 }
+/* The whole name, wrapped, so the file is known for sure. */
 .source-file-panel-title > strong,
 .source-file-panel-title > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .source-file-panel-title > span {
   color: var(--muted);

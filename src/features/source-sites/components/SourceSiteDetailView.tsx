@@ -7,26 +7,28 @@ import { SourceFilePanel } from "./SourceFilePanel";
 import { manualFactsKey, withManualFact, type ManualFact } from "../../topics/domain/contest-source-candidates";
 import { convertible, downloadable, SourceFileActions, SourceSiteFilesTable } from "./SourceSiteFilesTable";
 import { errorMessage } from "./error-message";
+import { sourceSiteRoute, sourceSitesRoute } from "../domain/source-site-routes";
 import * as ui from "../../../shared/ui";
 import { readPreference, writePreference } from "../../../shared/ui/preferences";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
 
-const sourceSitesRoute = "/v2/topics/source-sites";
 /** The preview panel's width is kept between visits; the table beside it keeps room for its file names. */
 const panelWidthKey = "source-file-panel-width";
 const panelMinWidth = 320;
 const tableMinWidth = 640;
 
 /** One source site: its files, their conversion into V3, rescan and edit. */
-export function SourceSiteDetailView({ locale, siteId, onNavigate }: { locale: AppSettings["locale"]; siteId: string; onNavigate(route: string): void }) {
+export function SourceSiteDetailView({ locale, siteId, selectedKey, onNavigate }: {
+  locale: AppSettings["locale"]; siteId: string; selectedKey: string | null; onNavigate(route: string): void;
+}) {
   const copy = (locale === "vi" ? vi : en).sourceSites;
   const toast = ui.useToast();
   const [detail, setDetail] = useState<SourceSiteDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
-  // The row shown in the preview panel, kept by key so it follows reloads.
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  // The row shown in the preview panel is the route's ?file=, so a link opens it again.
+  const setSelectedKey = (key: string | null) => onNavigate(sourceSiteRoute(siteId, key));
   const [panelWidth, setPanelWidth] = useState(() => readPreference(panelWidthKey, 460));
   const layout = useRef<HTMLDivElement>(null);
   const [starting, setStarting] = useState<"download" | "convert" | null>(null);
