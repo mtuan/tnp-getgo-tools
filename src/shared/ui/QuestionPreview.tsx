@@ -709,6 +709,8 @@ type QuestionPreviewProps = {
   languageColumns?: boolean;
   /** Text and images only, no answer area: a shared context, which has no answer. */
   hideAnswer?: boolean;
+  /** No explanation: the question as players first see it. */
+  hideExplanation?: boolean;
 };
 
 class QuestionPreviewErrorBoundary extends Component<{
@@ -760,6 +762,7 @@ function QuestionPreviewContent({
   explanationPreferenceKey,
   languageColumns = false,
   hideAnswer = false,
+  hideExplanation = false,
 }: QuestionPreviewProps) {
   const columns = (content: ReactNode) => languageColumns ? <div className="question-preview-language-columns">{content}</div> : content;
   const questionCaret = useRef<QuestionTextCaret | null>(null);
@@ -845,10 +848,10 @@ function QuestionPreviewContent({
     listedAssets.add(asset);
     return true;
   }) : [];
-  const hasExplanation =
+  const hasExplanation = !hideExplanation && (
     (showEnglish && englishExplanation.trim().length > 0) ||
     showVietnameseExplanation ||
-    explanationImages.length > 0;
+    explanationImages.length > 0);
   const explanationContent = hasExplanation ? <>
     {columns(<>{showEnglish && englishExplanation.trim() && (editor
       ? <InlineEditableText locale={locale} className="question-preview-explanation-text" value={englishExplanation} label={editor.labels.englishExplanation} onChange={(value) => editor.onExplanationChange("en", value)} onCaret={explanationCaretHandler ? (element, range) => explanationCaretHandler({ language: "en", element, range }) : undefined} renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} renderInlineImage={(reference, alt, update) => <InlineImageChipContent manifestPath={manifestPath} reference={reference} alt={alt} editor={editor} update={update} />} />
