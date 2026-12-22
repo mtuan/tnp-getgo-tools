@@ -8910,6 +8910,64 @@ button.danger svg {
   color: var(--muted);
   text-align: center;
 }
+/* Grouped rows (DataTable rowGroup): a header row across the table that folds its rows, which sit indented under it. */
+.ui-data-table tbody tr.ui-data-table-group-row {
+  cursor: pointer;
+  background: var(--soft);
+}
+.ui-data-table tbody tr.ui-data-table-group-row > td {
+  height: 44px;
+  padding-block: 6px;
+}
+.ui-data-table-group-row-content {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+.ui-data-table-group-toggle {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+}
+.ui-data-table-group-toggle:hover { background: rgb(var(--accent-500-rgb) / 10%); }
+.ui-data-table-group-toggle svg {
+  width: 16px;
+  height: 16px;
+  transition: transform 0.15s;
+}
+.ui-data-table-group-row.is-expanded .ui-data-table-group-toggle svg { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .ui-data-table-group-toggle svg { transition: none; } }
+.ui-data-table tbody tr.is-grouped > td:first-child {
+  padding-left: 43px;
+  box-shadow: inset 3px 0 0 rgb(var(--accent-500-rgb) / 35%);
+}
+@media (prefers-color-scheme: dark) {
+  .ui-data-table tbody tr.ui-data-table-group-row { background: #0f172a; }
+}
+/* Source sites: a PDF's row over its quizzes: its name, how many quizzes, the site's link text. */
+.source-site-file-group {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+.source-site-file-group > strong,
+.source-site-file-group > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.source-site-file-group > span { color: var(--muted); }
+
 /* A grouped header (DataColumn.groups): the group's name centred over its columns, ruled off from the row below. */
 .ui-data-table th.ui-data-table-group {
   height: 32px;

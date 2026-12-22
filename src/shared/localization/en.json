@@ -1176,6 +1176,8 @@
     "details": "Error details"
   },
   "sourceSites": {
+    "showQuizzes": "Show or hide this PDF's quizzes",
+    "quizCount": "{count} quizzes",
     "customValue": "Other value…",
     "customValuePlaceholder": "New value, then Enter",
     "siteActions": "Actions",

@@ -15,6 +15,7 @@ export * from "./MultiSelect";
 export * from "./MultiTagEditor";
 export * from "./Image";
 export * from "./DataTable";
+export * from "./DataTableGroups";
 export * from "./DataTableFilters";
 export * from "./DialogFrame";
 export * from "./EditTable";

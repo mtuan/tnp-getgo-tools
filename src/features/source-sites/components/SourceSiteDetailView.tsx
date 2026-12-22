@@ -161,7 +161,7 @@ export function SourceSiteDetailView({ locale, siteId, onNavigate }: { locale: A
       {error ? <ui.ErrorFrame message={error} />
         : <SourceSiteFilesTable locale={locale} files={detail?.files ?? []} loading={!detail} compact={Boolean(selected)} converting={convertingRows}
           selectedKey={selected?.key} onSelectFile={file => setSelectedKey(file.key)} onOpenFile={openFile} onConvertFile={file => void convertFile(file)}
-          vocabulary={detail?.vocabulary} onSetFact={(file, fact, value, custom) => void setFact(file, fact, value, custom)} onNavigate={onNavigate} />}
+          vocabulary={detail?.vocabulary} indexSite={detail?.site.indexSite} onSetFact={(file, fact, value, custom) => void setFact(file, fact, value, custom)} onNavigate={onNavigate} />}
       {selected && <ui.ResizeHandle ariaLabel={copy.resizePreview} value={panelWidth} min={panelMinWidth}
       max={(layout.current?.clientWidth ?? 1200) - tableMinWidth} onChange={setPanelWidth} onCommit={width => writePreference(panelWidthKey, width)} />}
     {selected && <SourceFilePanel locale={locale} file={selected} onClose={() => setSelectedKey(null)}

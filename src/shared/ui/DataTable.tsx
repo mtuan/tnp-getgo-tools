@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { readPreference, writePreference } from "./preferences";
 import { EmptyState } from "./EmptyState";
 import { Skeleton } from "./Skeleton";
+import { DataTableGroupRow, groupDataRows, type DataRowGroup } from "./DataTableGroups";
 import { DataTableFilterRow, filterDataRows, type DataColumnFilter, type DataTableFilterValues } from "./DataTableFilters";
 
 export interface DataColumn<T> {
@@ -75,6 +76,10 @@ export interface DataTableProps<T> {
   filterEmptyText?: string;
   /** The "any value" choice of list filters. */
   filterAllLabel?: string;
+  /** Rows that belong together, kept under a header row that folds them. */
+  rowGroup?: DataRowGroup<T>;
+  /** The group toggle's accessible name. */
+  groupToggleLabel?: string;
 }
 
 function columnClassName<T>(column: DataColumn<T>): string | undefined {
@@ -100,12 +105,12 @@ export function DataTableCells<T>({ columns, row, index }: { columns: DataColumn
 
 interface TableRowProps<T> {
   row: T; index: number; currentRowKey: string; columns: DataColumn<T>[];
-  clickable: boolean; reorderable: boolean; selected: boolean; dragging: boolean; dragOver: boolean;
+  clickable: boolean; reorderable: boolean; selected: boolean; dragging: boolean; dragOver: boolean; grouped?: boolean;
   onClick?(): void; onDragStart?(event: DragEvent<HTMLTableRowElement>): void;
   onDragOver?(event: DragEvent<HTMLTableRowElement>): void; onDrop?(event: DragEvent<HTMLTableRowElement>): void; onDragEnd?(): void;
 }
-function DataTableRowInner<T>({ row, index, currentRowKey, columns, clickable, reorderable, selected, dragging, dragOver, onClick, onDragStart, onDragOver, onDrop, onDragEnd }: TableRowProps<T>) {
-  return <tr draggable={reorderable} className={[clickable && "clickable", reorderable && "reorderable", selected && "is-selected", dragging && "dragging", dragOver && "drag-over"].filter(Boolean).join(" ")} onClick={onClick} onDragStart={onDragStart} onDragOver={onDragOver} onDrop={onDrop} onDragEnd={onDragEnd} data-row-key={currentRowKey}>
+function DataTableRowInner<T>({ row, index, currentRowKey, columns, clickable, reorderable, selected, dragging, dragOver, grouped, onClick, onDragStart, onDragOver, onDrop, onDragEnd }: TableRowProps<T>) {
+  return <tr draggable={reorderable} className={[clickable && "clickable", reorderable && "reorderable", selected && "is-selected", dragging && "dragging", dragOver && "drag-over", grouped && "is-grouped"].filter(Boolean).join(" ")} onClick={onClick} onDragStart={onDragStart} onDragOver={onDragOver} onDrop={onDrop} onDragEnd={onDragEnd} data-row-key={currentRowKey}>
     {columns.map((column) => <td className={columnClassName(column)} style={{ textAlign: column.align }} key={column.key}>{column.render(row, index)}</td>)}
   </tr>;
 }
@@ -134,7 +139,10 @@ export function DataTable<T>({
   loadingLabel,
   filterEmptyText = "No rows match the filters.",
   filterAllLabel = "All",
+  rowGroup,
+  groupToggleLabel = "Show or hide",
 }: DataTableProps<T>) {
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const filterable = columns.some(column => column.filter);
   const [filters, setFilters] = useState<DataTableFilterValues>(() => preferenceKey && filterable ? readPreference(`${preferenceKey}:filters`, {}) : {});
   const setFilter = (key: string, value: string | string[]) => setFilters(current => {
@@ -227,9 +235,14 @@ export function DataTable<T>({
           </thead>
           <tbody>
             {!displayedRows.length && <tr><td className="ui-data-table-filter-empty" colSpan={columns.length}>{filterEmptyText}</td></tr>}
-            {displayedRows.map((row, index) => {
+            {(rowGroup ? groupDataRows(displayedRows, filteredRows, rowGroup.key) : displayedRows.map(row => ({ type: "row" as const, row, group: undefined as string | undefined }))).map((item, index) => {
+              if (item.type === "header") return <DataTableGroupRow key={`group:${item.key}`} columns={columns.length} expanded={!collapsed.has(item.key)} label={groupToggleLabel}
+                onToggle={() => setCollapsed(current => { const next = new Set(current); if (next.has(item.key)) next.delete(item.key); else next.add(item.key); return next; })}>
+                {rowGroup!.header(item.rows)}</DataTableGroupRow>;
+              if (item.group && collapsed.has(item.group)) return null;
+              const row = item.row;
               const currentRowKey = rowKey(row, index);
-              return <DataTableRow key={currentRowKey} row={row} index={index} currentRowKey={currentRowKey} columns={columns} clickable={Boolean(onRowClick)} reorderable={Boolean(onRowMove)} selected={selectedRowKey !== undefined ? selectedRowKey === currentRowKey : selectedRowIndex === index} dragging={dragging === index} dragOver={dragOver === index && dragging !== index} onClick={onRowClick ? () => onRowClick(row, index) : undefined} onDragStart={onRowMove ? (event) => { event.dataTransfer.effectAllowed = "move"; setDragging(index); } : undefined} onDragOver={onRowMove ? (event) => { event.preventDefault(); event.dataTransfer.dropEffect = "move"; setDragOver(index); } : undefined} onDrop={onRowMove ? (event) => { event.preventDefault(); if (dragging !== null && dragging !== index) onRowMove(dragging, index); setDragging(null); setDragOver(null); } : undefined} onDragEnd={onRowMove ? () => { setDragging(null); setDragOver(null); } : undefined} />;
+              return <DataTableRow key={currentRowKey} row={row} index={index} currentRowKey={currentRowKey} columns={columns} grouped={Boolean(item.group)} clickable={Boolean(onRowClick)} reorderable={Boolean(onRowMove)} selected={selectedRowKey !== undefined ? selectedRowKey === currentRowKey : selectedRowIndex === index} dragging={dragging === index} dragOver={dragOver === index && dragging !== index} onClick={onRowClick ? () => onRowClick(row, index) : undefined} onDragStart={onRowMove ? (event) => { event.dataTransfer.effectAllowed = "move"; setDragging(index); } : undefined} onDragOver={onRowMove ? (event) => { event.preventDefault(); event.dataTransfer.dropEffect = "move"; setDragOver(index); } : undefined} onDrop={onRowMove ? (event) => { event.preventDefault(); if (dragging !== null && dragging !== index) onRowMove(dragging, index); setDragging(null); setDragOver(null); } : undefined} onDragEnd={onRowMove ? () => { setDragging(null); setDragOver(null); } : undefined} />;
             })}
           </tbody>
         </table>

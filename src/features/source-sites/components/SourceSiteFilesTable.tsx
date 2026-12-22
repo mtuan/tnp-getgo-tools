@@ -19,7 +19,7 @@ export const downloadable = (file: SourceSiteFile) => file.status === "found";
 export const convertible = (file: SourceSiteFile) => file.status === "ready" || file.status === "failed";
 
 /** A site's found and downloaded files: what each is (contest, year, level, round, region, type), editable in place, and its actions. */
-export function SourceSiteFilesTable({ locale, files, loading = false, compact = false, converting, selectedKey, onSelectFile, onOpenFile, onConvertFile, onSetFact, vocabulary, onNavigate }: {
+export function SourceSiteFilesTable({ locale, files, loading = false, compact = false, converting, selectedKey, onSelectFile, onOpenFile, onConvertFile, onSetFact, vocabulary, indexSite, onNavigate }: {
   locale: AppSettings["locale"];
   files: SourceSiteFile[];
   /** While the site loads: the table's columns with skeleton rows. */
@@ -39,6 +39,8 @@ export function SourceSiteFilesTable({ locale, files, loading = false, compact =
   onSetFact?(file: SourceSiteFile, fact: ManualFact, value: string | null, custom: boolean): void;
   /** Values added by hand, offered in the dropdowns. */
   vocabulary?: SourceFileVocabulary;
+  /** The site's name in stored file names ("other-codemath-vn-2-…"), left out when showing them. */
+  indexSite?: string;
   onNavigate(route: string): void;
 }) {
   const copy = (locale === "vi" ? vi : en).sourceSites;
@@ -46,6 +48,18 @@ export function SourceSiteFilesTable({ locale, files, loading = false, compact =
   // What the Round column shows, so its filter offers the same words.
   // The round a row shows: its own, or the main round when that was set by hand. A file with none shows "—".
   const roundOf = (file: SourceSiteFile) => file.round ?? (file.manual?.round === "main" ? copy.mainRound : undefined);
+  // A stored file's name without what Tools put before it ("other-codemath-vn-2-"); a found file's link text.
+  const displayName = (file: SourceSiteFile) => {
+    if (!file.path) return file.label || file.url;
+    const prefix = indexSite ? `other-${indexSite}-` : "";
+    return prefix && file.name.startsWith(prefix) ? file.name.slice(prefix.length) : file.name;
+  };
+  // The link text the site showed, when it says more than the name ("Tải về (mở tab mới)" says nothing).
+  const subtitle = (file: SourceSiteFile) => {
+    const label = file.label?.trim();
+    const plain = (text: string) => text.toLowerCase().replace(/\.[a-z0-9]+$/, "").replace(/[^a-z0-9]+/g, "");
+    return !file.path ? file.url : label && plain(label) !== plain(displayName(file)) && !/^(tải về|download|tại đây|here)\b/i.test(label) ? label : undefined;
+  };
   const kindOptions = (["quiz", "quizzes", "answers", "practice", "other"] as const).map(kind => ({ value: kind, label: copy[`fileType_${kind}`] }));
   // The Type cell picks among the catalog's kinds (paper, compilation, …), labelled as the column shows them.
   const kindChoices = kindOptions.map(option => ({ value: siteKinds[option.value], label: option.label }));
@@ -60,14 +74,22 @@ export function SourceSiteFilesTable({ locale, files, loading = false, compact =
       : options.find(option => option.value === value)?.label || value || "—";
 
   return <div className="source-site-files">
-    <ui.DataTable rows={files} loading={loading} loadingLabel={copy.loading} rowKey={file => file.key} ariaLabel={copy.filesLabel} preferenceKey="source-site-files"
+    <ui.DataTable rows={files} loading={loading} groupToggleLabel={copy.showQuizzes} rowGroup={{
+      // The quizzes of one PDF stay together under a row naming the PDF.
+      key: file => file.pages ? file.path : undefined,
+      header: quizzes => <div className="source-site-file-group"><strong title={quizzes[0].path}>{displayName(quizzes[0])}</strong>
+        <ui.StatusBadge tone="primary">{fill(copy.quizCount, { count: quizzes.length })}</ui.StatusBadge>
+        {subtitle(quizzes[0]) && <span>{subtitle(quizzes[0])}</span>}</div>,
+    }} loadingLabel={copy.loading} rowKey={file => file.key} ariaLabel={copy.filesLabel} preferenceKey="source-site-files"
       emptyText={copy.noFiles} emptyDescription={copy.noFilesDescription} filterEmptyText={copy.noMatches} filterAllLabel={copy.filterAll}
       emptyScope="section" onRowClick={file => onSelectFile(file)} selectedRowKey={selectedKey ?? ""} defaultSort={{ key: "year", direction: "desc" }} columns={[
         { key: "file", title: copy.file, filter: { type: "text", placeholder: copy.searchPlaceholder,
-          value: file => `${file.path} ${file.label ?? ""} ${file.heading ?? ""} ${file.url}` }, sortValue: file => file.path || file.label || file.url, render: file => <div className="v3-folder-entry">
-          <div className="v3-folder-entry-copy"><strong>{file.path ? file.name : file.label || file.url}{file.pages && <small className="source-site-pages">{` · ${fill(copy.pages, { from: file.pages[0], to: file.pages[1] })}`}</small>}</strong>
-            <span title={file.heading ?? file.url}>{file.heading ?? (file.path ? file.label || file.url : file.url)}</span></div>
-        </div> },
+          value: file => `${file.path} ${file.label ?? ""} ${file.heading ?? ""} ${file.url}` }, sortValue: file => file.path || file.label || file.url, render: file => file.pages
+          // One quiz of a PDF that holds several, under the PDF's row: its heading and pages.
+          ? <div className="v3-folder-entry"><div className="v3-folder-entry-copy"><strong title={file.heading}>{file.heading ?? file.name}</strong>
+            <span>{fill(copy.pages, { from: file.pages[0], to: file.pages[1] })}</span></div></div>
+          : <div className="v3-folder-entry"><div className="v3-folder-entry-copy"><strong title={file.path || file.url}>{displayName(file)}</strong>
+            {subtitle(file) && <span title={subtitle(file)}>{subtitle(file)}</span>}</div></div> },
         { key: "kind", title: copy.fileType, width: compact ? 120 : 136, filter: { type: "multi-select", value: file => file.customType ?? file.kind,
           options: [...kindOptions, ...listed(choices.types)] }, sortValue: file => file.customType ?? file.kind ?? "",
           render: file => onSetFact ? cell(file, "kind", file.customType ?? (file.kind ? siteKinds[file.kind] : ""), [...kindChoices, ...listed(choices.types)], { allowCustom: anyText })
