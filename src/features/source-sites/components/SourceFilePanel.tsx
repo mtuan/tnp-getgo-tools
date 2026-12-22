@@ -32,10 +32,10 @@ function SourcePdfPreview({ file, copy }: { file: SourceSiteFile; copy: typeof e
   if (!pdf) return <ui.EmptyState scope="section" title={file.path ? copy.previewNotPdf : copy.previewNotDownloaded} />;
   if (error) return <ui.EmptyState scope="section" title={copy.previewFailed} description={error} />;
   if (!url) return <ui.PageLoading label={copy.previewLoading} />;
-  // Fit to the panel's width, at the row's quiz. Another quiz of the same PDF changes only the address's #page, so
-  // the viewer stays loaded and goes to that page.
+  // Fit to the panel's width, at the row's quiz. The built-in viewer ignores a change of #page alone, so another quiz
+  // of the same PDF opens the viewer again (from the bytes already read).
   const src = `${url}#${file.pages ? `page=${file.pages[0]}&` : ""}view=FitH`;
-  return <iframe key={url} src={src} title={file.name} />;
+  return <iframe key={src} src={src} title={file.name} />;
 }
 
 /** The files table's right side: the selected file's PDF, with its actions. */
