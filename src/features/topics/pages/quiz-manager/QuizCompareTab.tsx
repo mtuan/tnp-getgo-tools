@@ -267,7 +267,7 @@ export function QuizCompareTab({
       const context = contextOptions.find(option => option.id === record.contextId);
       return { textOnly: true, label: context ? contextCopy.label.replace("{letter}", context.letter) : undefined,
         heading: context ? <ContextQuestionHeading context={context} locale={locale} /> : undefined,
-        headingBadge: <ContextTranscriptChip transcript={record.contextTranscript} locale={locale} /> };
+        headingBadge: <ContextTranscriptChip transcript={record.contextTranscript} supportedLanguages={supportedLanguages} locale={locale} /> };
     }
     const renderContext = (context: QuizContextOption) => <ContextPassagePreview manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale}
       record={questions.find(item => item.kind === "context" && String(item.question_no) === String(context.questionNo))} />;

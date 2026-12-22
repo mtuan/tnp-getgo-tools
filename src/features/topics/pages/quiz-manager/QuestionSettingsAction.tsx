@@ -169,17 +169,24 @@ export function contextPreviewText(record: ContestQuizQuestionRecord, locale: "e
 }
 
 /** On a context shown as a picture: the words in it, which the AI reads and players do not see as text. */
-export function ContextTranscriptChip({ transcript, locale }: {
+export function ContextTranscriptChip({ transcript, supportedLanguages, locale }: {
   transcript: ContestQuizQuestionRecord["contextTranscript"];
+  supportedLanguages: Array<"en" | "vi">;
   locale: "en" | "vi";
 }): ReactNode {
   if (!transcript) return null;
   const copy = questionContextCopy(locale);
-  const words = locale === "vi" && transcript.vi ? transcript.vi : transcript.en;
+  const passage = (language: "en" | "vi") => transcript[language]?.trim()
+    ? <MathText value={transcript[language]} markdown spacedLines />
+    : supportedLanguages.includes(language) && <p>{language === "en" ? copy.transcriptMissingEnglish : copy.transcriptMissingVietnamese}</p>;
   return <p className="question-context-line">
     <ui.Popover label={copy.transcript} className="question-context-popover" width={480}
       trigger={props => <button type="button" {...props} title={copy.transcriptNote}><BookOpenText size={13} aria-hidden="true" />{copy.transcript}</button>}>
-      {() => <div className="question-context-popover-body"><p>{copy.transcriptNote}</p><MathText value={words} markdown /></div>}
+      {() => <div className="question-context-popover-body">
+        <p>{copy.transcriptNote}</p>
+        {passage("en")}
+        <div className="question-preview-translation">{passage("vi")}</div>
+      </div>}
     </ui.Popover>
   </p>;
 }

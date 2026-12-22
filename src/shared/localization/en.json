@@ -2539,6 +2539,8 @@
     "openContext": "Go to context",
     "transcript": "Text in the picture",
     "transcriptNote": "Used by the AI and for translation. Players see only the picture.",
+    "transcriptMissingEnglish": "The English text is missing.",
+    "transcriptMissingVietnamese": "The Vietnamese text is missing.",
     "saved": "Question settings saved",
     "created": "Context question added",
     "failed": "The question settings could not be saved",
