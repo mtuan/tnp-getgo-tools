@@ -5,6 +5,7 @@ import { contestMatrix, matrixTotals, type MatrixCell } from "../../domain/conte
 import { fill, type CoverageCopy } from "../quiz-manager/contest-coverage-copy";
 import { V3CoverageSourceFiles } from "../quiz-manager/V3CoverageSourceFiles";
 import { ContestCellPanel } from "./ContestCellPanel";
+import { contestCellFromRoute, contestRoute } from "../../domain/contest-routes";
 import { readPreference, writePreference } from "../../../../shared/ui/preferences";
 import type en from "../../../../shared/localization/en.json";
 import { ContestMatrixGrid, MatrixLegend, gradeTitle, matrixTones } from "./ContestMatrixGrid";
@@ -16,8 +17,8 @@ const panelWidthKey = "contest-cell-panel-width";
  * One contest: how much of it is converted, its table of years by round and grade, then the papers whose year or
  * grade could not be read. `focus`: only the years with a paper to convert, missing or held twice.
  */
-export function ContestDetail({ folder, coverage, started, focus, titles, copy, coverageCopy, sourceCopy, roundName, onNavigate, onSetHeld, onMark, onConverting }: {
-  folder: string; coverage: ContestCoverage; started: boolean; focus: boolean; titles: Map<string, string>;
+export function ContestDetail({ folder, route, coverage, started, focus, titles, copy, coverageCopy, sourceCopy, roundName, onNavigate, onSetHeld, onMark, onConverting }: {
+  folder: string; route: string; coverage: ContestCoverage; started: boolean; focus: boolean; titles: Map<string, string>;
   copy: StructureCopy; coverageCopy: CoverageCopy; sourceCopy: typeof en.sourceSites; roundName(round: string): string; onNavigate(route: string): void;
   onSetHeld(slots: CoverageCell[], held: boolean): Promise<void>;
   onMark(item: string, keep: string | null): Promise<void>;
@@ -30,7 +31,11 @@ export function ContestDetail({ folder, coverage, started, focus, titles, copy, 
   const unknownRound = !coverage.cells.some(cell => cell.round === "") && matrix.columns.some(item => item.round !== "");
   const roundTitle = (round: string) => round === "" && unknownRound ? text.unknownRound : roundName(round);
   const totals = matrixTotals(matrix);
-  const [openKey, setOpenKey] = useState<string | null>(null);
+  // The open cell and the item chosen in it are in the route (?year=&round=&grade=&item=), so it can be pasted and reopened.
+  const selection = contestCellFromRoute(route);
+  const openKey = selection?.key ?? null;
+  const openCell = (cell: MatrixCell | null, item?: string) =>
+    onNavigate(contestRoute(folder, cell && { year: cell.year, round: cell.round, grade: cell.grade, item }));
   // The cell beside the table, found again in each new table (after marking it held, say).
   const open: MatrixCell | null = openKey ? matrix.cells[openKey] ?? null : null;
   const [panelWidth, setPanelWidth] = useState(() => readPreference(panelWidthKey, 520));
@@ -55,12 +60,12 @@ export function ContestDetail({ folder, coverage, started, focus, titles, copy, 
       style={open ? { "--source-file-panel-width": `${panelWidth}px` } as CSSProperties : undefined}>
       <div className="contest-cell-table">{matrix.columns.length > 0
         ? <ContestMatrixGrid folder={folder} matrix={matrix} years={years} titles={titles} copy={copy} roundName={roundTitle} selectedKey={openKey}
-          onOpen={cell => setOpenKey(cell.key)} />
+          onOpen={cell => openCell(cell)} />
         : <ui.EmptyState scope="section" title={text.noTable} />}</div>
       {open && <ui.ResizeHandle ariaLabel={text.resize} value={panelWidth} min={360}
         max={(layout.current?.clientWidth ?? 1200) - 360} onChange={setPanelWidth} onCommit={width => writePreference(panelWidthKey, width)} />}
       {open && <ContestCellPanel key={open.key} cell={open} slot={slot} topicId={column?.topicId} folder={folder} copy={copy} coverage={coverageCopy}
-        sourceCopy={sourceCopy} compareHost={compareHost} onNavigate={onNavigate} onClose={() => setOpenKey(null)}
+        sourceCopy={sourceCopy} compareHost={compareHost} onNavigate={onNavigate} chosen={selection?.item} onChoose={item => openCell(open, item)} onClose={() => openCell(null)}
         onHeld={started && open.slots.length ? held => onSetHeld(open.slots, held) : undefined}
         onMark={started ? onMark : undefined} onConverting={onConverting} />}
     </div>

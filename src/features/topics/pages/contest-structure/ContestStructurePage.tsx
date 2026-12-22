@@ -14,7 +14,9 @@ import { StructureSourcesDialog } from "./StructureSourcesDialog";
 import { ContestDetail } from "./ContestDetail";
 import { useJobsWatch } from "./useJobsWatch";
 
-export const contestsRoute = "/v2/topics/contests";
+import { contestRoute, contestsRoute } from "../../domain/contest-routes";
+
+export { contestsRoute };
 
 /** `started`: it has its folder of quizzes; a contest only the source files name has not. */
 type Contest = { folder: string; coverage: ContestCoverage; started: boolean };
@@ -73,7 +75,7 @@ export function ContestStructurePage({ locale, route, onNavigate }: { locale: Ap
   };
 
   const selected = contests?.find(item => item.folder === routeContest(route));
-  const select = (folder: string) => onNavigate(`${contestsRoute}/${encodeURIComponent(folder)}`);
+  const select = (folder: string) => onNavigate(contestRoute(folder));
   const roundName = (item: ContestCoverage, round: string) => roundTitle(item, round, locale === "vi" ? "vi" : "en", coverage.mainRound);
   const rounds = (item: ContestCoverage) => <span className="contest-structure-summary">
     {roundTotals(item).map(total => <ui.StatusBadge key={total.round} tone={total.have === total.expected ? "success" : "danger"}>
@@ -130,7 +132,7 @@ export function ContestStructurePage({ locale, route, onNavigate }: { locale: Ap
     const parts = slots.flatMap(slot => held ? [slot, ...(slot as Partial<GradeCell>).parts ?? []] : [slot]);
     if (contest) await saveConfig(folder, parts.reduce((config, part) => setSlotNotHeld(config, part, !held), contest.coverage.config));
   };
-  const detail = ({ folder, coverage: item, started }: Contest) => <ContestDetail key={folder} folder={folder} coverage={item} started={started}
+  const detail = ({ folder, coverage: item, started }: Contest) => <ContestDetail key={folder} folder={folder} route={route} coverage={item} started={started}
     focus={focus} titles={titles.get(folder) ?? new Map()} copy={copy} coverageCopy={coverage} sourceCopy={(locale === "vi" ? vi : en).sourceSites} roundName={round => roundName(item, round)}
     onNavigate={onNavigate} onSetHeld={(slots, held) => setHeld(folder, slots, held)} onConverting={watchJobs}
     onMark={async (entry, keep) => { const contest = contestOf(folder); if (contest) await saveConfig(folder, setDuplicate(contest.coverage.config, entry, keep)); }} />;

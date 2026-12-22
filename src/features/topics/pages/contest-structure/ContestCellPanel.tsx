@@ -44,10 +44,12 @@ const fileItem = (file: CatalogFile, paper?: MatrixPaper, name?: string): Item =
  * One cell of a contest's table, beside it: a dropdown of its papers' quizzes and copies, then the chosen one, a
  * converted quiz's questions or a source file's PDF, with where it comes from and its actions.
  */
-export function ContestCellPanel({ cell, slot, topicId, folder, copy, coverage, sourceCopy, compareHost, onNavigate, onHeld, onMark, onConverting, onClose }: {
+export function ContestCellPanel({ cell, slot, topicId, folder, copy, coverage, sourceCopy, compareHost, chosen, onChoose, onNavigate, onHeld, onMark, onConverting, onClose }: {
   cell: MatrixCell; slot: string; topicId?: string; folder: string; copy: StructureCopy; coverage: CoverageCopy; sourceCopy: typeof en.sourceSites;
   /** Where the comparison opens, in place of the table. */
   compareHost: HTMLElement | null;
+  /** The quiz or copy shown (from the route), and choosing another. */
+  chosen?: string; onChoose(key: string): void;
   onNavigate(route: string): void; onHeld?(held: boolean): Promise<void>;
   /** Marks `item` as a duplicate of `keep`, or (keep null) no longer; absent where marks cannot be saved. */
   onMark?(item: string, keep: string | null): Promise<void>;
@@ -66,7 +68,6 @@ export function ContestCellPanel({ cell, slot, topicId, folder, copy, coverage, 
   const labelOf = (key: string) => compareItems.find(entry => entry.key === key)?.label
     ?? cell.marked.map(entry => entry.quiz ? quizItem(entry.quiz, text) : fileItem(entry.file!)).find(entry => entry.key === key)?.label ?? key;
   // A converted quiz first, else the first copy found (the panel is keyed by its cell, so another cell starts over).
-  const [chosen, setChosen] = useState(items[0]?.key ?? "");
   const item = items.find(entry => entry.key === chosen) ?? items[0];
   const convert = async (file: CatalogFile) => {
     setConverting(true);
@@ -104,7 +105,7 @@ export function ContestCellPanel({ cell, slot, topicId, folder, copy, coverage, 
         {compareItems.length > 1 && compareHost && <ui.Button variant="icon" icon={<Columns2 />} aria-label={text.compareOpen} title={text.compareHint} onClick={() => setComparing(true)} />}
         <ui.Button variant="icon" icon={<X />} aria-label={sourceCopy.closePreview} title={sourceCopy.closePreview} onClick={onClose} />
       </div>
-      {items.length > 1 && <ui.Select value={item?.key} ariaLabel={text.choose} onValueChange={setChosen}
+      {items.length > 1 && <ui.Select value={item?.key} ariaLabel={text.choose} onValueChange={onChoose}
         options={items.map(entry => ({ value: entry.key, label: entry.label }))} />}
       {item?.kind === "file" && <div className="contest-cell-source">
         <div className="v3-folder-entry-copy">
