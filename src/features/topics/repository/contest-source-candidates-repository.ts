@@ -1,6 +1,6 @@
 import { archiveFolders, readArchiveIndex, readScanResult, readSourceSites } from "../../source-sites/main/source-sites-repository.js";
 import { readManualFileFacts } from "../../source-sites/main/source-file-facts-repository.js";
-import { manualFactsFor, sourceFileFacts, type SourceCandidateFile } from "../domain/contest-source-candidates.js";
+import { examFiles, manualFactsFor, sourceFileFacts, type SourceCandidateFile } from "../domain/contest-source-candidates.js";
 import { pdfOutline } from "../domain/source-pdf-exams.js";
 import { cachedPdfContents } from "./source-pdf-contents-cache.js";
 
@@ -54,7 +54,7 @@ async function withPdfContents(root: string, files: SourceCandidateFile[]): Prom
     if (!read) return [file];
     const outline = pdfOutline(read);
     const titled = { ...file, ...(outline.title ? { documentTitle: outline.title } : {}), ...(read.partial ? { partlyRead: true } : {}) };
-    return outline.exams.length && !read.partial ? outline.exams.map(exam => ({ ...titled, pages: exam.pages, heading: exam.heading })) : [titled];
+    return outline.exams.length && !read.partial ? examFiles(titled, outline.exams) : [titled];
   });
 }
 

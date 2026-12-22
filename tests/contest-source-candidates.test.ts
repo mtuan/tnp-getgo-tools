@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildContestCoverage, coverageCellKey, type CoverageQuiz } from "../src/features/topics/domain/contest-coverage.js";
-import { levelSlug, matchSourceCandidates, sourceFileFacts, sourcePaperSlots, type SourceCandidateFile } from "../src/features/topics/domain/contest-source-candidates.js";
+import { examFiles, levelSlug, matchSourceCandidates, sourceFileFacts, sourcePaperSlots, type SourceCandidateFile } from "../src/features/topics/domain/contest-source-candidates.js";
 
 const file = (folder: string, name: string, extra: Partial<SourceCandidateFile> = {}): SourceCandidateFile =>
   ({ siteId: folder, siteName: folder, url: `https://example.org/${name}`, path: `${folder}/undated/${name}`, folder, ...extra });
@@ -64,4 +64,17 @@ test("a file named …-KEY is an answer key", async () => {
   const { sourceFileFacts } = await import("../src/features/topics/domain/contest-source-candidates.js");
   const facts = sourceFileFacts({ siteId: "s", siteName: "S", url: "https://x/k.pdf", folder: "codemath-vn", path: "codemath-vn/2026/other-codemath-vn-2-DE-THI-TIMO-1-VONG-QUOC-TE-2025-2026-KEY.pdf" });
   assert.equal(facts.kind, "answers");
+});
+
+test("a compilation's exams take the round of their section, as the source site page shows it", () => {
+  const pdf = { siteId: "codemath-vn-2", siteName: "Codemath", url: "https://x/timo1.pdf", path: "codemath-vn/timo1.pdf", folder: "codemath-vn",
+    label: "Tài liệu ôn tập TIMO 2020 khối 1" };
+  const exams = examFiles(pdf, [
+    { pages: [1, 4], heading: "ĐỀ SỐ 1: Đề thi Vòng loại quốc gia" },
+    { pages: [5, 8], heading: "ĐỀ SỐ 2" },
+    { pages: [9, 12], heading: "ĐỀ SỐ 3: 2019 National Examinations" },
+  ]);
+  assert.deepEqual(exams.map(exam => sourceFileFacts(exam).round), ["Pre-NE", "Pre-NE", undefined]);
+  // A round set by hand still wins.
+  assert.equal(sourceFileFacts({ ...exams[1], manual: { round: "main" } }).round, undefined);
 });

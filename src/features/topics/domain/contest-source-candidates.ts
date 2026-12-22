@@ -28,6 +28,8 @@ export interface SourceCandidateFile {
   /** One exam of a PDF that holds several: its first and last page, and its heading ("ĐỀ SỐ 2: Math Kangaroo 2011 in USA"). */
   pages?: [number, number];
   heading?: string;
+  /** The round an earlier exam's heading named, for an exam whose own heading names none (see `examFiles`). */
+  sectionRound?: string;
   /** Only the PDF's first pages were read: its exams are not known yet. */
   partlyRead?: boolean;
   /** What someone set by hand for this file (or this exam of it); it wins over everything read. */
@@ -212,6 +214,22 @@ function kindOf(text: string, compilations = true): SourceFileKind {
  * name, then what the PDF itself says (its title, and for one exam of a compilation, that exam's heading, which
  * also wins for the year, the region and the round).
  */
+const anyYear = /(?<!\d)(?:19|20)\d\d(?!\d)/;
+
+/**
+ * A PDF's exams as files of their own, each with its pages and heading. A compilation names the round once per
+ * section ("ĐỀ SỐ 1: Đề thi Vòng loại…", then "ĐỀ SỐ 2", "ĐỀ SỐ 3"), so an exam whose heading names no round is in the
+ * round of the exam before it, unless its heading has a year ("2019 National Examinations" is a main-round paper).
+ * The source site pages and the Contests catalog both read exams this way.
+ */
+export function examFiles<T extends SourceCandidateFile>(file: T, exams: Array<{ pages: [number, number]; heading: string }>): T[] {
+  let section: string | undefined;
+  return exams.map(exam => {
+    section = detectRound(exam.heading) ?? section;
+    return { ...file, pages: exam.pages, heading: exam.heading, ...(section ? { sectionRound: section } : {}) };
+  });
+}
+
 export function sourceFileFacts(file: SourceCandidateFile): SourceFileFacts {
   const name = (file.path ?? file.url).split(/[\\/]/).pop() ?? "";
   const named = plainText(`${file.label ?? ""} ${name}`);
@@ -228,7 +246,7 @@ export function sourceFileFacts(file: SourceCandidateFile): SourceFileFacts {
   let level = listed ?? levelFromText(named) ?? levelFromText(title) ?? levelFromText(heading);
   if (!listed && (contest === "IKMC" || contest === "IKSC" || contest === "IKLC")) level = kangarooLevel(level, all);
   const region = regionWords.find(([pattern]) => pattern.test(exam ? heading : all))?.[1] ?? siteRegions.find(([pattern]) => pattern.test(file.siteId))?.[1];
-  const round = detectRound(exam ? heading : all);
+  const round = detectRound(exam ? heading : all) ?? (exam && !anyYear.test(file.heading ?? "") ? file.sectionRound : undefined);
   // An exam of a practice set or answer book is that too, unless its heading names the year it was set
   // ("ĐỀ SỐ 01: 2018 Pre-NE" in a review book is a real paper); otherwise its heading tells.
   // The name says what a file is; the PDF's own first lines are often a paper's instructions ("write your answer"),
