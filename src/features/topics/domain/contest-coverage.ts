@@ -51,10 +51,21 @@ export const contestCoverageConfigSchema = yearRange.extend({
   rounds: z.array(z.string().trim()).optional(),
   /** Slots that were never held. A missing level, region or round means every one of that year. */
   notHeld: z.array(z.object({ year, level: z.string().optional(), region: z.string().optional(), round: z.string().optional() })).optional(),
+  /**
+   * Quizzes and source files marked as copies of a better one (`keep`), by their contest-table keys ("quiz:<topic>/<quiz>",
+   * "file:<path>#<from>-<to>"): they stop counting as papers. Nothing is deleted; removing the entry undoes it.
+   */
+  duplicates: z.array(z.object({ item: z.string().min(1), keep: z.string().min(1) })).optional(),
 });
 
 export type CoverageYearRange = z.infer<typeof yearRange>;
 export type ContestCoverageConfig = z.infer<typeof contestCoverageConfigSchema>;
+
+/** The settings with `item` marked as a copy of `keep`, or (keep null) no longer marked. */
+export function setDuplicate(config: ContestCoverageConfig, item: string, keep: string | null): ContestCoverageConfig {
+  const rest = (config.duplicates ?? []).filter(entry => entry.item !== item);
+  return { ...config, duplicates: keep ? [...rest, { item, keep }] : rest };
+}
 
 /** The settings with one slot marked not held, or no longer marked (a whole-year or whole-level entry is left alone). */
 export function setSlotNotHeld(config: ContestCoverageConfig, slot: { level: string; year: number; region: string; round?: string }, notHeld: boolean): ContestCoverageConfig {

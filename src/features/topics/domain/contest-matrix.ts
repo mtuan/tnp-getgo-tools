@@ -25,6 +25,9 @@ export interface MatrixPaper {
   quizzes: PlacedQuiz[];
 }
 
+/** A quiz or source file marked as a copy of a better one, and the key of the one kept. */
+export interface MatrixMarked { key: string; keep: string; file?: CatalogFile; quiz?: PlacedQuiz }
+
 export interface MatrixCell {
   key: string;
   round: string;
@@ -40,6 +43,8 @@ export interface MatrixCell {
   duplicate: boolean;
   /** The folder's own slots behind the cell (a region each), for marking it held or not. */
   slots: CoverageCell[];
+  /** Quizzes and copies marked as duplicates of another: shown, not counted. */
+  marked: MatrixMarked[];
 }
 
 export interface MatrixColumn { key: string; round: string; grade: string; topicId?: string }
@@ -54,6 +59,10 @@ export interface ContestMatrix {
   /** Source files that are not papers (answers, practice, other). */
   others: CatalogFile[];
 }
+
+/** A quiz's and a source file's key in a cell, as duplicate marks name them. */
+export const quizItemKey = (quiz: PlacedQuiz) => `quiz:${quiz.topicId}/${quiz.quizId}`;
+export const fileItemKey = (file: CatalogFile) => `file:${file.path ?? file.url}${file.pages ? `#${file.pages[0]}-${file.pages[1]}` : ""}`;
 
 export const matrixCellKey = (round: string, grade: string, year: number) => `${round}|${grade}|${year}`;
 
@@ -97,6 +106,7 @@ export function contestMatrix(folder: string, coverage: ContestCoverage): Contes
   const topicSlug = new Map(coverage.levels.map(level => [level.topicId, levelSlug(level.topicId, folder)]));
   const slugTopic = new Map([...topicSlug].map(([topic, slug]) => [slug, topic]));
   const order = new Map(coverage.levels.map(level => [levelSlug(level.topicId, folder), level.order]));
+  const keepOf = new Map((coverage.config.duplicates ?? []).map(entry => [entry.item, entry.keep]));
   const held = (cell: CoverageCell) => cell.status !== "not-expected" || cell.quizzes.length + cell.extras.length > 0;
 
   // Columns: each round's grades, from the folder's slots and the source papers.
@@ -117,7 +127,9 @@ export function contestMatrix(folder: string, coverage: ContestCoverage): Contes
   const cells: Record<string, MatrixCell> = {};
   for (const column of columns) for (const year of years) {
     const slots = column.topicId ? coverage.cells.filter(cell => cell.level === column.topicId && cell.year === year && cell.round === column.round) : [];
-    const files = placed.filter(file => file.facts.level === column.grade && file.facts.year === year && (file.facts.round ?? "") === column.round);
+    const all = placed.filter(file => file.facts.level === column.grade && file.facts.year === year && (file.facts.round ?? "") === column.round);
+    // Marked copies leave the papers; they are listed with the one kept instead.
+    const files = all.filter(file => !keepOf.has(fileItemKey(file)));
     const byPaper = new Map<string, MatrixPaper>();
     for (const file of files) {
       const paper = paperOf(file);
@@ -126,7 +138,12 @@ export function contestMatrix(folder: string, coverage: ContestCoverage): Contes
       byPaper.set(paper.key, entry);
     }
     const found = [...byPaper.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-    const quizzes = slots.flatMap(slot => slot.quizzes);
+    const allQuizzes = slots.flatMap(slot => slot.quizzes);
+    const quizzes = allQuizzes.filter(quiz => !keepOf.has(quizItemKey(quiz)));
+    const marked: MatrixMarked[] = [
+      ...allQuizzes.filter(quiz => keepOf.has(quizItemKey(quiz))).map(quiz => ({ key: quizItemKey(quiz), keep: keepOf.get(quizItemKey(quiz))!, quiz })),
+      ...all.filter(file => keepOf.has(fileItemKey(file))).map(file => ({ key: fileItemKey(file), keep: keepOf.get(fileItemKey(file))!, file })),
+    ];
     const extras = slots.flatMap(slot => slot.extras);
     matchQuizzes(found, quizzes);
     const status: MatrixStatus = found.some(paper => !paper.quizzes.length) ? "available"
@@ -135,11 +152,11 @@ export function contestMatrix(folder: string, coverage: ContestCoverage): Contes
       : slots.some(slot => slot.status === "not-held") ? "not-held"
       : !slots.length && roundYears.has(`${column.round}|${year}`) ? "missing"
       : "none";
-    const duplicate = found.some(paper => paper.copies.length > 1 || paper.quizzes.length > 1) || quizzes.length > Math.max(1, found.length)
-      || slots.some(slot => slot.status === "duplicate");
-    if (status === "none" && !extras.length) continue;
+    // A paper held twice, or more quizzes than papers: what is left once the marked copies are set aside.
+    const duplicate = found.some(paper => paper.copies.length > 1 || paper.quizzes.length > 1) || quizzes.length > Math.max(1, found.length);
+    if (status === "none" && !extras.length && !marked.length) continue;
     const key = matrixCellKey(column.round, column.grade, year);
-    cells[key] = { key, round: column.round, grade: column.grade, year, status, papers: found, quizzes, extras, duplicate, slots };
+    cells[key] = { key, round: column.round, grade: column.grade, year, status, papers: found, quizzes, extras, duplicate, slots, marked };
   }
   return {
     columns: columns.filter(column => years.some(year => cells[matrixCellKey(column.round, column.grade, year)])),

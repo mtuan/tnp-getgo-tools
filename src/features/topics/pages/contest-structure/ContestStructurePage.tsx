@@ -4,7 +4,7 @@ import type { AppSettings } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
-import { setSlotNotHeld, type ContestCoverage, type ContestCoverageConfig, type CoverageCell } from "../../domain/contest-coverage";
+import { setDuplicate, setSlotNotHeld, type ContestCoverage, type ContestCoverageConfig, type CoverageCell } from "../../domain/contest-coverage";
 import { coverageByGrade, type GradeCell } from "../../domain/contest-grade-cells";
 import { roundTitle, roundTotals, sourceOnlyFiles, gridLevels } from "../../domain/contest-grid";
 import { coverageCopy, errorText, fill, shortTitles } from "../quiz-manager/contest-coverage-copy";
@@ -12,6 +12,7 @@ import { V3ContestCoverageSettings } from "../quiz-manager/V3ContestCoverageSett
 import type { CatalogFile } from "../../domain/contest-source-candidates";
 import { StructureSourcesDialog } from "./StructureSourcesDialog";
 import { ContestDetail } from "./ContestDetail";
+import { useJobsWatch } from "./useJobsWatch";
 
 export const contestsRoute = "/v2/topics/contests";
 
@@ -53,6 +54,9 @@ export function ContestStructurePage({ locale, route, onNavigate }: { locale: Ap
       // Contests under way first, then those not started, each by name.
       .sort((a, b) => Number(b.started) - Number(a.started) || a.folder.localeCompare(b.folder))), cause => setError(errorText(cause))), []);
   useEffect(() => { void load(); }, [load]);
+  // Papers converted from a cell: once their import jobs end, the table is read again to show the new quizzes.
+  const converted = useCallback(() => { void load(); toast.show({ title: copy.matrix.convertDone }); }, [load, toast, copy]);
+  const watchJobs = useJobsWatch(converted);
   const titles = useMemo(() => new Map((contests ?? []).map(({ folder, coverage: item }) => [folder, levelTitles(folder, item)])), [contests]);
 
   const contestOf = (folder: string) => contests?.find(item => item.folder === folder);
@@ -128,7 +132,8 @@ export function ContestStructurePage({ locale, route, onNavigate }: { locale: Ap
   };
   const detail = ({ folder, coverage: item, started }: Contest) => <ContestDetail key={folder} folder={folder} coverage={item} started={started}
     focus={focus} titles={titles.get(folder) ?? new Map()} copy={copy} coverageCopy={coverage} sourceCopy={(locale === "vi" ? vi : en).sourceSites} roundName={round => roundName(item, round)}
-    onNavigate={onNavigate} onSetHeld={(slots, held) => setHeld(folder, slots, held)} />;
+    onNavigate={onNavigate} onSetHeld={(slots, held) => setHeld(folder, slots, held)} onConverting={watchJobs}
+    onMark={async (entry, keep) => { const contest = contestOf(folder); if (contest) await saveConfig(folder, setDuplicate(contest.coverage.config, entry, keep)); }} />;
   const open = dialog?.action;
   const dialogContest = dialog ? contestOf(dialog.folder) : undefined;
 

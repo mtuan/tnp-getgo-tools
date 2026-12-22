@@ -15520,6 +15520,47 @@ body {
   .contest-cell-question { border-color: #ffffff1a; }
 }
 
+/* Two things of a contest cell side by side: two quizzes question by question, or a quiz or copy beside a PDF. */
+.crud-dialog.presentation-modal.contest-compare-dialog {
+  width: calc(100vw - 48px);
+  height: calc(100dvh - var(--routebar-height) - 48px);
+  max-height: none;
+}
+.contest-compare-dialog form { display: flex; min-height: 0; flex: 1; flex-direction: column; }
+.contest-compare-dialog .crud-body { display: flex; min-height: 0; flex: 1; flex-direction: column; gap: 10px; overflow: hidden; }
+.contest-compare-heads,
+.contest-compare-panes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.contest-compare-side { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.contest-compare-side > :first-child { flex: 1; min-width: 0; }
+.contest-compare-panes { min-height: 0; flex: 1; }
+.contest-compare-panes > .source-file-panel-pdf { overflow: auto; border-radius: 10px; }
+.contest-compare-pairs { display: grid; min-height: 0; flex: 1; align-content: start; gap: 10px; overflow: auto; }
+.contest-compare-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 4px 12px;
+  padding: 8px;
+  border-radius: 10px;
+  background: var(--soft);
+}
+.contest-compare-row-state { grid-column: 1 / -1; }
+.contest-compare-row.is-answer { box-shadow: inset 3px 0 0 #dc2626; }
+.contest-compare-row.is-text { box-shadow: inset 3px 0 0 #d97706; }
+.contest-compare-missing {
+  display: grid;
+  place-items: center;
+  min-height: 60px;
+  color: var(--theme-text-muted);
+  border: 1px dashed #cbd5e1;
+  border-radius: 8px;
+}
+.contest-compare-row .contest-cell-question { padding-bottom: 0; border-bottom: 0; }
+.contest-cell-marked { display: grid; gap: 4px; font-size: calc(12px + var(--interface-font-size-increase)); }
+
 /* A contest's papers whose year or grade is not known, under its table; a cell's quizzes with no source paper. */
 .contest-structure-unplaced {
   display: grid;
