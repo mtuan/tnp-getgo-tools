@@ -78,7 +78,7 @@ export function SourceSiteFilesTable({ locale, files, loading = false, compact =
       : options.find(option => option.value === value)?.label || value || "—";
 
   return <div className="source-site-files">
-    <ui.DataTable rows={files} loading={loading} onFiltersChange={onFiltersChange} groupToggleLabel={copy.showQuizzes} rowGroup={{
+    <ui.DataTable rows={files} loading={loading} rememberFilters={false} onFiltersChange={onFiltersChange} groupToggleLabel={copy.showQuizzes} rowGroup={{
       // The quizzes of one PDF stay together under a row naming the PDF.
       key: file => file.pages ? file.path : undefined,
       header: quizzes => <div className="source-site-file-group"><strong title={quizzes[0].path}>{displayName(quizzes[0])}</strong>
