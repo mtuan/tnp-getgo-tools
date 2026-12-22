@@ -64,3 +64,13 @@ test("a context is placed where the paper prints it, not at the first question t
   // Never after a question that uses it.
   assert.equal((await read(quiz, "ctx-c")).order, 0.5);
 });
+
+test("in a PDF with several exams, a context links the questions of its own exam", async () => {
+  const { quiz } = await importedQuiz([1, 2]);
+  const placed = [{ number: 1, questionId: "q1", order: 0, exam: 1 }, { number: 1, questionId: "q2", order: 1, exam: 2 }];
+  await writePdfImportContexts(quiz, [{ key: "b", text: "Story", textVi: "", elementIds: [], questions: [1], printedBefore: 1, exam: 2 }],
+    placed, new Set(), new Set());
+  assert.equal((await read(quiz, "q1")).contextRef, undefined);
+  assert.equal((await read(quiz, "q2")).contextRef, "ctx-b");
+  assert.equal((await read(quiz, "ctx-b")).order, 0.5);
+});

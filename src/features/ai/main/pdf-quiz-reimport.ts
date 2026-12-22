@@ -398,7 +398,7 @@ export async function reimportPdfQuiz(
         warn(row, `Duplicate source number ${row.number}; saved as ${questionId}.`);
       }
       questionIds.push(questionId);
-      placed.push({ number: row.number, questionId, order });
+      placed.push({ number: row.number, questionId, order, exam: row.exam });
       const images = new Map<string, string>();
       const sourceText: string[] = [];
       const elementIds: string[] = [];

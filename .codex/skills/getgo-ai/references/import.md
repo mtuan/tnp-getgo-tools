@@ -132,9 +132,14 @@ Re-run extraction into the existing `source-extract` directory, compare hashes a
 Some papers print a lead-in once for several questions: "Use the following information to answer questions 22 to 24", a results table, a story, a set of rules. Save it once as a context question, not inside each question (core rules).
 
 - Detect it from printed wording that names a question range, or from data printed before a group of questions that all depend on it. A sentence that belongs to one question only is not a context.
-- Return it in `contexts` with a short lowercase `key` (for example `fifa-2018`), its verbatim English and Vietnamese text (keep the lead-in sentence, tables as Markdown), its text element IDs, the printed numbers of every question that uses it, and in `printedBefore` the number of the first question printed after it. Do not repeat its text or element IDs in those questions.
+- Return it in `contexts` with a short lowercase `key` (for example `fifa-2018`), its verbatim English and Vietnamese text (keep the lead-in sentence, tables as Markdown), its text element IDs, the printed numbers of every question that uses it, and in `printedBefore` the number of the first question printed after it. In a PDF that collects several exams, set its `exam` like its questions'. Do not repeat its text or element IDs in those questions.
 - A question printed after a context belongs to that context unless its wording clearly points to another one. A question about the whole story or several contexts ("Put the events in order, according to the story") uses the context printed last before it.
 - Tools saves it as `questions/ctx-<key>.json` with `kind: "context"`, no answer and an `order` where the source prints it, always before the first question that uses it, and sets `contextRef` on each question that uses it. It shows as Context A, B, … in Tools and as a lettered step on the web. Contexts are reviewed like any other question.
+
+### Contexts when a quiz is imported again
+
+- Find the contexts from the PDF as in a first import; never assume the saved quiz's contexts are right or complete.
+- Tools matches each one to the saved context with the same questions and updates it under its ID, places it, keeps reviewed ones, and removes those no question uses. A context the new import does not find is kept with its questions and reported.
 
 ### Showing a context as printed
 

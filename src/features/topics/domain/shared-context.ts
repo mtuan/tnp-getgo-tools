@@ -135,6 +135,16 @@ export function contextShownAsImages<T extends ReadableContext>(question: T, ima
     transcript: { en: plain(words.en), ...(words.vi.trim() ? { vi: plain(words.vi) } : {}) } };
 }
 
+/**
+ * An order just before the question at `first`. Contexts placed one after another before the same question keep that
+ * sequence: `taken` holds the orders already given to contexts.
+ */
+export function orderBefore(first: number, taken: ReadonlySet<number>): number {
+  let order = first - 0.5;
+  while (taken.has(order)) order = (order + first) / 2;
+  return order;
+}
+
 type PublishableQuestion = QuestionLike & { text?: { en?: unknown; vi?: unknown }; assets?: unknown };
 
 /**

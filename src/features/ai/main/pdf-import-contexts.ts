@@ -1,6 +1,7 @@
 import { normalizeQuestionText } from "@tnp/getgo-logics/quiz-builder";
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { orderBefore } from "../../topics/domain/shared-context.js";
 import type { CliAiProvider } from "./cli-ai-provider.js";
 import { showContextsAsPrinted, type SourceMapping } from "./quiz-context-crops.js";
 import { imageAssetPath } from "../../../shared/domain/image-asset-reference.js";
@@ -16,6 +17,8 @@ export interface PdfContextRow {
   textVi: string;
   elementIds: string[];
   questions: number[];
+  /** The exam it is printed in, like a question's, when the PDF collects several. */
+  exam?: number;
   /** The number of the first question printed after the context. Missing in imports saved before it was asked for. */
   printedBefore?: number;
 }
@@ -25,7 +28,7 @@ export const pdfContextProperties = {
   key: string, text: string, textVi: string,
   elementIds: { type: "array", items: string },
   questions: { type: "array", items: { type: "integer" } },
-  printedBefore: { type: "integer" },
+  printedBefore: { type: "integer" }, exam: { type: "integer" },
 };
 
 export const pdfContextsInstruction = " When several questions share a lead-in printed once before them, such as"
@@ -33,7 +36,7 @@ export const pdfContextsInstruction = " When several questions share a lead-in p
   + " once in contexts: a short lowercase key naming it (for example fifa-2018), its verbatim English and Vietnamese text"
   + " (Vietnamese empty if absent), the IDs of its text elements in reading order, and the printed numbers of every"
   + " question that uses it, and in printedBefore the number of the first question printed after it, whether or not that"
-  + " question uses it. Keep the lead-in sentence that names the questions. Do not repeat the shared text inside"
+  + " question uses it. Set exam as for questions: a context and the questions that use it are in the same exam. Keep the lead-in sentence that names the questions. Do not repeat the shared text inside"
   + " those questions or list its element IDs on them. A sentence that belongs to only one question is not a context."
   + " Return an empty contexts array when the paper has none.";
 
@@ -42,6 +45,8 @@ export interface PlacedPdfQuestion {
   number: number;
   questionId: string;
   order: number;
+  /** The exam it belongs to (1-based) when the PDF collects several, which may repeat numbers. */
+  exam?: number;
 }
 
 export interface WrittenPdfContext {
@@ -70,8 +75,11 @@ export async function writePdfImportContexts(
   const ids = new Set<string>();
   const orders = new Set<number>();
   for (const [index, context] of contexts.entries()) {
+    // Several exams in one PDF repeat their numbers, so a number means the question of the context's own exam.
+    const find = (number: number | undefined) => placed.find(question => question.number === number && question.exam && question.exam === context.exam)
+      ?? placed.find(question => question.number === number);
     const users = [...new Set(context.questions)]
-      .map(number => placed.find(question => question.number === number))
+      .map(find)
       .filter((question): question is PlacedPdfQuestion => Boolean(question))
       .filter(question => !linked.has(question.questionId));
     const text = context.text?.trim() ? normalizeQuestionText(context.text) : "";
@@ -89,11 +97,12 @@ export async function writePdfImportContexts(
     });
     // Where the paper prints it, and never after a question that uses it.
     const firstOrder = Math.min(...users.map(question => question.order),
-      placed.find(question => question.number === context.printedBefore)?.order ?? Infinity);
-    // Contexts printed one after another keep that order.
-    let order = firstOrder - 0.5;
-    while (orders.has(order)) order = (order + firstOrder) / 2;
+      find(context.printedBefore)?.order ?? Infinity);
+    const order = orderBefore(firstOrder, orders);
     orders.add(order);
+    const next = find(context.printedBefore);
+    if (next && !users.includes(next) && !linked.has(next.questionId))
+      warnings.push(`${next.questionId} is printed right after context ${id} but does not use it. Check it.`);
     await writeJson(path.join(quizDirectory, "questions", `${id}.json`), {
       schemaVersion: 2, id, order, type: "competition-question", kind: "context", status: "draft",
       text: { en: text, ...(context.textVi?.trim() ? { vi: normalizeQuestionText(context.textVi) } : {}) },
