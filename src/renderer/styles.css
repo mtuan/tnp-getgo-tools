@@ -15503,9 +15503,14 @@ body {
   overflow: auto;
   padding: 12px;
 }
-/* A quiz preview beside the table: a question's choices in one row, however narrow the panel. */
+/* A quiz preview beside the table: each choice as wide as its value (at most 220px), side by side, wrapping when the row is full. */
 .contest-cell-question .question-preview.is-choice-layout-horizontal .question-preview-choices {
-  grid-template-columns: repeat(auto-fit, minmax(48px, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+}
+.contest-cell-question .question-preview.is-choice-layout-horizontal .question-preview-choices > div {
+  grid-template-columns: auto auto;
+  max-width: 220px;
 }
 .contest-cell-question {
   padding-bottom: 12px;
