@@ -78,7 +78,7 @@ async function deskew(executable: string, filePath: string): Promise<number> {
   });
 }
 
-async function tesseractExecutable(): Promise<string> {
+export async function tesseractExecutable(): Promise<string> {
   const candidates = [process.env.TESSERACT_PATH, "/opt/homebrew/bin/tesseract", "/usr/local/bin/tesseract"].filter((value): value is string => Boolean(value));
   for (const candidate of candidates) try { await fs.access(candidate); return candidate; } catch { /* try next */ }
   return "tesseract";

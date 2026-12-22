@@ -3,7 +3,7 @@ import type { AppSettings } from "../../shared/domain/models";
 import type { SelectOption } from "../../shared/ui/Select";
 import { environmentOfPath } from "../../shared/domain/environments";
 
-export type View = "v2" | "v2-web" | "v2-environment" | "v2-ios" | "v2-android" | "v2-configurations" | "v2-topics" | "v2-source-pdfs" | "v2-source-sites" | "topics" | "quizzes" | "feedbacks" | "jobs" | "development" | "deploy"
+export type View = "v2" | "v2-web" | "v2-environment" | "v2-ios" | "v2-android" | "v2-configurations" | "v2-topics" | "v2-source-pdfs" | "v2-source-sites" | "v2-contests" | "topics" | "quizzes" | "feedbacks" | "jobs" | "development" | "deploy"
   | "amc-import" | "image-pdf" | "screenshots" | "designs" | "avatar-sets" | "payments" | "access" | "members" | "safe-words" | "settings" | "not-found";
 export type NavigableView = Exclude<View, "not-found">;
 type NavigationItem = { id: NavigableView; label: string; icon: LucideIcon };

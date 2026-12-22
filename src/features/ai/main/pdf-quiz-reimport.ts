@@ -74,7 +74,7 @@ export async function reimportPdfQuiz(
       await fs.mkdir(path.join(stagedQuiz, "assets"));
       await fs.copyFile(directSource ? manifest : path.join(path.dirname(parent), "topic.json"), path.resolve(stagedQuiz, "../../topic.json"));
       await fs.copyFile(source, pdf);
-      const reused = await copyVerifiedSourceExtraction(source, extraction);
+      const reused = await copyVerifiedSourceExtraction(source, extraction, root);
       if (reused && progress.previouslyCompleted("extract")) {
         await checkpoint.mark("extract");
         extractComplete = true;

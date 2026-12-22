@@ -30,6 +30,7 @@ export type V2RouteLabels = {
   quizzes: string;
   sourcePdfs: string;
   sourceSites: string;
+  contests: string;
   jobs: string;
   configurations: string;
   /** Sidebar label of each environment page. */
@@ -40,6 +41,7 @@ const contentV3Root = "/v2/topics/content-v3";
 const contentV2Root = "/v2/topics/content";
 const sourcesRoot = "/v2/topics/source-pdfs";
 const sitesRoot = "/v2/topics/source-sites";
+const contestsRoot = "/v2/topics/contests";
 
 const parse = (route: string) => new URL(route, "app://getgo");
 const decode = (segment: string) => { try { return decodeURIComponent(segment); } catch { return segment; } };
@@ -96,6 +98,8 @@ export function v2RouteTrail(route: string, currentLabel: string, labels: V2Rout
     return [section(labels.content), sidebarPage(sourcesRoot, labels.sourcePdfs), ...segmentCrumbs(sourcesRoot, rest(sourcesRoot))];
   if (under(sitesRoot))
     return [section(labels.content), sidebarPage(sitesRoot, labels.sourceSites), ...segmentCrumbs(sitesRoot, rest(sitesRoot))];
+  if (under(contestsRoot))
+    return [section(labels.content), sidebarPage(contestsRoot, labels.contests), ...segmentCrumbs(contestsRoot, rest(contestsRoot))];
   if (under(contentV2Root))
     return [section(labels.content), sidebarPage(contentV2Root, labels.topics), ...contentTrail(contentV2Root, rest(contentV2Root))];
   if (under("/v2/topics")) return [section(labels.content), ...current([])];

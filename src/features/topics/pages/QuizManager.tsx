@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { findQuestionIndexByRouteKey, questionRouteKey } from "../domain/shared-context";
+import { decodeRoutePath } from "../domain/content-manager-route";
 import type {
   AiMigrationJob,
   AlphabetDictionary,
@@ -424,7 +425,9 @@ export function QuizManager({
 
   const requestedV3Path = dataset === "v3" ? (() => {
     const pathname = new URL(initialRoute ?? rootRoute, "app://getgo").pathname;
-    return pathname.replace(/^\/topics\/?/, "").replace(/^folders\//, "").split("/quizzes/")[0];
+    // The route encodes each folder name ("National%20Round"); the snapshot's paths are plain ("National Round").
+    const encoded = pathname.replace(/^\/topics\/?/, "").replace(/^folders\//, "").split("/quizzes/")[0];
+    return decodeRoutePath(encoded);
   })() : undefined;
   const folderRoute = (folder: string) => `${rootRoute}/${folder.split("/").filter(Boolean).map(encodeURIComponent).join("/")}`;
   const topicId = page.kind === "contest" ? page.contest : page.kind === "quiz" ? page.quiz.contest : undefined;
@@ -855,6 +858,7 @@ export function QuizManager({
 
   return renderManagerPage({
     version,
+    initialRoute,
     dataset,
     requestedV3Path,
     parentFolder,

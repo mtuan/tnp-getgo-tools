@@ -37,8 +37,44 @@ export function extractLinks(html: string, baseUrl: string): HtmlLink[] {
     const inner = html.slice(start, start + (ends.length ? Math.min(...ends) : 0));
     const text = decodeEntities(inner.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
     links.push({ href, text });
+    const shown = viewedFile(href);
+    if (shown) links.push({ href: shown, text });
+  }
+  // Documents shown inside the page (a PDF viewer in an <iframe>, an <embed> or <object>) are links too.
+  for (const match of html.matchAll(/<(iframe|frame|embed|object)\b([^>]*)>/gi)) {
+    const rawSource = new RegExp(`\\b${match[1].toLowerCase() === "object" ? "data" : "src"}\\s*=\\s*(["'])(.*?)\\1`, "i").exec(match[2])?.[2];
+    if (!rawSource) continue;
+    let href: string;
+    try { href = new URL(decodeEntities(rawSource).trim(), base).toString(); } catch { continue; }
+    if (!/^https?:/.test(href)) continue;
+    const title = /\btitle\s*=\s*(["'])(.*?)\1/i.exec(match[2])?.[2];
+    const text = title ? decodeEntities(title).replace(/\s+/g, " ").trim() : "";
+    links.push({ href: viewedFile(href) ?? href, text });
   }
   return links;
+}
+
+/** Query parameters a document viewer takes the address of the file it shows in. */
+const viewerParameters = ["file", "url", "src", "doc", "pdf", "document", "path"];
+
+/**
+ * The file a viewer link shows, e.g. https://site/pdfjs/web/viewer.html?file=https://site/uploads/paper.pdf or
+ * https://docs.google.com/viewer?url=…: the file's address, resolved against the viewer's, or undefined when the
+ * link is no viewer.
+ */
+export function viewedFile(href: string): string | undefined {
+  let url: URL;
+  try { url = new URL(href); } catch { return undefined; }
+  for (const name of viewerParameters) {
+    const value = url.searchParams.get(name)?.trim();
+    if (!value) continue;
+    try {
+      const file = new URL(value, url);
+      // Only an address that names a file (".pdf", ".docx"…), not a page: share buttons pass page addresses the same way.
+      if (/^https?:$/.test(file.protocol) && file.href !== url.href && /\.(?!(?:html?|php|aspx?|jsp)$)[a-z0-9]{1,5}$/i.test(file.pathname)) return file.href;
+    } catch { /* not an address */ }
+  }
+  return undefined;
 }
 
 export function levelFromTopicId(topicId: string): KangarooLevel | null {

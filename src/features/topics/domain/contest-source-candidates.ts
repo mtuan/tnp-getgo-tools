@@ -1,0 +1,329 @@
+import { levelFromLabel, safeDecode } from "../../source-pdf-sync/domain/source-pdf-sync.js";
+import { coverageCellKey, detectRound, type ContestCoverage, type CoverageLevel } from "./contest-coverage.js";
+
+/**
+ * Which source-site files could fill a contest's missing slots. Every file a source site stored or found is read
+ * for its contest, year, level and kind, from the archive index first and then its label and file name
+ * ("Grade-4_ITMC2019.pdf" is ITMC, 2019, grade 4). Answer keys, results, rules, handbooks and practice sets are
+ * never papers; a compilation ("Tong hop de thi ... khoi 4") may hold the paper, so it is offered as a weaker match.
+ */
+
+/** A file a source site stored (it has a path under sources/) or only found on its last scan. */
+export interface SourceCandidateFile {
+  siteId: string;
+  siteName: string;
+  url: string;
+  /** Relative to sources/; absent until downloaded. */
+  path?: string;
+  label?: string;
+  year?: number;
+  level?: string;
+  contest?: string;
+  /** The archive folder under sources/ the site stores into ("itmc", "monsu-vn"). */
+  folder: string;
+  sha256?: string;
+  /** Read from the PDF: its first page's title ("Tổng hợp đề thi kỳ thi IKMC khối 1-2 các năm"). */
+  documentTitle?: string;
+  /** One exam of a PDF that holds several: its first and last page, and its heading ("ĐỀ SỐ 2: Math Kangaroo 2011 in USA"). */
+  pages?: [number, number];
+  heading?: string;
+  /** Only the PDF's first pages were read: its exams are not known yet. */
+  partlyRead?: boolean;
+  /** What someone set by hand for this file (or this exam of it); it wins over everything read. */
+  manual?: ManualFileFacts;
+}
+
+/** Facts set by hand for a source file. `round: "main"` is the main round. */
+export interface ManualFileFacts {
+  contest?: string; year?: number; level?: string; round?: string; region?: string; kind?: SourceFileKind;
+  /** A type named by hand ("Đề minh họa"): shown as the file's type, catalogued as "other". */
+  type?: string;
+}
+
+const sourceFileKinds: SourceFileKind[] = ["paper", "compilation", "answers", "practice", "other"];
+
+/** The key a file's manual facts are kept under: its path (with the exam's pages for one exam of a PDF), or its link. */
+export const manualFactsKey = (file: { path?: string; url: string; pages?: [number, number] }) =>
+  file.path ? (file.pages ? `${file.path}#${file.pages[0]}-${file.pages[1]}` : file.path) : file.url;
+
+/** A fact someone can set by hand. */
+export type ManualFact = Exclude<keyof ManualFileFacts, "type">;
+
+/**
+ * The manual facts with one changed: a value sets it ("main" for the main round, a year as digits), "" clears it
+ * (the file has none), null takes it back to what is read. null when none is left.
+ */
+export function withManualFact(manual: ManualFileFacts | undefined, fact: ManualFact, value: string | null): ManualFileFacts | null {
+  const next: ManualFileFacts = { ...manual };
+  const text = value?.trim() ?? null;
+  if (text === null) { delete next[fact]; if (fact === "kind") delete next.type; }
+  else if (!text) { if (fact === "year") next.year = 0; else if (fact !== "kind") next[fact] = ""; }
+  else if (fact === "year") { if (!/^\d{4}$/.test(text)) throw new Error("A year has four digits."); next.year = Number(text); }
+  else if (fact === "kind") {
+    // One of the catalog's kinds, or a type named by hand, catalogued as other.
+    if (sourceFileKinds.includes(text as SourceFileKind)) { next.kind = text as SourceFileKind; delete next.type; }
+    else { next.kind = "other"; next.type = text; }
+  }
+  else next[fact] = text;
+  return Object.keys(next).length ? next : null;
+}
+
+/** A file's manual facts: those set for the whole file, then those set for its exam. */
+export function manualFactsFor(stored: Record<string, ManualFileFacts>, file: { path?: string; url: string; pages?: [number, number] }): ManualFileFacts | undefined {
+  const { whole, exam } = manualFactsParts(stored, file);
+  // One exam of a PDF takes only the PDF's type, contest and grade: its year, round and region are its own.
+  const shared = whole && file.pages ? sharedManualFacts(whole) : whole;
+  return shared || exam ? { ...shared, ...exam } : undefined;
+}
+
+/** The facts every exam of a PDF takes from the PDF's own: type, contest and grade. */
+export function sharedManualFacts({ year: _year, round: _round, region: _region, ...shared }: ManualFileFacts): ManualFileFacts | undefined {
+  return Object.keys(shared).length ? shared : undefined;
+}
+
+/** Where a file's manual facts come from: those of the whole file, and those of its exam with the key they are kept under. */
+export interface ManualFactsParts { whole?: ManualFileFacts; exam?: ManualFileFacts; examKey?: string }
+
+export function manualFactsParts(stored: Record<string, ManualFileFacts>, file: { path?: string; url: string; pages?: [number, number] }): ManualFactsParts {
+  const whole = stored[file.path ?? file.url];
+  // An exam is found by its first page too, so facts set by hand stay with it when its last page is read anew.
+  const examKey = !file.pages ? undefined : stored[manualFactsKey(file)] ? manualFactsKey(file)
+    : Object.keys(stored).find(key => key.startsWith(`${file.path}#${file.pages![0]}-`));
+  return { ...(whole ? { whole } : {}), ...(examKey ? { exam: stored[examKey], examKey } : {}) };
+}
+
+export type SourceFileKind = "paper" | "compilation" | "answers" | "practice" | "other";
+
+/** `region` is set only when the file names one ("Euro", a country) or its site carries one edition (matematica.pt: Euro). */
+export interface SourceFileFacts { contest?: string; year?: number; level?: string; region?: string; round?: string; kind: SourceFileKind }
+
+/** "exact": the file names the slot's contest, level and year. "undated": the right level, no year (a compilation or an undated file). */
+export type CandidateMatch = "exact" | "undated";
+
+export interface SourceCandidate extends SourceCandidateFile { match: CandidateMatch; kind: SourceFileKind; facts: SourceFileFacts }
+
+/**
+ * Where a catalogued file stands against the folder: in-quizzes (its slot has a quiz), fills-missing (its slot is
+ * missing), no-topic (its level has no topic in the folder), not-paper (answers, results, practice), unplaced
+ * (no level or year could be read).
+ */
+export type CatalogStatus = "in-quizzes" | "fills-missing" | "no-topic" | "not-paper" | "unplaced";
+
+export interface CatalogFile extends SourceCandidateFile { facts: SourceFileFacts; status: CatalogStatus }
+
+export interface ContestSourceCandidates {
+  /** Every file of the contest on the source sites, with what was read from it and how it maps to the folder. */
+  catalog: CatalogFile[];
+  /** Candidates per missing slot, keyed by coverageCellKey. */
+  cells: Record<string, SourceCandidate[]>;
+  /** How many of the contest's files were read, and how many of them are question papers. */
+  scanned: { files: number; papers: number };
+}
+
+/** Lowercase, without accents, with separators as spaces: "Tổng_hợp-đề" → "tong hop de". */
+export const plainText = (value: string) => safeDecode(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d")
+  .toLowerCase().replace(/\.(pdf|docx?|zip)\b/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
+
+const contestWords: Array<[RegExp, string]> = [
+  [/\bitmc/, "ITMC"], [/\bseamo/, "SEAMO"], [/\biksc/, "IKSC"], [/\biklc/, "IKLC"], [/\bikmc|\bkangaroo|\bkangourou|\bkanguru|\bcanguro/, "IKMC"],
+  [/\bamc ?(?:8|10|12)\b/, "AMC"], [/\bsasmo/, "SASMO"], [/\btimo\b/, "TIMO"], [/\bhkimo/, "HKIMO"],
+];
+/** The contests the source files are read for: IKMC, SEAMO, ITMC, …; a content-v3 folder of that name is one. */
+export const contestNames = [...new Set(contestWords.map(([, name]) => name))];
+/** Archive folders that hold one contest's papers. */
+const contestFolders: Record<string, string> = { ikmc: "IKMC", iksc: "IKSC", iklc: "IKLC", itmc: "ITMC", seamo: "SEAMO" };
+
+const answerWords = /\b(?:answers?|answer ?key|dap ?an|loi ?giai|solutions?|huong dan giai)\b/;
+const otherWords = /\b(?:ket ?qua|xep ?hang|results?|ranking|danh ?sach|ds|the ?le|rules?|noi ?quy|so ?tay|handbook|thu ?moi|invitation|cam ?on|phieu|registration|dang ?ky|phu ?luc|certificate|giay ?chung ?nhan|hinh ?anh|hdt\d*|hoi ?dong)\b/;
+const practiceWords = /\b(?:thi ?thu|mock|practice|luyen|on ?tap|chu ?de|bai ?tap|bai ?toan|sample|demo|trial|suy ?luan)\b/;
+/** An answer sheet or how to fill one in: a form, though it says "answer". */
+const formWords = /\b(?:answer ?sheets?|phieu ?tra ?loi|phieu ?tltn|tltn|instructions? for|huong ?dan ?dien)\b/;
+const compilationWords = /\b(?:tong ?hop|tuyen ?tap|collection|compilation)\b/;
+
+/** The level a file name gives: "grade 4", "khoi 4", "lop4" → "grade-4"; "Seamo X Paper B" → "x-paper-b"; Kangaroo levels. */
+export function levelFromText(text: string): string | undefined {
+  const paper = /\bpaper ?([a-f])\b/.exec(text);
+  if (paper) return `${/\bseamo ?x\b|\bx ?paper\b/.test(text) ? "x-" : ""}paper-${paper[1]}`;
+  const grade = /\b(?:grade|khoi|lop|class|g)(?: ?lop)? ?(\d{1,2})\b/.exec(text) ?? /\b(?:itmc|seamo)(\d{1,2})\b/.exec(text);
+  if (grade && Number(grade[1]) >= 1 && Number(grade[1]) <= 12) return `grade-${Number(grade[1])}`;
+  return levelFromLabel(text) ?? undefined;
+}
+
+const regionWords: Array<[RegExp, string]> = [
+  [/\beuro(?:pe|pean)?\b/, "Euro"], [/\bcanada\b/, "Canada"], [/\bsingapore\b/, "Singapore"], [/\b(?:usa|united states)\b/, "USA"],
+  [/\b(?:intl|inter)\b/, "Inter"],
+];
+/** Sites that carry one region's edition of every paper. */
+const siteRegions: Array<[RegExp, string]> = [[/matematica/, "Euro"]];
+
+const yearPattern = /(?:^|[^0-9])((?:19[89]|20[0-4])\d)(?![0-9])/;
+
+const textYear = (value: string) => {
+  const year = Number(yearPattern.exec(value)?.[1] ?? NaN);
+  return Number.isFinite(year) ? year : undefined;
+};
+
+const kangarooGrades: Array<[number, string]> = [[2, "pre-ecolier"], [4, "ecolier"], [6, "benjamin"], [8, "cadet"], [10, "junior"], [12, "student"]];
+/**
+ * The levels a contest's papers can have, for picking one by hand: the Kangaroo levels for IKMC, IKSC and IKLC; for
+ * another contest kindergarten, then the levels its files already have (`seen`), or school grades when they have none.
+ */
+/** The level of a kindergarten (mầm non) paper. */
+export const kindergarten = "kindergarten";
+
+export function contestLevels(contest: string | undefined, seen: string[]): string[] {
+  const name = contest?.toUpperCase();
+  if (name === "IKMC" || name === "IKSC" || name === "IKLC") return kangarooGrades.map(([, level]) => level);
+  const known = [...new Set(seen.filter(level => level && level !== "answers" && level !== "other" && level !== kindergarten))]
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  return [kindergarten, ...known.length ? known : Array.from({ length: 12 }, (_, index) => `grade-${index + 1}`)];
+}
+
+/** A Kangaroo paper is named by grade on Vietnamese sites ("khối 1-2", "Levels 1 and 2"): the level for that grade. */
+function kangarooLevel(level: string | undefined, text: string): string | undefined {
+  const grade = /^grade-(\d+)$/.exec(level ?? "")?.[1] ?? /\blevels? (\d{1,2})\b/.exec(text)?.[1];
+  return grade ? kangarooGrades.find(([last]) => Number(grade) <= last)?.[1] : level;
+}
+
+/** What a piece of text says is: an answer key, a non-paper, a practice set, a compilation or a paper. */
+function kindOf(text: string, compilations = true): SourceFileKind {
+  return formWords.test(text) ? "other" : answerWords.test(text) ? "answers" : otherWords.test(text) ? "other" : practiceWords.test(text) ? "practice"
+    : compilations && compilationWords.test(text) ? "compilation" : "paper";
+}
+
+/**
+ * A file's contest, year, level, region, round and kind. The index entry comes first, then its label and file
+ * name, then what the PDF itself says (its title, and for one exam of a compilation, that exam's heading, which
+ * also wins for the year, the region and the round).
+ */
+export function sourceFileFacts(file: SourceCandidateFile): SourceFileFacts {
+  const name = (file.path ?? file.url).split(/[\\/]/).pop() ?? "";
+  const named = plainText(`${file.label ?? ""} ${name}`);
+  const title = plainText(file.documentTitle ?? "");
+  const heading = plainText(file.heading ?? "");
+  const all = `${heading} ${named} ${title}`;
+  const contestIn = (text: string) => contestWords.find(([pattern]) => pattern.test(text))?.[1];
+  const contest = file.contest?.toUpperCase() ?? contestIn(named) ?? contestIn(title) ?? contestIn(heading) ?? contestFolders[file.folder];
+  const exam = Boolean(file.pages);
+  const year = (exam ? textYear(file.heading ?? "") : undefined) ?? file.year ?? textYear(safeDecode(`${file.label ?? ""} ${name}`)) ?? textYear(file.heading ?? "");
+  const listed = file.level && !["answers", "other"].includes(file.level) ? file.level : undefined;
+  let level = listed ?? levelFromText(named) ?? levelFromText(title) ?? levelFromText(heading);
+  if (!listed && (contest === "IKMC" || contest === "IKSC" || contest === "IKLC")) level = kangarooLevel(level, all);
+  const region = regionWords.find(([pattern]) => pattern.test(exam ? heading : all))?.[1] ?? siteRegions.find(([pattern]) => pattern.test(file.siteId))?.[1];
+  const round = detectRound(exam ? heading : all);
+  // An exam of a practice set or answer book is that too, unless its heading names the year it was set
+  // ("ĐỀ SỐ 01: 2018 Pre-NE" in a review book is a real paper); otherwise its heading tells.
+  // The name says what a file is; the PDF's own first lines are often a paper's instructions ("write your answer"),
+  // so they only tell a compilation ("Tổng hợp đề thi …").
+  const namedKind = kindOf(named);
+  const fileKind: SourceFileKind = namedKind !== "paper" ? namedKind : compilationWords.test(title) ? "compilation" : "paper";
+  const dated = exam && textYear(file.heading ?? "") !== undefined;
+  // A name that says it is something else (a form, results, rules) wins over a site listing it with the answers.
+  const kind: SourceFileKind = namedKind === "other" || file.level === "other" ? "other" : file.level === "answers" ? "answers"
+    : exam ? (fileKind === "paper" || fileKind === "compilation" || (fileKind === "practice" && dated) ? kindOf(heading, false) : fileKind) : fileKind;
+  const manual = file.manual ?? {};
+  const facts: SourceFileFacts = {
+    ...(contest ? { contest } : {}), ...(year ? { year } : {}), ...(level ? { level } : {}), ...(region ? { region } : {}),
+    ...(round ? { round } : {}), kind,
+  };
+  // A fact set to "" (a year to 0) by hand is cleared: the file has none, whatever is read.
+  if (manual.contest !== undefined) { if (manual.contest) facts.contest = manual.contest.toUpperCase(); else delete facts.contest; }
+  if (manual.year !== undefined) { if (manual.year) facts.year = manual.year; else delete facts.year; }
+  if (manual.level !== undefined) { if (manual.level) facts.level = manual.level; else delete facts.level; }
+  if (manual.region !== undefined) { if (manual.region) facts.region = manual.region; else delete facts.region; }
+  if (manual.round !== undefined) { if (manual.round && manual.round !== "main") facts.round = manual.round; else delete facts.round; }
+  if (manual.kind) facts.kind = manual.kind;
+  return facts;
+}
+
+/** A level topic's level: "itmc-main-grade-4" → "grade-4", "seamo-main-x-paper-a" → "x-paper-a", "ikmc-main-pre-ecolier" → "pre-ecolier". */
+export function levelSlug(topicId: string, contest: string): string {
+  const main = /-main-(.+)$/.exec(topicId);
+  if (main) return main[1];
+  return topicId.replace(new RegExp(`^${contest.toLowerCase()}-`), "");
+}
+
+/** The round SEAMO X papers belong to once they sit in a "SEAMO X" round folder. */
+export const seamoXRound = "SEAMO X";
+
+/**
+ * A file's facts as the folder's levels see them: when the folder keeps SEAMO X in its own round folder (no
+ * "x-paper-b" level), an X Paper B is level "paper-b" of round "SEAMO X".
+ */
+function asFolderFacts(facts: SourceFileFacts, hasLevel: (slug: string) => boolean): SourceFileFacts {
+  const inner = /^x-(paper-[a-f])$/.exec(facts.level ?? "")?.[1];
+  return inner && !hasLevel(facts.level ?? "") && hasLevel(inner) ? { ...facts, level: inner, round: seamoXRound } : facts;
+}
+
+const papersFirst = (a: SourceCandidate, b: SourceCandidate) =>
+  Number(a.match !== "exact") - Number(b.match !== "exact") || Number(!a.path) - Number(!b.path)
+  || (a.path ?? a.url).localeCompare(b.path ?? b.url, undefined, { numeric: true }) || (a.pages?.[0] ?? 0) - (b.pages?.[0] ?? 0);
+
+/** One file per paper: a stored copy wins over a found link, and files with the same bytes or link are one. */
+function distinct(files: SourceCandidateFile[]): SourceCandidateFile[] {
+  const seen = new Set<string>();
+  const result: SourceCandidateFile[] = [];
+  for (const file of [...files].sort((a, b) => Number(!a.path) - Number(!b.path))) {
+    const part = file.pages ? `#${file.pages.join("-")}` : "";
+    const keys = [file.sha256 && `sha:${file.sha256}${part}`, file.url && `url:${file.url}${part}`].filter((key): key is string => Boolean(key));
+    if (keys.some(key => seen.has(key))) continue;
+    keys.forEach(key => seen.add(key));
+    result.push(file);
+  }
+  return result;
+}
+
+/** The contest's question papers (not compilations) by the folder's level topic and year: slots known to have been held. */
+export function sourcePaperSlots(contest: string, levels: CoverageLevel[], files: SourceCandidateFile[]): Array<{ level: string; year: number; region?: string; round?: string }> {
+  const topics = new Map(levels.map(level => [levelSlug(level.topicId, contest), level.topicId]));
+  const slots = new Map<string, { level: string; year: number; region?: string; round?: string }>();
+  for (const file of files) {
+    const facts = asFolderFacts(sourceFileFacts(file), slug => topics.has(slug));
+    const level = facts.level && topics.get(facts.level);
+    if (facts.contest !== contest.toUpperCase() || facts.kind !== "paper" || !level || !facts.year) continue;
+    slots.set(`${level}|${facts.year}|${facts.region ?? ""}|${facts.round ?? ""}`,
+      { level, year: facts.year, ...(facts.region ? { region: facts.region } : {}), ...(facts.round ? { round: facts.round } : {}) });
+  }
+  return [...slots.values()];
+}
+
+/**
+ * The source files that could fill each missing slot of a contest folder (its name is the contest: "ITMC"),
+ * and the catalog of every file of the contest. A file that names no region is offered in every region; one that
+ * names a round only for that round.
+ */
+export function matchSourceCandidates(contest: string, coverage: Pick<ContestCoverage, "levels" | "cells">, files: SourceCandidateFile[]): ContestSourceCandidates {
+  const wanted = contest.toUpperCase();
+  const slugs = new Map(coverage.levels.map(level => [levelSlug(level.topicId, contest), level.topicId]));
+  const read = distinct(files).map(file => ({ file, facts: asFolderFacts(sourceFileFacts(file), slug => slugs.has(slug)) })).filter(({ facts }) => facts.contest === wanted);
+  const usable = read.filter(({ facts }) => facts.kind === "paper" || facts.kind === "compilation");
+  const cells: Record<string, SourceCandidate[]> = {};
+  for (const cell of coverage.cells) {
+    if (cell.status !== "missing") continue;
+    const slug = levelSlug(cell.level, contest);
+    const found: SourceCandidate[] = [];
+    for (const { file, facts } of usable) {
+      if (facts.level !== slug || (facts.region && cell.region && facts.region !== cell.region)) continue;
+      const sameRound = (facts.round ?? "") === cell.round;
+      const match: CandidateMatch | null = facts.year === cell.year && facts.kind === "paper" && sameRound ? "exact"
+        : (facts.year === undefined || facts.kind === "compilation") && (sameRound || !facts.round) ? "undated" : null;
+      if (match) found.push({ ...file, match, kind: facts.kind, facts });
+    }
+    if (found.length) cells[coverageCellKey(cell.level, cell.year, cell.region, cell.round)] = found.sort(papersFirst);
+  }
+  const catalog = read.map(({ file, facts }): CatalogFile => ({ ...file, facts, status: catalogStatus(facts, slug => slugs.get(slug), coverage) }))
+    .sort((a, b) => (a.facts.year ?? 0) - (b.facts.year ?? 0) || (a.facts.level ?? "").localeCompare(b.facts.level ?? "", undefined, { numeric: true }));
+  return { catalog, cells, scanned: { files: read.length, papers: read.filter(({ facts }) => facts.kind === "paper").length } };
+}
+
+function catalogStatus(facts: SourceFileFacts, topicOf: (slug: string) => string | undefined, coverage: Pick<ContestCoverage, "cells">): CatalogStatus {
+  if (facts.kind !== "paper" && facts.kind !== "compilation") return "not-paper";
+  if (!facts.level) return "unplaced";
+  const topic = topicOf(facts.level);
+  if (!topic) return "no-topic";
+  if (!facts.year) return "unplaced";
+  const cells = coverage.cells.filter(cell => cell.level === topic && cell.year === facts.year && cell.round === (facts.round ?? "")
+    && (!facts.region || !cell.region || cell.region === facts.region));
+  if (cells.some(cell => cell.quizzes.length)) return "in-quizzes";
+  return cells.some(cell => cell.status === "missing") ? "fills-missing" : "unplaced";
+}

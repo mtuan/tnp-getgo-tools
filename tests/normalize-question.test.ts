@@ -23,6 +23,46 @@ test("normalization removes redundant Vietnamese choices and extracts one shared
   assert.deepEqual(normalizeQuestionDraft(draft), draft);
 });
 
+test("a figure at the end of only one language moves to the gallery for every language", () => {
+  const draft = normalizeQuestionDraft({
+    question_no: 7, answer,
+    text_en: `Which can be traced?\n![Figure](${figure})`,
+    text_vn: "Hình nào vẽ được?",
+    image_datas: [figure],
+  });
+  assert.equal(draft.text_en, "Which can be traced?");
+  assert.equal(draft.text_vn, "Hình nào vẽ được?");
+  assert.deepEqual(draft.image_datas, [figure]);
+  assert.deepEqual(normalizeQuestionDraft(draft), draft);
+});
+
+test("a trailing figure stays when another language places it mid-text", () => {
+  const record = {
+    question_no: 7, answer,
+    text_en: `Which can be traced?\n![Figure](${figure})`,
+    text_vn: `Xem ![Hình](${figure}) rồi trả lời.`,
+    image_datas: [figure],
+  };
+  const draft = normalizeQuestionDraft(record);
+  assert.equal(draft.text_en, record.text_en);
+  assert.equal(draft.text_vn, record.text_vn);
+});
+
+test("Dynamic: a figure at the end of only the English text is fixed in code too", async () => {
+  const fixed = questionService.createDynamicDraft({
+    question_no: 7, answer, text_en: `Which can be traced?\n![Figure](${figure})`, text_vn: "Hình nào vẽ được?",
+    image_datas: [figure],
+  });
+  const { formatQuestionCode } = await import("../src/features/quiz-editor/domain/question-dynamics.js");
+  const record = await formatQuestionCode(fixed) as typeof fixed;
+  const { draft, dynamicNeedsReview } = await normalizeQuestionWithDynamic(record, "");
+  assert.equal(dynamicNeedsReview, false);
+  const generated = (await questionService.generateDynamic(draft, true)).question;
+  assert.equal(generated.text_en, "Which can be traced?");
+  assert.equal(generated.text_vn, "Hình nào vẽ được?");
+  assert.deepEqual(generated.image_datas, [figure]);
+});
+
 test("a gallery image remains available when one language uses it inline", () => {
   const draft = normalizeQuestionDraft({
     question_no: 1, answer, text_en: "Use the picture.", text_vn: `Xem ![hình](${figure}).`,

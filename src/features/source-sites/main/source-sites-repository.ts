@@ -43,7 +43,7 @@ export function createSourceSite(root: string, value: unknown): Promise<SourceSi
     const base = slugify(input.name) || (input.url ? slugify(new URL(input.url).host) : "") || "site";
     let id = base;
     for (let suffix = 2; sites.some(site => site.id === id); suffix += 1) id = `${base}-${suffix}`;
-    const site: SourceSite = { id, ...input, indexSite: id };
+    const site: SourceSite = { id, ...input, indexSite: id, editedAt: new Date().toISOString() };
     await writeSourceSites(root, [...sites, site]);
     return site;
   });
@@ -54,7 +54,7 @@ export function updateSourceSite(root: string, id: unknown, value: unknown): Pro
     const sites = await readSourceSites(root);
     const index = sites.findIndex(site => site.id === id);
     if (index < 0) throw new Error("This site no longer exists.");
-    const site: SourceSite = { ...sites[index], ...parseSourceSiteInput(value) };
+    const site: SourceSite = { ...sites[index], ...parseSourceSiteInput(value), editedAt: new Date().toISOString() };
     if (site.kind !== "folder") delete site.kind;
     else for (const key of ["followPattern", "render", "revealClick", "downloadPattern", "downloadDelaySeconds", "crawlDepth"] as const) delete site[key];
     if (!site.followPattern) delete site.followPattern;

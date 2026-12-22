@@ -1,3 +1,4 @@
+import type { ManualFileFacts } from "../../features/topics/domain/contest-source-candidates.js";
 import type { ContentV3FolderMetadataInput } from "../../features/topics/domain/content-v3-folder-metadata.js";
 import type { ContentIcon } from "./content-icon.js";
 import type { StartupEnvironmentDesktopApi } from "../../features/settings/domain/startup-environment.js"; import type { AvatarSetDesktopApi } from "../../features/avatar-sets/domain/avatar-set.js";
@@ -8,6 +9,7 @@ import type { AmcImportDesktopApi } from "../../features/amc-import/domain/amc-i
 import type { WebGitDesktopApi } from "../../features/deployment/domain/web-git.js";
 import type { PdfSourceBundleDesktopApi } from "../../features/topics/domain/pdf-source-bundle.js";
 import type { QuizExamSplitDesktopApi } from "../../features/topics/domain/quiz-exam-split.js";
+import type { ContestCoverage, ContestCoverageConfig } from "../../features/topics/domain/contest-coverage.js";
 import type { GetGoAccessPolicy } from "../../features/payment-packages/domain/access-policy.js";
 
 export const contentStatuses = [
@@ -1117,6 +1119,15 @@ export interface FirebaseCliAccessSnapshot {
 
 export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDesktopApi, ContentV3DeployDesktopApi, V2FormatDeployDesktopApi, ScreenshotManagerDesktopApi, DesignProjectsDesktopApi, AmcImportDesktopApi, PdfSourceBundleDesktopApi, QuizExamSplitDesktopApi, WebGitDesktopApi {
   listContentV3FolderChildren(relativePath: string): Promise<Array<{ path: string; label: string; hasChildren: boolean; acceptsQuizzes: boolean }>>;
+  /** Which levels, years and regions a content-v3 contest folder has quizzes for. */
+  loadContestCoverage(relativePath: string): Promise<ContestCoverage>;
+  /** Every contest folder (IKMC, SEAMO, …) with its coverage and source catalog. */
+  loadAllContestCoverage(): Promise<Array<{ folder: string; coverage: ContestCoverage }>>;
+  /** Saves the folder's coverage settings in its manifest and returns the coverage they give. */
+  saveContestCoverageConfig(relativePath: string, config: ContestCoverageConfig): Promise<ContestCoverage>;
+  /** Puts a source PDF into the contest archive for a missing slot; returns its path relative to sources/, ready to convert. */
+  placeContestSourceFile(relativePath: string, sourcePath: string, slot: { level: string; year: number }, pages?: [number, number]): Promise<string>;
+  /** Reads the contest's source PDFs whose name leaves the year, level or exams unknown; cached, so each is read once. */
   createContentV3Folder(parentPath: string, name: string): Promise<{ path: string; label: string; hasChildren: boolean; acceptsQuizzes: boolean }>;
   createContentV3Topic(parentPath: string, topic: ContentV2Topic): Promise<void>;
   saveContentV3FolderInfo(relativePath: string, info: { name: string; description: string; subjects: string[]; grades: number[]; folder?: ContentV3FolderMetadataInput }): Promise<void>;
@@ -1427,13 +1438,27 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   listSourcePdfFolder(folder: string): Promise<import("../../features/source-pdf-sync/domain/source-pdf-browser.js").SourcePdfFolderListing>;
   listArchiveImportPapers(): Promise<import("../../features/source-pdf-sync/domain/source-pdf-browser.js").ArchiveImportPaper[]>;
   openSourcePdf(file: string): Promise<void>;
+  /** A PDF stored under sources/ (path relative to it), for previews. */
+  readSourcePdf(file: string): Promise<Uint8Array>;
   listSourceSites(): Promise<import("../../features/source-sites/domain/source-sites.js").SourceSiteList>;
   getSourceSite(id: string): Promise<import("../../features/source-sites/domain/source-sites.js").SourceSiteDetail>;
+  /** Every file the source sites' last scans listed or the archive stores, one per URL, for the search across sites. */
+  listAllSourceSiteFiles(): Promise<import("../../features/source-sites/domain/source-file-search.js").SourceFileSearchItem[]>;
   createSourceSite(input: import("../../features/source-sites/domain/source-sites.js").SourceSiteInput): Promise<import("../../features/source-sites/domain/source-sites.js").SourceSite>;
   updateSourceSite(id: string, input: import("../../features/source-sites/domain/source-sites.js").SourceSiteInput): Promise<import("../../features/source-sites/domain/source-sites.js").SourceSite>;
   deleteSourceSite(id: string): Promise<string>;
   rescanSourceSites(ids: string[]): Promise<void>;
   downloadSourceSiteFiles(id: string, urls: string[]): Promise<void>;
+  /**
+   * Reads source PDFs in a job (titles, exam headings, the exams of a multi-exam PDF): these sites' (every site's when
+   * none are given), or with `contest`, the ones that contest needs.
+   */
+  readSourceSitePdfs(ids?: string[], contest?: string): Promise<void>;
+  /** Sets the facts of one source file (its key, or path#a-b for one exam of a PDF) by hand; null clears them. */
+  saveSourceFileFacts(key: string, facts: ManualFileFacts | null): Promise<ManualFileFacts | null>;
+  /** Adds a value to every source site's dropdowns: a contest, or a grade, round or region of `contest`. */
+  addSourceFileValue(fact: import("../../features/source-sites/domain/source-file-vocabulary.js").VocabularyFact, contest: string | undefined, value: string):
+    Promise<import("../../features/source-sites/domain/source-file-vocabulary.js").SourceFileVocabulary>;
   openSourceSiteUrl(url: string): Promise<void>;
   setAiMigrationConcurrency(
     concurrency: number,

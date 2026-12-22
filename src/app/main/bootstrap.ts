@@ -31,6 +31,7 @@ import { registerAuthIpc } from "../../features/authentication/main/auth-ipc.js"
 import { registerLegacyQuizIpc } from "../../features/topics/main/legacy-quiz-ipc.js";
 import { registerTopicResourcesIpc } from "../../features/topics/main/topic-resources-ipc.js";
 import { registerContentV2CrudIpc } from "../../features/topics/main/content-v2-crud-ipc.js";
+import { registerContestCoverageIpc } from "../../features/topics/main/contest-coverage-ipc.js";
 import { registerContentV2PublishingIpc } from "../../features/topics/main/content-v2-publishing-ipc.js";
 import { FirestorePublishingService } from "../../features/topics/main/firestore-publishing.js";
 import { QuestionFeedbackSyncService } from "../../features/topics/main/question-feedback-sync.js";
@@ -147,6 +148,12 @@ writeCheckpoint(checkpoint);
 
 process.on("uncaughtExceptionMonitor", (error, origin) => {
   startupLog("Uncaught exception", { origin, error: describeDiagnosticError(error) });
+});
+// Last resort: a throw inside an event handler (one no job's try/catch can reach) is written to the startup log
+// above and to the terminal here, and Tools keeps running, as Electron would, but without a modal dialog that
+// stops everything until someone clicks it. Bugs found this way are still fixed where they are thrown.
+process.on("uncaughtException", error => {
+  console.error("[GetGo Tools] Uncaught exception (logged; Tools keeps running)", error);
 });
 function finishRun(exitCode: number) {
   if (readCheckpoint()?.sessionId === sessionId)
@@ -620,6 +627,7 @@ app.whenReady().then(async () => {
   });
   registerTopicResourcesIpc(ipcMain, { mainWindow: mainWindow!, repositoryRoot, publishing, publishJobs, backgroundJobsSnapshot, firebaseAuth });
   registerContentV2CrudIpc(ipcMain, { repositoryRoot });
+  registerContestCoverageIpc(ipcMain, { repositoryRoot });
   registerContentV2PublishingIpc(ipcMain, { repositoryRoot, publishing, publishJobs, firebaseAuth });
   registerQuestionFeedbackIpc(ipcMain, { repositoryRoot, sync: questionFeedbackSync });
   registerPaymentPackagesIpc(ipcMain, {
