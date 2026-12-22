@@ -12,12 +12,14 @@ export const emptyValue = "__empty";
  * One editable fact of a row: a dropdown of the values known for it, ending with "Other value…" to type a new one.
  * Choosing saves at once. Clicks stay in the cell, so they do not select the row.
  */
-export function SourceFileFactCell({ file, fact, value, options, copy, allowCustom, onChange }: {
+export function SourceFileFactCell({ file, fact, value, options, copy, allowCustom, readOnly, onChange }: {
   file: SourceSiteFile;
   fact: ManualFact;
   value: string;
   options: ui.SelectOption[];
   copy: typeof en.sourceSites;
+  /** Shown but not changeable (its column is filtered). */
+  readOnly?: boolean;
   /** Typed text it takes; without it, only the options. */
   allowCustom?(text: string): boolean;
   /** `custom`: the value was typed in, to be kept for the other files' dropdowns too. */
@@ -31,10 +33,10 @@ export function SourceFileFactCell({ file, fact, value, options, copy, allowCust
     if (next === value && !custom) return;
     onChange(file, fact, next === autoValue ? null : next === emptyValue ? "" : next, custom);
   };
-  return <div className={`source-fact-cell${manual ? " is-manual" : ""}`} title={manual ? copy.setByHand : undefined} onClick={event => event.stopPropagation()}>
+  return <div className={`source-fact-cell${manual ? " is-manual" : ""}`} title={readOnly ? copy.filteredReadOnly : manual ? copy.setByHand : undefined} onClick={event => event.stopPropagation()}>
     {allowCustom
       ? <ui.ComboSelect value={value} options={choices} placeholder="—" ariaLabel={copy[fact === "kind" ? "fileType" : fact]} customLabel={copy.customValue}
-        customPlaceholder={copy.customValuePlaceholder} allowCustom={allowCustom} onValueChange={change} />
-      : <ui.Select value={value} options={choices} placeholder="—" ariaLabel={copy[fact === "kind" ? "fileType" : fact]} onValueChange={change} />}
+        customPlaceholder={copy.customValuePlaceholder} allowCustom={allowCustom} disabled={readOnly} onValueChange={change} />
+      : <ui.Select value={value} options={choices} placeholder="—" ariaLabel={copy[fact === "kind" ? "fileType" : fact]} disabled={readOnly} onValueChange={change} />}
   </div>;
 }
