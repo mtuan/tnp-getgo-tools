@@ -15499,6 +15499,10 @@ body {
   overflow: auto;
   padding: 12px;
 }
+/* A quiz preview beside the table: a question's choices in one row, however narrow the panel. */
+.contest-cell-question .question-preview.is-choice-layout-horizontal .question-preview-choices {
+  grid-template-columns: repeat(auto-fit, minmax(48px, 1fr));
+}
 .contest-cell-question {
   padding-bottom: 12px;
   border-bottom: 1px solid #e2e8f0;
