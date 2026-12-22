@@ -27,7 +27,7 @@ test("the vocabulary is saved with the sources and bad input is refused", async 
     await addSourceFileVocabulary(root, "round", "TIMO", "Heat");
     await addSourceFileVocabulary(root, "round", "TIMO", "Heat");
     assert.deepEqual((await readSourceFileVocabulary(root)).rounds, { TIMO: ["Heat"] });
-    await assert.rejects(addSourceFileVocabulary(root, "kind", "TIMO", "x"));
+    await assert.rejects(addSourceFileVocabulary(root, "year", "TIMO", "x"));
     await assert.rejects(addSourceFileVocabulary(root, "round", "TIMO", ""));
   } finally { await rm(root, { recursive: true, force: true }); }
 });
