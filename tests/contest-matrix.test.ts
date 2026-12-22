@@ -1,0 +1,45 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { buildContestCoverage } from "../src/features/topics/domain/contest-coverage.js";
+import { contestMatrix, matrixCellKey } from "../src/features/topics/domain/contest-matrix.js";
+import type { CatalogFile } from "../src/features/topics/domain/contest-source-candidates.js";
+
+const file = (name: string, facts: CatalogFile["facts"], extra: Partial<CatalogFile> = {}): CatalogFile =>
+  ({ siteId: extra.siteId ?? "codemath-vn-2", siteName: "Codemath", url: `https://x/${name}`, folder: "codemath-vn", path: `codemath-vn/${name}`, facts, status: "no-topic", ...extra });
+
+test("a contest not started: its source papers by round, grade and year, copies of a paper kept together", () => {
+  const coverage = buildContestCoverage([], [], null);
+  const catalog = [
+    file("timo5.pdf", { contest: "TIMO", kind: "compilation", level: "grade-5", year: 2020, round: "Pre-NE" }, { pages: [13, 16], heading: "ĐỀ SỐ 1: Vòng loại" }),
+    file("timo5.pdf", { contest: "TIMO", kind: "compilation", level: "grade-5", year: 2020, round: "Pre-NE" }, { pages: [17, 20], heading: "ĐỀ SỐ 2" }),
+    file("timo5-copy.pdf", { contest: "TIMO", kind: "compilation", level: "grade-5", year: 2020, round: "Pre-NE" }, { pages: [3, 6], heading: "ĐỀ SỐ 2", siteId: "other" }),
+    file("timo4.pdf", { contest: "TIMO", kind: "paper", level: "grade-4", year: 2019, round: "Pre-NE" }),
+    file("timo-heat-5.pdf", { contest: "TIMO", kind: "paper", level: "grade-5", year: 2019, round: "Heat" }),
+    file("timo-undated.pdf", { contest: "TIMO", kind: "paper", level: "grade-3" }),
+    file("answers.pdf", { contest: "TIMO", kind: "answers", level: "grade-5", year: 2020 }),
+  ];
+  const matrix = contestMatrix("TIMO", { ...coverage, sources: { catalog, cells: {}, scanned: { files: 7, papers: 4 } } });
+  assert.deepEqual(matrix.columns.map(column => column.key), ["Heat|grade-5", "Pre-NE|grade-4", "Pre-NE|grade-5"]);
+  assert.deepEqual(matrix.years, [2020, 2019]);
+  const cell = matrix.cells[matrixCellKey("Pre-NE", "grade-5", 2020)];
+  assert.equal(cell.status, "available");
+  assert.deepEqual(cell.papers.map(paper => [paper.name, paper.copies.length]), [["#1", 1], ["#2", 2]]);
+  assert.equal(cell.duplicate, true);
+  // Grade 4 sat the preliminary round in 2019 and the round was held in 2020: its 2020 paper is missing.
+  assert.equal(matrix.cells[matrixCellKey("Pre-NE", "grade-4", 2020)].status, "missing");
+  assert.equal(matrix.cells[matrixCellKey("Heat", "grade-5", 2020)], undefined);
+  assert.deepEqual(matrix.unplaced.files.map(item => item.path), ["codemath-vn/timo-undated.pdf"]);
+  assert.deepEqual(matrix.others.map(item => item.path), ["codemath-vn/answers.pdf"]);
+});
+
+test("a started contest: a paper with a quiz of it is converted, a slot with no paper and no quiz is missing", () => {
+  const level = { topicId: "itmc-grade-4", title: "Grade 4", order: 1 };
+  const quiz = { topicId: "itmc-grade-4", quizId: "grade-4-2019", title: "Grade 4 2019", sourceSha256: "abc" };
+  const coverage = buildContestCoverage([level], [quiz], { from: 2018, to: 2019 });
+  const catalog = [file("g4-2019.pdf", { contest: "ITMC", kind: "paper", level: "grade-4", year: 2019 }, { sha256: "abc" })];
+  const matrix = contestMatrix("ITMC", { ...coverage, sources: { catalog, cells: {}, scanned: { files: 1, papers: 1 } } });
+  const held = matrix.cells[matrixCellKey("", "grade-4", 2019)];
+  assert.equal(held.status, "done");
+  assert.equal(held.papers[0].quizzes[0].quizId, "grade-4-2019");
+  assert.equal(matrix.cells[matrixCellKey("", "grade-4", 2018)].status, "missing");
+});

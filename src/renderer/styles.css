@@ -15463,6 +15463,23 @@ body {
   min-width: 0;
   gap: 8px;
 }
+/* A contest's papers whose year or grade is not known, under its table; a cell's quizzes with no source paper. */
+.contest-structure-unplaced {
+  display: grid;
+  gap: 8px;
+  margin-top: 20px;
+}
+.contest-structure-unplaced > h2,
+.contest-cell-quizzes > h3 {
+  margin: 0;
+  font-size: calc(14px + var(--interface-font-size-increase));
+}
+.contest-cell-quizzes {
+  display: grid;
+  gap: 6px;
+  margin-top: 14px;
+}
+
 .contest-structure-summary {
   display: inline-flex;
   flex-wrap: wrap;

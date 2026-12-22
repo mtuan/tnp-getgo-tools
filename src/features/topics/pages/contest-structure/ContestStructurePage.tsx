@@ -4,22 +4,20 @@ import type { AppSettings } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
-import { coverageCellKey, setSlotNotHeld, type ContestCoverage, type ContestCoverageConfig, type CoverageCell } from "../../domain/contest-coverage";
+import { setSlotNotHeld, type ContestCoverage, type ContestCoverageConfig, type CoverageCell } from "../../domain/contest-coverage";
 import { coverageByGrade, type GradeCell } from "../../domain/contest-grade-cells";
-import { gridShape, roundTitle, roundTotals, sourceOnlyFiles, gridLevels } from "../../domain/contest-grid";
-import { coverageCopy, errorText, fill, shortTitles, slotName } from "../quiz-manager/contest-coverage-copy";
+import { roundTitle, roundTotals, sourceOnlyFiles, gridLevels } from "../../domain/contest-grid";
+import { coverageCopy, errorText, fill, shortTitles } from "../quiz-manager/contest-coverage-copy";
 import { V3ContestCoverageSettings } from "../quiz-manager/V3ContestCoverageSettings";
-import { V3CoverageCompareDialog } from "../quiz-manager/V3CoverageCompareDialog";
-import { V3CoverageMissingDialog } from "../quiz-manager/V3CoverageMissingDialog";
-import { ContestCoverageGrid, GridLegend, type GridAction } from "./ContestCoverageGrid";
+import type { CatalogFile } from "../../domain/contest-source-candidates";
 import { StructureSourcesDialog } from "./StructureSourcesDialog";
-import { V3CoverageSourceFiles } from "../quiz-manager/V3CoverageSourceFiles";
+import { ContestDetail } from "./ContestDetail";
 
 export const contestsRoute = "/v2/topics/contests";
 
 /** `started`: it has its folder of quizzes; a contest only the source files name has not. */
 type Contest = { folder: string; coverage: ContestCoverage; started: boolean };
-type Dialog = { folder: string; action: Exclude<GridAction, { kind: "open" | "expect" }> } | { folder: string; action: { kind: "settings" } };
+type Dialog = { folder: string; action: { kind: "sources"; title: string; files: CatalogFile[] } } | { folder: string; action: { kind: "settings" } };
 
 /** "IKLC PreEcolier" → "PreEcolier": the contest names its section. */
 const levelTitles = (folder: string, coverage: ContestCoverage) =>
@@ -62,13 +60,6 @@ export function ContestStructurePage({ locale, route, onNavigate }: { locale: Ap
     const next = await window.getgo.saveContestCoverageConfig(folder, config);
     setContests(current => current?.map(item => item.folder === folder ? { ...item, coverage: coverageByGrade(next) } : item) ?? null);
   };
-  const setNotHeld = async (folder: string, cell: CoverageCell, notHeld: boolean) => {
-    const contest = contestOf(folder);
-    // A grade's cell is held or not in every region: marking it adds one entry for all regions, and expecting it
-    // again also clears its regions' own entries.
-    const parts = notHeld ? [cell] : [cell, ...(cell as Partial<GradeCell>).parts ?? []];
-    if (contest) await saveConfig(folder, parts.reduce((config, part) => setSlotNotHeld(config, part, notHeld), contest.coverage.config));
-  };
   const readPdfs = async (folder: string) => {
     try {
       // A job reads them; Jobs shows its progress, and the table picks up what it read on the next load.
@@ -76,12 +67,6 @@ export function ContestStructurePage({ locale, route, onNavigate }: { locale: Ap
       toast.show({ title: coverage.readPdfsQueued, job: true });
     } catch (cause) { toast.show({ title: coverage.readPdfsFailed, description: errorText(cause), variant: "error" }); }
   };
-  const act = (folder: string) => (action: GridAction) => {
-    if (action.kind === "open") onNavigate(action.route);
-    else if (action.kind === "expect") void setNotHeld(folder, action.cell, false).catch(cause => setError(errorText(cause)));
-    else setDialog({ folder, action });
-  };
-  const name = (folder: string, cell: CoverageCell) => `${folder} · ${slotName(cell, titles.get(folder) ?? new Map())}`;
 
   const selected = contests?.find(item => item.folder === routeContest(route));
   const select = (folder: string) => onNavigate(`${contestsRoute}/${encodeURIComponent(folder)}`);
@@ -134,24 +119,16 @@ export function ContestStructurePage({ locale, route, onNavigate }: { locale: Ap
     </ui.ControlGroup>;
   };
   // The table first; what its marks mean comes after it.
-  const detail = ({ folder, coverage: item, started }: Contest) => {
-    const { columns, years } = gridShape(folder, item, started && focus);
-    // Not started: no quizzes yet, so its source files, laid out by year and grade where they tell them, then listed.
-    if (!started) return <section className="contest-structure-section">
-      <p className="contest-coverage-hint">{fill(copy.notStartedHint, { name: folder })}</p>
-      {columns.length > 0 && <ContestCoverageGrid folder={folder} coverage={item} columns={columns} years={years} titles={titles.get(folder) ?? new Map()}
-        focus={false} copy={coverage} structure={copy} roundName={round => roundName(item, round)} onAction={act(folder)} />}
-      <V3CoverageSourceFiles rows={item.sources?.catalog ?? []} copy={coverage} ariaLabel={fill(copy.sourcesTitle, { name: folder })} emptyText={copy.sourcesEmpty}
-        status={{ title: coverage.statusFilter, sortValue: file => file.status, render: file =>
-          <ui.StatusBadge tone={file.status === "not-paper" || file.status === "unplaced" ? "neutral" : "warning"}>{coverage.catalogStatus[file.status]}</ui.StatusBadge> }} />
-    </section>;
-    return <section className="contest-structure-section">
-      <ContestCoverageGrid folder={folder} coverage={item} columns={columns} years={years} titles={titles.get(folder) ?? new Map()}
-        focus={focus} copy={coverage} structure={copy} roundName={round => roundName(item, round)} onAction={act(folder)} />
-      <GridLegend copy={coverage} structure={copy} />
-      {columns.some(column => !column.level.topicId) && <p className="contest-coverage-hint">{copy.levelsNoTopic}</p>}
-    </section>;
+  // Marks a cell's slots as held or not, in one save. A grade's cell is held or not in every region: marking it adds
+  // one entry for all regions, and expecting it again also clears its regions' own entries.
+  const setHeld = async (folder: string, slots: CoverageCell[], held: boolean) => {
+    const contest = contestOf(folder);
+    const parts = slots.flatMap(slot => held ? [slot, ...(slot as Partial<GradeCell>).parts ?? []] : [slot]);
+    if (contest) await saveConfig(folder, parts.reduce((config, part) => setSlotNotHeld(config, part, !held), contest.coverage.config));
   };
+  const detail = ({ folder, coverage: item, started }: Contest) => <ContestDetail key={folder} folder={folder} coverage={item} started={started}
+    focus={focus} titles={titles.get(folder) ?? new Map()} copy={copy} coverageCopy={coverage} roundName={round => roundName(item, round)}
+    onNavigate={onNavigate} onSetHeld={(slots, held) => setHeld(folder, slots, held)} />;
   const open = dialog?.action;
   const dialogContest = dialog ? contestOf(dialog.folder) : undefined;
 
@@ -161,12 +138,6 @@ export function ContestStructurePage({ locale, route, onNavigate }: { locale: Ap
     {error ? <ui.ErrorFrame message={fill(copy.loadFailed, { error })} />
       : !contests ? <ui.PageLoading label={copy.loading} />
       : selected ? detail(selected) : overview}
-    {dialog && open?.kind === "missing" && <V3CoverageMissingDialog folderPath={dialog.folder} cell={open.cell} copy={coverage}
-      slot={name(dialog.folder, open.cell)}
-      candidates={dialogContest?.coverage.sources?.cells[coverageCellKey(open.cell.level, open.cell.year, open.cell.region, open.cell.round)] ?? []}
-      onNotHeld={async () => { await setNotHeld(dialog.folder, open.cell, true); setDialog(null); }} onClose={() => setDialog(null)} />}
-    {dialog && open?.kind === "compare" && <V3CoverageCompareDialog cell={open.cell} slot={name(dialog.folder, open.cell)} copy={coverage}
-      onNavigate={onNavigate} onClose={() => setDialog(null)} />}
     {open?.kind === "sources" && <StructureSourcesDialog title={open.title} files={open.files} copy={copy} coverage={coverage} onClose={() => setDialog(null)} />}
     {dialog && open?.kind === "settings" && dialogContest && <V3ContestCoverageSettings locale={locale} coverage={dialogContest.coverage}
       onClose={() => setDialog(null)} onSave={async config => { await saveConfig(dialog.folder, config); setDialog(null); }} />}
