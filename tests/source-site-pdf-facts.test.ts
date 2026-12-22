@@ -33,15 +33,16 @@ test("facts set by hand win over what the name and the PDF tell, for the file or
     summarizePage(3, `${title}\n3\nĐỀ SỐ 02:\n2019 National Examinations\nCâu 1: ...`),
   ] };
   const rows = describe(site, row, read, {
-    [row.path]: { region: "Vietnam" },
+    [row.path]: { region: "Vietnam", level: "grade-5" },
     [`${row.path}#1-2`]: { round: "main", year: 2017 },
     [`${row.path}#3-9`]: { contest: "seamo", level: "paper-a", kind: "practice" },
   });
   assert.deepEqual(rows.map(item => [item.contest, item.year, item.level, item.round, item.region, item.kind]), [
-    ["ITMC", 2017, "grade-4", undefined, "Vietnam", "quiz"],
-    ["SEAMO", 2019, "paper-a", undefined, "Vietnam", "practice"],
+    // The PDF's grade reaches every quiz; its region does not, a quiz's region being its own.
+    ["ITMC", 2017, "grade-5", undefined, undefined, "quiz"],
+    ["SEAMO", 2019, "paper-a", undefined, undefined, "practice"],
   ]);
-  assert.deepEqual(rows[0].manual, { region: "Vietnam", round: "main", year: 2017 });
+  assert.deepEqual(rows[0].manual, { level: "grade-5", round: "main", year: 2017 });
   const sheet = describe(site, { ...row, name: "form.xlsx", path: "gmaths-edu-vn/form.xlsx", extension: "xlsx" }, undefined, { "gmaths-edu-vn/form.xlsx": { kind: "answers" } });
   assert.equal(sheet[0].kind, "answers");
 });

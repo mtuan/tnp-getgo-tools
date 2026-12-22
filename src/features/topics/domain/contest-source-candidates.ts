@@ -71,7 +71,14 @@ export function withManualFact(manual: ManualFileFacts | undefined, fact: Manual
 /** A file's manual facts: those set for the whole file, then those set for its exam. */
 export function manualFactsFor(stored: Record<string, ManualFileFacts>, file: { path?: string; url: string; pages?: [number, number] }): ManualFileFacts | undefined {
   const { whole, exam } = manualFactsParts(stored, file);
-  return whole || exam ? { ...whole, ...exam } : undefined;
+  // One exam of a PDF takes only the PDF's type, contest and grade: its year, round and region are its own.
+  const shared = whole && file.pages ? sharedManualFacts(whole) : whole;
+  return shared || exam ? { ...shared, ...exam } : undefined;
+}
+
+/** The facts every exam of a PDF takes from the PDF's own: type, contest and grade. */
+export function sharedManualFacts({ year: _year, round: _round, region: _region, ...shared }: ManualFileFacts): ManualFileFacts | undefined {
+  return Object.keys(shared).length ? shared : undefined;
 }
 
 /** Where a file's manual facts come from: those of the whole file, and those of its exam with the key they are kept under. */

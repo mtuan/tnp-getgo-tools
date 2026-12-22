@@ -44,3 +44,11 @@ test("offers source papers for missing slots and expects slots a source paper sh
   assert.equal(status["Answer-for-Grade-2-ITMC2019.pdf"], "not-paper");
   assert.equal(status["Grade-2_ITMC2019.pdf"], "fills-missing");
 });
+
+test("an exam of a PDF takes the PDF's type, contest and grade, but keeps its own year and round", async () => {
+  const { manualFactsFor } = await import("../src/features/topics/domain/contest-source-candidates.js");
+  const stored = { "a.pdf": { contest: "TIMO", level: "grade-5", round: "Pre-NE", year: 2020 }, "a.pdf#30-34": { round: "Final" } };
+  assert.deepEqual(manualFactsFor(stored, { path: "a.pdf", url: "", pages: [30, 34] }), { contest: "TIMO", level: "grade-5", round: "Final" });
+  assert.deepEqual(manualFactsFor(stored, { path: "a.pdf", url: "", pages: [10, 14] }), { contest: "TIMO", level: "grade-5" });
+  assert.deepEqual(manualFactsFor(stored, { path: "a.pdf", url: "" }), stored["a.pdf"]);
+});
