@@ -140,6 +140,8 @@ export function contestMatrix(folder: string, coverage: ContestCoverage): Contes
       const same = file.sha256 ? entry.copies.find(copy => copy.sha256 === file.sha256 && String(copy.pages) === String(file.pages)) : undefined;
       if (same) (entry.twins[fileItemKey(same)] ??= []).push(file);
       else entry.copies.push(file);
+      // Identical copies the catalog already set aside (on other sites) are listed with the copy they repeat.
+      if (file.twins?.length) (entry.twins[fileItemKey(same ?? file)] ??= []).push(...file.twins as CatalogFile[]);
       byPaper.set(paper.key, entry);
     }
     const found = [...byPaper.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));

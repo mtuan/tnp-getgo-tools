@@ -28,6 +28,8 @@ export interface SourceCandidateFile {
   /** One exam of a PDF that holds several: its first and last page, and its heading ("ĐỀ SỐ 2: Math Kangaroo 2011 in USA"). */
   pages?: [number, number];
   heading?: string;
+  /** The same document stored elsewhere (identical bytes or link), counted once with this file. */
+  twins?: SourceCandidateFile[];
   /** The round an earlier exam's heading named, for an exam whose own heading names none (see `examFiles`). */
   sectionRound?: string;
   /** Only the PDF's first pages were read: its exams are not known yet. */
@@ -296,15 +298,24 @@ const papersFirst = (a: SourceCandidate, b: SourceCandidate) =>
   || (a.path ?? a.url).localeCompare(b.path ?? b.url, undefined, { numeric: true }) || (a.pages?.[0] ?? 0) - (b.pages?.[0] ?? 0);
 
 /** One file per paper: a stored copy wins over a found link, and files with the same bytes or link are one. */
+/**
+ * One file per document: the same bytes (or link) stored on several sites count once. The other stored copies are
+ * kept on it as `twins`, so where else it is stays in view.
+ */
 function distinct(files: SourceCandidateFile[]): SourceCandidateFile[] {
-  const seen = new Set<string>();
+  const seen = new Map<string, SourceCandidateFile>();
   const result: SourceCandidateFile[] = [];
   for (const file of [...files].sort((a, b) => Number(!a.path) - Number(!b.path))) {
     const part = file.pages ? `#${file.pages.join("-")}` : "";
     const keys = [file.sha256 && `sha:${file.sha256}${part}`, file.url && `url:${file.url}${part}`].filter((key): key is string => Boolean(key));
-    if (keys.some(key => seen.has(key))) continue;
-    keys.forEach(key => seen.add(key));
-    result.push(file);
+    const kept = keys.map(key => seen.get(key)).find(Boolean);
+    if (kept) {
+      if (file.path && file.path !== kept.path && !kept.twins?.some(twin => twin.path === file.path)) kept.twins = [...kept.twins ?? [], file];
+      continue;
+    }
+    const copy = { ...file };
+    keys.forEach(key => seen.set(key, copy));
+    result.push(copy);
   }
   return result;
 }

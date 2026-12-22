@@ -78,3 +78,13 @@ test("a compilation's exams take the round of their section, as the source site 
   // A round set by hand still wins.
   assert.equal(sourceFileFacts({ ...exams[1], manual: { round: "main" } }).round, undefined);
 });
+
+test("the same file on several sites is catalogued once, the other copies kept on it", () => {
+  const coverage = buildContestCoverage([], [], null);
+  const facts = { label: "Grade-5_ITMC2019.pdf", year: 2019, sha256: "same" };
+  const gmaths = file("gmaths-edu-vn", "other-gmaths-edu-vn-Grade-5_ITMC2019.pdf", facts);
+  const monsu = file("monsu-vn", "other-monsu-vn-Grade-5_ITMC2019.pdf", facts);
+  const { catalog } = matchSourceCandidates("ITMC", coverage, [gmaths, monsu]);
+  assert.equal(catalog.length, 1);
+  assert.deepEqual(catalog[0].twins?.map(twin => twin.path), [monsu.path]);
+});
