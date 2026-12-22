@@ -2536,6 +2536,8 @@
     "newContext": "+ Ngữ cảnh mới trước câu này",
     "uses": "Dùng {label}",
     "openContext": "Đến ngữ cảnh",
+    "transcript": "Chữ trong hình",
+    "transcriptNote": "Dùng cho AI và bản dịch. Người chơi chỉ thấy hình.",
     "saved": "Đã lưu cài đặt câu hỏi",
     "created": "Đã thêm câu ngữ cảnh",
     "failed": "Không thể lưu cài đặt câu hỏi",

@@ -367,6 +367,8 @@ export interface ContestQuizQuestionRecord extends QuestionRecordBase {
   kind?: "context";
   /** A context question's own ID (what `contextRef` names); set on context questions only. */
   contextId?: string;
+  /** The words printed in a context question's picture; players see only the picture. */
+  contextTranscript?: { en: string; vi?: string };
   /** The ID of the context question this question uses. */
   contextRef?: string;
   advancedDynamic?: {

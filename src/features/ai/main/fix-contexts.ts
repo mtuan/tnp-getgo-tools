@@ -9,6 +9,8 @@ import { imageAssetPath } from "../../../shared/domain/image-asset-reference.js"
 import { quizQuestions, type AnswerVerificationTarget } from "./answer-verification-jobs.js"
 import type { AiMigrationRuntime } from "./ai-migration-runner.js"
 import type { CliAiProvider } from "./cli-ai-provider.js"
+import { isContextCrop } from "./context-crop-regions.js"
+import { contextAsText, showContextsAsPrinted } from "./quiz-context-crops.js"
 import { bodyImages, isCompetitionContext, joinedText, planContextFix, type ContextFixPlan, type ProposedContexts } from "./fix-contexts-plan.js"
 import { withQuizWriteLock } from "./quiz-write-lock.js"
 
@@ -86,16 +88,50 @@ export async function saveContextFix(
 }
 
 /**
+ * Adds the crops to a plan: a context whose words did not change keeps the crop it has, and the others are cut out of
+ * the PDF. Questions whose context gets its first picture are solved again, because they now see it.
+ */
+async function withPrintedContexts(directory: string, plan: ContextFixPlan, stored: readonly CompetitionQuestionV2[], codex: CliAiProvider) {
+  const saved = new Map(stored.filter(isCompetitionContext).map(context => [context.id, context]))
+  const removed = new Set(plan.removed.map(context => context.id))
+  const contexts = new Map([...saved].filter(([id]) => !removed.has(id)))
+  const toCrop: CompetitionQuestionV2[] = []
+  for (const context of plan.contexts) {
+    const before = saved.get(context.id)
+    const same = before?.transcript && JSON.stringify(contextAsText(before).text) === JSON.stringify(context.text)
+    contexts.set(context.id, same ? { ...context, text: before.text, transcript: before.transcript,
+      assets: [...before.assets.filter(isContextCrop), ...context.assets] } : context)
+  }
+  for (const context of contexts.values()) if (!context.transcript) toCrop.push(context)
+  const updated = new Map(plan.updates.map(update => [update.before.id, update]))
+  const questions = stored.filter(question => !isCompetitionContext(question)).map(question => updated.get(question.id)?.after ?? question)
+  const printed = await showContextsAsPrinted({ directory, contexts: toCrop, questions, generate: codex.generate.bind(codex) })
+  plan.notes.push(...printed.notes)
+  const unreviewed = { static: false, dynamic: false }
+  for (const [id, context] of printed.contexts) contexts.set(id, { ...context, status: "pending", reviewStages: unreviewed })
+  for (const [id, question] of printed.questions) {
+    const update = updated.get(id)
+    if (update) update.after = { ...question, reviewStages: unreviewed }
+    else plan.updates.push({ before: stored.find(item => item.id === id)!, after: { ...question, reviewStages: unreviewed } })
+  }
+  const firstPicture = new Set(toCrop.filter(context => printed.contexts.has(context.id) && !bodyImages(context).size).map(context => context.id))
+  plan.recheck = questions.filter(question => plan.recheck.includes(question.id) || firstPicture.has(question.contextRef ?? "")).map(question => question.id)
+  plan.contexts = [...contexts.values()].filter(context => JSON.stringify(context) !== JSON.stringify(saved.get(context.id)))
+}
+
+/**
  * Compares a quiz's contexts with its source, then adds, corrects, links and removes them as unreviewed changes.
  * Returns the saved plan, or undefined when the job was cancelled.
  */
 export async function fixQuizContexts(
   root: string, target: AnswerVerificationTarget, runtime: AiMigrationRuntime, codex: CliAiProvider,
 ): Promise<ContextFixPlan | undefined> {
-  const { questions, images, sourcePages } = await withGroupedContentV3(root, async () => {
-    const questions = (await quizQuestions(root, target))
+  const { stored, questions, images, sourcePages, directory } = await withGroupedContentV3(root, async () => {
+    const stored = (await quizQuestions(root, target))
       .filter((question): question is CompetitionQuestionV2 => question.type === "competition-question")
-    return { questions, images: await quizImageFiles(root, target, questions),
+    // A context shown as a picture is compared by the words printed in it.
+    const questions = stored.map(question => isCompetitionContext(question) ? contextAsText(question) : question)
+    return { stored, questions, directory: contentQuizDirectory(root, target.topicId, target.quizId), images: await quizImageFiles(root, target, questions),
       sourcePages: await sourcePageLines(contentQuizDirectory(root, target.topicId, target.quizId)) }
   })
   if (!questions.some(question => !isCompetitionContext(question))) throw new Error("This quiz has no questions.")
@@ -125,6 +161,8 @@ export async function fixQuizContexts(
   })
   if (runtime.cancelled) return undefined
   const plan = planContextFix(questions, response.output as unknown as ProposedContexts)
-  if (plan.contexts.length || plan.updates.length || plan.removed.length) await saveContextFix(root, target, plan, questions)
+  await withPrintedContexts(directory, plan, stored, codex)
+  if (runtime.cancelled) return undefined
+  if (plan.contexts.length || plan.updates.length || plan.removed.length) await saveContextFix(root, target, plan, stored)
   return plan
 }

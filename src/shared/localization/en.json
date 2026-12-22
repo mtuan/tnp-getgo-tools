@@ -2537,6 +2537,8 @@
     "newContext": "+ New context before this question",
     "uses": "Uses {label}",
     "openContext": "Go to context",
+    "transcript": "Text in the picture",
+    "transcriptNote": "Used by the AI and for translation. Players see only the picture.",
     "saved": "Question settings saved",
     "created": "Context question added",
     "failed": "The question settings could not be saved",

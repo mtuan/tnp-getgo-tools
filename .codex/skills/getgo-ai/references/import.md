@@ -135,6 +135,17 @@ Some papers print a lead-in once for several questions: "Use the following infor
 - Return it in `contexts` with a short lowercase `key` (for example `fifa-2018`), its verbatim English and Vietnamese text (keep the lead-in sentence, tables as Markdown), its text element IDs, and the printed numbers of every question that uses it. Do not repeat its text or element IDs in those questions.
 - Tools saves it as `questions/ctx-<key>.json` with `kind: "context"`, no answer and an `order` just before the first question that uses it, and sets `contextRef` on each question that uses it. It shows as Context A, B, … in Tools and as a lettered step on the web. Contexts are reviewed like any other question.
 
+### Showing a context as printed
+
+Learners see a shared context as the picture cut out of the PDF, with its original layout, whenever it can be cut out cleanly. The transcribed words are kept beside it for solving and translation. This task locates each context on its rendered pages.
+
+- Return one region per page and column the context covers, in reading order. A context that continues on the next page gets a region on each page.
+- A region covers everything the questions share: the title, the lead-in sentence, captions, speech bubbles, the table or picture with its labels, and any frame around them. A comic or a strip of pictures is one region, not one per picture.
+- Read each edge from the labelled grid on the page, estimating between lines. Place it in the empty space around the context, never through a letter, a bubble or a frame.
+- Leave out the questions and their choices, the question numbers, page headers and footers, contest logos, section titles such as "3 points", and page numbers.
+- Return no regions when a question is printed inside the context's area and cannot be left out, when the context is not on the attached pages, or when it is only one or two sentences with no picture, table or special layout: that reads better as text.
+- Match a context by its words and the questions that use it. Two contexts never share a region, except an instruction printed once for several groups, which only the first group's region includes.
+
 ### Fixing a quiz's contexts
 
 This task corrects the contexts of a quiz that is already imported. Decide them again from the source, not from the contexts the quiz has now.

@@ -21,7 +21,7 @@ import { checkpointSourceMatches, copyVerifiedSourceExtraction, pdfImportCheckpo
 import { recoverPdfBitmapArtwork } from "./pdf-bitmap-artwork.js";
 import { generatePdfAiOutput, normalizePdfQuestions } from "./pdf-ai-generation.js";
 import { normalizeImportedStaticQuestions } from "./pdf-static-normalize.js";
-import { pdfContextProperties, pdfContextsInstruction, writePdfImportContexts, type PdfContextRow, type PlacedPdfQuestion } from "./pdf-import-contexts.js";
+import { pdfContextProperties, pdfContextsInstruction, printImportedContexts, writePdfImportContexts, type PdfContextRow, type PlacedPdfQuestion } from "./pdf-import-contexts.js";
 const exec = promisify(execFile);
 const read = async (file: string) => JSON.parse(await fs.readFile(file, "utf8")); const write = (file: string, data: unknown) => fs.writeFile(file, JSON.stringify(data, null, 2) + "\n");
 type Row = { number: number; exam: number; text: string; textVi: string; choices: string[]; correct: string; otherChoiceKey: string;
@@ -594,6 +594,12 @@ export async function reimportPdfQuiz(
       await progress.update(`Created shared context ${context.id} for ${context.questionIds.join(", ")}.`);
     }
     for (const warning of contexts.warnings) await progress.update(warning);
+    if (contexts.written.length) {
+      for (const note of await printImportedContexts({ directory: stagedQuiz, pdf, mapping, contextIds: contexts.written.map(context => context.id),
+        questionIds: placed.map(question => question.questionId),
+        generate: request => generatePdfAiOutput(codex, request, "Locating shared contexts", progress) })) await progress.update(note);
+      if (cancelled()) throw new Error("PDF import cancelled.");
+    }
     const mapPath = path.join(extraction, "question-map.json");
     // Which exam each question belongs to, when the PDF collects several: the split into one quiz per exam uses it.
     const examOf = Object.fromEntries(placed.flatMap(({ questionId, order }) =>

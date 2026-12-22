@@ -3,7 +3,7 @@ import { isAiCliProviderPreference, type AiCliProviderPreference } from "../../.
 import type { CompetitionQuestionV2, ContentV2Question } from "../../topics/domain/content-v2.js"
 import { contextQuestionKind } from "../../topics/domain/shared-context.js"
 import { withGroupedContentV3 } from "../../topics/repository/content-source.js"
-import { loadContentV2Quiz, loadContentV2Topic, saveContentV2Question } from "../../topics/repository/content-v2-repository.js"
+import { contentQuizDirectory, loadContentV2Quiz, loadContentV2Topic, saveContentV2Question } from "../../topics/repository/content-v2-repository.js"
 import { createJobTask, finishJobTask, startJobTask } from "../../jobs/main/job-task-tracker.js"
 import { storedAiQuestionTasks } from "./ai-question-job-report.js"
 import type { AiMigrationRuntime } from "./ai-migration-runner.js"
@@ -13,6 +13,7 @@ import type { DynamicPreviewValidator } from "./dynamic-preview-validation.js"
 import { fixQuizContexts } from "./fix-contexts.js"
 import { claimContextId, isCompetitionContext, joinedText } from "./fix-contexts-plan.js"
 import { pdfContextsInstruction } from "./pdf-import-contexts.js"
+import { showContextsAsPrinted } from "./quiz-context-crops.js"
 import { withQuizWriteLock } from "./quiz-write-lock.js"
 import { isAiServiceUnavailableError } from "./ai-service-availability.js"
 
@@ -197,6 +198,20 @@ async function detectQuizContexts(
   const { planned, notes } = planDetectedContexts(questions, detected)
   details.push(...notes)
   if (!planned.length) { details.push("No shared lead-ins found."); return }
+  // The contexts as printed in the quiz's PDF, when they can be cut out of it.
+  const directory = await withGroupedContentV3(root, async () => contentQuizDirectory(root, target.topicId, target.quizId))
+  const linkedTo = new Map(planned.flatMap(plan => plan.updates.map(update => [update.question.id, plan] as const)))
+  const printed = await showContextsAsPrinted({
+    directory, generate: codex.generate.bind(codex),
+    contexts: planned.map(({ id, context }) => ({ id, assets: context.images,
+      text: { en: context.text_en.trim(), ...(context.text_vn.trim() ? { vi: context.text_vn.trim() } : {}) } })),
+    questions: candidates.map(question => {
+      const plan = linkedTo.get(question.id)
+      return plan ? { ...question, contextRef: plan.id, assets: plan.updates.find(update => update.question.id === question.id)!.assets } : question
+    }),
+  })
+  details.push(...printed.notes)
+  if (runtime.cancelled) return
   // Saved under the quiz lock, and only when the linked questions are unchanged since they were read.
   const saved = await withQuizWriteLock(target.topicId, target.quizId, () => withGroupedContentV3(root, async () => {
     const [topic, quiz, latest] = await Promise.all([
@@ -212,11 +227,11 @@ async function detectQuizContexts(
       await saveContentV2Question(root, topic, quiz, {
         schemaVersion: 2, id: plan.id, order: plan.order, type: "competition-question", kind: contextQuestionKind,
         status: "pending", text: { en: plan.context.text_en.trim(), ...(plan.context.text_vn.trim() ? { vi: plan.context.text_vn.trim() } : {}) },
-        assets: plan.context.images, answer: {},
+        assets: plan.context.images, answer: {}, ...printed.contexts.get(plan.id),
       })
       for (const update of plan.updates)
         await saveContentV2Question(root, topic, quiz, {
-          ...update.question, contextRef: plan.id, assets: update.assets,
+          ...update.question, contextRef: plan.id, assets: printed.questions.get(update.question.id)?.assets ?? update.assets,
           text: { ...update.question.text, en: update.text_en, ...(update.text_vn ? { vi: update.text_vn } : {}) },
           reviewStages: { static: false, dynamic: false },
         })

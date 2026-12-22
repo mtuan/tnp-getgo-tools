@@ -1,6 +1,9 @@
 import { normalizeQuestionText } from "@tnp/getgo-logics/quiz-builder";
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import type { CliAiProvider } from "./cli-ai-provider.js";
+import { showContextsAsPrinted, type SourceMapping } from "./quiz-context-crops.js";
+import { imageAssetPath } from "../../../shared/domain/image-asset-reference.js";
 
 /**
  * Shared lead-ins in a PDF ("Use the following information for questions 22 to 24", a results table, a story): the
@@ -94,6 +97,38 @@ export async function writePdfImportContexts(
     written.push({ id, elementIds, questionIds: users.map(user => user.questionId) });
   }
   return { written, warnings };
+}
+
+/**
+ * Replaces the text of the imported contexts by the context as printed (see quiz-context-crops.ts) and saves them.
+ * A picture that the crop already shows leaves its question, and its elements leave the question's `mapping` entry.
+ */
+export async function printImportedContexts({ directory, pdf, mapping, contextIds, questionIds, generate }: {
+  directory: string;
+  pdf: string;
+  mapping: SourceMapping[];
+  contextIds: readonly string[];
+  questionIds: readonly string[];
+  generate: CliAiProvider["generate"];
+}): Promise<string[]> {
+  type Stored = Parameters<typeof showContextsAsPrinted>[0]["questions"][number];
+  const fileOf = (id: string) => path.join(directory, "questions", `${id}.json`);
+  const load = (ids: readonly string[]) => Promise.all(ids.map(async id => JSON.parse(await fs.readFile(fileOf(id), "utf8")) as Stored));
+  const [contexts, questions] = await Promise.all([load(contextIds), load(questionIds)]);
+  const printed = await showContextsAsPrinted({ directory, pdf, mapping, contexts, questions, generate });
+  const { pages } = JSON.parse(await fs.readFile(path.join(directory, "source-extract", "document.json"), "utf8")) as {
+    pages: Array<{ elements: Array<{ id: string; asset?: string | null }> }>;
+  };
+  const pictures = new Map(pages.flatMap(page => page.elements.flatMap(element => element.asset ? [[element.id, path.basename(element.asset)] as const] : [])));
+  for (const question of questions) {
+    const next = printed.questions.get(question.id);
+    const entry = mapping.find(item => item.questionId === question.id);
+    if (!next || !entry) continue;
+    const names = new Set(question.assets.filter(asset => !next.assets.includes(asset)).map(asset => path.basename(imageAssetPath(asset) ?? "")));
+    entry.elementIds = entry.elementIds.filter(id => !names.has(pictures.get(id) ?? ""));
+  }
+  for (const [id, saved] of [...printed.contexts, ...printed.questions]) await writeJson(fileOf(id), saved);
+  return printed.notes;
 }
 
 function writeJson(file: string, data: unknown) {

@@ -516,6 +516,8 @@ export const competitionQuestionV2Schema = z.object({
   kind: z.literal("context").optional(),
   /** The ID of the context question this question uses (see shared-context.ts). */
   contextRef: z.string().trim().min(1).optional(),
+  /** The words printed in a context's picture, for the AI and translation; players see the picture (see shared-context.ts). */
+  transcript: z.object({ en: z.string(), vi: z.string().optional() }).optional(),
 });
 export type CompetitionQuestionV2 = z.infer<typeof competitionQuestionV2Schema>;
 
@@ -733,10 +735,12 @@ export function sanitizeContentV2Question(
     aiInstruction: _aiInstruction,
     dynamicValidation: _dynamicValidation,
     sourceContent: _sourceContent,
+    transcript: _transcript,
     ...runtime
   } = contentV2QuestionSchema.parse(record) as ContentV2Question & {
     aiInstruction?: unknown;
     dynamicValidation?: unknown;
+    transcript?: unknown;
     feedback?: unknown;
     reviewStages?: unknown;
     staticReviewHistory?: unknown;
