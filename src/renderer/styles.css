@@ -15521,7 +15521,12 @@ body {
 }
 
 /* Two things of a contest cell side by side: two quizzes question by question, or a quiz or copy beside a PDF. */
-/* No opening animation: Chrome's PDF viewer draws its page offset and scaled under a transformed (even identity) parent. */
+/* No opening animation and no blurred backdrop: Chrome's PDF viewer draws its page offset and scaled under a
+   transformed (even identity) or backdrop-filtered parent. */
+.crud-backdrop:has(> .contest-compare-dialog) {
+  animation: none;
+  backdrop-filter: none;
+}
 .crud-dialog.presentation-modal.contest-compare-dialog {
   animation: none;
   width: calc(100vw - 48px);
