@@ -29,10 +29,20 @@ export function upgradedPdfSummary<T extends PdfContents>(contents: T): T {
     seen.add(heading);
     return again;
   });
-  return { ...contents, version: pdfSummaryVersion, pages: contents.pages.map(page => {
-    const answers = page.answers || [...page.head, ...page.starts.flat()].some(line => answerHeading.test(plain(line))) || repeats(page);
-    return answers && !page.answers ? { ...page, answers: true as const } : page;
-  }) };
+  const marked = contents.pages.map(page => page.answers || [...page.head, ...page.starts.flat()].some(line => answerHeading.test(plain(line))) || repeats(page));
+  // A key of a page per exam may start a section earlier, with a heading worded apart from the exam's: from an
+  // "ĐỀ SỐ 1" through one exam start on each page up to the repeat.
+  const first = marked.findIndex((answers, index) => answers && contents.pages[index].starts.length);
+  if (first > 0) {
+    let from = first;
+    for (let index = first - 1; index >= 0; index -= 1) {
+      const page = contents.pages[index];
+      if (page.starts.length !== 1 || page.page !== contents.pages[index + 1].page - 1) break;
+      if (Number(/\d+/.exec(plain(page.starts[0][0]).match(examStart)?.[0] ?? "")?.[0]) === 1) { from = index; break; }
+    }
+    if (from < first - 1) marked[from] = true;
+  }
+  return { ...contents, version: pdfSummaryVersion, pages: contents.pages.map((page, index) => marked[index] && !page.answers ? { ...page, answers: true as const } : page) };
 }
 
 /**

@@ -143,3 +143,16 @@ test("Vietnam's national qualifier is the preliminary round, its national final 
   assert.equal(detectRound("HEAT ROUND / VÒNG CHUNG KẾT QUỐC GIA ĐỀ SỐ 1: Đề thi Vòng Chung kết quốc gia"), "Heat");
   assert.equal(detectRound("Vòng chung kết quốc tế"), "Final");
 });
+
+test("a version 3 answer key of a page per exam is found back to its first exam, before the repeat", async () => {
+  const { upgradedPdfSummary, pdfOutline } = await import("../src/features/topics/domain/source-pdf-exams.js");
+  const header = ["KỲ THI OLYMPIC TOÁN HỌC QUỐC TẾ TIMO", "FERMAT Education"];
+  const page = (n: number, starts: string[][] = []) => ({ page: n, head: [String(n), ...header], starts });
+  const old = { version: 3, pageCount: 12, pages: [
+    page(1), page(2, [["ĐỀ SỐ 1: Đề thi Vòng loại quốc gia năm học 2020 - 2021"]]), page(3), page(4, [["ĐỀ SỐ 2"]]), page(5),
+    page(6, [["ĐỀ SỐ 1: Đề thi Vòng Chung kết quốc gia 2020"]]), page(7), page(8, [["ĐỀ SỐ 2"]]),
+    page(9, [["ĐỀ SỐ 1: Đề thi Vòng loại quốc gia Năm học 2020 -"]]), page(10, [["ĐỀ SỐ 2"]]),
+    page(11, [["ĐỀ SỐ 1: Đề thi Vòng Chung kết quốc gia 2020"]]), page(12, [["ĐỀ SỐ 2"]]),
+  ] };
+  assert.deepEqual(pdfOutline(upgradedPdfSummary(old)).exams.map(exam => exam.pages), [[2, 3], [4, 5], [6, 7], [8, 8]]);
+});
