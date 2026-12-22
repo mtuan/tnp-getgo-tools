@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import * as ui from "../../../../shared/ui";
 import type { CatalogFile } from "../../domain/contest-source-candidates";
 import type { PlacedQuiz } from "../../domain/contest-coverage";
@@ -18,8 +18,8 @@ const pairTones: Record<PairState, "success" | "warning" | "danger" | "neutral">
 const fileName = (file: CatalogFile) => (file.path ?? file.url).split("/").pop() ?? file.url;
 
 /** One side: a quiz's questions, or a copy's PDF at its pages. */
-function ComparePane({ item, copy, sourceCopy, opened }: { item: CompareItem; copy: CompareCopy; sourceCopy: typeof en.sourceSites; opened: boolean }) {
-  if (item.kind === "file") return !opened ? <ui.PageLoading label={copy.loading} /> : <SourcePdfPreview pdf={item.file.path?.toLowerCase().endsWith(".pdf") ? item.file.path : ""} page={item.file.pages?.[0]}
+function ComparePane({ item, copy, sourceCopy }: { item: CompareItem; copy: CompareCopy; sourceCopy: typeof en.sourceSites }) {
+  if (item.kind === "file") return <SourcePdfPreview pdf={item.file.path?.toLowerCase().endsWith(".pdf") ? item.file.path : ""} page={item.file.pages?.[0]}
     title={fileName(item.file)} missing={item.file.path ? sourceCopy.previewNotPdf : sourceCopy.previewNotDownloaded} copy={sourceCopy} />;
   return item.quiz.manifestPath ? <QuizQuestionsPreview manifestPath={item.quiz.manifestPath} loading={copy.loading} failed={copy.failed} empty={copy.empty} />
     : <ui.EmptyState scope="section" title={copy.failed} />;
@@ -65,10 +65,6 @@ export function ContestCompareDialog({ items, first, copy, sourceCopy, actions, 
   const [leftKey, setLeftKey] = useState(first ?? items[0]?.key ?? "");
   const [rightKey, setRightKey] = useState(items.find(item => item.key !== (first ?? items[0]?.key))?.key ?? "");
   const [busy, setBusy] = useState(false);
-  // The PDF viewer lays its page out once, at load: it waits for the dialog's opening animation to end, or it keeps
-  // the half-grown size (the page pushed aside and cut off).
-  const [opened, setOpened] = useState(false);
-  useEffect(() => { const timer = window.setTimeout(() => setOpened(true), 350); return () => window.clearTimeout(timer); }, []);
   const [error, setError] = useState<string | null>(null);
   const left = items.find(item => item.key === leftKey);
   const right = items.find(item => item.key === rightKey);
@@ -97,8 +93,8 @@ export function ContestCompareDialog({ items, first, copy, sourceCopy, actions, 
     {left && right && (left.kind === "quiz" && right.kind === "quiz" && left.key !== right.key
       ? <QuizPairs left={left.quiz} right={right.quiz} copy={copy} />
       : <div className="contest-compare-panes">
-        <div className="source-file-panel-pdf"><ComparePane key={left.key} item={left} copy={copy} sourceCopy={sourceCopy} opened={opened} /></div>
-        <div className="source-file-panel-pdf"><ComparePane key={right.key} item={right} copy={copy} sourceCopy={sourceCopy} opened={opened} /></div>
+        <div className="source-file-panel-pdf"><ComparePane key={left.key} item={left} copy={copy} sourceCopy={sourceCopy} /></div>
+        <div className="source-file-panel-pdf"><ComparePane key={right.key} item={right} copy={copy} sourceCopy={sourceCopy} /></div>
       </div>)}
   </ui.DialogFrame>;
 }

@@ -15521,7 +15521,9 @@ body {
 }
 
 /* Two things of a contest cell side by side: two quizzes question by question, or a quiz or copy beside a PDF. */
+/* No opening animation: Chrome's PDF viewer draws its page offset and scaled under a transformed (even identity) parent. */
 .crud-dialog.presentation-modal.contest-compare-dialog {
+  animation: none;
   width: calc(100vw - 48px);
   height: calc(100dvh - var(--routebar-height) - 48px);
   max-height: none;
