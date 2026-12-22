@@ -73,7 +73,7 @@ export function ContestDetail({ folder, route, coverage, started, focus, titles,
     {(unplaced.length > 0 || matrix.unplaced.quizzes.length > 0) && <section className="contest-structure-unplaced">
       <h2>{text.unplacedTitle}</h2>
       <p className="contest-coverage-hint">{text.unplacedHint}</p>
-      {unplaced.length > 0 && <V3CoverageSourceFiles rows={unplaced} copy={coverageCopy} ariaLabel={text.unplacedTitle} emptyText={copy.sourcesEmpty}
+      {unplaced.length > 0 && <V3CoverageSourceFiles rows={unplaced} copy={coverageCopy} ariaLabel={text.unplacedTitle} emptyText={copy.sourcesEmpty} onNavigate={onNavigate}
         status={{ title: coverageCopy.statusFilter, sortValue: file => file.status, render: file =>
           <ui.StatusBadge tone="neutral">{coverageCopy.catalogStatus[file.status]}</ui.StatusBadge> }} />}
       {matrix.unplaced.quizzes.length > 0 && <div className="v3-folder-entry-copy">

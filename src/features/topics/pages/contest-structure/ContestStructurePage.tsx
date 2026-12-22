@@ -149,7 +149,7 @@ export function ContestStructurePage({ locale, route, onNavigate }: { locale: Ap
     {error ? <ui.ErrorFrame message={fill(copy.loadFailed, { error })} />
       : !contests ? <ui.PageLoading label={copy.loading} />
       : selected ? detail(selected) : overview}
-    {open?.kind === "sources" && <StructureSourcesDialog title={open.title} files={open.files} copy={copy} coverage={coverage} onClose={() => setDialog(null)} />}
+    {open?.kind === "sources" && <StructureSourcesDialog title={open.title} files={open.files} copy={copy} coverage={coverage} onNavigate={onNavigate} onClose={() => setDialog(null)} />}
     {dialog && open?.kind === "settings" && dialogContest && <V3ContestCoverageSettings locale={locale} coverage={dialogContest.coverage}
       onClose={() => setDialog(null)} onSave={async config => { await saveConfig(dialog.folder, config); setDialog(null); }} />}
   </section>;

@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState, type DragEvent, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { readPreference, writePreference } from "./preferences";
 import { EmptyState } from "./EmptyState";
@@ -114,7 +114,10 @@ interface TableRowProps<T> {
   onDragOver?(event: DragEvent<HTMLTableRowElement>): void; onDrop?(event: DragEvent<HTMLTableRowElement>): void; onDragEnd?(): void;
 }
 function DataTableRowInner<T>({ row, index, currentRowKey, columns, clickable, reorderable, selected, dragging, dragOver, grouped, onClick, onDragStart, onDragOver, onDrop, onDragEnd }: TableRowProps<T>) {
-  return <tr draggable={reorderable} className={[clickable && "clickable", reorderable && "reorderable", selected && "is-selected", dragging && "dragging", dragOver && "drag-over", grouped && "is-grouped"].filter(Boolean).join(" ")} onClick={onClick} onDragStart={onDragStart} onDragOver={onDragOver} onDrop={onDrop} onDragEnd={onDragEnd} data-row-key={currentRowKey}>
+  // A row selected from outside (a link to it) is scrolled into view; one already in view stays put.
+  const element = useRef<HTMLTableRowElement>(null);
+  useEffect(() => { if (selected) element.current?.scrollIntoView({ block: "nearest" }); }, [selected]);
+  return <tr ref={element} draggable={reorderable} className={[clickable && "clickable", reorderable && "reorderable", selected && "is-selected", dragging && "dragging", dragOver && "drag-over", grouped && "is-grouped"].filter(Boolean).join(" ")} onClick={onClick} onDragStart={onDragStart} onDragOver={onDragOver} onDrop={onDrop} onDragEnd={onDragEnd} data-row-key={currentRowKey}>
     {columns.map((column) => <td className={columnClassName(column)} style={{ textAlign: column.align }} key={column.key}>{column.render(row, index)}</td>)}
   </tr>;
 }
