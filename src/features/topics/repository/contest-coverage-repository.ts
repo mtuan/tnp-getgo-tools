@@ -7,6 +7,7 @@ import { contentV2TopicSchema } from "../domain/content-v2.js";
 import { contestNames, contestsNamed, matchSourceCandidates, sourcePaperSlots, type SourceCandidateFile } from "../domain/contest-source-candidates.js";
 import { readSourceCandidateFiles } from "./contest-source-candidates-repository.js";
 import { readSourceFileVocabulary } from "../../source-sites/main/source-file-facts-repository.js";
+import { readContestDuplicates } from "./contest-duplicates-repository.js";
 
 /**
  * Reads a contest folder's topics (its levels) and their quizzes, and its coverage settings, kept with the folder's
@@ -185,14 +186,17 @@ export async function contestFolderNames(repository: string): Promise<string[]> 
  * name or that were added by hand, which have no folder yet (`started: false`, with only their source files).
  */
 export async function loadAllContestCoverage(repository: string): Promise<Array<{ folder: string; coverage: ContestCoverage; started: boolean }>> {
-  const [folders, files, vocabulary] = await Promise.all([subdirectories(path.join(repository, "content-v3")),
-    readSourceCandidateFiles(repository).catch(() => null), readSourceFileVocabulary(repository)]);
+  const [folders, files, vocabulary, duplicates] = await Promise.all([subdirectories(path.join(repository, "content-v3")),
+    readSourceCandidateFiles(repository).catch(() => null), readSourceFileVocabulary(repository), readContestDuplicates(repository)]);
   const named = contestsNamed(files ?? [], vocabulary.contests);
   const started = folders.filter(name => !/\(backup\)\s*$/i.test(name) && (contestNames.includes(name.toUpperCase()) || named.has(name.toUpperCase())));
   const startedNames = new Set(started.map(name => name.toUpperCase()));
   const waiting = [...named.keys()].filter(name => !startedNames.has(name)).sort();
   return Promise.all([...started.map(folder => ({ folder, started: true })), ...waiting.map(folder => ({ folder, started: false }))]
-    .map(async ({ folder, started: has }) => ({ folder, started: has, coverage: await loadContestCoverage(repository, folder, files) })));
+    .map(async ({ folder, started: has }) => {
+      const marks = duplicates[folder.toUpperCase()];
+      return { folder, started: has, coverage: { ...await loadContestCoverage(repository, folder, files), ...(marks?.length ? { duplicates: marks } : {}) } };
+    }));
 }
 
 export async function saveContestCoverageConfig(repository: string, relativePath: string, value: unknown): Promise<ContestCoverage> {

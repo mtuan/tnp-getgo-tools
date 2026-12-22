@@ -4,7 +4,7 @@ import type { AppSettings } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
-import { setDuplicate, setSlotNotHeld, type ContestCoverage, type ContestCoverageConfig, type CoverageCell } from "../../domain/contest-coverage";
+import { setSlotNotHeld, type ContestCoverage, type ContestCoverageConfig, type CoverageCell } from "../../domain/contest-coverage";
 import { coverageByGrade, type GradeCell } from "../../domain/contest-grade-cells";
 import { roundTitle, roundTotals, sourceOnlyFiles, gridLevels } from "../../domain/contest-grid";
 import { coverageCopy, errorText, fill, shortTitles } from "../quiz-manager/contest-coverage-copy";
@@ -64,7 +64,7 @@ export function ContestStructurePage({ locale, route, onNavigate }: { locale: Ap
   const contestOf = (folder: string) => contests?.find(item => item.folder === folder);
   const saveConfig = async (folder: string, config: ContestCoverageConfig) => {
     const next = await window.getgo.saveContestCoverageConfig(folder, config);
-    setContests(current => current?.map(item => item.folder === folder ? { ...item, coverage: coverageByGrade(next) } : item) ?? null);
+    setContests(current => current?.map(item => item.folder === folder ? { ...item, coverage: { ...coverageByGrade(next), duplicates: item.coverage.duplicates } } : item) ?? null);
   };
   const readPdfs = async (folder: string) => {
     try {
@@ -135,7 +135,11 @@ export function ContestStructurePage({ locale, route, onNavigate }: { locale: Ap
   const detail = ({ folder, coverage: item, started }: Contest) => <ContestDetail key={folder} folder={folder} route={route} coverage={item} started={started}
     focus={focus} titles={titles.get(folder) ?? new Map()} copy={copy} coverageCopy={coverage} sourceCopy={(locale === "vi" ? vi : en).sourceSites} roundName={round => roundName(item, round)}
     onNavigate={onNavigate} onSetHeld={(slots, held) => setHeld(folder, slots, held)} onConverting={watchJobs}
-    onMark={async (entry, keep) => { const contest = contestOf(folder); if (contest) await saveConfig(folder, setDuplicate(contest.coverage.config, entry, keep)); }} />;
+    onMark={async (entry, keep) => {
+      // Kept with the sources, so a contest with no folder can have marks and stays not started.
+      const marks = await window.getgo.saveContestDuplicate(folder, entry, keep);
+      setContests(current => current?.map(item => item.folder === folder ? { ...item, coverage: { ...item.coverage, duplicates: marks } } : item) ?? null);
+    }} />;
   const open = dialog?.action;
   const dialogContest = dialog ? contestOf(dialog.folder) : undefined;
 

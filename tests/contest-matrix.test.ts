@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildContestCoverage, setDuplicate } from "../src/features/topics/domain/contest-coverage.js";
+import { buildContestCoverage, withDuplicate } from "../src/features/topics/domain/contest-coverage.js";
 import { contestMatrix, fileItemKey, matrixCellKey } from "../src/features/topics/domain/contest-matrix.js";
 import type { CatalogFile } from "../src/features/topics/domain/contest-source-candidates.js";
 
@@ -51,10 +51,10 @@ test("a copy marked as a duplicate leaves the cell's papers and is listed with t
   const sources = { catalog: [a, b], cells: {}, scanned: { files: 2, papers: 2 } };
   const before = contestMatrix("IKMC", { ...coverage, sources }).cells[matrixCellKey("", "ecolier", 2015)];
   assert.equal(before.duplicate, true);
-  const config = setDuplicate({}, fileItemKey(b), fileItemKey(a));
-  const cell = contestMatrix("IKMC", { ...coverage, config, sources }).cells[matrixCellKey("", "ecolier", 2015)];
+  const duplicates = withDuplicate([], fileItemKey(b), fileItemKey(a));
+  const cell = contestMatrix("IKMC", { ...coverage, duplicates, sources }).cells[matrixCellKey("", "ecolier", 2015)];
   assert.equal(cell.duplicate, false);
   assert.deepEqual(cell.papers.map(paper => paper.copies.map(copy => copy.path)), [["codemath-vn/ikmc-a.pdf"]]);
   assert.deepEqual(cell.marked.map(entry => [entry.key, entry.keep]), [[fileItemKey(b), fileItemKey(a)]]);
-  assert.deepEqual(setDuplicate(config, fileItemKey(b), null).duplicates, []);
+  assert.deepEqual(withDuplicate(duplicates, fileItemKey(b), null), []);
 });

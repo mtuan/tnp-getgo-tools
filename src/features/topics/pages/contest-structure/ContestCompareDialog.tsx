@@ -75,7 +75,9 @@ export function ContestCompareDialog({ items, first, copy, sourceCopy, actions, 
     setError(null);
     try { await onKeep?.(kept, other); onClose(); } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); } finally { setBusy(false); }
   };
-  const same = Boolean(onKeep && left && right && left.key !== right.key);
+  // Why keeping is not possible now, shown on the disabled buttons; else what keeping does.
+  const blocked = !onKeep ? copy.keepUnavailable : !left || !right ? copy.keepChoose : left.key === right.key ? copy.keepSame : busy ? copy.keepSaving : "";
+  const same = !blocked;
   const side = (item: CompareItem | undefined, value: string, choose: (key: string) => void, label: string) => <div className="contest-compare-side">
     <ui.Select value={value} ariaLabel={label} onValueChange={choose} options={options} />
     {item && <div className="source-file-panel-actions">{actions(item)}</div>}
@@ -84,8 +86,8 @@ export function ContestCompareDialog({ items, first, copy, sourceCopy, actions, 
     onClose={onClose} onSubmit={event => event.preventDefault()}
     footer={<>
       <ui.Button variant="outline" onClick={onClose} disabled={busy}>{copy.close}</ui.Button>
-      <ui.Button variant="outline" disabled={!same || busy} title={copy.keepHint} onClick={() => void keep(left!, right!)}>{copy.keepLeft}</ui.Button>
-      <ui.Button variant="outline" disabled={!same || busy} title={copy.keepHint} onClick={() => void keep(right!, left!)}>{copy.keepRight}</ui.Button>
+      <ui.Button variant="outline" disabled={!same || busy} title={blocked || copy.keepHint} onClick={() => void keep(left!, right!)}>{copy.keepLeft}</ui.Button>
+      <ui.Button variant="outline" disabled={!same || busy} title={blocked || copy.keepHint} onClick={() => void keep(right!, left!)}>{copy.keepRight}</ui.Button>
     </>}>
     <div className="contest-compare-heads">
       {side(left, leftKey, setLeftKey, copy.left)}

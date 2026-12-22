@@ -106,7 +106,7 @@ export function contestMatrix(folder: string, coverage: ContestCoverage): Contes
   const topicSlug = new Map(coverage.levels.map(level => [level.topicId, levelSlug(level.topicId, folder)]));
   const slugTopic = new Map([...topicSlug].map(([topic, slug]) => [slug, topic]));
   const order = new Map(coverage.levels.map(level => [levelSlug(level.topicId, folder), level.order]));
-  const keepOf = new Map((coverage.config.duplicates ?? []).map(entry => [entry.item, entry.keep]));
+  const keepOf = new Map((coverage.duplicates ?? []).map(entry => [entry.item, entry.keep]));
   const held = (cell: CoverageCell) => cell.status !== "not-expected" || cell.quizzes.length + cell.extras.length > 0;
 
   // Columns: each round's grades, from the folder's slots and the source papers.

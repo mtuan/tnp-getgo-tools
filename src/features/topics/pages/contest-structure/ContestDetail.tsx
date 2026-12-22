@@ -67,7 +67,7 @@ export function ContestDetail({ folder, route, coverage, started, focus, titles,
       {open && <ContestCellPanel key={open.key} cell={open} slot={slot} topicId={column?.topicId} folder={folder} copy={copy} coverage={coverageCopy}
         sourceCopy={sourceCopy} compareHost={compareHost} onNavigate={onNavigate} chosen={selection?.item} onChoose={item => openCell(open, item)} onClose={() => openCell(null)}
         onHeld={started && open.slots.length ? held => onSetHeld(open.slots, held) : undefined}
-        onMark={started ? onMark : undefined} onConverting={onConverting} />}
+        onMark={onMark} onConverting={onConverting} />}
     </div>
     <MatrixLegend copy={text} />
     {(unplaced.length > 0 || matrix.unplaced.quizzes.length > 0) && <section className="contest-structure-unplaced">
