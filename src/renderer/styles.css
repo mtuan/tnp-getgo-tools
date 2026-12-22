@@ -15732,3 +15732,12 @@ body {
   flex: 1 1 480px;
   min-width: 0;
 }
+
+/* A table's selected row stays plainly selected under the pointer: hover tints other rows, and the selected row
+   only takes a stronger shade of its own colour. */
+.ui-data-table tbody tr.is-selected { background: rgb(var(--accent-500-rgb) / 12%); }
+.ui-data-table tbody tr.is-selected:hover { background: rgb(var(--accent-500-rgb) / 18%); }
+@media (prefers-color-scheme: dark) {
+  .ui-data-table tbody tr.is-selected { background: rgb(var(--accent-500-rgb) / 24%); }
+  .ui-data-table tbody tr.is-selected:hover { background: rgb(var(--accent-500-rgb) / 32%); }
+}
