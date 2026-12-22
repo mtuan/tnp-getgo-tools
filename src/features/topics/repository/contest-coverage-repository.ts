@@ -4,8 +4,9 @@ import { groupedQuizQuestionsRoute } from "./content-source.js";
 import { buildContestCoverage, detectRound, contestCoverageConfigSchema, type ContestCoverage, type ContestCoverageConfig, type CoverageLevel, type CoverageQuiz } from "../domain/contest-coverage.js";
 import { contentV3FolderManifestSchema, folderManifest } from "../domain/content-v3-folder-manifest.js";
 import { contentV2TopicSchema } from "../domain/content-v2.js";
-import { contestNames, matchSourceCandidates, sourcePaperSlots, type SourceCandidateFile } from "../domain/contest-source-candidates.js";
+import { contestNames, contestsNamed, matchSourceCandidates, sourcePaperSlots, type SourceCandidateFile } from "../domain/contest-source-candidates.js";
 import { readSourceCandidateFiles } from "./contest-source-candidates-repository.js";
+import { readSourceFileVocabulary } from "../../source-sites/main/source-file-facts-repository.js";
 
 /**
  * Reads a contest folder's topics (its levels) and their quizzes, and its coverage settings, kept with the folder's
@@ -179,10 +180,19 @@ export async function contestFolderNames(repository: string): Promise<string[]> 
     .filter(name => !/\(backup\)\s*$/i.test(name) && contestNames.includes(name.toUpperCase()));
 }
 
-/** Every contest's coverage, read with the source catalog once. */
-export async function loadAllContestCoverage(repository: string): Promise<Array<{ folder: string; coverage: ContestCoverage }>> {
-  const [names, files] = await Promise.all([contestFolderNames(repository), readSourceCandidateFiles(repository).catch(() => null)]);
-  return Promise.all(names.map(async folder => ({ folder, coverage: await loadContestCoverage(repository, folder, files) })));
+/**
+ * Every contest's coverage, read with the source catalog once: the contest folders, and the contests the source files
+ * name or that were added by hand, which have no folder yet (`started: false`, with only their source files).
+ */
+export async function loadAllContestCoverage(repository: string): Promise<Array<{ folder: string; coverage: ContestCoverage; started: boolean }>> {
+  const [folders, files, vocabulary] = await Promise.all([subdirectories(path.join(repository, "content-v3")),
+    readSourceCandidateFiles(repository).catch(() => null), readSourceFileVocabulary(repository)]);
+  const named = contestsNamed(files ?? [], vocabulary.contests);
+  const started = folders.filter(name => !/\(backup\)\s*$/i.test(name) && (contestNames.includes(name.toUpperCase()) || named.has(name.toUpperCase())));
+  const startedNames = new Set(started.map(name => name.toUpperCase()));
+  const waiting = [...named.keys()].filter(name => !startedNames.has(name)).sort();
+  return Promise.all([...started.map(folder => ({ folder, started: true })), ...waiting.map(folder => ({ folder, started: false }))]
+    .map(async ({ folder, started: has }) => ({ folder, started: has, coverage: await loadContestCoverage(repository, folder, files) })));
 }
 
 export async function saveContestCoverageConfig(repository: string, relativePath: string, value: unknown): Promise<ContestCoverage> {

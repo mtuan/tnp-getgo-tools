@@ -283,6 +283,7 @@ const api: DesktopApi = {
       manifestPath,
       source,
     ) as Promise<void>,
+  readSavedQuizQuestions: (manifestPath) => ipcRenderer.invoke("content-v3:quiz-questions:read", manifestPath),
   loadQuizQuestions: (manifestPath) =>
     ipcRenderer.invoke("quiz-questions:load", manifestPath),
   loadAlphabetDictionary: (manifestPath) =>

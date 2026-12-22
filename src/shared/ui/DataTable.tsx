@@ -80,6 +80,8 @@ export interface DataTableProps<T> {
   rowGroup?: DataRowGroup<T>;
   /** The group toggle's accessible name. */
   groupToggleLabel?: string;
+  /** Whether the filter row's values are kept under `preferenceKey` for next time (the sort always is). */
+  rememberFilters?: boolean;
   /** Told the filter row's values, at first and on each change (to lock a filtered column's edits, say). */
   onFiltersChange?(values: DataTableFilterValues): void;
 }
@@ -144,13 +146,14 @@ export function DataTable<T>({
   rowGroup,
   groupToggleLabel = "Show or hide",
   onFiltersChange,
+  rememberFilters = true,
 }: DataTableProps<T>) {
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const filterable = columns.some(column => column.filter);
-  const [filters, setFilters] = useState<DataTableFilterValues>(() => preferenceKey && filterable ? readPreference(`${preferenceKey}:filters`, {}) : {});
+  const [filters, setFilters] = useState<DataTableFilterValues>(() => preferenceKey && filterable && rememberFilters ? readPreference(`${preferenceKey}:filters`, {}) : {});
   const setFilter = (key: string, value: string | string[]) => setFilters(current => {
     const next = { ...current, [key]: value };
-    if (preferenceKey) writePreference(`${preferenceKey}:filters`, next);
+    if (preferenceKey && rememberFilters) writePreference(`${preferenceKey}:filters`, next);
     return next;
   });
   useEffect(() => { onFiltersChange?.(filters); }, [filters, onFiltersChange]);

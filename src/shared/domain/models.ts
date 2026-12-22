@@ -10,6 +10,7 @@ import type { WebGitDesktopApi } from "../../features/deployment/domain/web-git.
 import type { PdfSourceBundleDesktopApi } from "../../features/topics/domain/pdf-source-bundle.js";
 import type { QuizExamSplitDesktopApi } from "../../features/topics/domain/quiz-exam-split.js";
 import type { ContestCoverage, ContestCoverageConfig } from "../../features/topics/domain/contest-coverage.js";
+import type { SavedQuizQuestion } from "../../features/quiz-editor/domain/saved-quiz-question.js";
 import type { GetGoAccessPolicy } from "../../features/payment-packages/domain/access-policy.js";
 
 export const contentStatuses = [
@@ -1122,7 +1123,7 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   /** Which levels, years and regions a content-v3 contest folder has quizzes for. */
   loadContestCoverage(relativePath: string): Promise<ContestCoverage>;
   /** Every contest folder (IKMC, SEAMO, …) with its coverage and source catalog. */
-  loadAllContestCoverage(): Promise<Array<{ folder: string; coverage: ContestCoverage }>>;
+  loadAllContestCoverage(): Promise<Array<{ folder: string; coverage: ContestCoverage; started: boolean }>>;
   /** Saves the folder's coverage settings in its manifest and returns the coverage they give. */
   saveContestCoverageConfig(relativePath: string, config: ContestCoverageConfig): Promise<ContestCoverage>;
   /** Puts a source PDF into the contest archive for a missing slot; returns its path relative to sources/, ready to convert. */
@@ -1285,6 +1286,8 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   readQuizSource(manifestPath: string): Promise<string>;
   saveQuizSource(manifestPath: string, source: string): Promise<void>;
   loadQuizQuestions(manifestPath: string): Promise<QuizQuestionRecord[]>;
+  /** A content-v3 quiz's saved questions, read only (manifest.json or legacy quiz.json). */
+  readSavedQuizQuestions(manifestPath: string): Promise<SavedQuizQuestion[]>;
   loadAlphabetDictionary(manifestPath: string): Promise<AlphabetDictionary>;
   saveAlphabetDictionary(
     manifestPath: string,

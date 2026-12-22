@@ -1,3 +1,4 @@
+import { contestFromText } from "../../source-sites/domain/source-file-facts.js";
 import { levelFromLabel, safeDecode } from "../../source-pdf-sync/domain/source-pdf-sync.js";
 import { coverageCellKey, detectRound, type ContestCoverage, type CoverageLevel } from "./contest-coverage.js";
 
@@ -130,10 +131,25 @@ const contestWords: Array<[RegExp, string]> = [
 ];
 /** The contests the source files are read for: IKMC, SEAMO, ITMC, …; a content-v3 folder of that name is one. */
 export const contestNames = [...new Set(contestWords.map(([, name]) => name))];
+/**
+ * The contests the source files name (by what is read from them or set by hand) and those added by hand, by their
+ * name in capitals, with how many files name each.
+ */
+export function contestsNamed(files: SourceCandidateFile[], added: string[] = []): Map<string, number> {
+  const named = new Map<string, number>(added.map(name => [name.trim().toUpperCase(), 0]));
+  for (const file of distinct(files)) {
+    const contest = sourceFileFacts(file).contest?.toUpperCase();
+    if (contest) named.set(contest, (named.get(contest) ?? 0) + 1);
+  }
+  named.delete("");
+  return named;
+}
+
 /** Archive folders that hold one contest's papers. */
 const contestFolders: Record<string, string> = { ikmc: "IKMC", iksc: "IKSC", iklc: "IKLC", itmc: "ITMC", seamo: "SEAMO" };
 
-const answerWords = /\b(?:answers?|answer ?key|dap ?an|loi ?giai|solutions?|huong dan giai)\b/;
+// "…-KEY.pdf": an answer key named by its last word.
+const answerWords = /\b(?:answers?|answer ?key|dap ?an|loi ?giai|solutions?|huong dan giai)\b|\bkey$/;
 const otherWords = /\b(?:ket ?qua|xep ?hang|results?|ranking|danh ?sach|ds|the ?le|rules?|noi ?quy|so ?tay|handbook|thu ?moi|invitation|cam ?on|phieu|registration|dang ?ky|phu ?luc|certificate|giay ?chung ?nhan|hinh ?anh|hdt\d*|hoi ?dong)\b/;
 const practiceWords = /\b(?:thi ?thu|mock|practice|luyen|on ?tap|chu ?de|bai ?tap|bai ?toan|sample|demo|trial|suy ?luan)\b/;
 /** An answer sheet or how to fill one in: a form, though it says "answer". */
@@ -203,7 +219,9 @@ export function sourceFileFacts(file: SourceCandidateFile): SourceFileFacts {
   const heading = plainText(file.heading ?? "");
   const all = `${heading} ${named} ${title}`;
   const contestIn = (text: string) => contestWords.find(([pattern]) => pattern.test(text))?.[1];
-  const contest = file.contest?.toUpperCase() ?? contestIn(named) ?? contestIn(title) ?? contestIn(heading) ?? contestFolders[file.folder];
+  // The contests Tools reads papers for first, then any other the source sites know (ASMO, HKIMO, BIG BAY BEI, …).
+  const contest = file.contest?.toUpperCase() ?? contestIn(named) ?? contestIn(title) ?? contestIn(heading) ?? contestFolders[file.folder]
+    ?? contestFromText(`${file.label ?? ""} ${name}`)?.toUpperCase() ?? contestFromText(file.documentTitle ?? "")?.toUpperCase();
   const exam = Boolean(file.pages);
   const year = (exam ? textYear(file.heading ?? "") : undefined) ?? file.year ?? textYear(safeDecode(`${file.label ?? ""} ${name}`)) ?? textYear(file.heading ?? "");
   const listed = file.level && !["answers", "other"].includes(file.level) ? file.level : undefined;
