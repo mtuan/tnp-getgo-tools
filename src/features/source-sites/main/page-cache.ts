@@ -9,6 +9,13 @@ import { fetchHtml } from "../../source-pdf-sync/main/source-pdf-sync-service.js
 export const pageCacheMaxAgeMs = 7 * 24 * 60 * 60 * 1000;
 
 /** Waits after a site answers "too many requests" (HTTP 429) or "unavailable" (503); then the page is skipped. */
+/**
+ * The version of the link reader the saved pages were read with. Raise it when `extractLinks` finds links it did not
+ * before (2: documents embedded in <iframe>/<embed>/<object> and files shown through a viewer link), so pages
+ * saved by an older reader are fetched again instead of hiding those links for a week.
+ */
+export const pageCacheLinkVersion = 2;
+
 export const busyBackoffMs = [15_000, 30_000, 60_000, 120_000];
 
 interface CachedPage {
@@ -16,6 +23,8 @@ interface CachedPage {
   /** The page's links, gzipped JSON, relative to the site's cache folder; absent when the page could not be read. */
   file?: string;
   error?: string;
+  /** The link reader version it was read with (see `pageCacheLinkVersion`); absent means 1. */
+  linkVersion?: number;
 }
 
 /** Reads pages for one site's scan, reusing the copies an earlier scan saved. */
@@ -88,7 +97,8 @@ export async function openPageFetcher(root: string, siteId: string, options: Pag
     stats,
     async read(url, fresh = false) {
       const entry = pages[url];
-      const recent = entry && now() - Date.parse(entry.fetchedAt) < pageCacheMaxAgeMs;
+      // A page read by an older link reader may miss links: it is only kept as a fallback for an unreachable start page.
+      const recent = entry && (entry.linkVersion ?? 1) >= pageCacheLinkVersion && now() - Date.parse(entry.fetchedAt) < pageCacheMaxAgeMs;
       if (!fresh && recent && entry.error) { stats.reused += 1; throw new Error(entry.error); }
       const cached = !fresh && recent ? await saved(entry) : undefined;
       if (cached) { stats.reused += 1; return cached; }
@@ -103,13 +113,13 @@ export async function openPageFetcher(root: string, siteId: string, options: Pag
         const fallback = fresh ? await saved(entry) : undefined;
         if (fallback) return fallback;
         // A missing page is remembered; a busy or timed-out one is tried again next scan.
-        if (/HTTP (404|410)\b/.test(error)) pages[url] = { fetchedAt, error };
+        if (/HTTP (404|410)\b/.test(error)) pages[url] = { fetchedAt, error, linkVersion: pageCacheLinkVersion };
         throw cause;
       }
       const file = `${createHash("sha1").update(url).digest("hex")}.json.gz`;
       await fs.mkdir(folder, { recursive: true });
       await fs.writeFile(path.join(folder, file), gzipSync(JSON.stringify(links)));
-      pages[url] = { fetchedAt, file };
+      pages[url] = { fetchedAt, file, linkVersion: pageCacheLinkVersion };
       return links;
     },
     async save() {

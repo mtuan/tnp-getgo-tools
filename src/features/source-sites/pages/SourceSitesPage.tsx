@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { ExternalLink, FolderOpen, Globe2, Pencil, Plus, RefreshCw, ScanText, Trash2 } from "lucide-react";
 import type { AppSettings } from "../../../shared/domain/models";
-import { isFolderSite, type SourceSite, type SourceSiteActivity, type SourceSiteOverview } from "../domain/source-sites";
+import { bySiteActivity, isFolderSite, latestTime, type SourceSite, type SourceSiteActivity, type SourceSiteOverview } from "../domain/source-sites";
 import { SourceSiteEditor } from "../components/SourceSiteEditor";
 import { SourceSiteDetailView } from "../components/SourceSiteDetailView";
 import { errorMessage } from "../components/error-message";
+import { SourceFileSearchResults } from "../components/SourceFileSearchResults";
+import { searchSourceFiles, searchTextOf, searchWords, type SourceFileSearchItem } from "../domain/source-file-search";
 import * as ui from "../../../shared/ui";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
@@ -40,7 +42,44 @@ function SourceSiteList({ locale, onNavigate }: { locale: AppSettings["locale"];
   // The site whose removal is being confirmed from its row menu.
   const [removing, setRemoving] = useState<{ site: SourceSite; busy: boolean; error: string | null } | null>(null);
 
+  // Search across every site's files: the list is loaded once, on the first search, and searched here.
+  const [query, setQuery] = useState("");
+  const [search, setSearch] = useState("");
+  const [allFiles, setAllFiles] = useState<Array<SourceFileSearchItem & { searchText: string }> | null>(null);
+  const [filesError, setFilesError] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSearch(query), 200);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+  const searching = searchWords(search).length > 0;
+  useEffect(() => {
+    if (!searching || allFiles) return;
+    let current = true;
+    window.getgo.listAllSourceSiteFiles().then(files => {
+      if (current) { setAllFiles(files.map(file => ({ ...file, searchText: searchTextOf(file) }))); setFilesError(null); }
+    }, cause => { if (current) setFilesError(`${copy.searchFailed} ${errorMessage(cause)}`); });
+    return () => { current = false; };
+  }, [searching, allFiles, copy.searchFailed]);
+  const results = useMemo(() => allFiles ? searchSourceFiles(allFiles, search) : [], [allFiles, search]);
+  const downloadFile = async (file: SourceFileSearchItem) => {
+    const site = file.sites[0];
+    if (!site) return;
+    setDownloading(current => new Set(current).add(file.key));
+    try {
+      await window.getgo.downloadSourceSiteFiles(site.id, [file.url]);
+      setActivity(current => ({ ...current, [site.id]: current[site.id] ?? "downloading" }));
+      toast.show({ title: copy.downloadQueued, description: copy.downloadQueuedDescription, job: true });
+    } catch (cause) {
+      toast.show({ title: copy.downloadFailed, description: errorMessage(cause), variant: "error" });
+      setDownloading(current => { const next = new Set(current); next.delete(file.key); return next; });
+    }
+  };
+
   const load = useCallback(async () => {
+    // Scans and downloads change the files: the next search reads them again.
+    setAllFiles(null);
+    setDownloading(new Set());
     try {
       const list = await window.getgo.listSourceSites();
       setSites(list.sites);
@@ -111,8 +150,15 @@ function SourceSiteList({ locale, onNavigate }: { locale: AppSettings["locale"];
       <ui.Button icon={<ScanText />} disabled={!sites?.length} title={copy.readPdfsHelp} onClick={() => void readPdfs()}>{copy.readAllPdfs}</ui.Button>
       <ui.Button variant="solid" icon={<Plus />} onClick={() => setEditor({ site: null })}>{copy.addSite}</ui.Button>
     </>} />
-    {/* While the sites load, the table keeps its columns with skeleton rows. */}
-    {error ? <ui.ErrorFrame message={error} />
+    <div className="source-site-files-toolbar source-file-search-toolbar">
+      <ui.SearchField value={query} placeholder={copy.searchAllPlaceholder} ariaLabel={copy.searchAll} clearLabel={copy.clearSearch} onValueChange={setQuery} />
+      {searching && allFiles && <span className="source-file-search-count">{copy.searchCount.replace("{count}", String(results.length))}</span>}
+    </div>
+    {searching ? filesError ? <ui.ErrorFrame message={filesError} />
+      : <SourceFileSearchResults locale={locale} files={results} loading={!allFiles} downloading={downloading}
+        siteRoute={id => `${sourceSitesRoute}/${encodeURIComponent(id)}`} onNavigate={onNavigate} onDownload={file => void downloadFile(file)} />
+    /* While the sites load, the table keeps its columns with skeleton rows. */
+    : error ? <ui.ErrorFrame message={error} />
       : <ui.DataTable rows={sites ?? []} loading={!sites} loadingLabel={copy.loading} rowKey={item => item.site.id} ariaLabel={copy.sitesLabel} emptyText={copy.noSites} emptyDescription={copy.noSitesDescription}
         onRowClick={item => onNavigate(`${sourceSitesRoute}/${encodeURIComponent(item.site.id)}`)} columns={[
           { key: "site", title: copy.site, sortValue: item => item.site.name, render: item => <div className="v3-folder-entry">
@@ -143,8 +189,10 @@ function SourceSiteList({ locale, onNavigate }: { locale: AppSettings["locale"];
         setSites(current => {
           const list = current ?? [];
           const existing = list.find(item => item.site.id === saved.id);
-          return existing ? list.map(item => item.site.id === saved.id ? { ...item, site: saved } : item)
-            : [...list, { site: saved, found: 0, files: 0, converted: 0, ready: 0 }];
+          // An edit counts as activity, so the site moves to the top like a scanned one.
+          const lastActivityAt = latestTime(existing?.lastActivityAt, saved.editedAt);
+          return (existing ? list.map(item => item.site.id === saved.id ? { ...item, site: saved, lastActivityAt } : item)
+            : [...list, { site: saved, found: 0, files: 0, converted: 0, ready: 0, lastActivityAt }]).sort(bySiteActivity);
         });
         setEditor(null);
       }}

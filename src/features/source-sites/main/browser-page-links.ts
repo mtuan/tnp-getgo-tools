@@ -1,28 +1,93 @@
-import { BrowserWindow, session as electronSession } from "electron";
+import { BrowserWindow, net, session as electronSession } from "electron";
 import type { RenderedLink } from "../domain/source-sites.js";
+import { rawHeaders, type DownloadResponse } from "./download-response.js";
 
 export type RenderPageLinks = (url: string, revealClick?: string) => Promise<RenderedLink[]>;
 /** Fetches a file; throws "<url>: HTTP <status>" when the site answers with an error. */
-export type DownloadFetch = (url: string) => Promise<Response>;
+export type DownloadFetch = (url: string) => Promise<DownloadResponse>;
 
 /** The session of the hidden scan windows. Tools' own: nothing is copied from the person's browser. */
 const partition = "source-site-scan";
+/** Longest wait for the answer, and then for each next piece of the file. */
+const downloadTimeoutMs = 120_000;
 
 /**
  * Downloads through Tools' own hidden browser session, the one that reads "browser" pages, with that session's
- * own user agent and the cookies the site gave it while it was read. Headers are left as Chromium sends them.
+ * own user agent and the cookies the site gave it while it was read (and keeps any it sets). Headers are left as
+ * Chromium sends them; redirects are followed by Chromium.
+ *
+ * Uses `net.request` rather than the session's `fetch`: Electron's fetch copies the response headers into a
+ * `Headers` object inside an event handler, so a header with non-Latin-1 text (a Vietnamese Google Drive file
+ * name) threw an uncaught exception instead of failing the download. Here headers stay plain strings, and every
+ * problem rejects this one download (or errors its body), which the job logs before moving on.
  */
-export const sessionFetch: DownloadFetch = async (url) => {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 120_000);
+export const sessionFetch: DownloadFetch = (url) => new Promise<DownloadResponse>((resolve, reject) => {
+  const fail = (cause: unknown) => new Error(`${url}: ${cause instanceof Error ? cause.message : String(cause)}`);
+  let settled = false;
+  let request: Electron.ClientRequest;
   try {
-    const response = await electronSession.fromPartition(partition).fetch(url, { signal: controller.signal });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    return response;
-  } catch (cause) {
-    throw new Error(`${url}: ${cause instanceof Error ? (cause.name === "AbortError" ? "timed out" : cause.message) : String(cause)}`);
-  } finally { clearTimeout(timer); }
-};
+    request = net.request({ url, session: electronSession.fromPartition(partition), useSessionCookies: true, redirect: "follow" });
+  } catch (cause) { reject(fail(cause)); return; }
+  let timer = setTimeout(() => {
+    if (!settled) { settled = true; reject(fail("timed out")); }
+    try { request.abort(); } catch { /* already finished */ }
+  }, downloadTimeoutMs);
+  request.on("error", cause => {
+    clearTimeout(timer);
+    if (!settled) { settled = true; reject(fail(cause)); }
+  });
+  request.on("response", response => {
+    try {
+      const status = response.statusCode;
+      if (status < 200 || status > 299) {
+        clearTimeout(timer);
+        settled = true;
+        reject(fail(`HTTP ${status}`));
+        response.on("data", () => {}); // let Chromium drain and close the answer
+        response.on("error", () => {});
+        return;
+      }
+      const headers = rawHeaders(response.headers);
+      let controller!: ReadableStreamDefaultController<Uint8Array>;
+      let open = true;
+      const stop = (cause?: unknown) => {
+        if (!open) return;
+        open = false;
+        clearTimeout(timer);
+        if (cause === undefined) controller.close(); else controller.error(fail(cause));
+      };
+      const idle = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => { stop("timed out while receiving the file"); try { request.abort(); } catch { /* finished */ } }, downloadTimeoutMs);
+      };
+      const body = new ReadableStream<Uint8Array>({
+        start: c => { controller = c; },
+        cancel: () => { open = false; clearTimeout(timer); try { request.abort(); } catch { /* finished */ } },
+      });
+      response.on("data", chunk => { if (open) { idle(); controller.enqueue(new Uint8Array(chunk)); } });
+      response.on("end", () => stop());
+      response.on("aborted", () => stop("the site closed the connection"));
+      response.on("error", cause => stop(cause));
+      request.on("error", cause => stop(cause));
+      idle();
+      settled = true;
+      resolve({
+        status, ok: true, headers, body,
+        arrayBuffer: async () => {
+          const chunks: Uint8Array[] = [];
+          const reader = body.getReader();
+          for (let next = await reader.read(); !next.done; next = await reader.read()) chunks.push(next.value);
+          return Uint8Array.from(Buffer.concat(chunks)).buffer;
+        },
+      });
+    } catch (cause) {
+      clearTimeout(timer);
+      if (!settled) { settled = true; reject(fail(cause)); }
+      try { request.abort(); } catch { /* finished */ }
+    }
+  });
+  request.end();
+});
 
 const loadTimeoutMs = 45_000;
 

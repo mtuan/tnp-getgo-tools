@@ -1442,6 +1442,8 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   readSourcePdf(file: string): Promise<Uint8Array>;
   listSourceSites(): Promise<import("../../features/source-sites/domain/source-sites.js").SourceSiteList>;
   getSourceSite(id: string): Promise<import("../../features/source-sites/domain/source-sites.js").SourceSiteDetail>;
+  /** Every file the source sites' last scans listed or the archive stores, one per URL, for the search across sites. */
+  listAllSourceSiteFiles(): Promise<import("../../features/source-sites/domain/source-file-search.js").SourceFileSearchItem[]>;
   createSourceSite(input: import("../../features/source-sites/domain/source-sites.js").SourceSiteInput): Promise<import("../../features/source-sites/domain/source-sites.js").SourceSite>;
   updateSourceSite(id: string, input: import("../../features/source-sites/domain/source-sites.js").SourceSiteInput): Promise<import("../../features/source-sites/domain/source-sites.js").SourceSite>;
   deleteSourceSite(id: string): Promise<string>;

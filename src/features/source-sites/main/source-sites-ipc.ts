@@ -17,6 +17,7 @@ async function knownSourceUrls(root: string) {
 import { addSourceFileVocabulary, saveManualFileFacts } from "./source-file-facts-repository.js";
 import { sourceSiteDetail, sourceSiteOverviews } from "./source-site-status.js";
 import { isFolderSite } from "../domain/source-sites.js";
+import { loadSourceFileSearchIndex } from "./source-file-search-index.js";
 
 /** Source site list, editor, rescan jobs and per-file conversion status for /v2/topics/source-sites. */
 export function registerSourceSitesIpc(ipcMain: IpcMain, repositoryRoot: () => Promise<string>, scanJobs: SourcePdfSyncJobManager,
@@ -28,6 +29,8 @@ export function registerSourceSitesIpc(ipcMain: IpcMain, repositoryRoot: () => P
     const activity = await scanJobs.siteActivities();
     return { ...await sourceSiteDetail(await repositoryRoot(), id, await importJobs()), activity: activity[String(id)] ?? activity["*"] };
   });
+  // Every file of every site, for the search on the Source sites page; the page loads it once and searches it itself.
+  ipcMain.handle("source-sites:all-files", async () => loadSourceFileSearchIndex(await repositoryRoot(), await scanJobs.list()));
   ipcMain.handle("source-sites:create", async (_event, input: unknown) => createSourceSite(await repositoryRoot(), input));
   ipcMain.handle("source-sites:update", async (_event, id: unknown, input: unknown) => updateSourceSite(await repositoryRoot(), id, input));
   ipcMain.handle("source-sites:delete", async (_event, id: unknown) => deleteSourceSite(await repositoryRoot(), id));

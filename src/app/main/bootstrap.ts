@@ -149,6 +149,12 @@ writeCheckpoint(checkpoint);
 process.on("uncaughtExceptionMonitor", (error, origin) => {
   startupLog("Uncaught exception", { origin, error: describeDiagnosticError(error) });
 });
+// Last resort: a throw inside an event handler (one no job's try/catch can reach) is written to the startup log
+// above and to the terminal here, and Tools keeps running, as Electron would, but without a modal dialog that
+// stops everything until someone clicks it. Bugs found this way are still fixed where they are thrown.
+process.on("uncaughtException", error => {
+  console.error("[GetGo Tools] Uncaught exception (logged; Tools keeps running)", error);
+});
 function finishRun(exitCode: number) {
   if (readCheckpoint()?.sessionId === sessionId)
     writeCheckpoint({ ...checkpoint, exitCode });

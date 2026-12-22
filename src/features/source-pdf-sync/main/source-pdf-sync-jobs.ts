@@ -6,7 +6,7 @@ import { syncMissingSourcePdfs, type SourcePdfSyncProgress } from "./source-pdf-
 import { downloadSourceSiteFiles, rescanSourceSites } from "../../source-sites/main/source-site-scan.js";
 import type { DownloadFetch, RenderPageLinks } from "../../source-sites/main/browser-page-links.js";
 import { readSourcePdfs } from "../../source-sites/main/source-pdf-reading.js";
-import { createJobTask, finishJobTask, startJobTask } from "../../jobs/main/job-task-tracker.js";
+import { createJobTask, finishJobTask, resetInterruptedJobTasks, startJobTask } from "../../jobs/main/job-task-tracker.js";
 
 /**
  * A job with `scanSiteIds` scans those source sites, one with `download` downloads chosen files of one site's
@@ -18,38 +18,48 @@ export type SourceSiteJobRequest = { scan: { siteIds: string[]; label: string } 
   | { read: { siteIds: string[]; contest?: string; label: string } };
 interface Runtime { paused: boolean; cancelled: boolean; resume?: () => void }
 const activeStatuses = ["queued", "running", "paused"];
+/** Scans of different sites share no files, so a few run side by side; downloads and the PDF sync run one at a time. */
+const maxParallelScans = 3;
 
-/** Runs "Sync missing source PDFs" and "Rescan source sites" jobs one at a time and keeps their history in userData. */
+/**
+ * Runs up to `maxParallelScans` "Scan source sites" jobs at once, next to one "Download source files" or "Sync missing
+ * source PDFs" job, and keeps their history in userData. A download waits while its site is being scanned.
+ */
 export class SourcePdfSyncJobManager {
   private jobs: SourcePdfSyncJob[] = [];
   private loaded: Promise<void> | null = null;
   private persistChain = Promise.resolve();
-  private activeJobId: string | null = null;
+  private activeJobIds = new Set<string>();
   private runtimes = new Map<string, Runtime>();
 
   constructor(private readonly userDataPath: string, private readonly repositoryRoot: () => Promise<string>, private readonly renderPage: RenderPageLinks, private readonly browserFetch: DownloadFetch) {}
 
   private get filePath() { return path.join(this.userDataPath, "source-pdf-sync-jobs.json"); }
-  private interrupted: string[] = [];
-  /** Starts again, as new jobs, the scans and downloads that were running when Tools stopped. Call once at startup. */
+  private interrupted = false;
+  /**
+   * Picks up, under the same job ids, the jobs that were queued or running when Tools stopped: load() put them back
+   * in the queue. Downloads skip files already saved, scans reuse cached pages and the PDF sync skips archived papers.
+   * Call once at startup.
+   */
   async resumeInterrupted() {
     await this.ensureLoaded();
-    for (const id of this.interrupted.splice(0)) {
-      const job = this.find(id);
-      if (!job) continue;
-      this.log(job, "system", "GetGo Tools restarted; this job continues as a new job.");
-      await this.retry(id);
-    }
+    if (!this.interrupted) return;
+    this.interrupted = false;
+    this.pump();
   }
   private ensureLoaded() { this.loaded ??= this.load(); return this.loaded; }
   private async load() {
     try {
       const stored = JSON.parse(await fs.readFile(this.filePath, "utf8")) as { jobs?: SourcePdfSyncJob[] };
       this.jobs = (stored.jobs ?? []).slice(0, 50).map((job) => {
-        if (!activeStatuses.includes(job.status)) return job;
-        // Running or queued scans and downloads start again on their own (saved files are skipped); paused ones wait for Retry.
-        if (job.status !== "paused" && (job.scanSiteIds || job.download || job.read)) this.interrupted.push(job.id);
-        return { ...job, status: "failed", cancellable: false, retryable: true, error: "Job was interrupted when GetGo Tools stopped.", finishedAt: new Date().toISOString() };
+        // Paused jobs stay paused: Resume queues them again, as they have no runtime now.
+        if (job.status !== "queued" && job.status !== "running") return job;
+        this.interrupted = true;
+        const resumed: SourcePdfSyncJob = { ...job, status: "queued", cancellable: true, pausable: true, retryable: false, progressLabel: "Resuming after restart" };
+        delete resumed.error; delete resumed.finishedAt;
+        resetInterruptedJobTasks(resumed.report?.steps ?? []);
+        this.log(resumed, "system", "GetGo Tools restarted; this job continues.");
+        return resumed;
       });
     } catch (cause) {
       this.jobs = [];
@@ -133,11 +143,23 @@ export class SourcePdfSyncJobManager {
     return structuredClone(job);
   }
   private pump() {
-    if (this.activeJobId) return;
-    const next = [...this.jobs].reverse().find((job) => job.status === "queued");
-    if (!next) return;
-    this.activeJobId = next.id;
-    void this.run(next).finally(() => { this.activeJobId = null; this.pump(); });
+    const active = this.jobs.filter((job) => this.activeJobIds.has(job.id));
+    let scans = active.filter((job) => job.scanSiteIds).length;
+    let other = active.some((job) => !job.scanSiteIds);
+    for (const next of [...this.jobs].reverse().filter((job) => job.status === "queued")) {
+      if (next.scanSiteIds) {
+        if (scans >= maxParallelScans) continue;
+        scans += 1;
+      } else {
+        if (other) continue;
+        const siteId = next.download?.siteId;
+        if (siteId && active.some((job) => job.scanSiteIds?.includes(siteId))) continue;
+        other = true;
+      }
+      active.push(next);
+      this.activeJobIds.add(next.id);
+      void this.run(next).finally(() => { this.activeJobIds.delete(next.id); this.pump(); });
+    }
   }
   private async run(job: SourcePdfSyncJob) {
     const runtime: Runtime = { paused: false, cancelled: false };
@@ -147,7 +169,7 @@ export class SourcePdfSyncJobManager {
       runtime.resume = undefined;
       if (runtime.cancelled) throw new Error("Source PDF sync was cancelled.");
     };
-    job.status = "running"; job.startedAt = new Date().toISOString(); job.progressLabel = "Starting";
+    job.status = "running"; job.startedAt ??= new Date().toISOString(); job.progressLabel = "Starting";
     this.log(job, "system", "Source PDF sync started."); await this.persist();
     try {
       const progress: SourcePdfSyncProgress = {

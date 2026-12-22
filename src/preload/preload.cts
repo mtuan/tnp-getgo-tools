@@ -438,6 +438,7 @@ const api: DesktopApi = {
   readSourcePdf: (file: string) => ipcRenderer.invoke("source-pdfs:read", file) as Promise<Uint8Array>,
   listSourceSites: () => ipcRenderer.invoke("source-sites:list"),
   getSourceSite: (id: string) => ipcRenderer.invoke("source-sites:get", id),
+  listAllSourceSiteFiles: () => ipcRenderer.invoke("source-sites:all-files"),
   createSourceSite: (input: unknown) => ipcRenderer.invoke("source-sites:create", input),
   updateSourceSite: (id: string, input: unknown) => ipcRenderer.invoke("source-sites:update", id, input),
   deleteSourceSite: (id: string) => ipcRenderer.invoke("source-sites:delete", id),
