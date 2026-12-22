@@ -15521,17 +15521,13 @@ body {
 }
 
 /* Two things of a contest cell side by side: two quizzes question by question, or a quiz or copy beside a PDF. */
-/* No opening animation and no blurred backdrop: Chrome's PDF viewer draws its page offset and scaled under a
-   transformed (even identity) or backdrop-filtered parent. */
-.crud-backdrop:has(> .contest-compare-dialog) {
-  animation: none;
-  backdrop-filter: none;
-}
-.crud-dialog.presentation-modal.contest-compare-dialog {
-  animation: none;
-  width: calc(100vw - 48px);
-  height: calc(100dvh - var(--routebar-height) - 48px);
-  max-height: none;
+.contest-compare-host:empty { display: none; }
+.contest-structure-section:has(> .contest-compare-host:not(:empty)) > .source-site-files-layout { display: none; }
+.crud-dialog.presentation-embedded.contest-compare-dialog {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - var(--routebar-height) - 160px);
+  min-height: 480px;
 }
 .contest-compare-dialog form { display: flex; min-height: 0; flex: 1; flex-direction: column; }
 .contest-compare-dialog .crud-body { display: flex; min-height: 0; flex: 1; flex-direction: column; gap: 10px; overflow: hidden; }

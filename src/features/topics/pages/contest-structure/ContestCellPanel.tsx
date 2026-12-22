@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { CircleOff, Columns2, ExternalLink, FileInput, FileText, Link2, RotateCcw, Table2, Undo2, X } from "lucide-react";
 import * as ui from "../../../../shared/ui";
 import type { PlacedQuiz } from "../../domain/contest-coverage";
@@ -43,8 +44,10 @@ const fileItem = (file: CatalogFile, paper?: MatrixPaper, name?: string): Item =
  * One cell of a contest's table, beside it: a dropdown of its papers' quizzes and copies, then the chosen one, a
  * converted quiz's questions or a source file's PDF, with where it comes from and its actions.
  */
-export function ContestCellPanel({ cell, slot, topicId, folder, copy, coverage, sourceCopy, onNavigate, onHeld, onMark, onConverting, onClose }: {
+export function ContestCellPanel({ cell, slot, topicId, folder, copy, coverage, sourceCopy, compareHost, onNavigate, onHeld, onMark, onConverting, onClose }: {
   cell: MatrixCell; slot: string; topicId?: string; folder: string; copy: StructureCopy; coverage: CoverageCopy; sourceCopy: typeof en.sourceSites;
+  /** Where the comparison opens, in place of the table. */
+  compareHost: HTMLElement | null;
   onNavigate(route: string): void; onHeld?(held: boolean): Promise<void>;
   /** Marks `item` as a duplicate of `keep`, or (keep null) no longer; absent where marks cannot be saved. */
   onMark?(item: string, keep: string | null): Promise<void>;
@@ -98,7 +101,7 @@ export function ContestCellPanel({ cell, slot, topicId, folder, copy, coverage, 
         {held && <ui.Button variant="icon" icon={cell.status === "missing" ? <CircleOff /> : <RotateCcw />}
           aria-label={cell.status === "missing" ? coverage.markNotHeld : coverage.markExpected} title={cell.status === "missing" ? coverage.markNotHeldHint : coverage.markExpected}
           onClick={() => void onHeld(cell.status === "not-held").catch(cause => toast.show({ title: coverage.markNotHeld, description: errorText(cause), variant: "error" }))} />}
-        {compareItems.length > 1 && <ui.Button variant="icon" icon={<Columns2 />} aria-label={text.compareOpen} title={text.compareHint} onClick={() => setComparing(true)} />}
+        {compareItems.length > 1 && compareHost && <ui.Button variant="icon" icon={<Columns2 />} aria-label={text.compareOpen} title={text.compareHint} onClick={() => setComparing(true)} />}
         <ui.Button variant="icon" icon={<X />} aria-label={sourceCopy.closePreview} title={sourceCopy.closePreview} onClick={onClose} />
       </div>
       {items.length > 1 && <ui.Select value={item?.key} ariaLabel={text.choose} onValueChange={setChosen}
@@ -133,10 +136,10 @@ export function ContestCellPanel({ cell, slot, topicId, folder, copy, coverage, 
         </div>)}
       </div>}
     </header>
-    {comparing && <ContestCompareDialog items={compareItems} first={item?.key} copy={text.compare} sourceCopy={sourceCopy}
+    {comparing && compareHost && createPortal(<ContestCompareDialog items={compareItems} first={item?.key} copy={text.compare} sourceCopy={sourceCopy}
       actions={entry => entry.kind === "file" ? fileActions(entry.file, (entry as Item).paper)
         : entry.quiz.route && <ui.Button variant="icon" icon={<ExternalLink />} aria-label={coverage.openQuiz} title={coverage.openQuiz} onClick={() => onNavigate(entry.quiz.route!)} />}
-      onKeep={onMark ? (keep, duplicate) => onMark(duplicate.key, keep.key) : undefined} onClose={() => setComparing(false)} />}
+      onKeep={onMark ? (keep, duplicate) => onMark(duplicate.key, keep.key) : undefined} onClose={() => setComparing(false)} />, compareHost)}
     <div className="source-file-panel-pdf">
       {!item ? <ui.EmptyState scope="section" title={text.noPapers} description={text.statusHint[cell.status]} />
         : item.kind === "file" ? <SourcePdfPreview pdf={item.file.path?.toLowerCase().endsWith(".pdf") ? item.file.path : ""} page={item.file.pages?.[0]}

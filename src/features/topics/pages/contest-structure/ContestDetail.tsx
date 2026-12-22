@@ -35,6 +35,7 @@ export function ContestDetail({ folder, coverage, started, focus, titles, copy, 
   const open: MatrixCell | null = openKey ? matrix.cells[openKey] ?? null : null;
   const [panelWidth, setPanelWidth] = useState(() => readPreference(panelWidthKey, 520));
   const layout = useRef<HTMLDivElement>(null);
+  const [compareHost, setCompareHost] = useState<HTMLDivElement | null>(null);
   const years = focus ? matrix.years.filter(year => Object.values(matrix.cells).some(cell => cell.year === year
     && (cell.status === "available" || cell.status === "missing" || cell.duplicate))) : matrix.years;
   const column = open && matrix.columns.find(item => item.round === open.round && item.grade === open.grade);
@@ -48,6 +49,8 @@ export function ContestDetail({ folder, coverage, started, focus, titles, copy, 
       {totals.duplicate > 0 && <ui.StatusBadge tone="warning">{fill(text.total.duplicate, { count: totals.duplicate })}</ui.StatusBadge>}
       {unplaced.length > 0 && <ui.StatusBadge tone="neutral">{fill(text.total.unplaced, { count: unplaced.length })}</ui.StatusBadge>}
     </div>
+    {/* A comparison of the open cell's quizzes and copies, shown here in place of the table while it is open. */}
+    <div ref={setCompareHost} className="contest-compare-host" />
     <div ref={layout} className={`source-site-files-layout${open ? " has-panel" : ""}`}
       style={open ? { "--source-file-panel-width": `${panelWidth}px` } as CSSProperties : undefined}>
       <div className="contest-cell-table">{matrix.columns.length > 0
@@ -57,7 +60,7 @@ export function ContestDetail({ folder, coverage, started, focus, titles, copy, 
       {open && <ui.ResizeHandle ariaLabel={text.resize} value={panelWidth} min={360}
         max={(layout.current?.clientWidth ?? 1200) - 360} onChange={setPanelWidth} onCommit={width => writePreference(panelWidthKey, width)} />}
       {open && <ContestCellPanel key={open.key} cell={open} slot={slot} topicId={column?.topicId} folder={folder} copy={copy} coverage={coverageCopy}
-        sourceCopy={sourceCopy} onNavigate={onNavigate} onClose={() => setOpenKey(null)}
+        sourceCopy={sourceCopy} compareHost={compareHost} onNavigate={onNavigate} onClose={() => setOpenKey(null)}
         onHeld={started && open.slots.length ? held => onSetHeld(open.slots, held) : undefined}
         onMark={started ? onMark : undefined} onConverting={onConverting} />}
     </div>

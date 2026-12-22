@@ -51,6 +51,7 @@ function QuizPairs({ left, right, copy }: { left: PlacedQuiz; right: PlacedQuiz;
 }
 
 /**
+ * In the page, not over it: Chrome's PDF viewer does not draw under the modal's fixed layer.
  * Two things of one cell side by side, to tell whether they are the same paper: two quizzes question by question,
  * or a quiz (or copy) beside a source PDF. Keeping one marks the other as its duplicate; nothing is deleted.
  */
@@ -79,7 +80,7 @@ export function ContestCompareDialog({ items, first, copy, sourceCopy, actions, 
     <ui.Select value={value} ariaLabel={label} onValueChange={choose} options={options} />
     {item && <div className="source-file-panel-actions">{actions(item)}</div>}
   </div>;
-  return <ui.DialogFrame presentation="modal" className="contest-compare-dialog" title={copy.title} busy={busy} error={error}
+  return <ui.DialogFrame presentation="embedded" embeddedFooter className="contest-compare-dialog" title={copy.title} busy={busy} error={error}
     onClose={onClose} onSubmit={event => event.preventDefault()}
     footer={<>
       <ui.Button variant="outline" onClick={onClose} disabled={busy}>{copy.close}</ui.Button>
