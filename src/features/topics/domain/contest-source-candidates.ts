@@ -1,3 +1,4 @@
+import { contestFromText } from "../../source-sites/domain/source-file-facts.js";
 import { levelFromLabel, safeDecode } from "../../source-pdf-sync/domain/source-pdf-sync.js";
 import { coverageCellKey, detectRound, type ContestCoverage, type CoverageLevel } from "./contest-coverage.js";
 
@@ -217,7 +218,9 @@ export function sourceFileFacts(file: SourceCandidateFile): SourceFileFacts {
   const heading = plainText(file.heading ?? "");
   const all = `${heading} ${named} ${title}`;
   const contestIn = (text: string) => contestWords.find(([pattern]) => pattern.test(text))?.[1];
-  const contest = file.contest?.toUpperCase() ?? contestIn(named) ?? contestIn(title) ?? contestIn(heading) ?? contestFolders[file.folder];
+  // The contests Tools reads papers for first, then any other the source sites know (ASMO, HKIMO, BIG BAY BEI, …).
+  const contest = file.contest?.toUpperCase() ?? contestIn(named) ?? contestIn(title) ?? contestIn(heading) ?? contestFolders[file.folder]
+    ?? contestFromText(`${file.label ?? ""} ${name}`)?.toUpperCase() ?? contestFromText(file.documentTitle ?? "")?.toUpperCase();
   const exam = Boolean(file.pages);
   const year = (exam ? textYear(file.heading ?? "") : undefined) ?? file.year ?? textYear(safeDecode(`${file.label ?? ""} ${name}`)) ?? textYear(file.heading ?? "");
   const listed = file.level && !["answers", "other"].includes(file.level) ? file.level : undefined;
