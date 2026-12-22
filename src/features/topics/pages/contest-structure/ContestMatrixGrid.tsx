@@ -39,16 +39,16 @@ export const gradeTitle = (slug: string) => slug.split("-").map(word => word.cha
  * A contest by year (rows) and round, then grade (columns). A cell's mark tells whether its papers are converted,
  * found but not converted, missing or held twice; clicking it opens its papers, their copies and quizzes.
  */
-export function ContestMatrixGrid({ folder, matrix, years, titles, copy, roundName, onOpen }: {
+export function ContestMatrixGrid({ folder, matrix, years, titles, copy, roundName, selectedKey, onOpen }: {
   folder: string; matrix: ContestMatrix; years: number[]; titles: Map<string, string>; copy: StructureCopy;
-  roundName(round: string): string; onOpen(cell: MatrixCell): void;
+  roundName(round: string): string; selectedKey?: string | null; onOpen(cell: MatrixCell): void;
 }) {
   const title = (column: MatrixColumn) => (column.topicId && titles.get(column.topicId)) || gradeTitle(column.grade);
   const render = (column: MatrixColumn, year: number) => {
     const cell = matrix.cells[matrixCellKey(column.round, column.grade, year)];
     if (!cell) return <span className="contest-coverage-slot is-empty" aria-hidden="true" />;
     const label = [folder, roundName(column.round), title(column), year, copy.matrix.status[cell.status]].join(" · ");
-    return <ui.StatusBadge tone={cell.duplicate && cell.status !== "missing" ? "warning" : matrixTones[cell.status]} className="contest-coverage-slot"
+    return <ui.StatusBadge tone={cell.duplicate && cell.status !== "missing" ? "warning" : matrixTones[cell.status]} className={`contest-coverage-slot${cell.key === selectedKey ? " is-selected" : ""}`}
       ariaLabel={label} title={label} onClick={() => onOpen(cell)}>{cellMark(cell)}</ui.StatusBadge>;
   };
   const tableWidth = yearWidth + matrix.columns.length * slotWidth;

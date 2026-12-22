@@ -127,7 +127,7 @@ export function ContestStructurePage({ locale, route, onNavigate }: { locale: Ap
     if (contest) await saveConfig(folder, parts.reduce((config, part) => setSlotNotHeld(config, part, !held), contest.coverage.config));
   };
   const detail = ({ folder, coverage: item, started }: Contest) => <ContestDetail key={folder} folder={folder} coverage={item} started={started}
-    focus={focus} titles={titles.get(folder) ?? new Map()} copy={copy} coverageCopy={coverage} roundName={round => roundName(item, round)}
+    focus={focus} titles={titles.get(folder) ?? new Map()} copy={copy} coverageCopy={coverage} sourceCopy={(locale === "vi" ? vi : en).sourceSites} roundName={round => roundName(item, round)}
     onNavigate={onNavigate} onSetHeld={(slots, held) => setHeld(folder, slots, held)} />;
   const open = dialog?.action;
   const dialogContest = dialog ? contestOf(dialog.folder) : undefined;

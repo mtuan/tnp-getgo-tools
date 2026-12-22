@@ -15463,6 +15463,50 @@ body {
   min-width: 0;
   gap: 8px;
 }
+/* A contest's table with a cell open beside it (the source sites' table-and-panel layout). */
+.contest-cell-table { min-width: 0; }
+.contest-coverage-slot.is-selected {
+  outline: 2px solid var(--accent-500, #6366f1);
+  outline-offset: 1px;
+}
+.contest-cell-panel > header .schema-select {
+  flex: 1 1 100%;
+  margin-top: 0;
+}
+.contest-cell-panel .source-file-panel-title > span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.contest-cell-source {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.contest-cell-source .v3-folder-entry-copy {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.contest-cell-quiz-preview {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  align-content: start;
+  gap: 12px;
+  overflow: auto;
+  padding: 12px;
+}
+.contest-cell-question {
+  padding-bottom: 12px;
+  border-bottom: 1px solid #e2e8f0;
+}
+@media (prefers-color-scheme: dark) {
+  .contest-cell-question { border-color: #ffffff1a; }
+}
+
 /* A contest's papers whose year or grade is not known, under its table; a cell's quizzes with no source paper. */
 .contest-structure-unplaced {
   display: grid;
