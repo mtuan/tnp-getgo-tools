@@ -523,3 +523,16 @@ test("normalizes legacy original-parameter callbacks into object expressions", (
     "{ pairs: 25, feet: 100 }",
   );
 });
+
+test("a quiz's saved questions are read for a preview without changing its files", async () => {
+  const { readSavedQuizQuestions } = await import("../src/features/quiz-editor/repository/quiz-questions-read.js");
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "getgo-read-questions-"));
+  const manifestPath = path.join(directory, "quiz.json");
+  await fs.writeFile(manifestPath, "{}\n");
+  await fs.mkdir(path.join(directory, "questions"));
+  await fs.writeFile(path.join(directory, "questions", "q2.json"), JSON.stringify({ question_no: 2, text_en: "Two" }));
+  await fs.writeFile(path.join(directory, "questions", "q1.json"), JSON.stringify({ question_no: 1, text_en: "One" }));
+  const records = await readSavedQuizQuestions(manifestPath);
+  assert.deepEqual(records.map(record => record.question_no), [1, 2]);
+  assert.equal(await fs.readFile(manifestPath, "utf8"), "{}\n");
+});

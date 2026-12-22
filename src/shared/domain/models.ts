@@ -1285,6 +1285,8 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   readQuizSource(manifestPath: string): Promise<string>;
   saveQuizSource(manifestPath: string, source: string): Promise<void>;
   loadQuizQuestions(manifestPath: string): Promise<QuizQuestionRecord[]>;
+  /** A content-v3 quiz's saved questions, read only (manifest.json or legacy quiz.json). */
+  readSavedQuizQuestions(manifestPath: string): Promise<QuizQuestionRecord[]>;
   loadAlphabetDictionary(manifestPath: string): Promise<AlphabetDictionary>;
   saveAlphabetDictionary(
     manifestPath: string,

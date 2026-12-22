@@ -125,7 +125,7 @@ async function extractImages(
   };
 }
 
-function normalizeQuestion(
+export function normalizeQuestion(
   question: Record<string, unknown>,
   index: number,
 ): QuizQuestionRecord {
@@ -196,7 +196,7 @@ function normalizeQuestion(
   };
 }
 
-function questionNumber(fileName: string): number {
+export function questionNumber(fileName: string): number {
   return Number(
     fileName.match(/^q(\d+)\.json$/i)?.[1] ?? Number.MAX_SAFE_INTEGER,
   );
@@ -377,7 +377,7 @@ async function questionsFromRawJson(
   return records;
 }
 
-async function defaultQuestions(
+export async function defaultQuestions(
   quizDirectory: string,
 ): Promise<QuizQuestionRecord[]> {
   const fromTypeScript = await questionsFromRawTs(quizDirectory);

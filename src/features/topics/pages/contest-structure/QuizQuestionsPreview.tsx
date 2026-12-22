@@ -14,7 +14,7 @@ export function QuizQuestionsPreview({ manifestPath, loading, failed, empty }: {
     let active = true;
     setRecords(null);
     setError(null);
-    window.getgo.loadQuizQuestions(manifestPath).then(items => { if (active) setRecords(items.filter(isContestQuestion)); },
+    window.getgo.readSavedQuizQuestions(manifestPath).then(items => { if (active) setRecords(items.filter(isContestQuestion)); },
       cause => { if (active) setError(cause instanceof Error ? cause.message : String(cause)); });
     return () => { active = false; };
   }, [manifestPath]);
