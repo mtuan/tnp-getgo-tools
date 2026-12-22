@@ -19,8 +19,20 @@ export const usablePdfSummary = (contents: PdfContents) => contents.version === 
  */
 export function upgradedPdfSummary<T extends PdfContents>(contents: T): T {
   if (contents.version !== 3) return contents;
-  return { ...contents, version: pdfSummaryVersion, pages: contents.pages.map(page => page.answers
-    || ![...page.head, ...page.starts.flat()].some(line => answerHeading.test(plain(line))) ? page : { ...page, answers: true as const }) };
+  // Where a running header filled the three lines kept, an exam heading met again word for word ("ĐỀ SỐ 1: Đề thi
+  // Vòng loại quốc gia Năm học 2020 -") starts the answer key, which goes through the exams once more.
+  const seen = new Set<string>();
+  // Its first line only, and one that says more than the number: "ĐỀ SỐ 1" alone starts each section.
+  const repeats = (page: PdfPageSummary) => page.starts.some(start => {
+    const heading = plain(start[0] ?? "");
+    const again = seen.has(heading) && heading.replace(examStart, "").replace(/^[\s:.\-–]+/, "").length >= 8;
+    seen.add(heading);
+    return again;
+  });
+  return { ...contents, version: pdfSummaryVersion, pages: contents.pages.map(page => {
+    const answers = page.answers || [...page.head, ...page.starts.flat()].some(line => answerHeading.test(plain(line))) || repeats(page);
+    return answers && !page.answers ? { ...page, answers: true as const } : page;
+  }) };
 }
 
 /**
@@ -100,7 +112,8 @@ export function pdfOutline(contents: PdfContents): PdfOutline {
   // An exam that starts below other text shares its first page with the exam before it.
   const starts = contents.pages.filter(page => !answersFrom || page.page < answersFrom).flatMap(page => page.starts.map(heading => ({
     page: page.page, heading: heading.join(" "),
-    atTop: page.head.slice(0, 3).includes(heading[0]) || page.head.find(line => !running(line)) === heading[0],
+    // A head of the running header only (three lines kept before version 4) shows nothing above the heading.
+    atTop: page.head.slice(0, 3).includes(heading[0]) || page.head.find(line => !running(line)) === heading[0] || page.head.every(running),
   })));
   const end = answersFrom ? answersFrom - 1 : contents.pageCount;
   if (starts.length < 2) return { title: starts[0] ? `${title} ${starts[0].heading}`.trim() : title, exams: [] };

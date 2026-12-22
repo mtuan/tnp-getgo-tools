@@ -117,9 +117,11 @@ const isExtra = (quiz: CoverageQuiz) => quiz.status === "deprecated" || extraPat
  */
 export function detectRound(value: string): string | undefined {
   const text = value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/[^a-z0-9]+/g, " ");
-  if (/\bpre ?ne\b|\bpreliminary\b|\bvong so loai\b|\bso khao\b/.test(text)) return "Pre-NE";
+  if (/\bpre ?ne\b|\bpreliminary\b|\bvong so loai\b|\bvong loai quoc gia\b|\bso khao\b/.test(text)) return "Pre-NE";
+  // In Vietnam the national qualifier ("Vòng loại quốc gia") is the preliminary round, the national final the Heat
+  // round ("HEAT ROUND / VÒNG CHUNG KẾT QUỐC GIA" on TIMO papers), and the Final the international one.
+  if (/\b(?:heat|vong loai|chung ket quoc gia)\b/.test(text)) return "Heat";
   if (/\b(?:final|chung ket)\b/.test(text)) return "Final";
-  if (/\b(?:heat|vong loai)\b/.test(text)) return "Heat";
   const round = /\b(?:round|vong) ?([2-9])\b/.exec(text);
   return round ? `Round ${round[1]}` : undefined;
 }

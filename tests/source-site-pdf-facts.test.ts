@@ -60,5 +60,5 @@ test("a quiz whose heading names no round is in the round of the quiz before it"
     summarizePage(5, `${title}\nĐỀ SỐ 1: Vòng Chung kết\n1. Question`),
     summarizePage(7, `${title}\nĐỀ SỐ 2\n1. Question`),
   ] }, { [`${row.path}#7-9`]: { round: "" } });
-  assert.deepEqual(rows.map(item => item.round), ["Heat", "Heat", "Final", undefined]);
+  assert.deepEqual(rows.map(item => item.round), ["Pre-NE", "Pre-NE", "Final", undefined]);
 });
