@@ -15501,12 +15501,14 @@ body {
 }
 /* A quiz preview beside the table: the question's number on its text's first line, the rest under the text. */
 .contest-cell-question .question-preview-content {
-  grid-template-columns: auto minmax(0, 1fr);
+  /* Room for "15." so every question's text starts at the same place. */
+  grid-template-columns: minmax(3ch, auto) minmax(0, 1fr);
   column-gap: 6px;
 }
 .contest-cell-question .question-preview-content > * { grid-column: 2; }
 .contest-cell-question .question-preview-content > .question-preview-heading {
   grid-column: 1;
+  text-align: right;
   color: inherit;
   font-size: inherit;
   line-height: inherit;
