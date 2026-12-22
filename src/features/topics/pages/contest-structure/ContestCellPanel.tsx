@@ -38,7 +38,8 @@ function cellItems(cell: MatrixCell, paperName: (paper: MatrixPaper) => string, 
 const quizItem = (quiz: PlacedQuiz, copy: StructureCopy["matrix"], paper?: MatrixPaper, name?: string): Item =>
   ({ key: quizItemKey(quiz), kind: "quiz", quiz, paper, label: [name, fill(copy.quizItem, { title: quiz.title })].filter(Boolean).join(" · ") });
 const fileItem = (file: CatalogFile, paper?: MatrixPaper, name?: string): Item => ({ key: fileItemKey(file), kind: "file", file, paper,
-  label: [name, file.siteName, fileName(file), file.pages && `${file.pages[0]}–${file.pages[1]}`].filter(Boolean).join(" · ") });
+  label: [name, file.siteName, fileName(file), file.pages && `${file.pages[0]}–${file.pages[1]}`,
+    ...(paper?.twins[fileItemKey(file)] ?? []).map(twin => twin.siteName)].filter(Boolean).join(" · ") });
 
 /**
  * One cell of a contest's table, beside it: a dropdown of its papers' quizzes and copies, then the chosen one, a
@@ -91,6 +92,14 @@ export function ContestCellPanel({ cell, slot, topicId, folder, copy, coverage, 
     {file.path && <ui.Button variant="icon" icon={<FileText />} aria-label={coverage.openPdf} title={coverage.openPdf}
       onClick={() => void window.getgo.openSourcePdf(file.path!).catch(cause => toast.show({ title: coverage.openPdf, description: errorText(cause), variant: "error" }))} />}
   </>;
+  // The same file (byte for byte) on other sites: one entry, each place with its own actions.
+  const twinLines = (file: CatalogFile, paper?: MatrixPaper) => (paper?.twins[fileItemKey(file)] ?? []).map(twin =>
+    <div key={`twin:${fileKey(twin)}`} className="contest-cell-source is-detail">
+      <ui.CellText lines={2} muted title={twin.path ?? twin.url}>
+        {[fill(text.identicalOn, { site: twin.siteName }), twin.path ? `sources/${twin.path}` : twin.url].join(" · ")}
+      </ui.CellText>
+      <div className="source-file-panel-actions">{fileActions(twin, paper)}</div>
+    </div>);
   return <aside className="source-file-panel contest-cell-panel" aria-label={slot}>
     <header>
       <div className="source-file-panel-title">
@@ -116,6 +125,7 @@ export function ContestCellPanel({ cell, slot, topicId, folder, copy, coverage, 
         </div>
         <div className="source-file-panel-actions">{fileActions(item.file, item.paper)}</div>
       </div>}
+      {item?.kind === "file" && twinLines(item.file, item.paper)}
       {item?.kind === "quiz" && <div className="contest-cell-source">
         <div className="v3-folder-entry-copy"><strong>{item.quiz.title}</strong><ui.CellText lines={1} muted>{item.quiz.quizId}</ui.CellText></div>
         {item.quiz.route && <ui.Button variant="outline" icon={<ExternalLink />} onClick={() => onNavigate(item.quiz.route!)}>{coverage.openQuiz}</ui.Button>}
@@ -127,7 +137,7 @@ export function ContestCellPanel({ cell, slot, topicId, folder, copy, coverage, 
             file.pages && fill(coverage.pages, { from: file.pages[0], to: file.pages[1] })].filter(Boolean).join(" · ")}
         </ui.CellText>
         <div className="source-file-panel-actions">{fileActions(file, item.paper)}</div>
-      </div>)}
+      </div>).flatMap((line, index) => [line, twinLines(item.paper!.copies[index], item.paper)])}
       {cell.marked.length > 0 && <div className="contest-cell-marked">
         <strong>{text.markedTitle}</strong>
         {cell.marked.map(entry => <div key={entry.key} className="contest-cell-source is-detail">

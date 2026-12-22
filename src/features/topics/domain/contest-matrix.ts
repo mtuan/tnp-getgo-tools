@@ -22,6 +22,8 @@ export interface MatrixPaper {
   name: string;
   region?: string;
   copies: CatalogFile[];
+  /** Byte-identical files on other sites, by the copy they repeat (its item key): one entry, every place kept in view. */
+  twins: Record<string, CatalogFile[]>;
   quizzes: PlacedQuiz[];
 }
 
@@ -133,8 +135,11 @@ export function contestMatrix(folder: string, coverage: ContestCoverage): Contes
     const byPaper = new Map<string, MatrixPaper>();
     for (const file of files) {
       const paper = paperOf(file);
-      const entry = byPaper.get(paper.key) ?? { ...paper, copies: [], quizzes: [] };
-      entry.copies.push(file);
+      const entry = byPaper.get(paper.key) ?? { ...paper, copies: [], twins: {}, quizzes: [] };
+      // The same bytes (and pages) on another site are one copy, not a second one to choose between.
+      const same = file.sha256 ? entry.copies.find(copy => copy.sha256 === file.sha256 && String(copy.pages) === String(file.pages)) : undefined;
+      if (same) (entry.twins[fileItemKey(same)] ??= []).push(file);
+      else entry.copies.push(file);
       byPaper.set(paper.key, entry);
     }
     const found = [...byPaper.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));

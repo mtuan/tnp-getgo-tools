@@ -58,3 +58,13 @@ test("a copy marked as a duplicate leaves the cell's papers and is listed with t
   assert.deepEqual(cell.marked.map(entry => [entry.key, entry.keep]), [[fileItemKey(b), fileItemKey(a)]]);
   assert.deepEqual(withDuplicate(duplicates, fileItemKey(b), null), []);
 });
+
+test("byte-identical files on two sites are one copy of the paper, the other kept beside it", () => {
+  const coverage = buildContestCoverage([], [], null);
+  const a = file("itmc-5.pdf", { contest: "ITMC", kind: "paper", level: "grade-5", year: 2019 }, { sha256: "same" });
+  const b = file("other-itmc-5.pdf", { contest: "ITMC", kind: "paper", level: "grade-5", year: 2019 }, { sha256: "same", siteId: "monsu-vn" });
+  const cell = contestMatrix("ITMC", { ...coverage, sources: { catalog: [a, b], cells: {}, scanned: { files: 2, papers: 2 } } }).cells[matrixCellKey("", "grade-5", 2019)];
+  assert.deepEqual(cell.papers.map(paper => paper.copies.length), [1]);
+  assert.deepEqual(cell.papers[0].twins[fileItemKey(a)].map(twin => twin.siteId), ["monsu-vn"]);
+  assert.equal(cell.duplicate, false);
+});
