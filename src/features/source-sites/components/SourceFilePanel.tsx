@@ -32,8 +32,8 @@ function SourcePdfPreview({ file, copy }: { file: SourceSiteFile; copy: typeof e
   if (!pdf) return <ui.EmptyState scope="section" title={file.path ? copy.previewNotPdf : copy.previewNotDownloaded} />;
   if (error) return <ui.EmptyState scope="section" title={copy.previewFailed} description={error} />;
   if (!url) return <ui.PageLoading label={copy.previewLoading} />;
-  // Opened at the row's quiz. No view=FitH: Chromium's viewer then scrolls back to the top and ignores the page.
-  const src = file.pages ? `${url}#page=${file.pages[0]}` : url;
+  // Fit to the panel's width, at the row's quiz.
+  const src = `${url}#${file.pages ? `page=${file.pages[0]}&` : ""}view=FitH`;
   return <iframe key={src} src={src} title={file.name} />;
 }
 
