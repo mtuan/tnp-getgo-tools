@@ -13,10 +13,12 @@ import { V3CoverageCompareDialog } from "../quiz-manager/V3CoverageCompareDialog
 import { V3CoverageMissingDialog } from "../quiz-manager/V3CoverageMissingDialog";
 import { ContestCoverageGrid, GridLegend, type GridAction } from "./ContestCoverageGrid";
 import { StructureSourcesDialog } from "./StructureSourcesDialog";
+import { V3CoverageSourceFiles } from "../quiz-manager/V3CoverageSourceFiles";
 
 export const contestsRoute = "/v2/topics/contests";
 
-type Contest = { folder: string; coverage: ContestCoverage };
+/** `started`: it has its folder of quizzes; a contest only the source files name has not. */
+type Contest = { folder: string; coverage: ContestCoverage; started: boolean };
 type Dialog = { folder: string; action: Exclude<GridAction, { kind: "open" | "expect" }> } | { folder: string; action: { kind: "settings" } };
 
 /** "IKLC PreEcolier" → "PreEcolier": the contest names its section. */
@@ -49,14 +51,16 @@ export function ContestStructurePage({ locale, route, onNavigate }: { locale: Ap
   const [dialog, setDialog] = useState<Dialog | null>(null);
   // Columns stop at the grade: a grade's regions (Inter, Euro, Canada) share one cell.
   const load = useCallback(() => window.getgo.loadAllContestCoverage()
-    .then(items => setContests(items.map(item => ({ ...item, coverage: coverageByGrade(item.coverage) }))), cause => setError(errorText(cause))), []);
+    .then(items => setContests(items.map(item => ({ ...item, coverage: coverageByGrade(item.coverage) }))
+      // Contests under way first, then those not started, each by name.
+      .sort((a, b) => Number(b.started) - Number(a.started) || a.folder.localeCompare(b.folder))), cause => setError(errorText(cause))), []);
   useEffect(() => { void load(); }, [load]);
   const titles = useMemo(() => new Map((contests ?? []).map(({ folder, coverage: item }) => [folder, levelTitles(folder, item)])), [contests]);
 
   const contestOf = (folder: string) => contests?.find(item => item.folder === folder);
   const saveConfig = async (folder: string, config: ContestCoverageConfig) => {
     const next = await window.getgo.saveContestCoverageConfig(folder, config);
-    setContests(current => current?.map(item => item.folder === folder ? { folder, coverage: coverageByGrade(next) } : item) ?? null);
+    setContests(current => current?.map(item => item.folder === folder ? { ...item, coverage: coverageByGrade(next) } : item) ?? null);
   };
   const setNotHeld = async (folder: string, cell: CoverageCell, notHeld: boolean) => {
     const contest = contestOf(folder);
@@ -92,15 +96,17 @@ export function ContestStructurePage({ locale, route, onNavigate }: { locale: Ap
       { key: "contest", title: copy.contest, render: item => <div className="v3-folder-entry">
         <span className="manager-list-icon manager-list-icon-default" aria-hidden="true"><Folder /></span>
         <div className="v3-folder-entry-copy"><strong>{item.folder}</strong>
-          <span>{roundTotals(item.coverage).map(total => roundName(item.coverage, total.round)).join(" · ")}</span></div>
+          <span>{item.started ? roundTotals(item.coverage).map(total => roundName(item.coverage, total.round)).join(" · ")
+            : fill(copy.sourceFilesCount, { count: item.coverage.sources?.catalog.length ?? 0 })}</span></div>
       </div> },
-      { key: "rounds", title: copy.rounds, width: 280, render: item => rounds(item.coverage) },
+      { key: "rounds", title: copy.rounds, width: 280, render: item => item.started ? rounds(item.coverage) : "—" },
       { key: "levels", title: copy.levels, width: 90, align: "center", render: item => gridLevels(item.folder, item.coverage).filter(level => level.topicId).length },
       { key: "quizzes", title: copy.quizzes, width: 90, align: "center", render: item =>
         item.coverage.cells.reduce((count, cell) => count + cell.quizzes.length + cell.extras.length, 0) + item.coverage.unplaced.length },
       { key: "noTopic", title: copy.noTopic, width: 120, align: "center", render: item =>
         gridLevels(item.folder, item.coverage).filter(level => !level.topicId).reduce((count, level) => count + sourceOnlyFiles(item.coverage, level.slug).length, 0) || "—" },
       { key: "complete", title: copy.complete, width: 150, align: "right", render: item => {
+        if (!item.started) return <span className="contest-structure-summary is-end"><ui.StatusBadge tone="neutral">{copy.notStarted}</ui.StatusBadge></span>;
         const { missing, duplicate } = item.coverage.totals;
         return <span className="contest-structure-summary is-end">
           {missing > 0 && <ui.StatusBadge tone="danger">{fill(copy.summaryMissing, { count: missing })}</ui.StatusBadge>}
@@ -110,8 +116,12 @@ export function ContestStructurePage({ locale, route, onNavigate }: { locale: Ap
       } },
     ]} />;
   // The table's controls sit in the page header, beside the breadcrumbs.
-  const actions = ({ folder, coverage: item }: Contest) => {
+  const actions = ({ folder, coverage: item, started }: Contest) => {
     const files = item.sources?.catalog ?? [];
+    // Coverage settings are kept in the contest's folder, which a contest not started has not.
+    if (!started) return <ui.ActionMenu label={copy.actions} iconOnly compact items={[
+      { id: "read", label: copy.readPdfs, icon: ScanText, onSelect: () => void readPdfs(folder) },
+    ]} />;
     return <ui.ControlGroup>
       <ui.SegmentedControl ariaLabel={coverage.showLabel} value={focus ? "problems" : "all"} onValueChange={value => setFocus(value === "problems")}
         options={[{ value: "problems", label: coverage.showProblems }, { value: "all", label: coverage.showAll }]} />
@@ -124,8 +134,17 @@ export function ContestStructurePage({ locale, route, onNavigate }: { locale: Ap
     </ui.ControlGroup>;
   };
   // The table first; what its marks mean comes after it.
-  const detail = ({ folder, coverage: item }: Contest) => {
-    const { columns, years } = gridShape(folder, item, focus);
+  const detail = ({ folder, coverage: item, started }: Contest) => {
+    const { columns, years } = gridShape(folder, item, started && focus);
+    // Not started: no quizzes yet, so its source files, laid out by year and grade where they tell them, then listed.
+    if (!started) return <section className="contest-structure-section">
+      <p className="contest-coverage-hint">{fill(copy.notStartedHint, { name: folder })}</p>
+      {columns.length > 0 && <ContestCoverageGrid folder={folder} coverage={item} columns={columns} years={years} titles={titles.get(folder) ?? new Map()}
+        focus={false} copy={coverage} structure={copy} roundName={round => roundName(item, round)} onAction={act(folder)} />}
+      <V3CoverageSourceFiles rows={item.sources?.catalog ?? []} copy={coverage} ariaLabel={fill(copy.sourcesTitle, { name: folder })} emptyText={copy.sourcesEmpty}
+        status={{ title: coverage.statusFilter, sortValue: file => file.status, render: file =>
+          <ui.StatusBadge tone={file.status === "not-paper" || file.status === "unplaced" ? "neutral" : "warning"}>{coverage.catalogStatus[file.status]}</ui.StatusBadge> }} />
+    </section>;
     return <section className="contest-structure-section">
       <ContestCoverageGrid folder={folder} coverage={item} columns={columns} years={years} titles={titles.get(folder) ?? new Map()}
         focus={focus} copy={coverage} structure={copy} roundName={round => roundName(item, round)} onAction={act(folder)} />

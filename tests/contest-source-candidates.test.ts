@@ -52,3 +52,10 @@ test("an exam of a PDF takes the PDF's type, contest and grade, but keeps its ow
   assert.deepEqual(manualFactsFor(stored, { path: "a.pdf", url: "", pages: [10, 14] }), { contest: "TIMO", level: "grade-5" });
   assert.deepEqual(manualFactsFor(stored, { path: "a.pdf", url: "" }), stored["a.pdf"]);
 });
+
+test("the contests are those the source files name and those added by hand", async () => {
+  const { contestsNamed } = await import("../src/features/topics/domain/contest-source-candidates.js");
+  const file = (name: string, extra = {}) => ({ siteId: "s", siteName: "S", url: `https://x/${name}`, folder: "codemath-vn", path: `codemath-vn/${name}`, ...extra });
+  const named = contestsNamed([file("TIMO-2022-Khoi-4.pdf"), file("de-thi-asmo.pdf", { contest: "asmo" }), file("so-tay.pdf")], ["Big Bay Bei"]);
+  assert.deepEqual([...named], [["BIG BAY BEI", 0], ["TIMO", 1], ["ASMO", 1]]);
+});

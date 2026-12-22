@@ -1122,7 +1122,7 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   /** Which levels, years and regions a content-v3 contest folder has quizzes for. */
   loadContestCoverage(relativePath: string): Promise<ContestCoverage>;
   /** Every contest folder (IKMC, SEAMO, …) with its coverage and source catalog. */
-  loadAllContestCoverage(): Promise<Array<{ folder: string; coverage: ContestCoverage }>>;
+  loadAllContestCoverage(): Promise<Array<{ folder: string; coverage: ContestCoverage; started: boolean }>>;
   /** Saves the folder's coverage settings in its manifest and returns the coverage they give. */
   saveContestCoverageConfig(relativePath: string, config: ContestCoverageConfig): Promise<ContestCoverage>;
   /** Puts a source PDF into the contest archive for a missing slot; returns its path relative to sources/, ready to convert. */

@@ -130,6 +130,20 @@ const contestWords: Array<[RegExp, string]> = [
 ];
 /** The contests the source files are read for: IKMC, SEAMO, ITMC, …; a content-v3 folder of that name is one. */
 export const contestNames = [...new Set(contestWords.map(([, name]) => name))];
+/**
+ * The contests the source files name (by what is read from them or set by hand) and those added by hand, by their
+ * name in capitals, with how many files name each.
+ */
+export function contestsNamed(files: SourceCandidateFile[], added: string[] = []): Map<string, number> {
+  const named = new Map<string, number>(added.map(name => [name.trim().toUpperCase(), 0]));
+  for (const file of distinct(files)) {
+    const contest = sourceFileFacts(file).contest?.toUpperCase();
+    if (contest) named.set(contest, (named.get(contest) ?? 0) + 1);
+  }
+  named.delete("");
+  return named;
+}
+
 /** Archive folders that hold one contest's papers. */
 const contestFolders: Record<string, string> = { ikmc: "IKMC", iksc: "IKSC", iklc: "IKLC", itmc: "ITMC", seamo: "SEAMO" };
 
