@@ -127,9 +127,12 @@ export function contextReadableText(question: ReadableContext): { en: string; vi
   return { en: both("en"), vi: both("vi") };
 }
 
+/** Removes the `image:p3-image-2` markers a transcription uses for pictures inside its text. */
+export const withoutSourceMarkers = (text: string) => text.replace(/[ \t]*\bimage:p\d+-[a-z0-9_-]+/gi, "");
+
 /** The context shown as `images`, with its text moved to `transcript`. Inline pictures are part of the new images. */
 export function contextShownAsImages<T extends ReadableContext>(question: T, images: string[]): T & { transcript: { en: string; vi?: string } } {
-  const plain = (text: string) => text.replace(/!\[[^\]]*\]\(asset:[^)]*\)/g, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  const plain = (text: string) => withoutSourceMarkers(text).replace(/!\[[^\]]*\]\(asset:[^)]*\)/g, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
   const words = contextReadableText(question);
   return { ...question, text: { en: "" }, assets: images,
     transcript: { en: plain(words.en), ...(words.vi.trim() ? { vi: plain(words.vi) } : {}) } };

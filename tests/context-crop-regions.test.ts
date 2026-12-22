@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { contextCropRegion, cropShowsPicture, isContextCrop, picturesFillCrops, type Box, type SourcePage } from "../src/features/ai/main/context-crop-regions.js";
+import { printedQuestionBoxes, contextCropRegion, cropShowsPicture, isContextCrop, type Box, type SourcePage } from "../src/features/ai/main/context-crop-regions.js";
 
 const page: SourcePage = { number: 2, width: 600, height: 800, elements: [
   { id: "scan", type: "image", role: "scanned-page", bbox: [0, 0, 600, 800] },
@@ -26,20 +26,27 @@ test("a crop gives up the edge where a question is printed, and is refused when 
   assert.equal(contextCropRegion({ page: 2, bbox: [100, 500, 900, 700] }, page, [[60, 480, 300, 495]]), undefined);
 });
 
+test("a speech bubble mapped to a question does not count as the question", () => {
+  const text = (id: string, y: number, value: string, on = 2) => ({ id, type: "text", page: on, text: value, bbox: [10, y, 90, y + 10] });
+  const boxes = printedQuestionBoxes(6, [text("bubble", 100, "Hi, Tatterhood!"), text("number", 300, "6. Look at picture 4."), text("choice", 320, "A. a small spoon"),
+    text("caption", 500, "I will always protect you!")], "Sisters. I will always protect you!");
+  assert.deepEqual(boxes.map(item => item.box[1]), [300, 320]);
+  // Without a number line, everything not in a context counts.
+  assert.equal(printedQuestionBoxes(7, [text("a", 100, "What is it?"), text("b", 120, "A. a dog")], "").length, 2);
+});
+
 test("unusable regions are refused", () => {
   assert.equal(contextCropRegion({ page: 2, bbox: [0, 0, 1200, 500] }, page, []), undefined);
   assert.equal(contextCropRegion({ page: 2, bbox: [500, 500, 400, 600] }, page, []), undefined);
   assert.equal(contextCropRegion({ page: 9, bbox: [0, 0, 500, 500] }, undefined, []), undefined);
 });
 
-test("pictures inside a crop are recognized, and a picture that already fills it makes the crop unnecessary", () => {
+test("pictures inside a crop are recognized", () => {
   const comic = "asset:page-002-image-001.png?size=custom&width=640&height=387";
   const crop = { page: 2, box: [57, 92, 543, 423] as Box };
   assert.equal(cropShowsPicture(comic, [crop], [page]), true);
   assert.equal(cropShowsPicture(comic, [{ ...crop, page: 1 }], [page]), false);
   assert.equal(cropShowsPicture("asset:other.png", [crop], [page]), false);
-  assert.equal(picturesFillCrops([comic], [{ page: 2, box: [58, 128, 542, 422] }], [page]), true);
-  assert.equal(picturesFillCrops([comic], [{ page: 2, box: [57, 20, 543, 423] }], [page]), false);
   assert.equal(isContextCrop("asset:page-002-context-0123456789abcdef.png?size=custom&width=1&height=1"), true);
   assert.equal(isContextCrop(comic), false);
 });

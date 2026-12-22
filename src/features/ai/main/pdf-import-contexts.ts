@@ -1,7 +1,7 @@
 import { normalizeQuestionText } from "@tnp/getgo-logics/quiz-builder";
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import { orderBefore } from "../../topics/domain/shared-context.js";
+import { orderBefore, withoutSourceMarkers } from "../../topics/domain/shared-context.js";
 import type { CliAiProvider } from "./cli-ai-provider.js";
 import { showContextsAsPrinted, type SourceMapping } from "./quiz-context-crops.js";
 import { imageAssetPath } from "../../../shared/domain/image-asset-reference.js";
@@ -82,7 +82,7 @@ export async function writePdfImportContexts(
       .map(find)
       .filter((question): question is PlacedPdfQuestion => Boolean(question))
       .filter(question => !linked.has(question.questionId));
-    const text = context.text?.trim() ? normalizeQuestionText(context.text) : "";
+    const text = context.text?.trim() ? normalizeQuestionText(withoutSourceMarkers(context.text)) : "";
     if (!text || !users.length) {
       warnings.push(`Skipped shared context ${context.key || index + 1}: ${text ? "none of its questions were imported" : "its text is empty"}.`);
       continue;
@@ -105,7 +105,7 @@ export async function writePdfImportContexts(
       warnings.push(`${next.questionId} is printed right after context ${id} but does not use it. Check it.`);
     await writeJson(path.join(quizDirectory, "questions", `${id}.json`), {
       schemaVersion: 2, id, order, type: "competition-question", kind: "context", status: "draft",
-      text: { en: text, ...(context.textVi?.trim() ? { vi: normalizeQuestionText(context.textVi) } : {}) },
+      text: { en: text, ...(context.textVi?.trim() ? { vi: normalizeQuestionText(withoutSourceMarkers(context.textVi)) } : {}) },
       assets: [], answer: {},
     });
     for (const user of users.sort((left, right) => left.order - right.order)) {

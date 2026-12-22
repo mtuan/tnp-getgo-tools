@@ -57,6 +57,24 @@ export function contextCropRegion(region: LocatedRegion, page: SourcePage | unde
   return crop[3] - crop[1] < 0.65 * full ? undefined : { page: region.page, box: crop }
 }
 
+const plainWords = (text: string) => text.toLowerCase().normalize("NFC").replace(/[^\p{L}\p{N}]+/gu, " ").trim()
+
+/**
+ * Where a question is really printed, from the text mapped to it. An import can map a speech bubble of the shared
+ * picture to the question that asks about it: text above the line that starts with the question's number, or whose
+ * words belong to a context, is not the question's.
+ */
+export function printedQuestionBoxes(number: number, elements: ReadonlyArray<SourceElement & { page: number }>, contextWords: string): Array<{ page: number; box: Box }> {
+  const texts = elements.flatMap(element => element.type === "text" && element.text?.trim() && boxOf(element) ? [{ ...element, box: boxOf(element)!, text: element.text }] : [])
+  const start = texts.find(element => new RegExp(`^\\s*(?:q|question|câu|bài)?\\s*0*${number}\\s*[.):]`, "iu").test(element.text))
+  const context = ` ${plainWords(contextWords)} `
+  return texts.filter(element => {
+    if (start && (element.page < start.page || (element.page === start.page && element.box[1] < start.box[1] - 3))) return false
+    const words = plainWords(element.text)
+    return element === start || words.split(" ").length < 3 || !context.includes(` ${words} `)
+  }).map(({ page, box }) => ({ page, box }))
+}
+
 /** The picture's own place in the PDF, when the extraction knows it. */
 function placeOf(reference: string, pages: readonly SourcePage[]) {
   const name = (imageAssetPath(reference) ?? "").split("/").at(-1)
@@ -73,10 +91,4 @@ function placeOf(reference: string, pages: readonly SourcePage[]) {
 export function cropShowsPicture(reference: string, crops: readonly CropRegion[], pages: readonly SourcePage[]) {
   const place = placeOf(reference, pages)
   return Boolean(place && crops.some(crop => crop.page === place.page && share(place.box, crop.box) >= 0.8))
-}
-
-/** True when the pictures a context already has fill the crops, so cropping would only copy them. */
-export function picturesFillCrops(references: readonly string[], crops: readonly CropRegion[], pages: readonly SourcePage[]) {
-  const places = references.flatMap(reference => placeOf(reference, pages) ?? [])
-  return crops.length > 0 && crops.every(crop => places.some(place => place.page === crop.page && share(crop.box, place.box) >= 0.85))
 }

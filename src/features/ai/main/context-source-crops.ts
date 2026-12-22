@@ -7,7 +7,7 @@ import { findPython } from "../../topics/main/pdf-source-extraction.js"
 import { scannedPageWidths } from "../../topics/domain/pdf-display-geometry.js"
 import type { CliAiProvider } from "./cli-ai-provider.js"
 import {
-  contextCropName, contextCropRegion, cropShowsPicture, picturesFillCrops,
+  contextCropName, contextCropRegion, cropShowsPicture,
   type Box, type CropRegion, type LocatedRegion, type SourcePage,
 } from "./context-crop-regions.js"
 import { sourceDisplayReference } from "./pdf-import-tolerance.js"
@@ -135,7 +135,7 @@ export async function renderContextCrops(pdf: string, regions: readonly CropRegi
 
 /**
  * Finds each context on its PDF pages and cuts it out as printed, one picture per page region. A context the AI cannot
- * locate cleanly, or whose own pictures already show all of it, is left out of the result and keeps its text.
+ * locate cleanly is left out of the result and keeps its text.
  */
 export async function cropContextsFromSource({ pdf, pages, assets, contexts, questionBoxes, generate }: {
   pdf: string
@@ -176,7 +176,8 @@ export async function cropContextsFromSource({ pdf, pages, assets, contexts, que
       // Half a passage is worse than its text: every region must be usable.
       if (!regions.length || regions.some(region => !region)) continue
       const crops = regions as CropRegion[]
-      if (picturesFillCrops(context.images, crops, pages)) continue
+      // Always cut out, even when a picture already covers the area: a PDF's own picture is often only the background,
+      // with the words and bubbles printed over it.
       const references = await renderContextCrops(pdf, crops, assets, scanWidths)
       result.set(context.id, { regions: crops,
         images: [...new Set([...references, ...context.images.filter(reference => !cropShowsPicture(reference, crops, pages))])] })

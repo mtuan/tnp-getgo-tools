@@ -3,7 +3,7 @@ import path from "node:path"
 import type { CompetitionQuestionV2 } from "../../topics/domain/content-v2.js"
 import { contextReadableText, contextShownAsImages } from "../../topics/domain/shared-context.js"
 import { isAiServiceUnavailableError } from "./ai-service-availability.js"
-import { cropShowsPicture, isContextCrop, type Box, type SourcePage } from "./context-crop-regions.js"
+import { cropShowsPicture, isContextCrop, printedQuestionBoxes, type SourcePage } from "./context-crop-regions.js"
 import type { CliAiProvider } from "./cli-ai-provider.js"
 
 type SharedQuestion = Pick<CompetitionQuestionV2, "id" | "text" | "assets" | "contextRef" | "sourceContent">
@@ -59,6 +59,7 @@ export async function showContextsAsPrinted<C extends ContextQuestion, Q extends
     const elementsOf = (id: string) => (map.find(entry => entry.questionId === id)?.elementIds ?? []).flatMap(elementId => elements.get(elementId) ?? [])
     const pagesOf = (question: Q) => [...elementsOf(question.id).map(element => element.page), ...(question.sourceContent?.pages ?? [])]
     const usersOf = (context: C) => questions.filter(question => question.contextRef === context.id)
+    const words = contexts.map(context => contextReadableText(context).en).join("\n")
     const crops = await cropContextsFromSource({
       pdf: file, pages, assets: path.join(directory, "assets"), generate,
       contexts: contexts.map(context => ({
@@ -66,9 +67,7 @@ export async function showContextsAsPrinted<C extends ContextQuestion, Q extends
         questions: usersOf(context).map(question => numberOf(question.id, questions.indexOf(question))).sort((left, right) => left - right),
         pages: [...new Set([...elementsOf(context.id).map(element => element.page), ...usersOf(context).flatMap(pagesOf)])].sort((left, right) => left - right),
       })),
-      questionBoxes: questions.flatMap(question => elementsOf(question.id)
-        .filter(element => element.type === "text" && element.bbox?.length === 4)
-        .map(element => ({ page: element.page, box: element.bbox as Box }))),
+      questionBoxes: questions.flatMap((question, index) => printedQuestionBoxes(numberOf(question.id, index), elementsOf(question.id), words)),
     })
     for (const context of contexts) {
       const crop = crops.get(context.id)

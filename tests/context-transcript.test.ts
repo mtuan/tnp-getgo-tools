@@ -10,6 +10,11 @@ const context = competitionQuestionV2Schema.parse({
   text: { en: "Story\n![Figure](asset:old.png)\nThe end", vi: "Truyện" }, assets: [], answer: {},
 });
 
+test("picture markers of the transcription never reach the text", () => {
+  const shown = contextShownAsImages({ ...context, text: { en: "Tatterhood peeps out image:p3-image-2 image:p3-image-3. But up comes a troll." } }, [crop]);
+  assert.equal(shown.transcript.en, "Tatterhood peeps out. But up comes a troll.");
+});
+
 test("a context shown as a picture keeps its words for the AI and publishes only the picture", () => {
   const shown = competitionQuestionV2Schema.parse(contextShownAsImages(context, [crop]));
   assert.deepEqual(shown.text, { en: "" });
