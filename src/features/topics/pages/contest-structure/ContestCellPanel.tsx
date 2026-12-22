@@ -19,13 +19,16 @@ const fileKey = (file: CatalogFile) => `${file.path ?? file.url}${file.pages ? `
 const quizKey = (quiz: PlacedQuiz) => `quiz:${quiz.topicId}/${quiz.quizId}`;
 const fileName = (file: CatalogFile) => (file.path ?? file.url).split("/").pop() ?? file.url;
 
-/** The cell's papers, each with its quizzes then its copies; then the slot's quizzes no paper matches. */
+/**
+ * What can be shown: a converted paper's quizzes (its source copies are details of the quiz), an unconverted
+ * paper's copies (to choose the best), then the slot's quizzes no paper matches.
+ */
 function cellItems(cell: MatrixCell, paperName: (paper: MatrixPaper) => string, copy: StructureCopy["matrix"]): Item[] {
   const matched = new Set(cell.papers.flatMap(paper => paper.quizzes));
   return [
     ...cell.papers.flatMap(paper => [
       ...paper.quizzes.map(quiz => ({ key: quizKey(quiz), kind: "quiz" as const, quiz, paper, label: `${paperName(paper)} · ${fill(copy.quizItem, { title: quiz.title })}` })),
-      ...paper.copies.map(file => ({ key: fileKey(file), kind: "file" as const, file, paper,
+      ...paper.quizzes.length ? [] : paper.copies.map(file => ({ key: fileKey(file), kind: "file" as const, file, paper,
         label: [paperName(paper), file.siteName, fileName(file), file.pages && `${file.pages[0]}–${file.pages[1]}`].filter(Boolean).join(" · ") })),
     ]),
     ...[...cell.quizzes.filter(quiz => !matched.has(quiz)), ...cell.extras].map(quiz => ({ key: quizKey(quiz), kind: "quiz" as const, quiz, label: fill(copy.quizItem, { title: quiz.title }) })),
@@ -96,6 +99,14 @@ export function ContestCellPanel({ cell, slot, topicId, folder, copy, coverage, 
         <div className="v3-folder-entry-copy"><strong>{item.quiz.title}</strong><ui.CellText lines={1} muted>{item.quiz.quizId}</ui.CellText></div>
         {item.quiz.route && <ui.Button variant="outline" icon={<ExternalLink />} onClick={() => onNavigate(item.quiz.route!)}>{coverage.openQuiz}</ui.Button>}
       </div>}
+      {/* A converted paper's source copies: where each is, and its actions. */}
+      {item?.kind === "quiz" && item.paper?.copies.map(file => <div key={fileKey(file)} className="contest-cell-source is-detail">
+        <ui.CellText lines={2} muted title={file.path ?? file.url}>
+          {[fill(text.sourceOf, { site: file.siteName }), file.path ? `sources/${file.path}` : file.url,
+            file.pages && fill(coverage.pages, { from: file.pages[0], to: file.pages[1] })].filter(Boolean).join(" · ")}
+        </ui.CellText>
+        <div className="source-file-panel-actions">{fileActions(file, item.paper)}</div>
+      </div>)}
     </header>
     <div className="source-file-panel-pdf">
       {!item ? <ui.EmptyState scope="section" title={text.noPapers} description={text.statusHint[cell.status]} />

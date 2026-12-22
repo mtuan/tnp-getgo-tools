@@ -15486,6 +15486,10 @@ body {
   gap: 8px;
   min-width: 0;
 }
+.contest-cell-source.is-detail {
+  align-items: center;
+  font-size: calc(12px + var(--interface-font-size-increase));
+}
 .contest-cell-source .v3-folder-entry-copy {
   min-width: 0;
   overflow-wrap: anywhere;
