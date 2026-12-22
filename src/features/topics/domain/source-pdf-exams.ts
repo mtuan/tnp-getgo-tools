@@ -14,6 +14,16 @@ export const usablePdfSummary = (contents: PdfContents) => contents.version === 
   || (contents.version === 3 && contents.pages.reduce((count, page) => count + page.starts.length, 0) < 2);
 
 /**
+ * A version 3 summary brought up to date for showing, until Read PDFs reads it again: a page whose kept lines
+ * hold an answer key's heading is marked as one (a heading below the third line was not kept, so it can be missed).
+ */
+export function upgradedPdfSummary<T extends PdfContents>(contents: T): T {
+  if (contents.version !== 3) return contents;
+  return { ...contents, version: pdfSummaryVersion, pages: contents.pages.map(page => page.answers
+    || ![...page.head, ...page.starts.flat()].some(line => answerHeading.test(plain(line))) ? page : { ...page, answers: true as const }) };
+}
+
+/**
  * The text a page keeps: its first lines, and each exam start with the lines after it. The first page also keeps
  * `banner`, its top read as an image: a title drawn as a picture ("2018 Preliminary National Examinations (Pre-NE)"
  * on ITMC papers) is not in the text layer.

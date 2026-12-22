@@ -115,3 +115,14 @@ test("a running header does not hide where an exam starts, and an answer key at 
   ] });
   assert.deepEqual(outline.exams.map(exam => exam.pages), [[3, 4], [5, 7]]);
 });
+
+test("a version 3 summary of a compilation is shown with its answer key marked, until it is read again", async () => {
+  const { upgradedPdfSummary, pdfOutline } = await import("../src/features/topics/domain/source-pdf-exams.js");
+  const page = (n: number, head: string[], starts: string[][] = []) => ({ page: n, head, starts });
+  const old = { version: 3, pageCount: 8, pages: [
+    page(1, ["TIMO 2022"]), page(2, ["ĐỀ SỐ 1: Vòng loại"], [["ĐỀ SỐ 1: Vòng loại"]]), page(3, ["1. Find"]),
+    page(4, ["ĐỀ SỐ 2: Vòng loại"], [["ĐỀ SỐ 2: Vòng loại"]]), page(5, ["2. Find"]),
+    page(6, ["ĐÁP ÁN THAM KHẢO", "PRELIMINARY ROUND", "ĐỀ SỐ 1"], [["ĐỀ SỐ 1"]]), page(7, ["ĐỀ SỐ 2"], [["ĐỀ SỐ 2"]]), page(8, ["Contacts"]),
+  ] };
+  assert.deepEqual(pdfOutline(upgradedPdfSummary(old)).exams.map(exam => exam.pages), [[2, 3], [4, 5]]);
+});

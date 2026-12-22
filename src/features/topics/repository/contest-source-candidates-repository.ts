@@ -48,7 +48,7 @@ export async function readSourceCandidateFiles(root: string): Promise<SourceCand
  * and heading, so each exam is catalogued and matched on its own.
  */
 async function withPdfContents(root: string, files: SourceCandidateFile[]): Promise<SourceCandidateFile[]> {
-  const contents = await cachedPdfContents(root, files.flatMap(file => file.path ? [file.path] : []));
+  const contents = await cachedPdfContents(root, files.flatMap(file => file.path ? [file.path] : []), true);
   return files.flatMap(file => {
     const read = file.path ? contents.get(file.path) : undefined;
     if (!read) return [file];

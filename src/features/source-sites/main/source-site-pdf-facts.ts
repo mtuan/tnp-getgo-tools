@@ -12,7 +12,7 @@ const kinds: Record<SourceFileKind, SourceSiteFileKind> = { paper: "quiz", compi
  * exams becomes one row per exam, with its pages and heading.
  */
 export async function withPdfFacts(root: string, site: Pick<SourceSite, "id" | "name" | "folder">, rows: SourceSiteFile[]): Promise<SourceSiteFile[]> {
-  const contents = await cachedPdfContents(root, rows.filter(row => row.path && row.extension === "pdf").map(row => row.path));
+  const contents = await cachedPdfContents(root, rows.filter(row => row.path && row.extension === "pdf").map(row => row.path), true);
   const manual = await readManualFileFacts(root);
   return rows.flatMap(row => describe(site, row, row.path ? contents.get(row.path) : undefined, manual));
 }
