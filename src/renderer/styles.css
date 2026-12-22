@@ -15499,20 +15499,6 @@ body {
   overflow: auto;
   padding: 12px;
 }
-/* A quiz preview beside the table: the question's number on its text's first line, the rest under the text. */
-.contest-cell-question .question-preview-content {
-  /* Room for "15." so every question's text starts at the same place. */
-  grid-template-columns: minmax(3ch, auto) minmax(0, 1fr);
-  column-gap: 6px;
-}
-.contest-cell-question .question-preview-content > * { grid-column: 2; }
-.contest-cell-question .question-preview-content > .question-preview-heading {
-  grid-column: 1;
-  text-align: right;
-  color: inherit;
-  font-size: inherit;
-  line-height: inherit;
-}
 /* A quiz preview beside the table: a question's choices in one row, however narrow the panel. */
 .contest-cell-question .question-preview.is-choice-layout-horizontal .question-preview-choices {
   grid-template-columns: repeat(auto-fit, minmax(48px, 1fr));

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import * as ui from "../../../../shared/ui";
-import { QuestionPreview } from "../../../../shared/ui/QuestionPreview";
+import { QuestionPreview, questionText } from "../../../../shared/ui/QuestionPreview";
 import type { ContestQuizQuestionRecord, QuizQuestionRecord } from "../../../../shared/domain/models";
 import { questionService } from "../../../quiz-editor/components/question-service";
 import { toManagerQuestion } from "../ContentV2QuizManager";
@@ -31,9 +31,12 @@ export function QuizQuestionsPreview({ manifestPath, loading, failed, empty }: {
     {records.map((record, index) => {
       const { question } = questionService.loadStatic(record);
       // One language, English where the question has it; numbered; choices side by side; no explanation.
-      const english = Boolean(String(question.text_en ?? "").trim());
+      const english = Boolean(questionText(question.text_en).trim());
+      const language = english ? "text_en" : "text_vn";
+      // The number opens the question's own text ("**7.** Which key…"), bold so it is not read as a list; shown only.
+      const numbered = { ...question, [language]: `**${index + 1}.** ${questionText(question[language])}` };
       return <section key={index} className="contest-cell-question">
-        <QuestionPreview question={question} manifestPath={manifestPath} heading={<strong>{index + 1}.</strong>} choiceLayout="horizontal"
+        <QuestionPreview question={numbered} manifestPath={manifestPath} choiceLayout="horizontal"
           density="compact" supportedLanguages={[english ? "en" : "vi"]} locale={english ? "en" : "vi"} hideExplanation />
       </section>;
     })}
