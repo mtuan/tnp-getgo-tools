@@ -111,12 +111,13 @@ export function SourceSiteDetailView({ locale, siteId, selectedKey, onNavigate }
   };
   // A fact changed in the table is saved at once (kept apart from what is read), then the site reloads. A typed-in
   // contest, grade, round or region is also kept for every file's dropdown, a grade, round or region under its contest.
+  const sharedFacts = new Set<ManualFact>(["kind", "contest", "level"]);
   const setFact = async (file: SourceSiteFile, fact: ManualFact, value: string | null, custom: boolean) => {
     try {
       if (custom && value && fact !== "year") await window.getgo.addSourceFileValue(fact, fact === "contest" || fact === "kind" ? undefined : file.contest, value);
-      if (file.pages && file.path && fact !== "region") {
-        // One quiz of a PDF that holds several: the type, contest, grade, year and round are set for the whole PDF,
-        // so every quiz of it takes them; a quiz's own value for that fact gives way.
+      if (file.pages && file.path && sharedFacts.has(fact)) {
+        // One quiz of a PDF that holds several: the type, contest and grade are set for the whole PDF, so every quiz
+        // of it takes them; a quiz's own value for that fact gives way. Its year, round and region are its own.
         await window.getgo.saveSourceFileFacts(file.path, withManualFact(file.manualParts?.whole, fact, value));
         const siblings = (detail?.files ?? []).filter(row => row.path === file.path && row.manualParts?.examKey);
         for (const row of new Map(siblings.map(item => [item.manualParts!.examKey!, item])).values()) {
@@ -126,7 +127,8 @@ export function SourceSiteDetailView({ locale, siteId, selectedKey, onNavigate }
         }
       } else {
         const key = manualFactsKey({ ...(file.path ? { path: file.path } : {}), url: file.url, ...(file.pages ? { pages: file.pages } : {}) });
-        await window.getgo.saveSourceFileFacts(key, withManualFact(file.manual, fact, value));
+        // A quiz's own entry holds only its own facts, not those it takes from the whole PDF.
+        await window.getgo.saveSourceFileFacts(key, withManualFact(file.pages ? file.manualParts?.exam : file.manual, fact, value));
       }
       await load();
     } catch (cause) { toast.show({ title: copy.factsSaveFailed, description: errorMessage(cause), variant: "error" }); }
