@@ -15186,6 +15186,7 @@ body {
 .question-preview-panel > .question-preview-with-context { flex: 1 1 0; }
 .question-context-popover { display: flex; flex-direction: column; max-height: min(70vh, 560px); }
 .question-context-popover-body { min-height: 0; overflow-y: auto; }
+.question-context-popover-body > .question-preview-translation:not(:empty) { margin-top: 10px; }
 .question-context-popover-actions { display: flex; justify-content: flex-end; padding-top: 8px; border-top: 1px solid var(--border); }
 /* The card title never wraps: it keeps one line and gives way with an ellipsis. */
 .quiz-review-panel > header h2 {

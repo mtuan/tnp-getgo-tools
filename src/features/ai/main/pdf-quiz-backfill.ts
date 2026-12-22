@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { inlineImageAssetReferences } from "../../../shared/domain/inline-image-asset.js";
 import { competitionQuestionV2Schema, type CompetitionQuestionV2 } from "../../topics/domain/content-v2.js";
+import { isContextQuestion } from "../../topics/domain/shared-context.js";
 import { groupedQuizQuestionsRoute } from "../../topics/repository/content-source.js";
 import { contentQuizDirectory, contentQuizManifestPath, contentTopicDirectory, loadContentV2Quiz, loadContentV2Topic, saveContentV2Question } from "../../topics/repository/content-v2-repository.js";
 import type { CliAiProvider } from "./cli-ai-provider.js";
@@ -71,10 +72,13 @@ export async function backfillSavedPdfQuiz(
   await progress.reuse("extract", "Matched the archived source PDF.");
   await progress.start("assemble");
   const targets: Array<{ name: string; bytes: Buffer; question: CompetitionQuestionV2 }> = [];
+  const contextFiles = new Map<string, string>();
   for (const name of (await fs.readdir(path.join(directory, "questions"))).filter(name => name.endsWith(".json")).sort()) {
     ready();
     const bytes = await fs.readFile(path.join(directory, "questions", name));
     const question = competitionQuestionV2Schema.parse(JSON.parse(bytes.toString("utf8")));
+    // Contexts have no answer or explanation to fill in; they are copied beside the questions that use them below.
+    if (isContextQuestion(question as { kind?: unknown })) { contextFiles.set(name, bytes.toString("utf8")); continue; }
     if (skip.has(question.id) || (question.reviewStages?.static ?? question.status === "reviewed") || (!missingFields(question, languages).length && !hasStaleSourceReview(question))) continue;
     if (name !== `${question.id}.json` || !/^[\w-]+$/.test(question.id)) throw new Error(`Invalid question file ${name}.`);
     targets.push({ name, bytes, question });
@@ -84,6 +88,7 @@ export async function backfillSavedPdfQuiz(
   const staging = await fs.mkdtemp(path.join(os.tmpdir(), "getgo-pdf-backfill-"));
   try {
     await fs.mkdir(path.join(staging, "questions"));
+    for (const [name, text] of contextFiles) await fs.writeFile(path.join(staging, "questions", name), text);
     // A question printed only in Vietnamese is translated into English first, then solved.
     const vietnameseOnly = (question: CompetitionQuestionV2) => !hasPrompt(question.text.en) && hasPrompt(question.text.vi);
     const solvable = targets.filter(({ question }) => (hasText(question.text.en) || vietnameseOnly(question)) && missingFields(question, languages).length);
@@ -97,6 +102,14 @@ export async function backfillSavedPdfQuiz(
     await progress.done("Finished solving and translating.");
     await progress.start("validate");
     ready();
+    // Contexts that got their missing language; anything edited or reviewed meanwhile stays.
+    for (const [name, original] of contextFiles) {
+      const file = path.join(directory, "questions", name);
+      const [before, after] = [await fs.readFile(file, "utf8"), await fs.readFile(path.join(staging, "questions", name), "utf8")];
+      const context = competitionQuestionV2Schema.parse(JSON.parse(after));
+      if (original !== before || after === before || (context.reviewStages?.static ?? context.status === "reviewed") || skip.has(context.id)) continue;
+      await saveContentV2Question(root, topic, quiz, context);
+    }
     let backup: string | undefined;
     let changed = 0;
     let unresolved = 0;

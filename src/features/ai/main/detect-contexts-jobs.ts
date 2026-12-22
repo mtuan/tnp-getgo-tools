@@ -1,16 +1,19 @@
 import type { AiMigrationJob } from "../../../shared/domain/models.js"
 import { isAiCliProviderPreference, type AiCliProviderPreference } from "../../../shared/domain/ai-cli-provider.js"
 import type { CompetitionQuestionV2, ContentV2Question } from "../../topics/domain/content-v2.js"
-import { contextQuestionKind, isContextQuestion } from "../../topics/domain/shared-context.js"
+import { contextQuestionKind } from "../../topics/domain/shared-context.js"
 import { withGroupedContentV3 } from "../../topics/repository/content-source.js"
-import { loadContentV2Quiz, loadContentV2Topic, saveContentV2Question } from "../../topics/repository/content-v2-repository.js"
+import { contentQuizDirectory, loadContentV2Quiz, loadContentV2Topic, saveContentV2Question } from "../../topics/repository/content-v2-repository.js"
 import { createJobTask, finishJobTask, startJobTask } from "../../jobs/main/job-task-tracker.js"
 import { storedAiQuestionTasks } from "./ai-question-job-report.js"
 import type { AiMigrationRuntime } from "./ai-migration-runner.js"
 import { answerVerificationQuizRoute, quizQuestions, verifyQuestion, waitWhilePaused } from "./answer-verification-jobs.js"
 import type { CliAiProvider } from "./cli-ai-provider.js"
 import type { DynamicPreviewValidator } from "./dynamic-preview-validation.js"
+import { fixQuizContexts } from "./fix-contexts.js"
+import { claimContextId, isCompetitionContext, joinedText } from "./fix-contexts-plan.js"
 import { pdfContextsInstruction } from "./pdf-import-contexts.js"
+import { showContextsAsPrinted } from "./quiz-context-crops.js"
 import { withQuizWriteLock } from "./quiz-write-lock.js"
 import { isAiServiceUnavailableError } from "./ai-service-availability.js"
 
@@ -20,7 +23,11 @@ import { isAiServiceUnavailableError } from "./ai-service-availability.js"
  * text), then re-solves every linked question with its context, fixing answers and explanations as pending reviews.
  */
 export interface DetectContextsTarget { topicId: string; quizId: string; title: string }
-export interface DetectContextsRequest { title: string; route: string; provider: AiCliProviderPreference; quizzes: DetectContextsTarget[] }
+export interface DetectContextsRequest {
+  title: string; route: string; provider: AiCliProviderPreference; quizzes: DetectContextsTarget[]
+  /** "fix" also corrects the contexts a quiz already has (see fix-contexts.ts); without it such quizzes are skipped. */
+  mode?: "fix"
+}
 export interface DetectContextsCounts { quizzes: number; contexts: number; linked: number; fixed: number; unchanged: number; needsReview: number; failed: number; skipped: number }
 
 const idPattern = /^[a-z][a-z0-9_-]*$/
@@ -38,7 +45,8 @@ export function parseDetectContextsRequest(value: unknown): DetectContextsReques
   const unique = new Map<string, DetectContextsTarget>()
   for (const quiz of quizzes as DetectContextsTarget[])
     unique.set(`${quiz.topicId}/${quiz.quizId}`, { topicId: quiz.topicId, quizId: quiz.quizId, title: quiz.title.trim() || quiz.quizId })
-  return { title: input.title.trim(), route: input.route, provider: input.provider, quizzes: [...unique.values()] }
+  return { title: input.title.trim(), route: input.route, provider: input.provider, quizzes: [...unique.values()],
+    ...(input.mode === "fix" ? { mode: "fix" as const } : {}) }
 }
 
 export const detectContextsTaskId = (target: Pick<DetectContextsTarget, "topicId" | "quizId">) => `contexts-${target.topicId}-${target.quizId}`
@@ -47,7 +55,7 @@ const emptyCounts = (): DetectContextsCounts => ({ quizzes: 0, contexts: 0, link
 
 export function detectContextsContext(request: DetectContextsRequest): Record<string, unknown> {
   return {
-    detectContexts: { title: request.title, route: request.route, provider: request.provider },
+    detectContexts: { title: request.title, route: request.route, provider: request.provider, ...(request.mode ? { mode: request.mode } : {}) },
     detectTargets: request.quizzes,
     detectCounts: emptyCounts(),
     jobTasks: request.quizzes.map(quiz => createJobTask(detectContextsTaskId(quiz), quiz.title)),
@@ -108,14 +116,10 @@ type Planned = {
   updates: Array<{ question: CompetitionQuestionV2; text_en: string; text_vn: string; assets: string[] }>
 }
 
-const slug = (value: string) => value.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "")
-  .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40)
-const joined = (value: unknown) => Array.isArray(value) ? value.join("\n") : typeof value === "string" ? value : ""
-const isContext = (question: ContentV2Question) => isContextQuestion(question as { kind?: unknown })
 const isReviewedStatic = (question: CompetitionQuestionV2) => question.reviewStages?.static ?? question.status === "reviewed"
 const assetsIn = (question: CompetitionQuestionV2) => new Set([
   ...question.assets,
-  ...[joined(question.text.en), joined(question.text.vi)].flatMap(text => text ? [...text.matchAll(/\((asset:[^\s)]+)\)/g)].map(match => match[1]) : []),
+  ...[joinedText(question.text.en), joinedText(question.text.vi)].flatMap(text => text ? [...text.matchAll(/\((asset:[^\s)]+)\)/g)].map(match => match[1]) : []),
 ])
 
 /**
@@ -124,7 +128,7 @@ const assetsIn = (question: CompetitionQuestionV2) => new Set([
  */
 export function planDetectedContexts(questions: readonly ContentV2Question[], detected: readonly DetectedContext[]) {
   const byId = new Map(questions.filter((question): question is CompetitionQuestionV2 =>
-    question.type === "competition-question" && !isContext(question)).map(question => [question.id, question]))
+    question.type === "competition-question" && !isCompetitionContext(question)).map(question => [question.id, question]))
   const ordered = [...questions].sort((left, right) => left.order - right.order)
   const ids = new Set(questions.map(question => question.id))
   const claimed = new Set<string>()
@@ -140,8 +144,8 @@ export function planDetectedContexts(questions: readonly ContentV2Question[], de
     const images = context.images.filter(reference => known.has(reference))
     const updates = users.map(item => {
       const question = byId.get(item.questionId)!
-      const originalEn = joined(question.text.en)
-      const originalVi = joined(question.text.vi)
+      const originalEn = joinedText(question.text.en)
+      const originalVi = joinedText(question.text.vi)
       // Only a shorter, non-empty text is a removal; anything else keeps the question as it is.
       const trimmed = (next: string, original: string) => next.trim() && next.trim().length < original.trim().length ? next.trim() : original
       const own = assetsIn(question)
@@ -155,10 +159,8 @@ export function planDetectedContexts(questions: readonly ContentV2Question[], de
     users.forEach(item => claimed.add(item.questionId))
     const first = Math.min(...updates.map(update => update.question.order))
     const previous = ordered.filter(question => question.order < first).at(-1)?.order
-    let id = `ctx-${slug(context.key) || String(index + 1)}`
-    for (let suffix = 2; ids.has(id); suffix++) id = `ctx-${slug(context.key) || String(index + 1)}-${suffix}`
-    ids.add(id)
-    planned.push({ id, order: previous === undefined ? Math.max(0, first - 0.5) : (previous + first) / 2,
+    const id = claimContextId(context.key, index, ids)
+    planned.push({ id, order: ((previous ?? first - 1) + first) / 2,
       context: { ...context, images }, updates: updates.sort((left, right) => left.question.order - right.question.order) })
   }
   return { planned, notes }
@@ -167,10 +169,10 @@ export function planDetectedContexts(questions: readonly ContentV2Question[], de
 /** Runs one quiz: detect, save contexts and links, then re-solve the linked questions. */
 async function detectQuizContexts(
   job: AiMigrationJob, root: string, target: DetectContextsTarget, runtime: AiMigrationRuntime, codex: CliAiProvider,
-  counts: DetectContextsCounts, validatePreview: DynamicPreviewValidator | undefined, details: string[],
+  counts: DetectContextsCounts, validatePreview: DynamicPreviewValidator | undefined, details: string[], persist: () => Promise<void>,
 ) {
   const questions = await withGroupedContentV3(root, () => quizQuestions(root, target))
-  if (questions.some(isContext)) { counts.skipped += 1; details.push("Skipped: this quiz already has context questions."); return }
+  if (questions.some(isCompetitionContext)) { counts.skipped += 1; details.push("Skipped: this quiz already has context questions."); return }
   const candidates = questions.filter((question): question is CompetitionQuestionV2 => question.type === "competition-question")
   if (!candidates.some(question => !isReviewedStatic(question))) { counts.skipped += 1; details.push("Skipped: every question is reviewed."); return }
   const response = await codex.generate({
@@ -183,7 +185,7 @@ async function detectQuizContexts(
         sourceOnly: true, contestId: target.topicId, quizId: target.quizId, title: target.title,
         questions: candidates.map(question => ({
           questionId: question.id, number: Number(question.id.match(/^q(\d+)$/)?.[1] ?? question.order + 1),
-          text_en: joined(question.text.en), text_vn: joined(question.text.vi), assets: question.assets,
+          text_en: joinedText(question.text.en), text_vn: joinedText(question.text.vi), assets: question.assets,
           ...(question.sourceContent?.rawText ? { sourceText: question.sourceContent.rawText } : {}),
         })),
       },
@@ -196,6 +198,20 @@ async function detectQuizContexts(
   const { planned, notes } = planDetectedContexts(questions, detected)
   details.push(...notes)
   if (!planned.length) { details.push("No shared lead-ins found."); return }
+  // The contexts as printed in the quiz's PDF, when they can be cut out of it.
+  const directory = await withGroupedContentV3(root, async () => contentQuizDirectory(root, target.topicId, target.quizId))
+  const linkedTo = new Map(planned.flatMap(plan => plan.updates.map(update => [update.question.id, plan] as const)))
+  const printed = await showContextsAsPrinted({
+    directory, generate: codex.generate.bind(codex),
+    contexts: planned.map(({ id, context }) => ({ id, assets: context.images,
+      text: { en: context.text_en.trim(), ...(context.text_vn.trim() ? { vi: context.text_vn.trim() } : {}) } })),
+    questions: candidates.map(question => {
+      const plan = linkedTo.get(question.id)
+      return plan ? { ...question, contextRef: plan.id, assets: plan.updates.find(update => update.question.id === question.id)!.assets } : question
+    }),
+  })
+  details.push(...printed.notes)
+  if (runtime.cancelled) return
   // Saved under the quiz lock, and only when the linked questions are unchanged since they were read.
   const saved = await withQuizWriteLock(target.topicId, target.quizId, () => withGroupedContentV3(root, async () => {
     const [topic, quiz, latest] = await Promise.all([
@@ -211,11 +227,11 @@ async function detectQuizContexts(
       await saveContentV2Question(root, topic, quiz, {
         schemaVersion: 2, id: plan.id, order: plan.order, type: "competition-question", kind: contextQuestionKind,
         status: "pending", text: { en: plan.context.text_en.trim(), ...(plan.context.text_vn.trim() ? { vi: plan.context.text_vn.trim() } : {}) },
-        assets: plan.context.images, answer: {},
+        assets: plan.context.images, answer: {}, ...printed.contexts.get(plan.id),
       })
       for (const update of plan.updates)
         await saveContentV2Question(root, topic, quiz, {
-          ...update.question, contextRef: plan.id, assets: update.assets,
+          ...update.question, contextRef: plan.id, assets: printed.questions.get(update.question.id)?.assets ?? update.assets,
           text: { ...update.question.text, en: update.text_en, ...(update.text_vn ? { vi: update.text_vn } : {}) },
           reviewStages: { static: false, dynamic: false },
         })
@@ -228,18 +244,75 @@ async function detectQuizContexts(
     counts.linked += plan.updates.length
     details.push(`Created ${plan.id} for ${plan.updates.map(update => update.question.id).join(", ")}.`)
   }
-  // Re-solve every linked question with its context; fixes are saved as pending reviews.
-  for (const update of saved.flatMap(plan => plan.updates)) {
+  await resolveLinkedQuestions(job, root, target, saved.flatMap(plan => plan.updates.map(update => update.question.id)),
+    runtime, counts, validatePreview, details, persist)
+}
+
+/** Linked questions of one quiz re-solved at the same time. */
+const questionConcurrency = 4
+
+/** Runs `solve` on every item, a few at a time. The first error stops new items, waits for the running ones, then throws. */
+export async function forEachConcurrently<T>(items: readonly T[], limit: number, solve: (item: T) => Promise<void>, stopped: () => boolean) {
+  let next = 0
+  let failed = false
+  const worker = async () => {
+    while (!failed && !stopped() && next < items.length)
+      await solve(items[next++]).catch(cause => { failed = true; throw cause })
+  }
+  const results = await Promise.allSettled(Array.from({ length: Math.min(limit, items.length) }, worker))
+  const rejected = results.find((result): result is PromiseRejectedResult => result.status === "rejected")
+  if (rejected) throw rejected.reason
+}
+
+/** Re-solves linked questions with their context; fixes are saved as pending reviews. */
+async function resolveLinkedQuestions(
+  job: AiMigrationJob, root: string, target: DetectContextsTarget, questionIds: readonly string[], runtime: AiMigrationRuntime,
+  counts: DetectContextsCounts, validatePreview: DynamicPreviewValidator | undefined, details: string[],
+  persist: () => Promise<void>, solved?: (questionId: string) => void,
+) {
+  const task = storedAiQuestionTasks(job).find(item => item.id === detectContextsTaskId(target))
+  if (task) { task.total = questionIds.length; task.completed = 0 }
+  const active = new Set<string>()
+  await forEachConcurrently(questionIds, questionConcurrency, async questionId => {
     await waitWhilePaused(runtime)
     if (runtime.cancelled) return
-    job.currentQuestion = `${target.title} · ${update.question.id}`
-    const outcome = await verifyQuestion(root, target, update.question.id, runtime, validatePreview)
+    active.add(questionId)
+    job.currentQuestion = `${target.title} · ${[...active].join(", ")}`
+    await persist()
+    const outcome = await verifyQuestion(root, target, questionId, runtime, validatePreview)
     if (outcome.status === "cancelled") return
-    if (outcome.status === "fixed" || outcome.status === "restyled") { counts.fixed += 1; details.push(`${update.question.id} re-solved and ${outcome.status === "fixed" ? "answer fixed" : "explanation rewritten"}${outcome.message ? `: ${outcome.message}` : "."}`) }
+    if (outcome.status === "fixed" || outcome.status === "restyled") { counts.fixed += 1; details.push(`${questionId} re-solved and ${outcome.status === "fixed" ? "answer fixed" : "explanation rewritten"}${outcome.message ? `: ${outcome.message}` : "."}`) }
     else if (outcome.status === "verified") counts.unchanged += 1
-    else if (outcome.status === "needs_review") { counts.needsReview += 1; details.push(`${update.question.id} needs review${outcome.message ? `: ${outcome.message}` : "."}`) }
-    else if (outcome.status === "failed") { counts.failed += 1; details.push(`${update.question.id} re-solve failed: ${outcome.message ?? "AI check failed."}`) }
+    else if (outcome.status === "needs_review") { counts.needsReview += 1; details.push(`${questionId} needs review${outcome.message ? `: ${outcome.message}` : "."}`) }
+    else if (outcome.status === "failed") { counts.failed += 1; details.push(`${questionId} re-solve failed: ${outcome.message ?? "AI check failed."}`) }
+    active.delete(questionId)
+    solved?.(questionId)
+    if (task) task.completed = (task.completed ?? 0) + 1
+    await persist()
+  }, () => runtime.cancelled)
+}
+
+/** Runs one quiz of a "fix" job: corrects its contexts, then re-solves the questions that gained text or pictures. */
+async function fixContexts(
+  job: AiMigrationJob, root: string, target: DetectContextsTarget, runtime: AiMigrationRuntime, codex: CliAiProvider,
+  counts: DetectContextsCounts, validatePreview: DynamicPreviewValidator | undefined, details: string[], persist: () => Promise<void>,
+) {
+  // A run paused by a usage limit continues with the questions it had left, since the contexts are already saved.
+  const pending = (job.context.contextRechecks ?? {}) as Record<string, string[]>
+  const key = detectContextsTaskId(target)
+  if (!pending[key]) {
+    const plan = await fixQuizContexts(root, target, runtime, codex)
+    if (!plan) return
+    counts.contexts += plan.contexts.length
+    counts.linked += plan.updates.length
+    if (!plan.contexts.length && !plan.updates.length && !plan.removed.length) details.push("The contexts already match the source.")
+    details.push(...plan.groups, ...plan.removed.map(context => `Removed ${context.id}: ${joinedText(context.text.en)}`), ...plan.notes)
+    pending[key] = plan.recheck
+    job.context.contextRechecks = pending
+    await persist()
   }
+  await resolveLinkedQuestions(job, root, target, pending[key], runtime, counts, validatePreview, details, persist,
+    questionId => { pending[key] = pending[key].filter(id => id !== questionId) })
 }
 
 export async function runDetectContexts(
@@ -259,7 +332,8 @@ export async function runDetectContexts(
     await persist()
     const details: string[] = []
     try {
-      await detectQuizContexts(job, root, target, runtime, codex, counts, validatePreview, details)
+      if (request.mode === "fix") await fixContexts(job, root, target, runtime, codex, counts, validatePreview, details, persist)
+      else await detectQuizContexts(job, root, target, runtime, codex, counts, validatePreview, details, persist)
       if (runtime.cancelled) return
       counts.quizzes += 1
       job.processed += 1

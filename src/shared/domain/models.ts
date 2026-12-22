@@ -367,6 +367,8 @@ export interface ContestQuizQuestionRecord extends QuestionRecordBase {
   kind?: "context";
   /** A context question's own ID (what `contextRef` names); set on context questions only. */
   contextId?: string;
+  /** The words printed in a context question's picture; players see only the picture. */
+  contextTranscript?: { en: string; vi?: string };
   /** The ID of the context question this question uses. */
   contextRef?: string;
   advancedDynamic?: {
@@ -1393,11 +1395,15 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
     quizConcurrency?: number;
     quizzes: Array<{ topicId: string; quizId: string; title: string }>;
   }): Promise<AiMigrationJob>;
-  /** Queues a job adding context questions to the chosen V3 quizzes and re-solving the questions that use them. */
+  /**
+   * Queues a job adding context questions to the chosen V3 quizzes and re-solving the questions that use them.
+   * Mode "fix" also corrects the contexts a quiz already has, from its source.
+   */
   startDetectContextsJob(input: {
     title: string;
     route: string;
     provider: "auto" | "codex" | "claude-code";
+    mode?: "fix";
     quizzes: Array<{ topicId: string; quizId: string; title: string }>;
   }): Promise<AiMigrationJob>;
   /** Queues a job formatting the math in every question of the chosen V3 quizzes as LaTeX; changed questions become unreviewed. */

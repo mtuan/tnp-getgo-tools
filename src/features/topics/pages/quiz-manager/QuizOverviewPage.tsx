@@ -1,6 +1,6 @@
 import { contentCrumbLabels, v3FolderLabel, v3TopicRelativePath } from "../../domain/content-v3-folders";
 import { contextLetter, findQuestionIndexByRouteKey, isContextQuestion, questionRouteKey } from "../../domain/shared-context";
-import { ContextPassagePreview, QuestionContextChip, type QuizContextOption } from "./QuestionSettingsAction";
+import { ContextPassagePreview, QuestionContextChip, contextPreviewText, type QuizContextOption } from "./QuestionSettingsAction";
 import { lazy, Suspense, type Dispatch, type SetStateAction } from "react";
 import { CheckCheck, ExternalLink, FolderInput, FolderOpen, ListOrdered, Pencil, Plus, RefreshCw, Sparkles, Trash2 } from "lucide-react";
 import type { ContestQuizQuestionRecord, QuizSummary } from "../../../../shared/domain/models";
@@ -36,6 +36,7 @@ import { DynamicBulkReviewRevision, QuizDynamicBulkReview, reloadDynamicReviewEd
 import { QuizNormalizationScope, QuizNormalizeQuestions } from "./QuizNormalizeQuestions";
 import { convertLatexAvailable } from "./V3ConvertLatex";
 import { convertDynamicAvailable } from "./V3ConvertDynamic";
+import { detectContextsAvailable } from "./V3DetectContexts";
 import { isAiCliProviderPreference } from "../../../../shared/domain/ai-cli-provider";
 import { QuestionSearchReplace } from "./QuizSearchReplace";
 
@@ -184,8 +185,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
       id: record.contextId ?? "",
       letter: contextLetter(index),
       questionNo: record.question_no,
-      preview: String((locale === "vi" && typeof record.text_vn === "string" && record.text_vn ? record.text_vn : record.text_en) ?? "")
-        .replace(/\s+/g, " ").trim().slice(0, 280),
+      preview: contextPreviewText(record, locale).replace(/\s+/g, " ").trim().slice(0, 280),
     }));
   const renderContextPassage = (context: QuizContextOption) => <ContextPassagePreview
     manifestPath={quiz.manifestPath} supportedLanguages={quiz.supportedLanguages ?? ["en", "vi"]} locale={locale}
@@ -330,6 +330,12 @@ export function renderQuizOverview(context: QuizOverviewContext) {
                 queueConvertDynamic={convertDynamicAvailable() ? async () => {
                   const settings = await window.getgo.getSettings();
                   await window.getgo.startDynamicConversionJob({ title: quiz.title, route: quizReviewRoute,
+                    provider: isAiCliProviderPreference(settings.aiCliProvider) ? settings.aiCliProvider : "auto",
+                    quizzes: [{ topicId: quiz.contest, quizId: quiz.id, title: quiz.title }] });
+                } : undefined}
+                queueFixContexts={detectContextsAvailable() ? async () => {
+                  const settings = await window.getgo.getSettings();
+                  await window.getgo.startDetectContextsJob({ title: quiz.title, route: quizReviewRoute, mode: "fix",
                     provider: isAiCliProviderPreference(settings.aiCliProvider) ? settings.aiCliProvider : "auto",
                     quizzes: [{ topicId: quiz.contest, quizId: quiz.id, title: quiz.title }] });
                 } : undefined}

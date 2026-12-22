@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { contextContent, isContextQuestion } from "../../topics/domain/shared-context.js";
+import { contextContent, contextReadableText, isContextQuestion } from "../../topics/domain/shared-context.js";
 import { inlineImageAssetReferences } from "../../../shared/domain/inline-image-asset.js";
 
 /**
@@ -31,14 +31,15 @@ export async function loadAiSharedContext(
   const file = path.join(quizDirectory, "questions", `${id}.json`);
   const stored = JSON.parse(await fs.readFile(file, "utf8").catch(() => {
     throw new Error(`The context question ${id} that this question uses was not found.`);
-  })) as { kind?: unknown; text?: { en?: unknown; vi?: unknown }; assets?: unknown };
+  })) as { kind?: unknown; text?: { en?: unknown; vi?: unknown }; assets?: unknown; transcript?: { en?: string; vi?: string } };
   if (!isContextQuestion(stored)) throw new Error(`${id} is not a context question.`);
   const content = contextContent(stored);
+  const words = contextReadableText(stored);
   return {
     instruction: sharedContextInstruction,
     id,
-    text_en: content.en,
-    ...(content.vi ? { text_vn: content.vi } : {}),
+    text_en: words.en,
+    ...(words.vi ? { text_vn: words.vi } : {}),
     images: content.images,
   };
 }

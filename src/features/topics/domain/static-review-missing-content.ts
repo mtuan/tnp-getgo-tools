@@ -18,6 +18,8 @@ export function missingStaticReviewFields(
 ) {
   const explanation = record.explanation as Partial<Record<QuizSupportedLanguage, unknown>> | undefined;
   const requiresExplanation = !isContextQuestion(record);
+  // A context shown as a picture needs no text.
+  if (!requiresExplanation && Array.isArray(record.image_datas) && record.image_datas.length) return [];
   return languages.flatMap(language => {
     const prompt = language === "en" ? record.text_en : record.text_vn;
     const missing: MissingField[] = [];

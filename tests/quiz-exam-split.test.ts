@@ -125,6 +125,29 @@ test("a multi-exam quiz splits into one quiz per exam and the original is remove
   await fs.rm(root, { recursive: true, force: true });
 });
 
+test("each exam keeps the contexts its questions use, before the first of them", async () => {
+  const { root, quiz, manifest } = await fixture();
+  const link = async (id: string, contextRef: string) => {
+    const file = path.join(quiz, "questions", `${id}.json`);
+    await fs.writeFile(file, JSON.stringify({ ...JSON.parse(await fs.readFile(file, "utf8")), contextRef }));
+  };
+  await fs.writeFile(path.join(quiz, "assets", "page-002-context-abc.png"), "crop");
+  // q2 of exam 2 uses the second context, printed right after the first one, before question 1.
+  for (const [id, order, assets] of [["ctx-one", -0.5, []], ["ctx-two", 0.5, ["asset:page-002-context-abc.png"]], ["ctx-three", 0.75, []]] as const)
+    await fs.writeFile(path.join(quiz, "questions", `${id}.json`), JSON.stringify({ schemaVersion: 2, id, order, kind: "context", type: "competition-question", assets }));
+  await link("q2", "ctx-one");
+  await link("q1-duplicate-2", "ctx-two");
+  await link("q2-duplicate-2", "ctx-three");
+  await splitQuizByExam(root, manifest);
+  const read = async (exam: number, id: string) => JSON.parse(await fs.readFile(path.join(quiz, `paper-de-${exam}`, "questions", `${id}.json`), "utf8"));
+  assert.deepEqual((await fs.readdir(path.join(quiz, "paper-de-1", "questions"))).sort(), ["ctx-one.json", "q1.json", "q2.json"]);
+  assert.deepEqual((await fs.readdir(path.join(quiz, "paper-de-2", "questions"))).sort(), ["ctx-three.json", "ctx-two.json", "q1.json", "q2.json"]);
+  assert.deepEqual([(await read(1, "ctx-one")).order, (await read(2, "ctx-two")).order, (await read(2, "ctx-three")).order], [-0.5, -0.5, -0.25]);
+  assert.equal((await read(2, "q1")).contextRef, "ctx-two");
+  assert.ok((await fs.readdir(path.join(quiz, "paper-de-2", "assets"))).includes("page-002-context-abc.png"));
+  await fs.rm(root, { recursive: true, force: true });
+});
+
 test("a quiz without repeated numbers is not split", async () => {
   const { root, quiz, manifest } = await fixture();
   for (const id of ["q1-duplicate-2", "q2-duplicate-2"]) await fs.rm(path.join(quiz, "questions", `${id}.json`));

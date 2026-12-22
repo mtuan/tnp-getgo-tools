@@ -327,20 +327,23 @@ export async function translatePdfContexts(directory: string, codex: CliAiProvid
   for (const name of files) {
     if (cancelled()) throw new Error("PDF import cancelled.");
     const file = path.join(folder, name);
-    const question = JSON.parse(await fs.readFile(file, "utf8")) as { id: string; kind?: string; text: { en?: string; vi?: string } };
-    if (question.kind !== "context" || Boolean(question.text.en?.trim()) === Boolean(question.text.vi?.trim())) continue;
-    const to = question.text.en?.trim() ? "vi" : "en";
+    const question = JSON.parse(await fs.readFile(file, "utf8")) as { id: string; kind?: string; text: { en?: string; vi?: string }; transcript?: { en?: string; vi?: string } };
+    // A context shown as a picture keeps its words in `transcript`.
+    const field = question.transcript ? "transcript" : "text";
+    const words = question[field]!;
+    if (question.kind !== "context" || Boolean(words.en?.trim()) === Boolean(words.vi?.trim())) continue;
+    const to = words.en?.trim() ? "vi" : "en";
     const language = to === "vi" ? "Vietnamese" : "English";
     try {
       const response = await generatePdfAiOutput(codex, {
         promptCacheKey: "getgo-pdf-context-translate",
         systemPrompt: `Translate this shared context passage, which several quiz questions use, into natural ${language} for the same learners. Keep numbers, names, Markdown tables, line breaks and every ![label](asset:…) image reference exactly. Do not solve anything or add text.`,
         payload: { task: "translate-pdf-context", currentDate: new Date().toISOString().slice(0, 10), administratorInstructions: `Translate this shared context into ${language}.`,
-          context: { sourceOnly: true, ...(to === "vi" ? { english: question.text.en } : { vietnamese: question.text.vi }) } },
+          context: { sourceOnly: true, ...(to === "vi" ? { english: words.en } : { vietnamese: words.vi }) } },
         outputSchema: { type: "object", additionalProperties: false, required: [to], properties: { [to]: string } },
       }, question.id, progress);
       const text = String((response.output as Record<string, unknown>)[to] ?? "").trim();
-      if (text) await fs.writeFile(file, JSON.stringify({ ...question, text: { ...question.text, [to]: normalizeQuestionText(text) } }, null, 2) + "\n");
+      if (text) await fs.writeFile(file, JSON.stringify({ ...question, [field]: { ...words, [to]: normalizeQuestionText(text) } }, null, 2) + "\n");
     } catch (error) {
       if (cancelled()) throw error;
       await progress.update(`Could not translate shared context ${question.id}: ${error instanceof Error ? error.message : String(error)}`);
