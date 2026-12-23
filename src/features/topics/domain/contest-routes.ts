@@ -19,11 +19,22 @@ export function contestCellFromRoute(route: string): (ContestCellSelection & { k
   return { year, round, grade, key: matrixCellKey(round, grade, year), ...(item ? { item } : {}) };
 }
 
+/** `route` (keeping its other params, such as a folder page's ?tab=coverage) with the cell it opens, or none. */
+export function withContestCell(route: string, cell?: ContestCellSelection | null): string {
+  const [path, query = ""] = route.split("?");
+  const params = new URLSearchParams(query);
+  for (const name of ["year", "round", "grade", "item"]) params.delete(name);
+  if (cell) {
+    params.set("year", String(cell.year));
+    if (cell.round) params.set("round", cell.round);
+    params.set("grade", cell.grade);
+    if (cell.item) params.set("item", cell.item);
+  }
+  const text = params.toString();
+  return text ? `${path}?${text}` : path;
+}
+
 /** A contest's route, with the cell its panel shows and the quiz or copy chosen there. */
 export function contestRoute(folder: string, cell?: ContestCellSelection | null): string {
-  const route = `${contestsRoute}/${encodeURIComponent(folder)}`;
-  if (!cell) return route;
-  const params = new URLSearchParams({ year: String(cell.year), ...(cell.round ? { round: cell.round } : {}), grade: cell.grade,
-    ...(cell.item ? { item: cell.item } : {}) });
-  return `${route}?${params}`;
+  return withContestCell(`${contestsRoute}/${encodeURIComponent(folder)}`, cell);
 }

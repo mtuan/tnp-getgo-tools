@@ -1,30 +1,23 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useState } from "react";
 import { Files, Folder, ScanText, Settings2 } from "lucide-react";
 import type { AppSettings } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
-import { setSlotNotHeld, type ContestMarks, type ContestCoverage, type ContestCoverageConfig, type CoverageCell } from "../../domain/contest-coverage";
-import { coverageByGrade, type GradeCell } from "../../domain/contest-grade-cells";
-import { roundTitle, roundTotals, sourceOnlyFiles, gridLevels } from "../../domain/contest-grid";
-import { coverageCopy, errorText, fill, shortTitles } from "../quiz-manager/contest-coverage-copy";
+import type { ContestCoverage } from "../../domain/contest-coverage";
+import { roundTotals, sourceOnlyFiles, gridLevels } from "../../domain/contest-grid";
+import { coverageCopy, errorText, fill } from "../quiz-manager/contest-coverage-copy";
 import { V3ContestCoverageSettings } from "../quiz-manager/V3ContestCoverageSettings";
 import type { CatalogFile } from "../../domain/contest-source-candidates";
 import { StructureSourcesDialog } from "./StructureSourcesDialog";
-import { ContestDetail } from "./ContestDetail";
-import { useJobsWatch } from "./useJobsWatch";
+import { useContestCoverage, type Contest } from "./useContestCoverage";
 
 import { contestRoute, contestsRoute } from "../../domain/contest-routes";
 
 export { contestsRoute };
 
-/** `started`: it has its folder of quizzes; a contest only the source files name has not. */
-type Contest = { folder: string; coverage: ContestCoverage; started: boolean };
 type Dialog = { folder: string; action: { kind: "sources"; title: string; files: CatalogFile[] } } | { folder: string; action: { kind: "settings" } };
 
-/** "IKLC PreEcolier" → "PreEcolier": the contest names its section. */
-const levelTitles = (folder: string, coverage: ContestCoverage) =>
-  new Map([...shortTitles(coverage.levels)].map(([id, title]) => [id, title.replace(new RegExp(`^${folder}\\s+`, "i"), "")]));
 
 /** The contest a /v2/topics/contests?contest=SEAMO route shows. */
 /** The contest a route opens: /v2/topics/contests/<contest> (or ?contest= from older links). */
@@ -46,26 +39,10 @@ export function ContestStructurePage({ locale, route, onNavigate }: { locale: Ap
   const copy = (locale === "vi" ? vi : en).contestStructure;
   const coverage = coverageCopy(locale);
   const toast = ui.useToast();
-  const [contests, setContests] = useState<Contest[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { contests, error, contestOf, saveConfig, roundName, detail: contestDetail } = useContestCoverage(locale, onNavigate);
   const [focus, setFocus] = useState(false);
   const [dialog, setDialog] = useState<Dialog | null>(null);
-  // Columns stop at the grade: a grade's regions (Inter, Euro, Canada) share one cell.
-  const load = useCallback(() => window.getgo.loadAllContestCoverage()
-    .then(items => setContests(items.map(item => ({ ...item, coverage: coverageByGrade(item.coverage) }))
-      // Contests under way first, then those not started, each by name.
-      .sort((a, b) => Number(b.started) - Number(a.started) || a.folder.localeCompare(b.folder))), cause => setError(errorText(cause))), []);
-  useEffect(() => { void load(); }, [load]);
-  // Papers converted from a cell: once their import jobs end, the table is read again to show the new quizzes.
-  const converted = useCallback(() => { void load(); toast.show({ title: copy.matrix.convertDone }); }, [load, toast, copy]);
-  const watchJobs = useJobsWatch(converted);
-  const titles = useMemo(() => new Map((contests ?? []).map(({ folder, coverage: item }) => [folder, levelTitles(folder, item)])), [contests]);
 
-  const contestOf = (folder: string) => contests?.find(item => item.folder === folder);
-  const saveConfig = async (folder: string, config: ContestCoverageConfig) => {
-    const next = await window.getgo.saveContestCoverageConfig(folder, config);
-    setContests(current => current?.map(item => item.folder === folder ? { ...item, coverage: { ...coverageByGrade(next), duplicates: item.coverage.duplicates, distinct: item.coverage.distinct } } : item) ?? null);
-  };
   const readPdfs = async (folder: string) => {
     try {
       // A job reads them; Jobs shows its progress, and the table picks up what it read on the next load.
@@ -76,7 +53,6 @@ export function ContestStructurePage({ locale, route, onNavigate }: { locale: Ap
 
   const selected = contests?.find(item => item.folder === routeContest(route));
   const select = (folder: string) => onNavigate(contestRoute(folder));
-  const roundName = (item: ContestCoverage, round: string) => roundTitle(item, round, locale === "vi" ? "vi" : "en", coverage.mainRound);
   const rounds = (item: ContestCoverage) => <span className="contest-structure-summary">
     {roundTotals(item).map(total => <ui.StatusBadge key={total.round} tone={total.have === total.expected ? "success" : "danger"}>
       {fill(copy.roundProgress, { round: roundName(item, total.round), have: total.have, expected: total.expected })}</ui.StatusBadge>)}
@@ -124,24 +100,7 @@ export function ContestStructurePage({ locale, route, onNavigate }: { locale: Ap
       ]} />
     </ui.ControlGroup>;
   };
-  // The table first; what its marks mean comes after it.
-  // Marks a cell's slots as held or not, in one save. A grade's cell is held or not in every region: marking it adds
-  // one entry for all regions, and expecting it again also clears its regions' own entries.
-  const setHeld = async (folder: string, slots: CoverageCell[], held: boolean) => {
-    const contest = contestOf(folder);
-    const parts = slots.flatMap(slot => held ? [slot, ...(slot as Partial<GradeCell>).parts ?? []] : [slot]);
-    if (contest) await saveConfig(folder, parts.reduce((config, part) => setSlotNotHeld(config, part, !held), contest.coverage.config));
-  };
-  const setMarks = (folder: string, marks: ContestMarks) =>
-    setContests(current => current?.map(item => item.folder === folder ? { ...item, coverage: { ...item.coverage, ...marks } } : item) ?? null);
-  const detail = ({ folder, coverage: item, started }: Contest) => <ContestDetail key={folder} folder={folder} route={route} coverage={item} started={started}
-    focus={focus} titles={titles.get(folder) ?? new Map()} copy={copy} coverageCopy={coverage} sourceCopy={(locale === "vi" ? vi : en).sourceSites} roundName={round => roundName(item, round)}
-    onNavigate={onNavigate} onSetHeld={(slots, held) => setHeld(folder, slots, held)} onConverting={watchJobs}
-    onMark={async (entry, keep) => {
-      // Kept with the sources, so a contest with no folder can have marks and stays not started.
-      setMarks(folder, await window.getgo.saveContestDuplicate(folder, entry, keep));
-    }}
-    onDistinct={async (a, b, distinct) => setMarks(folder, await window.getgo.saveContestDistinct(folder, a, b, distinct))} />;
+  const detail = (contest: Contest) => contestDetail(contest, { route, focus });
   const open = dialog?.action;
   const dialogContest = dialog ? contestOf(dialog.folder) : undefined;
 

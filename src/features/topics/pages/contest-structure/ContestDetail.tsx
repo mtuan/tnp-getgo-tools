@@ -1,11 +1,11 @@
 import { useMemo, useRef, useState, type CSSProperties } from "react";
 import * as ui from "../../../../shared/ui";
 import type { ContestCoverage, CoverageCell } from "../../domain/contest-coverage";
-import { contestMatrix, matrixTotals, type MatrixCell } from "../../domain/contest-matrix";
+import { contestMatrix, matrixTotals, scopeMatrix, type MatrixCell, type MatrixColumn } from "../../domain/contest-matrix";
 import { fill, type CoverageCopy } from "../quiz-manager/contest-coverage-copy";
 import { V3CoverageSourceFiles } from "../quiz-manager/V3CoverageSourceFiles";
 import { ContestCellPanel } from "./ContestCellPanel";
-import { contestCellFromRoute, contestRoute } from "../../domain/contest-routes";
+import { contestCellFromRoute, contestRoute, withContestCell } from "../../domain/contest-routes";
 import { readPreference, writePreference } from "../../../../shared/ui/preferences";
 import type en from "../../../../shared/localization/en.json";
 import { ContestMatrixGrid, MatrixLegend, gradeTitle, matrixTones } from "./ContestMatrixGrid";
@@ -17,16 +17,18 @@ const panelWidthKey = "contest-cell-panel-width";
  * One contest: how much of it is converted, its table of years by round and grade, then the papers whose year or
  * grade could not be read. `focus`: only the years with a paper to convert, missing or held twice.
  */
-export function ContestDetail({ folder, route, coverage, started, focus, titles, copy, coverageCopy, sourceCopy, roundName, onNavigate, onSetHeld, onMark, onDistinct, onConverting }: {
+export function ContestDetail({ folder, route, coverage, started, focus, titles, copy, coverageCopy, sourceCopy, roundName, onNavigate, onSetHeld, onMark, onDistinct, onConverting, scope }: {
   folder: string; route: string; coverage: ContestCoverage; started: boolean; focus: boolean; titles: Map<string, string>;
   copy: StructureCopy; coverageCopy: CoverageCopy; sourceCopy: typeof en.sourceSites; roundName(round: string): string; onNavigate(route: string): void;
   onSetHeld(slots: CoverageCell[], held: boolean): Promise<void>;
   onMark(item: string, keep: string | null): Promise<void>;
   onDistinct(a: string, b: string, distinct: boolean): Promise<void>;
   onConverting(jobIds: string[]): void;
+  /** Only these columns (one folder or level of the contest, on its own page); the route there keeps its own path. */
+  scope?: (column: MatrixColumn) => boolean;
 }) {
   const text = copy.matrix;
-  const matrix = useMemo(() => contestMatrix(folder, coverage), [folder, coverage]);
+  const matrix = useMemo(() => { const whole = contestMatrix(folder, coverage); return scope ? scopeMatrix(whole, scope) : whole; }, [folder, coverage, scope]);
   // Papers that name no round sit in the main round; where the contest's rounds are all named (TIMO's Pre-NE, Heat,
   // Final) and no folder says it has a main round, that column is the papers whose round is not known.
   const unknownRound = !coverage.cells.some(cell => cell.round === "") && matrix.columns.some(item => item.round !== "");
@@ -35,8 +37,10 @@ export function ContestDetail({ folder, route, coverage, started, focus, titles,
   // The open cell and the item chosen in it are in the route (?year=&round=&grade=&item=), so it can be pasted and reopened.
   const selection = contestCellFromRoute(route);
   const openKey = selection?.key ?? null;
+  // On a folder's page the cell goes in that page's route; on the Contests page, in the contest's.
+  const cellRoute = (cell: Parameters<typeof contestRoute>[1]) => scope ? withContestCell(route, cell) : contestRoute(folder, cell);
   const openCell = (cell: MatrixCell | null, item?: string) =>
-    onNavigate(contestRoute(folder, cell && { year: cell.year, round: cell.round, grade: cell.grade, item }));
+    onNavigate(cellRoute(cell && { year: cell.year, round: cell.round, grade: cell.grade, item }));
   // The cell beside the table, found again in each new table (after marking it held, say).
   const open: MatrixCell | null = openKey ? matrix.cells[openKey] ?? null : null;
   const [panelWidth, setPanelWidth] = useState(() => readPreference(panelWidthKey, 520));
@@ -46,7 +50,9 @@ export function ContestDetail({ folder, route, coverage, started, focus, titles,
     && (cell.status === "available" || cell.status === "missing" || cell.duplicate))) : matrix.years;
   const column = open && matrix.columns.find(item => item.round === open.round && item.grade === open.grade);
   const slot = open && column ? [folder, roundTitle(open.round), (column.topicId && titles.get(column.topicId)) || gradeTitle(open.grade), open.year].join(" · ") : "";
-  const unplaced = matrix.unplaced.files;
+  // Papers with no year or grade belong to no level: listed on the contest's own table only.
+  const unplaced = scope ? [] : matrix.unplaced.files;
+  const unplacedQuizzes = scope ? [] : matrix.unplaced.quizzes;
   return <section className="contest-structure-section">
     {!started && <p className="contest-coverage-hint">{fill(copy.notStartedHint, { name: folder })}</p>}
     <div className="contest-structure-summary">
@@ -71,14 +77,14 @@ export function ContestDetail({ folder, route, coverage, started, focus, titles,
         onMark={onMark} onDistinct={onDistinct} onConverting={onConverting} />}
     </div>
     <MatrixLegend copy={text} />
-    {(unplaced.length > 0 || matrix.unplaced.quizzes.length > 0) && <section className="contest-structure-unplaced">
+    {(unplaced.length > 0 || unplacedQuizzes.length > 0) && <section className="contest-structure-unplaced">
       <h2>{text.unplacedTitle}</h2>
       <p className="contest-coverage-hint">{text.unplacedHint}</p>
       {unplaced.length > 0 && <V3CoverageSourceFiles rows={unplaced} copy={coverageCopy} ariaLabel={text.unplacedTitle} emptyText={copy.sourcesEmpty} onNavigate={onNavigate}
         status={{ title: coverageCopy.statusFilter, sortValue: file => file.status, render: file =>
           <ui.StatusBadge tone="neutral">{coverageCopy.catalogStatus[file.status]}</ui.StatusBadge> }} />}
-      {matrix.unplaced.quizzes.length > 0 && <div className="v3-folder-entry-copy">
-        {matrix.unplaced.quizzes.map(quiz => <ui.Button key={`${quiz.topicId}/${quiz.quizId}`} variant="text" disabled={!quiz.route}
+      {unplacedQuizzes.length > 0 && <div className="v3-folder-entry-copy">
+        {unplacedQuizzes.map(quiz => <ui.Button key={`${quiz.topicId}/${quiz.quizId}`} variant="text" disabled={!quiz.route}
           onClick={() => quiz.route && onNavigate(quiz.route)}>{quiz.title}</ui.Button>)}
       </div>}
     </section>}

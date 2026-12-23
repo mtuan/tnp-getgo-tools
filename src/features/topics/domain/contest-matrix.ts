@@ -192,6 +192,15 @@ export function contestMatrix(folder: string, coverage: ContestCoverage): Contes
   };
 }
 
+/** The table with only the columns `keep` keeps, and the years that still have a cell (one level of a contest). */
+export function scopeMatrix(matrix: ContestMatrix, keep: (column: MatrixColumn) => boolean): ContestMatrix {
+  const columns = matrix.columns.filter(keep);
+  const kept = new Set(columns.map(column => column.key));
+  const cells = Object.fromEntries(Object.entries(matrix.cells).filter(([, cell]) => kept.has(`${cell.round}|${cell.grade}`)));
+  const years = matrix.years.filter(year => Object.values(cells).some(cell => cell.year === year));
+  return { ...matrix, columns, years, cells };
+}
+
 /** Per status, how many cells; and how many cells have a paper to choose between. */
 export function matrixTotals(matrix: ContestMatrix): Record<MatrixStatus, number> & { duplicate: number } {
   const totals = { done: 0, available: 0, missing: 0, "not-held": 0, none: 0, duplicate: 0 };
