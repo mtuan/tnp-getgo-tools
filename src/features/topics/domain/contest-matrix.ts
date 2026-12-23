@@ -201,6 +201,25 @@ export function scopeMatrix(matrix: ContestMatrix, keep: (column: MatrixColumn) 
   return { ...matrix, columns, years, cells };
 }
 
+/** One paper of a cell as its badge: converted (a quiz, opened in the panel) or not yet (a copy's PDF). */
+export interface MatrixBadge { item: string; converted: boolean; region?: string; exam?: string; title: string }
+
+/**
+ * A cell's papers as badges: each quiz made from a paper (green), each paper not converted yet (one badge for its
+ * copies), and the quizzes no paper matches. Practice quizzes and copies marked as duplicates get none.
+ */
+export function matrixBadges(cell: MatrixCell): MatrixBadge[] {
+  const exam = (paper: MatrixPaper) => /#(\d+)/.exec(paper.name)?.[1];
+  const matched = new Set(cell.papers.flatMap(paper => paper.quizzes));
+  const fileName = (file: CatalogFile) => (file.path ?? file.url).split("/").pop() ?? file.url;
+  return [
+    ...cell.papers.flatMap(paper => paper.quizzes.length
+      ? paper.quizzes.map(quiz => ({ item: quizItemKey(quiz), converted: true, region: paper.region || quiz.region || undefined, exam: exam(paper), title: quiz.title }))
+      : [{ item: fileItemKey(paper.copies[0]), converted: false, region: paper.region, exam: exam(paper), title: paper.copies.map(fileName).join(", ") }]),
+    ...cell.quizzes.filter(quiz => !matched.has(quiz)).map(quiz => ({ item: quizItemKey(quiz), converted: true, region: quiz.region || undefined, title: quiz.title })),
+  ].map(badge => Object.fromEntries(Object.entries(badge).filter(([, value]) => value !== undefined)) as unknown as MatrixBadge);
+}
+
 /** Per status, how many cells; and how many cells have a paper to choose between. */
 export function matrixTotals(matrix: ContestMatrix): Record<MatrixStatus, number> & { duplicate: number } {
   const totals = { done: 0, available: 0, missing: 0, "not-held": 0, none: 0, duplicate: 0 };

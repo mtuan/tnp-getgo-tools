@@ -15767,3 +15767,26 @@ body {
 .contest-schedule-details dt { color: var(--muted); }
 .contest-schedule-details dd { margin: 0; }
 .contest-schedule-details > p { margin: 0; color: var(--muted); }
+/* A contest table's cell: its papers as badges (green converted, orange not yet), wrapping; blank when nothing. */
+.contest-coverage-badges { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; min-height: 22px; padding: 2px; border-radius: 6px; cursor: pointer; }
+.contest-coverage-badges.is-selected { outline: 2px solid var(--accent-500, #6366f1); outline-offset: 1px; }
+.contest-coverage-badges .contest-coverage-slot.ui-status-badge { min-width: 0; }
+
+/* A contest's table and the open cell's preview fill the window and scroll on their own. */
+.contest-structure-section > .source-site-files-layout {
+  height: calc(100dvh - var(--routebar-height) - var(--topbar-height) - var(--sticky-content-gap) - var(--page-content-edge-spacing));
+  min-height: 420px;
+  align-items: stretch;
+}
+.contest-structure-section > .source-site-files-layout > .contest-cell-table { min-height: 0; overflow: auto; }
+.contest-structure-section > .source-site-files-layout > .source-file-panel { position: static; height: auto; min-height: 0; }
+
+/* A contest table cell's colour: default when all is done, orange to look at, red when missing; light tints. */
+.contest-coverage-badges { width: 100%; box-sizing: border-box; }
+.contest-coverage-badges.is-attention { background: rgb(245 158 11 / 14%); }
+.contest-coverage-badges.is-missing { background: rgb(239 68 68 / 14%); }
+.contest-coverage-not-held { color: var(--muted); }
+@media (prefers-color-scheme: dark) {
+  .contest-coverage-badges.is-attention { background: rgb(245 158 11 / 18%); }
+  .contest-coverage-badges.is-missing { background: rgb(239 68 68 / 20%); }
+}

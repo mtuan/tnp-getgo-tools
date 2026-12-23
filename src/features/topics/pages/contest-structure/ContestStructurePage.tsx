@@ -41,7 +41,6 @@ export function ContestStructurePage({ locale, route, onNavigate }: { locale: Ap
   const coverage = coverageCopy(locale);
   const toast = ui.useToast();
   const { contests, error, contestOf, saveConfig, roundName, detail: contestDetail } = useContestCoverage(locale, onNavigate);
-  const [focus, setFocus] = useState(false);
   const [dialog, setDialog] = useState<Dialog | null>(null);
 
   const readPdfs = async (folder: string) => {
@@ -92,18 +91,14 @@ export function ContestStructurePage({ locale, route, onNavigate }: { locale: Ap
     if (!started) return <ui.ActionMenu label={copy.actions} iconOnly compact items={[
       { id: "read", label: copy.readPdfs, icon: ScanText, onSelect: () => void readPdfs(folder) },
     ]} />;
-    return <ui.ControlGroup>
-      <ui.SegmentedControl ariaLabel={coverage.showLabel} value={focus ? "problems" : "all"} onValueChange={value => setFocus(value === "problems")}
-        options={[{ value: "problems", label: coverage.showProblems }, { value: "all", label: coverage.showAll }]} />
-      <ui.ActionMenu label={copy.actions} iconOnly compact items={[
-        { id: "sources", label: fill(copy.allSources, { count: files.length }), icon: Files,
-          onSelect: () => setDialog({ folder, action: { kind: "sources", title: fill(copy.sourcesTitle, { name: folder }), files } }) },
-        { id: "read", label: copy.readPdfs, icon: ScanText, onSelect: () => void readPdfs(folder) },
-        { id: "settings", label: copy.settings, icon: Settings2, onSelect: () => setDialog({ folder, action: { kind: "settings" } }) },
-      ]} />
-    </ui.ControlGroup>;
+    return <ui.ActionMenu label={copy.actions} iconOnly compact items={[
+      { id: "sources", label: fill(copy.allSources, { count: files.length }), icon: Files,
+        onSelect: () => setDialog({ folder, action: { kind: "sources", title: fill(copy.sourcesTitle, { name: folder }), files } }) },
+      { id: "read", label: copy.readPdfs, icon: ScanText, onSelect: () => void readPdfs(folder) },
+      { id: "settings", label: copy.settings, icon: Settings2, onSelect: () => setDialog({ folder, action: { kind: "settings" } }) },
+    ]} />;
   };
-  const detail = (contest: Contest) => contestDetail(contest, { route, focus });
+  const detail = (contest: Contest) => contestDetail(contest, { route });
   const open = dialog?.action;
   const dialogContest = dialog ? contestOf(dialog.folder) : undefined;
 
