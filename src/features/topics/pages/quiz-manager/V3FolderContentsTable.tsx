@@ -6,6 +6,7 @@ import { TopicQuizIcon } from "../../components/TopicQuizTreeIdentity";
 import { v3ContentRoute, v3TopicRelativePath } from "../../domain/content-v3-folders";
 import { gradesLabel, orderV3FolderRowsByRecent, v3RowGrades, v3FolderRows, v3QuizReviewSummary, type V3FolderRow } from "../../domain/v3-folder-rows";
 import { quizMarkKey, useQuizDuplicateMarks } from "./useQuizDuplicateMarks";
+import { quizSlot } from "../../domain/contest-coverage";
 import type { TopicRecentActivity } from "../../domain/recent-activity";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
@@ -112,6 +113,10 @@ export function V3FolderContentsTable({ locale, snapshot, currentPath, query, re
     const reviewed = Math.min(counts.static, counts.dynamic);
     return counts.total > 0 && reviewed === counts.total ? "done" : counts.static + counts.dynamic > 0 ? "partial" : "none";
   };
+  // A quiz's year as the coverage table reads it: from its title or ID, else its stored year.
+  const yearOf = (row: V3FolderRow) => row.kind === "quiz" && row.contentQuiz
+    ? quizSlot({ topicId: row.contentQuiz.topicId, quizId: row.contentQuiz.id, title: row.contentQuiz.title, ...(row.contentQuiz.year ? { storedYear: String(row.contentQuiz.year) } : {}) }).year
+    : undefined;
   const typeLabel = (row: V3FolderRow) => row.kind === "quiz" ? copy.quiz : row.kind === "folder" ? copy.folder : copy.topic;
   const reviewCountTone = (reviewed: number, total: number) =>
     total > 0 && reviewed === total ? "success" : reviewed > 0 ? "warning" : "danger";
@@ -148,6 +153,8 @@ export function V3FolderContentsTable({ locale, snapshot, currentPath, query, re
       { key: "grades", title: copy.grades, width: 110, align: "center",
         filter: { type: "multi-select", value: row => gradesLabel(v3RowGrades(row, snapshot?.contentV2.topics ?? [])) || undefined }, render: row =>
         gradesLabel(v3RowGrades(row, snapshot?.contentV2.topics ?? [])) || "—" },
+      { key: "year", title: copy.year, width: 100, align: "center", sortValue: row => yearOf(row) ?? 0,
+        filter: { type: "multi-select", value: row => yearOf(row)?.toString() }, render: row => yearOf(row) ?? "" },
       { key: "items", title: copy.items, width: 100, align: "center", render: row =>
         row.topic?.quizCount ?? row.contentQuiz?.questionCount ?? row.quiz?.questionCount ?? row.folderTotals?.quizCount ?? "—" },
       { key: "review", title: copy.review, width: 170, align: "right", filter: { type: "multi-select", value: reviewState, options: [
