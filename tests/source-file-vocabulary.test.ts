@@ -15,7 +15,7 @@ test("values added by hand join the dropdowns; grades, rounds and regions only u
   assert.deepEqual(choices.contests, ["HKIMO", "IKMC", "TIMO"]);
   assert.deepEqual(choices.years, ["2021", "2020"]);
   assert.deepEqual(choices.levels("TIMO"), ["kindergarten", "grade-3", "kindergarten-2"]);
-  assert.deepEqual(choices.rounds("TIMO"), ["Heat"]);
+  assert.deepEqual(choices.rounds("TIMO"), ["Pre-NE", "Heat", "Final"]);
   assert.deepEqual(choices.rounds("IKMC"), ["Final"]);
   assert.deepEqual(choices.regions("IKMC"), ["Canada"]);
   assert.deepEqual(choices.regions("TIMO"), []);

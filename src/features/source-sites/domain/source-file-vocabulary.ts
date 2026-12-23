@@ -1,4 +1,5 @@
 import { contestLevels } from "../../topics/domain/contest-source-candidates.js";
+import { contestRounds, includedRound, normalizeRound, sortRounds } from "../../topics/domain/contest-rounds.js";
 
 /**
  * Values someone added by hand for source files' facts, offered in every source site's dropdowns. Contests stand on
@@ -64,7 +65,9 @@ export function factChoices(files: FileFacts[], vocabulary: SourceFileVocabulary
     types: sorted([...files.flatMap(file => file.customType ? [file.customType] : []), ...vocabulary.types ?? []]),
     years: sorted(files.flatMap(file => file.year ? [String(file.year)] : [])).reverse(),
     levels: contest => { const { seen, added } = levels(contest); return [...new Set([...contestLevels(contest, seen), ...sorted(added)])]; },
-    rounds: contest => { const { seen, added } = rounds(contest); return sorted([...seen, ...added]); },
+    // The contest's standard rounds, then any other its files name; the main round has a choice of its own.
+    rounds: contest => { const { seen, added } = rounds(contest);
+      return sortRounds(contest, [...contestRounds(contest).flatMap(item => [...item.includes ?? [], item.key]), ...[...seen, ...added].map(round => includedRound(contest, round) ?? normalizeRound(contest, round))]).filter(Boolean); },
     regions: contest => { const { seen, added } = regions(contest); return sorted([...seen, ...added]); },
   };
 }

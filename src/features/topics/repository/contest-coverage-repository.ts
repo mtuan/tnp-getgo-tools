@@ -1,6 +1,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { groupedQuizQuestionsRoute } from "./content-source.js";
+import { normalizeRound, readRound, sortRounds, standardRoundTitles } from "../domain/contest-rounds.js";
 import { buildContestCoverage, detectRound, contestCoverageConfigSchema, type ContestCoverage, type ContestCoverageConfig, type CoverageLevel, type CoverageQuiz } from "../domain/contest-coverage.js";
 import { contentV3FolderManifestSchema, folderManifest } from "../domain/content-v3-folder-manifest.js";
 import { contentV2TopicSchema } from "../domain/content-v2.js";
@@ -126,13 +127,13 @@ const levelName = (title: string) => (title.split(/\s+[·|-]\s+/).pop() ?? title
  * topics is a round ("SEAMO/National Round", "SEAMO/SEAMO X"): its topics join the level of the same name
  * (Paper A), and their quizzes count for that round.
  */
-async function readLevels(repository: string, directory: string): Promise<{ levels: CoverageLevel[]; quizzes: CoverageQuiz[]; roundTitles: NonNullable<ContestCoverage["roundTitles"]> }> {
+async function readLevels(repository: string, directory: string, contest: string): Promise<{ levels: CoverageLevel[]; quizzes: CoverageQuiz[]; roundTitles: NonNullable<ContestCoverage["roundTitles"]> }> {
   const entries: Array<{ topic: LevelTopic; round?: string }> = [];
   const roundTitles: NonNullable<ContestCoverage["roundTitles"]> = {};
   await Promise.all((await subdirectories(directory)).map(async name => {
     const topic = await readTopic(path.join(directory, name));
     if (topic) { entries.push({ topic }); return; }
-    const round = roundOfFolder(name);
+    const round = normalizeRound(contest, roundOfFolder(name));
     const title = localized((await folderFields(path.join(directory, name), "topic.json"))?.title);
     if (round && title) roundTitles[round] = title;
     for (const child of await subdirectories(path.join(directory, name))) {
@@ -156,7 +157,8 @@ async function readLevels(repository: string, directory: string): Promise<{ leve
     if (round !== undefined && !level.rounds?.includes(round)) level.rounds = [...level.rounds ?? [], round];
     const loaded = await Promise.all(topic.quizNames.map(quiz => readQuiz(repository, topic.topicId, topic.directory, quiz)));
     // A main-round folder leaves a quiz's round to its title ("Grade 6 Pre NE" in ITMC/Round 1 is Pre-NE).
-    for (const quiz of loaded) if (quiz) quizzes.push({ ...quiz, topicId: level.topicId, ...(round ? { storedRound: round } : {}) });
+    for (const quiz of loaded) if (quiz) quizzes.push({ ...quiz, topicId: level.topicId,
+      storedRound: round || normalizeRound(contest, readRound(contest, `${quiz.title} ${quiz.quizId}`) ?? "") });
   }
   levels.sort((a, b) => a.order - b.order || a.title.localeCompare(b.title, undefined, { numeric: true }));
   return { levels, quizzes, roundTitles };
@@ -184,14 +186,17 @@ async function readCoverageConfig(directory: string): Promise<ContestCoverageCon
 /** `sourceFiles`: the source catalog when the caller already read it (every contest at once reads it once). */
 export async function loadContestCoverage(repository: string, relativePath: string, sourceFiles?: SourceCandidateFile[] | null): Promise<ContestCoverage> {
   const directory = contestDirectory(repository, relativePath);
-  const [{ levels, quizzes, roundTitles }, config, files] = await Promise.all([readLevels(repository, directory), readCoverageConfig(directory),
-    sourceFiles !== undefined ? sourceFiles : readSourceCandidateFiles(repository).catch(() => null)]);
   // The top folder's name is the contest the source files name ("ITMC", also for "SEAMO/National Round");
   // papers there mark slots that were held.
   const contest = contestOfFolder(relativePath);
+  const [{ levels, quizzes, roundTitles: folderTitles }, config, files] = await Promise.all([readLevels(repository, directory, contest), readCoverageConfig(directory),
+    sourceFiles !== undefined ? sourceFiles : readSourceCandidateFiles(repository).catch(() => null)]);
+  // A round folder's own name for its round wins over the contest's standard one.
+  const roundTitles = { ...standardRoundTitles(contest), ...folderTitles };
   const titled = Object.keys(roundTitles).length ? { roundTitles } : {};
-  if (!files) return { ...buildContestCoverage(levels, quizzes, config), ...titled };
-  const coverage = buildContestCoverage(levels, quizzes, config, sourcePaperSlots(contest, levels, files));
+  const ordered = (built: ContestCoverage): ContestCoverage => ({ ...built, rounds: config?.rounds ? built.rounds : sortRounds(contest, built.rounds) });
+  if (!files) return { ...ordered(buildContestCoverage(levels, quizzes, config)), ...titled };
+  const coverage = ordered(buildContestCoverage(levels, quizzes, config, sourcePaperSlots(contest, levels, files)));
   return { ...coverage, sources: matchSourceCandidates(contest, coverage, files), ...titled };
 }
 

@@ -35,7 +35,7 @@ export function ContestDetail({ folder, route, coverage, started, titles, copy, 
   const matrix = useMemo(() => { const whole = contestMatrix(folder, coverage); return scope ? scopeMatrix(whole, scope) : whole; }, [folder, coverage, scope]);
   // Papers that name no round sit in the main round; where the contest's rounds are all named (TIMO's Pre-NE, Heat,
   // Final) and no folder says it has a main round, that column is the papers whose round is not known.
-  const unknownRound = !coverage.cells.some(cell => cell.round === "") && matrix.columns.some(item => item.round !== "");
+  const unknownRound = !coverage.roundTitles?.[""] && !coverage.cells.some(cell => cell.round === "") && matrix.columns.some(item => item.round !== "");
   const roundTitle = (round: string) => round === "" && unknownRound ? text.unknownRound : roundName(round);
   // The open cell and the item chosen in it are in the route (?year=&round=&grade=&item=), so it can be pasted and reopened.
   const selection = contestCellFromRoute(route);

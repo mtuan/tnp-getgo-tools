@@ -137,7 +137,7 @@ export interface ContestCoverage {
   duplicates?: DuplicateMark[];
   /** Pairs checked and found to be different papers (kept with the sources, see contest-duplicates). */
   distinct?: DistinctPair[];
-  /** The display names round folders give their round in their manifest ("SEAMO X" → International Round). */
+  /** The rounds' display names: those round folders give in their manifest, else the contest's standard ones (see contest-rounds). */
   roundTitles?: Record<string, { en?: string; vi?: string }>;
 }
 

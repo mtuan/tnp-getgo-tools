@@ -1,6 +1,7 @@
 import { contestFromText } from "../../source-sites/domain/source-file-facts.js";
 import { levelFromLabel, safeDecode } from "../../source-pdf-sync/domain/source-pdf-sync.js";
-import { coverageCellKey, detectRound, type ContestCoverage, type CoverageLevel } from "./contest-coverage.js";
+import { includedRound, normalizeRound, readRound } from "./contest-rounds.js";
+import { coverageCellKey, type ContestCoverage, type CoverageLevel } from "./contest-coverage.js";
 
 /**
  * Which source-site files could fill a contest's missing slots. Every file a source site stored or found is read
@@ -107,7 +108,9 @@ export function manualFactsParts(stored: Record<string, ManualFileFacts>, file: 
 export type SourceFileKind = "paper" | "compilation" | "answers" | "practice" | "other";
 
 /** `region` is set only when the file names one ("Euro", a country) or its site carries one edition (matematica.pt: Euro). */
-export interface SourceFileFacts { contest?: string; year?: number; level?: string; region?: string; round?: string; kind: SourceFileKind }
+export interface SourceFileFacts { contest?: string; year?: number; level?: string; region?: string; round?: string; kind: SourceFileKind;
+  /** The paper's own name for its round, when that round is shown inside another ("Pre-NE" in ITMC's national round). */
+  paperRound?: string }
 
 /** "exact": the file names the slot's contest, level and year. "undated": the right level, no year (a compilation or an undated file). */
 export type CandidateMatch = "exact" | "undated";
@@ -233,8 +236,9 @@ const anyYear = /(?<!\d)(?:19|20)\d\d(?!\d)/;
  */
 export function examFiles<T extends SourceCandidateFile>(file: T, exams: Array<{ pages: [number, number]; heading: string }>): T[] {
   let section: string | undefined;
+  const contest = exams.length ? sourceFileFacts(file).contest : undefined;
   return exams.map(exam => {
-    section = detectRound(exam.heading) ?? section;
+    section = readRound(contest, exam.heading) ?? section;
     return { ...file, pages: exam.pages, heading: exam.heading, ...(section ? { sectionRound: section } : {}) };
   });
 }
@@ -255,7 +259,7 @@ export function sourceFileFacts(file: SourceCandidateFile): SourceFileFacts {
   let level = listed ?? levelFromText(named) ?? levelFromText(title) ?? levelFromText(heading);
   if (!listed && (contest === "IKMC" || contest === "IKSC" || contest === "IKLC")) level = kangarooLevel(level, all);
   const region = regionWords.find(([pattern]) => pattern.test(exam ? heading : all))?.[1] ?? siteRegions.find(([pattern]) => pattern.test(file.siteId))?.[1];
-  const round = detectRound(exam ? heading : all) ?? (exam && !anyYear.test(file.heading ?? "") ? file.sectionRound : undefined);
+  const round = readRound(file.manual?.contest || contest, exam ? heading : all) ?? (exam && !anyYear.test(file.heading ?? "") ? file.sectionRound : undefined);
   // An exam of a practice set or answer book is that too, unless its heading names the year it was set
   // ("ĐỀ SỐ 01: 2018 Pre-NE" in a review book is a real paper); otherwise its heading tells.
   // The name says what a file is; the PDF's own first lines are often a paper's instructions ("write your answer"),
@@ -278,6 +282,13 @@ export function sourceFileFacts(file: SourceCandidateFile): SourceFileFacts {
   if (manual.region !== undefined) { if (manual.region) facts.region = manual.region; else delete facts.region; }
   if (manual.round !== undefined) { if (manual.round && manual.round !== "main") facts.round = manual.round; else delete facts.round; }
   if (manual.kind) facts.kind = manual.kind;
+  // One name per round: "Global Round" set by hand on a SEAMO file is its SEAMO X round (see contest-rounds).
+  if (facts.round) {
+    const paperRound = includedRound(facts.contest, facts.round);
+    const standard = normalizeRound(facts.contest, facts.round);
+    if (paperRound) facts.paperRound = paperRound;
+    if (standard) facts.round = standard; else delete facts.round;
+  }
   return facts;
 }
 

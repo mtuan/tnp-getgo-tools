@@ -36,10 +36,11 @@ export function describe(site: Pick<SourceSite, "id" | "name" | "folder">, row: 
     const cleared = Object.fromEntries((["contest", "year", "level", "round", "region"] as const)
       .filter(fact => set?.[fact] === "" || set?.[fact] === 0).map(fact => [fact, undefined]));
     return {
-      ...row, ...pdfRead, ...extra, ...(set ? { manual: set } : {}), ...(parts && (parts.whole || parts.exam) ? { manualParts: parts } : {}), ...(set?.type ? { customType: set.type } : {}),
+      // A round set by hand under another name of the main round shows as the main round, as one set to "main" does.
+      ...row, ...pdfRead, ...extra, ...(set ? { manual: set.round && !facts.round && !facts.paperRound ? { ...set, round: "main" } : set } : {}), ...(parts && (parts.whole || parts.exam) ? { manualParts: parts } : {}), ...(set?.type ? { customType: set.type } : {}),
       kind: row.extension && row.extension !== "pdf" && !set?.kind ? "other" : kinds[facts.kind],
       ...(facts.contest ? { contest: facts.contest } : {}), ...(facts.year ? { year: facts.year } : {}), ...(facts.level && (set?.level || (row.level !== "answers" && row.level !== "other")) ? { level: facts.level } : {}),
-      ...(facts.round ? { round: facts.round } : {}), ...(facts.region ? { region: facts.region } : {}), ...cleared,
+      ...(facts.paperRound ?? facts.round ? { round: facts.paperRound ?? facts.round } : {}), ...(facts.region ? { region: facts.region } : {}), ...cleared,
     };
   };
   const exams = outline && !read?.partial ? outline.exams : [];

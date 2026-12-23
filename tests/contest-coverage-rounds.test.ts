@@ -34,13 +34,13 @@ test("merges a contest's round folders into its levels, each quiz in its round",
   await write(path.join(seamo, "SEAMO X", "manifest.json"), { fields: { id: "seamo-x", title: { en: "International Round", vi: "Vòng Quốc tế" } } });
   try {
     const coverage = await loadContestCoverage(repository, "SEAMO");
-    // The round folder's manifest names the round for display.
-    assert.deepEqual(coverage.roundTitles, { "SEAMO X": { en: "International Round", vi: "Vòng Quốc tế" } });
+    // The round folder's manifest names the round for display; the main round has the contest's standard name.
+    assert.deepEqual(coverage.roundTitles, { "": { en: "National Round", vi: "Vòng quốc gia" }, "SEAMO X": { en: "International Round", vi: "Vòng Quốc tế" } });
     assert.equal(roundTitle(coverage, "SEAMO X", "vi", "Chính"), "Vòng Quốc tế");
-    assert.equal(roundTitle(coverage, "", "en", "Main"), "Main");
+    assert.equal(roundTitle(coverage, "", "en", "Main"), "National Round");
     assert.equal(roundTitle(coverage, "Final", "en", "Main"), "Final");
     assert.deepEqual(coverage.levels.map(level => level.topicId).sort(), ["seamo-main-paper-a", "seamo-main-paper-d"]);
-    assert.deepEqual([...coverage.rounds].sort(), ["", "Final", "SEAMO X"]);
+    assert.deepEqual(coverage.rounds, ["", "SEAMO X", "Final"]);
     const held = (round: string) => coverage.cells.find(cell => cell.level === "seamo-main-paper-a" && cell.year === 2023 && cell.round === round)?.quizzes.map(quiz => quiz.quizId);
     assert.deepEqual(held(""), ["a-2023"]);
     assert.deepEqual(held("SEAMO X"), ["xa-2023"]);

@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState } from "react";
 import { ExternalLink, FileInput, FileText, Link2 } from "lucide-react";
 import type { ManualFact, SourceFileKind } from "../../topics/domain/contest-source-candidates";
 import { emptyVocabulary, factChoices, type SourceFileVocabulary } from "../domain/source-file-vocabulary";
+import { standardRoundName } from "../../topics/domain/contest-rounds";
 import { SourceFileFactCell } from "./SourceFileFactCell";
 import type { AppSettings } from "../../../shared/domain/models";
 import type { SourceFileStatus, SourceSiteFile, SourceSiteFileKind } from "../domain/source-sites";
@@ -50,7 +51,8 @@ export function SourceSiteFilesTable({ locale, files, loading = false, compact =
   const fill = (text: string, values: Record<string, string | number>) => text.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? ""));
   // What the Round column shows, so its filter offers the same words.
   // The round a row shows: its own, or the main round when that was set by hand. A file with none shows "—".
-  const roundOf = (file: SourceSiteFile) => file.round ?? (file.manual?.round === "main" ? copy.mainRound : undefined);
+  const roundLabel = (contest: string | undefined, round: string) => standardRoundName(contest, round, locale === "vi" ? "vi" : "en") ?? copy.mainRound;
+  const roundOf = (file: SourceSiteFile) => file.round ? roundLabel(file.contest, file.round) : file.manual?.round === "main" ? roundLabel(file.contest, "") : undefined;
   // A stored file's name without what Tools put before it ("other-codemath-vn-2-"); a found file's link text.
   const displayName = (file: SourceSiteFile) => {
     if (!file.path) return file.label || file.url;
@@ -114,7 +116,7 @@ export function SourceSiteFilesTable({ locale, files, loading = false, compact =
         { key: "year", title: copy.year, width: 116, filter: { type: "multi-select", value: file => file.year ? String(file.year) : undefined }, sortValue: file => file.year ?? 0,
           render: file => cell(file, "year", file.year ? String(file.year) : "", listed(choices.years), { allowCustom: text => /^(19|20)\d\d$/.test(text) }) },
         { key: "round", title: copy.round, width: compact ? 104 : 120, filter: { type: "multi-select", value: roundOf }, sortValue: file => roundOf(file) ?? "",
-          render: file => cell(file, "round", roundValue(file), [{ value: "main", label: copy.mainRound }, ...listed(choices.rounds(file.contest))], { allowCustom: anyText }) },
+          render: file => cell(file, "round", roundValue(file), [{ value: "main", label: roundLabel(file.contest, "") }, ...choices.rounds(file.contest).map(round => ({ value: round, label: roundLabel(file.contest, round) }))], { allowCustom: anyText }) },
         { key: "region", title: copy.region, width: compact ? 100 : 116, filter: { type: "multi-select", value: file => file.region }, sortValue: file => file.region ?? "",
           render: file => cell(file, "region", file.region ?? "", listed(choices.regions(file.contest)), { allowCustom: anyText }) },
         ...(compact ? [] : [{ key: "actions", title: "", role: "actions" as const, width: 212, align: "right" as const, render: (file: SourceSiteFile) =>

@@ -1,6 +1,7 @@
 import { pairKey, type ContestCoverage, type CoverageCell, type CoverageQuiz, type DistinctPair, type PlacedQuiz } from "./contest-coverage.js";
 import { levelSlug, plainText, type CatalogFile } from "./contest-source-candidates.js";
 import { levelRank } from "./contest-grid.js";
+import { sortRounds } from "./contest-rounds.js";
 
 /**
  * A contest laid out as rounds and grades (columns) by year (rows), each cell telling what the contest has for that
@@ -78,12 +79,12 @@ function examNumber(heading: string | undefined): number | undefined {
   return match ? Number(match[1]) : undefined;
 }
 
-/** A paper of a cell: its region and, for one exam of a compilation, its number there. */
+/** A paper of a cell: its region, its own round's name when shown inside another (Pre-NE) and, for one exam of a compilation, its number there. */
 function paperOf(file: CatalogFile): { key: string; name: string; region?: string } {
   const region = file.facts.region || undefined;
   const number = examNumber(file.heading);
-  const name = [region, number !== undefined ? `#${number}` : ""].filter(Boolean).join(" · ");
-  return { key: `${region ?? ""}|${number ?? ""}`, name, ...(region ? { region } : {}) };
+  const name = [region, file.facts.paperRound, number !== undefined ? `#${number}` : ""].filter(Boolean).join(" · ");
+  return { key: [region ?? "", number ?? "", ...file.facts.paperRound ? [file.facts.paperRound] : []].join("|"), name, ...(region ? { region } : {}) };
 }
 
 /** Pairs each paper with the quizzes made from it: by the source file's hash, then by region, then in order. */
@@ -118,8 +119,7 @@ export function contestMatrix(folder: string, coverage: ContestCoverage): Contes
   const held = (cell: CoverageCell) => cell.status !== "not-expected" || cell.quizzes.length + cell.extras.length > 0;
 
   // Columns: each round's grades, from the folder's slots and the source papers.
-  const rounds = [...new Set([...coverage.rounds, ...placed.map(file => file.facts.round ?? "")])]
-    .sort((a, b) => (a === "" ? -1 : b === "" ? 1 : 0) || coverage.rounds.indexOf(a) - coverage.rounds.indexOf(b) || a.localeCompare(b));
+  const rounds = sortRounds(folder, [...coverage.rounds, ...placed.map(file => file.facts.round ?? "")]);
   const gradesOf = (round: string) => [...new Set([
     ...coverage.cells.filter(cell => cell.round === round && held(cell)).map(cell => topicSlug.get(cell.level) ?? cell.level),
     ...placed.filter(file => (file.facts.round ?? "") === round).map(file => file.facts.level!),
@@ -211,11 +211,13 @@ export interface MatrixBadge { item: string; converted: boolean; region?: string
 export function matrixBadges(cell: MatrixCell): MatrixBadge[] {
   const exam = (paper: MatrixPaper) => /#(\d+)/.exec(paper.name)?.[1];
   const matched = new Set(cell.papers.flatMap(paper => paper.quizzes));
+  // A paper of a round shown inside another says so.
+  const titled = (paper: MatrixPaper, title: string) => [title, paper.copies[0]?.facts.paperRound].filter(Boolean).join(" · ");
   const fileName = (file: CatalogFile) => (file.path ?? file.url).split("/").pop() ?? file.url;
   return [
     ...cell.papers.flatMap(paper => paper.quizzes.length
-      ? paper.quizzes.map(quiz => ({ item: quizItemKey(quiz), converted: true, region: paper.region || quiz.region || undefined, exam: exam(paper), title: quiz.title, questions: quiz.questionCount }))
-      : [{ item: fileItemKey(paper.copies[0]), converted: false, region: paper.region, exam: exam(paper), title: paper.copies.map(fileName).join(", ") }]),
+      ? paper.quizzes.map(quiz => ({ item: quizItemKey(quiz), converted: true, region: paper.region || quiz.region || undefined, exam: exam(paper), title: titled(paper, quiz.title), questions: quiz.questionCount }))
+      : [{ item: fileItemKey(paper.copies[0]), converted: false, region: paper.region, exam: exam(paper), title: titled(paper, paper.copies.map(fileName).join(", ")) }]),
     ...cell.quizzes.filter(quiz => !matched.has(quiz)).map(quiz => ({ item: quizItemKey(quiz), converted: true, region: quiz.region || undefined, title: quiz.title, questions: quiz.questionCount })),
   ].map(badge => Object.fromEntries(Object.entries(badge).filter(([, value]) => value !== undefined)) as unknown as MatrixBadge);
 }

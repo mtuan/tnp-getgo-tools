@@ -19,7 +19,7 @@ test("a contest not started: its source papers by round, grade and year, copies 
     file("answers.pdf", { contest: "TIMO", kind: "answers", level: "grade-5", year: 2020 }),
   ];
   const matrix = contestMatrix("TIMO", { ...coverage, sources: { catalog, cells: {}, scanned: { files: 7, papers: 4 } } });
-  assert.deepEqual(matrix.columns.map(column => column.key), ["Heat|grade-5", "Pre-NE|grade-4", "Pre-NE|grade-5"]);
+  assert.deepEqual(matrix.columns.map(column => column.key), ["Pre-NE|grade-4", "Pre-NE|grade-5", "Heat|grade-5"]);
   assert.deepEqual(matrix.years, [2020, 2019]);
   const cell = matrix.cells[matrixCellKey("Pre-NE", "grade-5", 2020)];
   assert.equal(cell.status, "available");

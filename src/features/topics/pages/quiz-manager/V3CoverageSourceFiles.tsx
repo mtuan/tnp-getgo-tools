@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 import { FileDown, FileInput, FileText, Link2, Table2 } from "lucide-react";
 import * as ui from "../../../../shared/ui";
 import { onSitePage, type SourceCandidateFile, type SourceFileFacts } from "../../domain/contest-source-candidates";
-import { errorText, fill, type CoverageCopy } from "./contest-coverage-copy";
+import { standardRoundName } from "../../domain/contest-rounds";
+import { coverageCopy, errorText, fill, type CoverageCopy } from "./contest-coverage-copy";
 import { sourceSiteRoute } from "../../../source-sites/domain/source-site-routes";
 
 type Row = SourceCandidateFile & { facts: SourceFileFacts };
@@ -57,7 +58,7 @@ export function V3CoverageSourceFiles<T extends Row>({ rows, copy, ariaLabel, em
       { key: "year", title: copy.year, width: 72, sortValue: file => file.facts.year ?? 0, render: file => file.facts.year ?? "—" },
       { key: "level", title: copy.level, width: 100, sortValue: file => file.facts.level ?? "", render: file => file.facts.level ?? "—" },
       { key: "region", title: copy.region, width: 90, sortValue: file => file.facts.region ?? "", render: file => file.facts.region ?? "—" },
-      { key: "round", title: copy.round, width: 90, sortValue: file => file.facts.round ?? "", render: file => file.facts.round ?? "—" },
+      { key: "round", title: copy.round, width: 90, sortValue: file => file.facts.round ?? "", render: file => file.facts.paperRound ?? standardRoundName(file.facts.contest, file.facts.round ?? "", copy === coverageCopy("vi") ? "vi" : "en") ?? "—" },
       { key: "kind", title: copy.kindColumn, width: 110, sortValue: file => file.facts.kind, render: file => copy.kind[file.facts.kind] },
       { key: "status", title: status.title, width: 190, sortValue: status.sortValue, render: status.render },
       { key: "actions", title: "", role: "actions", width: onNavigate ? 184 : 150, align: "right", render: file => <FileActions file={file} copy={copy} convert={convert?.(file)} onNavigate={onNavigate} /> },
