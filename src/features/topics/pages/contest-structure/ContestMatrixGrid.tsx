@@ -8,19 +8,6 @@ export const matrixTones: Record<MatrixStatus, ui.StatusBadgeTone> = {
   done: "success", available: "primary", missing: "danger", "not-held": "neutral", none: "neutral",
 };
 
-export function MatrixLegend({ copy }: { copy: StructureCopy["matrix"] }) {
-  const sample = (tone: ui.StatusBadgeTone, mark: string, text: string) =>
-    <span><ui.StatusBadge tone={tone} className="contest-coverage-slot">{mark}</ui.StatusBadge>{text}</span>;
-  return <div className="contest-coverage-legend">
-    {sample("success", "Euro", copy.legend.converted)}
-    {sample("warning", "Inter", copy.legend.notConverted)}
-    <span><span className="contest-coverage-slot is-empty is-sample" />{copy.legend.nothing}</span>
-    <span><span className="contest-coverage-swatch is-attention" />{copy.legend.attention}</span>
-    <span><span className="contest-coverage-swatch is-missing" />{copy.legend.missingCell}</span>
-    <span><span className="contest-coverage-swatch">–</span>{copy.legend.notHeld}</span>
-  </div>;
-}
-
 const yearWidth = 80;
 const slotWidth = 132;
 

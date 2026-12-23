@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type CSSProperties } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import * as ui from "../../../../shared/ui";
 import type { ContestCoverage, CoverageCell } from "../../domain/contest-coverage";
 import { contestMatrix, scopeMatrix, type MatrixCell, type MatrixColumn } from "../../domain/contest-matrix";
@@ -8,7 +8,7 @@ import { ContestCellPanel } from "./ContestCellPanel";
 import { contestCellFromRoute, contestRoute, withContestCell } from "../../domain/contest-routes";
 import { readPreference, writePreference } from "../../../../shared/ui/preferences";
 import type en from "../../../../shared/localization/en.json";
-import { ContestMatrixGrid, MatrixLegend, gradeTitle } from "./ContestMatrixGrid";
+import { ContestMatrixGrid, gradeTitle } from "./ContestMatrixGrid";
 import type { StructureCopy } from "./StructureSourcesDialog";
 
 const panelWidthKey = "contest-cell-panel-width";
@@ -44,6 +44,18 @@ export function ContestDetail({ folder, route, coverage, started, titles, copy, 
   const open: MatrixCell | null = openKey ? matrix.cells[openKey] ?? null : null;
   const [panelWidth, setPanelWidth] = useState(() => readPreference(panelWidthKey, 520));
   const layout = useRef<HTMLDivElement>(null);
+  // The table and the panel fill the window below where they start, each scrolling on its own: the page does not.
+  const [height, setHeight] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const element = layout.current;
+    if (!element) return;
+    const measure = () => setHeight(Math.max(320, Math.floor(window.innerHeight - element.getBoundingClientRect().top - 12)));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(document.body);
+    window.addEventListener("resize", measure);
+    return () => { observer.disconnect(); window.removeEventListener("resize", measure); };
+  }, []);
   const [compareHost, setCompareHost] = useState<HTMLDivElement | null>(null);
   const years = matrix.years;
   const column = open && matrix.columns.find(item => item.round === open.round && item.grade === open.grade);
@@ -56,11 +68,24 @@ export function ContestDetail({ folder, route, coverage, started, titles, copy, 
     {/* A comparison of the open cell's quizzes and copies, shown here in place of the table while it is open. */}
     <div ref={setCompareHost} className="contest-compare-host" />
     <div ref={layout} className={`source-site-files-layout${open ? " has-panel" : ""}`}
-      style={open ? { "--source-file-panel-width": `${panelWidth}px` } as CSSProperties : undefined}>
+      style={{ ...open ? { "--source-file-panel-width": `${panelWidth}px` } : {}, ...height ? { height } : {} } as CSSProperties}>
       <div className="contest-cell-table">{matrix.columns.length > 0
         ? <ContestMatrixGrid folder={folder} matrix={matrix} years={years} titles={titles} copy={copy} roundName={roundTitle} selectedKey={openKey}
           selectedItem={selection?.item} onOpen={(cell, item) => openCell(cell, item)} />
-        : <ui.EmptyState scope="section" title={text.noTable} />}</div>
+        : <ui.EmptyState scope="section" title={text.noTable} />}
+        {/* Below the table, in its column: scrolled with it, the page itself does not scroll. */}
+        {(unplaced.length > 0 || unplacedQuizzes.length > 0) && <section className="contest-structure-unplaced">
+          <h2>{text.unplacedTitle}</h2>
+          <p className="contest-coverage-hint">{text.unplacedHint}</p>
+          {unplaced.length > 0 && <V3CoverageSourceFiles rows={unplaced} copy={coverageCopy} ariaLabel={text.unplacedTitle} emptyText={copy.sourcesEmpty} onNavigate={onNavigate}
+            status={{ title: coverageCopy.statusFilter, sortValue: file => file.status, render: file =>
+              <ui.StatusBadge tone="neutral">{coverageCopy.catalogStatus[file.status]}</ui.StatusBadge> }} />}
+          {unplacedQuizzes.length > 0 && <div className="v3-folder-entry-copy">
+            {unplacedQuizzes.map(quiz => <ui.Button key={`${quiz.topicId}/${quiz.quizId}`} variant="text" disabled={!quiz.route}
+              onClick={() => quiz.route && onNavigate(quiz.route)}>{quiz.title}</ui.Button>)}
+          </div>}
+        </section>}
+      </div>
       {open && <ui.ResizeHandle ariaLabel={text.resize} value={panelWidth} min={360}
         max={(layout.current?.clientWidth ?? 1200) - 360} onChange={setPanelWidth} onCommit={width => writePreference(panelWidthKey, width)} />}
       {open && <ContestCellPanel key={open.key} cell={open} slot={slot} topicId={column?.topicId} folder={folder} copy={copy} coverage={coverageCopy}
@@ -68,17 +93,5 @@ export function ContestDetail({ folder, route, coverage, started, titles, copy, 
         onHeld={started && open.slots.length ? held => onSetHeld(open.slots, held) : undefined}
         onMark={onMark} onDistinct={onDistinct} onConverting={onConverting} />}
     </div>
-    <MatrixLegend copy={text} />
-    {(unplaced.length > 0 || unplacedQuizzes.length > 0) && <section className="contest-structure-unplaced">
-      <h2>{text.unplacedTitle}</h2>
-      <p className="contest-coverage-hint">{text.unplacedHint}</p>
-      {unplaced.length > 0 && <V3CoverageSourceFiles rows={unplaced} copy={coverageCopy} ariaLabel={text.unplacedTitle} emptyText={copy.sourcesEmpty} onNavigate={onNavigate}
-        status={{ title: coverageCopy.statusFilter, sortValue: file => file.status, render: file =>
-          <ui.StatusBadge tone="neutral">{coverageCopy.catalogStatus[file.status]}</ui.StatusBadge> }} />}
-      {unplacedQuizzes.length > 0 && <div className="v3-folder-entry-copy">
-        {unplacedQuizzes.map(quiz => <ui.Button key={`${quiz.topicId}/${quiz.quizId}`} variant="text" disabled={!quiz.route}
-          onClick={() => quiz.route && onNavigate(quiz.route)}>{quiz.title}</ui.Button>)}
-      </div>}
-    </section>}
   </section>;
 }
