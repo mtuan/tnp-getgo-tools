@@ -5,14 +5,17 @@ import * as ui from "../../../../shared/ui";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
 import { isInMonth, isPastRound, nextRound, scheduleMonths, scheduleRows, vietnamToday, type ContestSchedule as Schedule, type ScheduleRound } from "../../domain/contest-schedule";
-import { contestScheduleCheckedOn, contestSchedules } from "../../domain/contest-schedule-data";
+import { contestScheduleCheckedOn } from "../../domain/contest-schedule-data";
+import { roundKey, type ContestScheduleSnapshot, type ScheduleChange } from "../../domain/contest-schedule-updates";
 import { errorText, fill } from "../quiz-manager/contest-coverage-copy";
 
 /** A day ("2027-03-21") or month ("2027-04") in the interface language, as a calendar date with no time zone shift. */
 const formatDate = (value: string, language: string, options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat(language, { ...options, timeZone: "UTC" }).format(new Date(value.length === 7 ? `${value}-01` : value));
 
-function longDate(round: ScheduleRound, language: string): string {
+type Dated = Pick<ScheduleRound, "from" | "to">;
+
+function longDate(round: Dated, language: string): string {
   if (!round.from) return "";
   if (round.from.length === 7) return formatDate(round.from, language, { month: "long", year: "numeric" });
   const day = (value: string) => formatDate(value, language, { weekday: "short", day: "numeric", month: "long", year: "numeric" });
@@ -29,9 +32,13 @@ function shortDate(round: ScheduleRound, unknownDay: string): string {
   return from.slice(0, 7) === to.slice(0, 7) ? `${day(from)}–${day(to)}` : `${withMonth(from)}–${withMonth(to)}`;
 }
 
+/** Changes shown above the table; the job history has the rest. */
+const shownChanges = 5;
+
 /** The contests' rounds in Vietnam over the season: a row per contest, a column per month. */
-export function ContestSchedule({ locale, contests, onOpenContest }: {
+export function ContestSchedule({ locale, schedule: { schedules, checks, changes, lastRunAt }, contests, onOpenContest }: {
   locale: AppSettings["locale"];
+  schedule: ContestScheduleSnapshot;
   /** The contests of the Contests page, once loaded: each has a row, and can be opened. */
   contests: string[];
   onOpenContest(folder: string): void;
@@ -42,14 +49,23 @@ export function ContestSchedule({ locale, contests, onOpenContest }: {
   const toast = ui.useToast();
   const [view, setView] = useState("upcoming");
   const today = vietnamToday();
-  const rows = useMemo(() => scheduleRows(contestSchedules, contests, today), [contests, today]);
-  const months = useMemo(() => scheduleMonths(contestSchedules, view === "upcoming" ? today : undefined), [view, today]);
+  const rows = useMemo(() => scheduleRows(schedules, contests, today), [schedules, contests, today]);
+  const months = useMemo(() => scheduleMonths(schedules, view === "upcoming" ? today : undefined), [schedules, view, today]);
   const folders = new Map(contests.map(folder => [folder.toUpperCase(), folder]));
 
   const openSource = (url: string) => void window.getgo.openExternal(url)
     .catch(cause => toast.show({ title: copy.openFailed, description: errorText(cause), variant: "error" }));
 
+  /** A moment in local time: "23 Dec 2026, 08:15". */
+  const moment = (value: string) => new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+  const changeText = (change: ScheduleChange) => {
+    const status = change.after.status ? ` (${copy[change.after.status].toLowerCase()})` : "";
+    return fill(copy.changedTo, { before: longDate(change.before, language) || copy.unknown, after: `${longDate(change.after, language)}${status}` });
+  };
+
   const details = (schedule: Schedule, round: ScheduleRound) => {
+    const check = checks[roundKey(schedule.contest, round.id)];
+    const change = changes.find(item => item.contest === schedule.contest && item.roundId === round.id);
     const formats = { online: copy.online, "in-person": copy.inPerson, either: copy.either };
     const facts: Array<[string, string | undefined]> = [
       [copy.date, longDate(round, language) || copy.unknown],
@@ -57,12 +73,17 @@ export function ContestSchedule({ locale, contests, onOpenContest }: {
       [copy.format, round.format && formats[round.format]],
       [copy.place, round.place?.[lang]],
       [copy.organiser, schedule.organiser],
+      [copy.lastChecked, check?.checkedAt ? moment(check.checkedAt) : formatDate(contestScheduleCheckedOn, language, { day: "numeric", month: "long", year: "numeric" })],
     ];
     return <div className="contest-schedule-details">
       <header><strong>{schedule.contest} · {round.name[lang]}</strong>
         {round.status && <ui.StatusBadge tone={round.status === "announced" ? "success" : "warning"}>{copy[round.status]}</ui.StatusBadge>}</header>
       <dl>{facts.filter(([, value]) => value).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
       {round.note && <p>{round.note[lang]}</p>}
+      {change && <p>{fill(copy.changedOn, { date: moment(change.at) })} {changeText(change)}</p>}
+      {check?.others?.length ? <div className="contest-schedule-others"><span>{copy.othersSay}</span>
+        {check.others.map(other => <ui.Button key={`${other.url} ${other.from}`} variant="text" icon={<ExternalLink size={13} />} title={other.url} onClick={() => openSource(other.url)}>
+          {longDate(other, language)} · {new URL(other.url).hostname.replace(/^www\./, "")}</ui.Button>)}</div> : null}
       <ui.Button variant="outline" color="neutral" icon={<ExternalLink size={14} />} title={round.source.url} onClick={() => openSource(round.source.url)}>
         {round.source.official ? copy.officialSource : copy.otherSource}</ui.Button>
     </div>;
@@ -94,6 +115,11 @@ export function ContestSchedule({ locale, contests, onOpenContest }: {
       <ui.SegmentedControl ariaLabel={copy.showLabel} value={view} onValueChange={setView}
         options={[{ value: "upcoming", label: copy.upcoming }, { value: "season", label: copy.season }]} />
     </div>
+    {changes.length > 0 && <div className="contest-schedule-changes"><strong>{copy.recentChanges}</strong>
+      <ul>{changes.slice(0, shownChanges).map(change => <li key={`${change.at} ${change.contest} ${change.roundId}`}>
+        <span>{formatDate(vietnamToday(new Date(change.at)), language, { day: "numeric", month: "short" })}</span>{" "}
+        <b>{change.contest} · {schedules.find(item => item.contest === change.contest)?.rounds.find(round => round.id === change.roundId)?.name[lang] ?? change.roundId}</b>{" "}
+        {changeText(change)}</li>)}</ul></div>}
     <ui.DataTable<Schedule> rows={rows} rowKey={row => row.contest} ariaLabel={copy.tableLabel} horizontalScroll columns={[
       { key: "contest", title: (locale === "vi" ? vi : en).contestStructure.contest, width: 220, className: "contest-schedule-name", render: contestCell },
       ...months.map(month => ({
@@ -106,7 +132,7 @@ export function ContestSchedule({ locale, contests, onOpenContest }: {
     <div className="contest-coverage-legend">
       {(["announced", "expected", "past"] as const).map(state =>
         <span key={state}><i className={`contest-schedule-key is-${state}`} aria-hidden="true" />{copy[state]}</span>)}
-      <span>{fill(copy.checkedOn, { date: formatDate(contestScheduleCheckedOn, language, { day: "numeric", month: "long", year: "numeric" }) })}</span>
+      <span>{lastRunAt ? fill(copy.lastRun, { date: moment(lastRunAt) }) : fill(copy.checkedOn, { date: formatDate(contestScheduleCheckedOn, language, { day: "numeric", month: "long", year: "numeric" }) })}</span>
     </div>
   </div>;
 }

@@ -29,6 +29,8 @@ export interface ContestSchedule {
   /** The contest's folder name on the Contests page, in capitals. */
   contest: string;
   organiser?: string;
+  /** The pages the daily check reads for new dates. */
+  watch?: Array<{ url: string; official: boolean }>;
   rounds: ScheduleRound[];
 }
 

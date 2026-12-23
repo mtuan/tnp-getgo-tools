@@ -15767,6 +15767,11 @@ body {
 .contest-schedule-details dt { color: var(--muted); }
 .contest-schedule-details dd { margin: 0; }
 .contest-schedule-details > p { margin: 0; color: var(--muted); }
+.contest-schedule-others { display: grid; justify-items: start; gap: 4px; color: var(--muted); }
+.contest-schedule-others > .ui-button { padding: 0; min-height: 0; }
+.contest-schedule-changes { display: grid; gap: 4px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; }
+.contest-schedule-changes > ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.contest-schedule-changes li > span { color: var(--muted); }
 /* A contest table's cell: its papers as badges (green converted, orange not yet), wrapping; blank when nothing. */
 .contest-coverage-badges { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; min-height: 22px; padding: 2px; border-radius: 6px; cursor: pointer; }
 .contest-coverage-badges.is-selected { outline: 2px solid var(--accent-500, #6366f1); outline-offset: 1px; }

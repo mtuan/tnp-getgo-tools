@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Files, Folder, ScanText, Settings2 } from "lucide-react";
+import { Files, Folder, RefreshCw, ScanText, Settings2 } from "lucide-react";
 import type { AppSettings } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
 import en from "../../../../shared/localization/en.json";
@@ -11,6 +11,7 @@ import { V3ContestCoverageSettings } from "../quiz-manager/V3ContestCoverageSett
 import type { CatalogFile } from "../../domain/contest-source-candidates";
 import { ContestSchedule } from "./ContestSchedule";
 import { StructureSourcesDialog } from "./StructureSourcesDialog";
+import { useContestSchedule } from "./useContestSchedule";
 import { useContestCoverage, type Contest } from "./useContestCoverage";
 
 import { contestRoute, contestsRoute, contestsTab } from "../../domain/contest-routes";
@@ -54,6 +55,7 @@ export function ContestStructurePage({ locale, route, onNavigate }: { locale: Ap
   const selected = contests?.find(item => item.folder === routeContest(route));
   const select = (folder: string) => onNavigate(contestRoute(folder));
   const tab = contestsTab(route);
+  const { schedule, checking, check } = useContestSchedule(locale, tab === "schedule");
   const folders = useMemo(() => (contests ?? []).map(item => item.folder), [contests]);
   const rounds = (item: ContestCoverage) => <span className="contest-structure-summary">
     {roundTotals(item).map(total => <ui.StatusBadge key={total.round} tone={total.have === total.expected ? "success" : "danger"}>
@@ -104,12 +106,13 @@ export function ContestStructurePage({ locale, route, onNavigate }: { locale: Ap
 
   return <section className="v2-job-page contest-structure-page">
     {selected ? <ui.PageHeader title={selected.folder} actions={actions(selected)} />
-      : <><ui.PageHeader title={copy.title} />
+      : <><ui.PageHeader title={copy.title} actions={tab === "schedule" ? <ui.Button icon={<RefreshCw size={16} />} loading={checking} onClick={() => void check()}>
+          {checking ? copy.schedule.checking : copy.schedule.checkNow}</ui.Button> : undefined} />
         <ui.Tabs variant="underline" ariaLabel={copy.schedule.tabsLabel} value={tab}
           items={[{ id: "contests", label: copy.schedule.tabContests }, { id: "schedule", label: copy.schedule.tabSchedule }]}
           onChange={next => onNavigate(next === "schedule" ? `${contestsRoute}?tab=schedule` : contestsRoute)} />
         {tab === "contests" && <p className="contest-coverage-hint">{copy.description}</p>}</>}
-    {tab === "schedule" ? <ContestSchedule locale={locale} contests={folders} onOpenContest={select} />
+    {tab === "schedule" ? <ContestSchedule locale={locale} schedule={schedule} contests={folders} onOpenContest={select} />
       : error ? <ui.ErrorFrame message={fill(copy.loadFailed, { error })} />
       : !contests ? <ui.PageLoading label={copy.loading} />
       : selected ? detail(selected) : overview}
