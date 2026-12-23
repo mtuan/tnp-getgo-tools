@@ -67,7 +67,7 @@ export function ContestDetail({ folder, route, coverage, started, focus, titles,
       style={open ? { "--source-file-panel-width": `${panelWidth}px` } as CSSProperties : undefined}>
       <div className="contest-cell-table">{matrix.columns.length > 0
         ? <ContestMatrixGrid folder={folder} matrix={matrix} years={years} titles={titles} copy={copy} roundName={roundTitle} selectedKey={openKey}
-          onOpen={cell => openCell(cell)} />
+          selectedItem={selection?.item} onOpen={(cell, item) => openCell(cell, item)} />
         : <ui.EmptyState scope="section" title={text.noTable} />}</div>
       {open && <ui.ResizeHandle ariaLabel={text.resize} value={panelWidth} min={360}
         max={(layout.current?.clientWidth ?? 1200) - 360} onChange={setPanelWidth} onCommit={width => writePreference(panelWidthKey, width)} />}

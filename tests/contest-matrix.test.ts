@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildContestCoverage, withDistinct, withDuplicate } from "../src/features/topics/domain/contest-coverage.js";
-import { contestMatrix, fileItemKey, matrixCellKey } from "../src/features/topics/domain/contest-matrix.js";
+import { contestMatrix, fileItemKey, matrixBadges, matrixCellKey } from "../src/features/topics/domain/contest-matrix.js";
 import type { CatalogFile } from "../src/features/topics/domain/contest-source-candidates.js";
 
 const file = (name: string, facts: CatalogFile["facts"], extra: Partial<CatalogFile> = {}): CatalogFile =>
@@ -94,4 +94,15 @@ test("two quizzes of a cell checked to be different papers stop the warning", ()
   assert.equal(contestMatrix("IKMC", coverage).cells[key].duplicate, true);
   const distinct = withDistinct([], "quiz:ikmc-pre-ecolier/2024-euro", "quiz:ikmc-pre-ecolier/2024-main", true);
   assert.equal(contestMatrix("IKMC", { ...coverage, distinct }).cells[key].duplicate, false);
+});
+
+test("a cell's papers as badges: converted quizzes green, unconverted papers orange, by region", () => {
+  const level = { topicId: "ikmc-pre-ecolier", title: "Pre-Ecolier", order: 1 };
+  const quiz = { topicId: "ikmc-pre-ecolier", quizId: "2016-euro", title: "PreEcolier 2016 Euro", sourceSha256: "euro", storedRegion: "Euro" };
+  const coverage = buildContestCoverage([level], [quiz], { from: 2016, to: 2016 });
+  const facts = (region: string) => ({ contest: "IKMC", kind: "paper", level: "pre-ecolier", year: 2016, region }) as const;
+  const catalog = [file("euro.pdf", facts("Euro"), { sha256: "euro" }), file("inter.pdf", facts("Inter"))];
+  const cell = contestMatrix("IKMC", { ...coverage, sources: { catalog, cells: {}, scanned: { files: 2, papers: 2 } } }).cells[matrixCellKey("", "pre-ecolier", 2016)];
+  assert.deepEqual(matrixBadges(cell).map(badge => [badge.region, badge.converted, badge.item]),
+    [["Euro", true, "quiz:ikmc-pre-ecolier/2016-euro"], ["Inter", false, fileItemKey(catalog[1])]]);
 });
