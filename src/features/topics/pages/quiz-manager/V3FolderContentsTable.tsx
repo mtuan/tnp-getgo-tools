@@ -105,6 +105,14 @@ export function V3FolderContentsTable({ locale, snapshot, currentPath, query, re
       dynamic: source.dynamicReviewedQuestionCount ?? 0,
     };
   };
+  // The review column's filter: every question reviewed (static and dynamic), some, or none.
+  const reviewState = (row: V3FolderRow) => {
+    const counts = reviewCounts(row);
+    if (!counts) return undefined;
+    const reviewed = Math.min(counts.static, counts.dynamic);
+    return counts.total > 0 && reviewed === counts.total ? "done" : counts.static + counts.dynamic > 0 ? "partial" : "none";
+  };
+  const typeLabel = (row: V3FolderRow) => row.kind === "quiz" ? copy.quiz : row.kind === "folder" ? copy.folder : copy.topic;
   const reviewCountTone = (reviewed: number, total: number) =>
     total > 0 && reviewed === total ? "success" : reviewed > 0 ? "warning" : "danger";
   // The folder overview carries topics only; a topic's quizzes arrive when its page loads them.
@@ -116,8 +124,9 @@ export function V3FolderContentsTable({ locale, snapshot, currentPath, query, re
     description={copy.emptyFolderDescription} />;
   const table = <ui.DataTable rows={rows} rowKey={row => `${row.kind}:${row.path}`} ariaLabel={copy.folderContents}
     loading={loading && Math.min(Math.max(currentTopic?.quizCount ?? 6, 1), 8)} loadingLabel={locale === "vi" ? "Đang tải bài thi" : "Loading quizzes"}
-    emptyText={emptyText ?? copy.emptyFolder} onRowClick={open} columns={([
-      { key: "name", title: copy.name, render: row => <div className="v3-folder-entry">
+    emptyText={emptyText ?? copy.emptyFolder} onRowClick={open} filterAllLabel={copy.filterAll} filterEmptyText={copy.filterEmpty} columns={([
+      { key: "name", title: copy.name, filter: { type: "text", placeholder: copy.filterName, value: row => `${row.title} ${row.description}` },
+        sortValue: row => row.title, render: row => <div className="v3-folder-entry">
         {row.kind === "folder"
           ? <span className="manager-list-icon manager-list-icon-default" aria-hidden="true"><Folder /></span>
           : <TopicQuizIcon topicId={row.topic?.id ?? row.quiz?.contest ?? row.contentQuiz?.topicId ?? ""} reference={row.topic?.icon ?? row.quiz?.icon ?? row.contentQuiz?.icon}
@@ -135,13 +144,15 @@ export function V3FolderContentsTable({ locale, snapshot, currentPath, query, re
           </span>;
         })()}
       </div> },
-      { key: "type", title: copy.type, width: 120, render: row =>
-        row.kind === "quiz" ? copy.quiz : row.kind === "folder" ? copy.folder : copy.topic },
-      { key: "grades", title: copy.grades, width: 90, align: "center", render: row =>
+      { key: "type", title: copy.type, width: 120, filter: { type: "multi-select", value: typeLabel }, render: typeLabel },
+      { key: "grades", title: copy.grades, width: 110, align: "center",
+        filter: { type: "multi-select", value: row => gradesLabel(v3RowGrades(row, snapshot?.contentV2.topics ?? [])) || undefined }, render: row =>
         gradesLabel(v3RowGrades(row, snapshot?.contentV2.topics ?? [])) || "—" },
       { key: "items", title: copy.items, width: 100, align: "center", render: row =>
         row.topic?.quizCount ?? row.contentQuiz?.questionCount ?? row.quiz?.questionCount ?? row.folderTotals?.quizCount ?? "—" },
-      { key: "review", title: copy.review, width: 170, align: "right", render: row => {
+      { key: "review", title: copy.review, width: 170, align: "right", filter: { type: "multi-select", value: reviewState, options: [
+        { value: "done", label: copy.filterReviewDone }, { value: "partial", label: copy.filterReviewPartial }, { value: "none", label: copy.filterReviewNone }] },
+        render: row => {
         const counts = reviewCounts(row);
         if (!counts && row.topic && row.topic.quizCount > 0 && row.topic.questionCount === undefined
           && !hiddenColumns.includes("review") && !directTopicQuizzes[row.topic.id])
