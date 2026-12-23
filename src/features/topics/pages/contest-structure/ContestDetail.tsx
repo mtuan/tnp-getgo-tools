@@ -5,7 +5,7 @@ import { contestMatrix, scopeMatrix, type MatrixCell, type MatrixColumn } from "
 import { fill, type CoverageCopy } from "../quiz-manager/contest-coverage-copy";
 import { V3CoverageSourceFiles } from "../quiz-manager/V3CoverageSourceFiles";
 import { ContestCellPanel } from "./ContestCellPanel";
-import { contestCellFromRoute, contestRoute, withContestCell } from "../../domain/contest-routes";
+import { contestCellFromRoute, contestRoute, contestsRoute, withContestCell } from "../../domain/contest-routes";
 import { readPreference, writePreference } from "../../../../shared/ui/preferences";
 import type en from "../../../../shared/localization/en.json";
 import { ContestMatrixGrid, gradeTitle } from "./ContestMatrixGrid";
@@ -37,7 +37,8 @@ export function ContestDetail({ folder, route, coverage, started, titles, copy, 
   const selection = contestCellFromRoute(route);
   const openKey = selection?.key ?? null;
   // On a folder's page the cell goes in that page's route; on the Contests page, in the contest's.
-  const cellRoute = (cell: Parameters<typeof contestRoute>[1]) => scope ? withContestCell(route, cell) : contestRoute(folder, cell);
+  // (A contest folder's own Coverage tab has no scope but is still a folder page: it stays there.)
+  const cellRoute = (cell: Parameters<typeof contestRoute>[1]) => route.startsWith(contestsRoute) ? contestRoute(folder, cell) : withContestCell(route, cell);
   const openCell = (cell: MatrixCell | null, item?: string) =>
     onNavigate(cellRoute(cell && { year: cell.year, round: cell.round, grade: cell.grade, item }));
   // The cell beside the table, found again in each new table (after marking it held, say).
