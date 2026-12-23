@@ -38,3 +38,10 @@ export function withContestCell(route: string, cell?: ContestCellSelection | nul
 export function contestRoute(folder: string, cell?: ContestCellSelection | null): string {
   return withContestCell(`${contestsRoute}/${encodeURIComponent(folder)}`, cell);
 }
+
+/** The Contests page's own tab: `?tab=schedule` on the list; a contest's route has none. */
+export function contestsTab(route: string): "contests" | "schedule" {
+  const url = new URL(route, "app://getgo");
+  const list = url.pathname.replace(/\/+$/, "") === contestsRoute && !url.searchParams.get("contest");
+  return list && url.searchParams.get("tab") === "schedule" ? "schedule" : "contests";
+}

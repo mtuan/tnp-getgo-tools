@@ -15739,3 +15739,31 @@ body {
 
 /* A content folder's tabs (Contents, Coverage) and the coverage filter beside them. */
 .v3-folder-tabs { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+
+/* Contests page, Schedule tab: a row per contest, a column per month, a mark per round. */
+.contest-schedule { display: grid; min-width: 0; gap: 12px; }
+.contest-schedule-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.contest-schedule-bar > .ui-segmented-control { flex: 0 0 auto; width: max-content; }
+.contest-schedule .contest-schedule-name { position: sticky; left: 0; z-index: 1; background: var(--getgo-panel); box-shadow: 1px 0 0 var(--line); }
+.contest-schedule-contest { display: grid; justify-items: start; gap: 2px; }
+.contest-schedule-contest > .ui-button { padding: 0; min-height: 0; font-weight: 600; }
+.contest-schedule-contest > strong, .contest-schedule-contest > .ui-button { color: var(--text); }
+.contest-schedule-contest > span { color: var(--muted); font-size: 0.88em; white-space: normal; }
+.contest-schedule td { vertical-align: top; }
+.contest-schedule th.contest-schedule-now { color: var(--accent-600); }
+.contest-schedule-cell { display: grid; gap: 4px; }
+.contest-schedule .contest-schedule-round { width: 100%; height: auto; min-height: 0; padding: 4px 8px; justify-content: flex-start; border-left: 3px solid var(--line); text-align: left; white-space: normal; }
+.contest-schedule-round .ui-button-content { display: grid; min-width: 0; font-weight: 400; line-height: 1.3; overflow-wrap: anywhere; }
+.contest-schedule .contest-schedule-round.is-announced { border-left-color: #16a34a; }
+.contest-schedule .contest-schedule-round.is-expected { border-left: 3px dashed #d97706; }
+.contest-schedule .contest-schedule-round.is-past { opacity: 0.65; }
+.contest-schedule-key { width: 0; height: 14px; border-left: 3px solid var(--line); }
+.contest-schedule-key.is-announced { border-left-color: #16a34a; }
+.contest-schedule-key.is-expected { border-left: 3px dashed #d97706; }
+.contest-schedule-details { display: grid; justify-items: start; gap: 10px; padding: 14px; }
+.contest-schedule-details > header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.contest-schedule-details > dl { display: grid; gap: 6px; margin: 0; }
+.contest-schedule-details > dl > div { display: grid; grid-template-columns: 100px 1fr; gap: 8px; }
+.contest-schedule-details dt { color: var(--muted); }
+.contest-schedule-details dd { margin: 0; }
+.contest-schedule-details > p { margin: 0; color: var(--muted); }
