@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AppSettings } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
 import en from "../../../../shared/localization/en.json";
@@ -30,10 +30,12 @@ export function useContestCoverage(locale: AppSettings["locale"], onNavigate: (r
   const [contests, setContests] = useState<Contest[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Columns stop at the grade: a grade's regions (Inter, Euro, Canada) share one cell.
-  const load = useCallback(() => window.getgo.loadAllContestCoverage()
-    .then(items => setContests(items.map(item => ({ ...item, coverage: coverageByGrade(item.coverage) }))
+  // Only the latest read is shown: an older one finishing later would put back marks saved since it started.
+  const reads = useRef(0);
+  const load = useCallback(() => { const read = ++reads.current; return window.getgo.loadAllContestCoverage()
+    .then(items => read === reads.current && setContests(items.map(item => ({ ...item, coverage: coverageByGrade(item.coverage) }))
       // Contests under way first, then those not started, each by name.
-      .sort((a, b) => Number(b.started) - Number(a.started) || a.folder.localeCompare(b.folder))), cause => setError(errorText(cause))), []);
+      .sort((a, b) => Number(b.started) - Number(a.started) || a.folder.localeCompare(b.folder))), cause => setError(errorText(cause))); }, []);
   useEffect(() => { void load(); }, [load]);
   // Papers converted from a cell: once their import jobs end, the table is read again to show the new quizzes.
   const converted = useCallback(() => { void load(); toast.show({ title: copy.matrix.convertDone }); }, [load, toast, copy]);
@@ -52,8 +54,10 @@ export function useContestCoverage(locale: AppSettings["locale"], onNavigate: (r
     if (contest) await saveConfig(folder, parts.reduce((config, part) => setSlotNotHeld(config, part, !held), contest.coverage.config));
   };
   // Kept with the sources, so a contest with no folder can have marks and stays not started.
-  const setMarks = (folder: string, marks: ContestMarks) =>
+  const setMarks = (folder: string, marks: ContestMarks) => {
+    reads.current += 1;
     setContests(current => current?.map(item => item.folder === folder ? { ...item, coverage: { ...item.coverage, ...marks } } : item) ?? null);
+  };
   const roundName = (item: ContestCoverage, round: string) => roundTitle(item, round, locale === "vi" ? "vi" : "en", coverage.mainRound);
   const detail = ({ folder, coverage: item, started }: Contest, view: { route: string; scope?: (column: MatrixColumn) => boolean }) =>
     <ContestDetail key={folder} folder={folder} route={view.route} coverage={item} started={started} scope={view.scope}
@@ -68,7 +72,8 @@ export function useContestCoverage(locale: AppSettings["locale"], onNavigate: (r
           if (custom && region) await window.getgo.addSourceFileValue("region", folder, region);
           await window.getgo.saveSourceFileFacts(manualFactsKey(entry.file), withManualFact(entry.file.manual, "region", region));
         }
-        void load();
+        // Read again before going on, so a mark saved next is not undone by this read.
+        await load();
       }} />;
   return { contests, error, contestOf, saveConfig, roundName, detail };
 }
