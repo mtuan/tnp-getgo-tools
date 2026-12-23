@@ -50,6 +50,7 @@ export function ActionMenu({
   triggerTabIndex,
   placement = "below",
   openOnHover = false,
+  focusFirstOnClick = true,
   renderTrigger,
   onOpen,
 }: {
@@ -69,6 +70,8 @@ export function ActionMenu({
   placement?: "below" | "right";
   /** Also opens on pointer hover, and closes shortly after the pointer leaves both trigger and menu. */
   openOnHover?: boolean;
+  /** A click on the trigger also focuses (highlights) the first item; false where that reads as already chosen. */
+  focusFirstOnClick?: boolean;
   /** Draws a custom trigger instead of the shared Button; spread the props onto a <button>. */
   renderTrigger?(props: ActionMenuTriggerProps): ReactNode;
   onOpen?(): void;
@@ -111,7 +114,7 @@ export function ActionMenu({
       event.stopPropagation();
       if (!dropdown.open) onOpen?.();
       dropdown.setOpen((open) => {
-        if (!open) dropdown.focusItem("first");
+        if (!open && focusFirstOnClick) dropdown.focusItem("first");
         return !open;
       });
     },

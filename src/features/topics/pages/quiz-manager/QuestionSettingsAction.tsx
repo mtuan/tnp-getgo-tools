@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { AlertTriangle, BookOpenText, Settings, X } from "lucide-react";
 import type { ContestQuizQuestionRecord } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
+import { MathText } from "../../../../shared/ui/MathText";
 import { questionService } from "../../../quiz-editor/components/question-service";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
@@ -157,6 +158,36 @@ export function QuestionContextChip({
     </ui.Popover>;
   return <p className={`question-context-line${onRemove ? " is-editing" : ""}`}>
     {onRemove ? <span className="question-context-frame">{chip}{removeButton}</span> : chip}
+  </p>;
+}
+
+/** A context's words for the hover preview: its text, or the words printed in its picture. */
+export function contextPreviewText(record: ContestQuizQuestionRecord, locale: "en" | "vi"): string {
+  const shown = locale === "vi" && record.text_vn ? record.text_vn : record.text_en;
+  const { en = "", vi = "" } = record.contextTranscript ?? {};
+  return String(shown || (locale === "vi" && vi ? vi : en));
+}
+
+/** On a context shown as a picture: the words in it, which the AI reads and players do not see as text. */
+export function ContextTranscriptChip({ transcript, supportedLanguages, locale }: {
+  transcript: ContestQuizQuestionRecord["contextTranscript"];
+  supportedLanguages: Array<"en" | "vi">;
+  locale: "en" | "vi";
+}): ReactNode {
+  if (!transcript) return null;
+  const copy = questionContextCopy(locale);
+  const passage = (language: "en" | "vi") => transcript[language]?.trim()
+    ? <MathText value={transcript[language]} markdown spacedLines />
+    : supportedLanguages.includes(language) && <p>{language === "en" ? copy.transcriptMissingEnglish : copy.transcriptMissingVietnamese}</p>;
+  return <p className="question-context-line">
+    <ui.Popover label={copy.transcript} className="question-context-popover" width={480}
+      trigger={props => <button type="button" {...props} title={copy.transcriptNote}><BookOpenText size={13} aria-hidden="true" />{copy.transcript}</button>}>
+      {() => <div className="question-context-popover-body">
+        <p>{copy.transcriptNote}</p>
+        {passage("en")}
+        <div className="question-preview-translation">{passage("vi")}</div>
+      </div>}
+    </ui.Popover>
   </p>;
 }
 

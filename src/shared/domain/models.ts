@@ -367,6 +367,8 @@ export interface ContestQuizQuestionRecord extends QuestionRecordBase {
   kind?: "context";
   /** A context question's own ID (what `contextRef` names); set on context questions only. */
   contextId?: string;
+  /** The words printed in a context question's picture; players see only the picture. */
+  contextTranscript?: { en: string; vi?: string };
   /** The ID of the context question this question uses. */
   contextRef?: string;
   advancedDynamic?: {
@@ -760,7 +762,7 @@ export interface DynamicQuestionAiJob {
 }
 export interface DynamicQuestionAiJobsSnapshot { jobs: DynamicQuestionAiJob[]; }
 
-export type BackgroundJobKind = "ai-question" | "ai-migrate" | "publish" | "deploy" | "amc-import" | "source-pdf-sync" | "web-git"; export type DeploymentProduct = "web" | "app"; export type LocalRuntimeId = DeploymentProduct | "design"; export type WebDeploymentTarget = "development" | "staging" | "production"; export type DeploymentComponent = "firebase" | "web" | "mobile-ios" | "mobile-android" | "release"; export type DeploymentOperation = "run" | "run-device" | "build" | "deploy"; export type ReleaseScope = "all" | "web" | "ios" | "android";
+export type BackgroundJobKind = "ai-question" | "ai-migrate" | "publish" | "deploy" | "amc-import" | "source-pdf-sync" | "web-git" | "contest-schedule"; export type DeploymentProduct = "web" | "app"; export type LocalRuntimeId = DeploymentProduct | "design"; export type WebDeploymentTarget = "development" | "staging" | "production"; export type DeploymentComponent = "firebase" | "web" | "mobile-ios" | "mobile-android" | "release"; export type DeploymentOperation = "run" | "run-device" | "build" | "deploy"; export type ReleaseScope = "all" | "web" | "ios" | "android";
 export type ReleaseStageOutcome = "deployed" | "up-to-date" | "warning";
 export type ReleaseDoctorCheckStatus = "checking" | "ready" | "warning" | "action-required"; export interface ReleaseDoctorCheck { id: "web" | "ios" | "android"; status: ReleaseDoctorCheckStatus; title: string; summary: string; details: string[]; }
 export interface ReleaseDoctorSnapshot { target: Exclude<WebDeploymentTarget, "development">; checkedAt: string; ready: boolean; checks: ReleaseDoctorCheck[]; webUrl?: string; lastDeployedAt?: Partial<Record<"web" | "ios" | "android", string>>; } export interface WebReleaseSummary { releaseId: string; createdAt: string; gitCommit: string; note?: string; stagingStatus: string; productionStatus: string; artifactBytes: number; stagingUrl: string; productionUrl: string; stagingDeployedAt?: string; productionDeployedAt?: string; activeStaging: boolean; activeProduction: boolean; }
@@ -1124,8 +1126,20 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   loadContestCoverage(relativePath: string): Promise<ContestCoverage>;
   /** Every contest folder (IKMC, SEAMO, …) with its coverage and source catalog. */
   loadAllContestCoverage(): Promise<Array<{ folder: string; coverage: ContestCoverage; started: boolean }>>;
+  /** The contests' round dates in Vietnam, with what the daily checks found. */
+  readContestSchedule(): Promise<import("../../features/topics/domain/contest-schedule-updates.js").ContestScheduleSnapshot>;
+  /** Starts a check of the round dates (or finds the one running); returns its job id. */
+  checkContestSchedule(): Promise<string>;
   /** Saves the folder's coverage settings in its manifest and returns the coverage they give. */
   saveContestCoverageConfig(relativePath: string, config: ContestCoverageConfig): Promise<ContestCoverage>;
+  /** Marks a quiz or source file of a contest as a copy of `keep`, or (keep null) no longer; returns the contest's marks. */
+  /** Every contest's duplicate marks and checked pairs, by contest name in capitals. */
+  readContestDuplicates(): Promise<Record<string, import("../../features/topics/domain/contest-coverage.js").ContestMarks>>;
+  saveContestDuplicate(contest: string, item: string, keep: string | null): Promise<import("../../features/topics/domain/contest-coverage.js").ContestMarks>;
+  /** Marks two quizzes or copies of a contest as different papers (both kept), or no longer; returns the contest's marks. */
+  /** Sets a Content V3 quiz's country or region (null clears it), as its quiz page shows it. */
+  saveContestQuizRegion(manifestPath: string, region: string | null): Promise<void>;
+  saveContestDistinct(contest: string, a: string, b: string, distinct: boolean): Promise<import("../../features/topics/domain/contest-coverage.js").ContestMarks>;
   /** Puts a source PDF into the contest archive for a missing slot; returns its path relative to sources/, ready to convert. */
   placeContestSourceFile(relativePath: string, sourcePath: string, slot: { level: string; year: number }, pages?: [number, number]): Promise<string>;
   /** Reads the contest's source PDFs whose name leaves the year, level or exams unknown; cached, so each is read once. */
@@ -1393,11 +1407,15 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
     quizConcurrency?: number;
     quizzes: Array<{ topicId: string; quizId: string; title: string }>;
   }): Promise<AiMigrationJob>;
-  /** Queues a job adding context questions to the chosen V3 quizzes and re-solving the questions that use them. */
+  /**
+   * Queues a job adding context questions to the chosen V3 quizzes and re-solving the questions that use them.
+   * Mode "fix" also corrects the contexts a quiz already has, from its source.
+   */
   startDetectContextsJob(input: {
     title: string;
     route: string;
     provider: "auto" | "codex" | "claude-code";
+    mode?: "fix";
     quizzes: Array<{ topicId: string; quizId: string; title: string }>;
   }): Promise<AiMigrationJob>;
   /** Queues a job formatting the math in every question of the chosen V3 quizzes as LaTeX; changed questions become unreviewed. */

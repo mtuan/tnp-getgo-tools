@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { Check, ChevronDown, X } from "lucide-react";
 import { useSelectDropdown, type SelectOption } from "./Select";
 
@@ -12,6 +12,8 @@ export interface MultiSelectProps {
   disabled?: boolean;
   autoFocus?: boolean;
   presentation?: "badges" | "text";
+  /** The closed control's text instead of the chosen labels (such as "3/3"); for options whose labels are not text. */
+  valueText?: ReactNode;
   onValueChange(value: string[]): void;
 }
 
@@ -24,6 +26,7 @@ export function MultiSelect({
   disabled = false,
   autoFocus = false,
   presentation = "badges",
+  valueText,
   onValueChange,
 }: MultiSelectProps) {
   const dropdown = useSelectDropdown();
@@ -56,7 +59,7 @@ export function MultiSelect({
         onClick={() => dropdown.setOpen((current) => !current)}
       >
         <span className={value.length ? (presentation === "badges" ? "schema-selected-values schema-selected-values-underlay" : "schema-selected-values") : "placeholder"}>
-          {value.length
+          {valueText !== undefined ? valueText : value.length
             ? presentation === "text"
               ? selectedLabels.join(", ")
               : selectedLabels.join(", ")
@@ -64,7 +67,7 @@ export function MultiSelect({
         </span>
         <ChevronDown />
       </button>
-      {presentation === "badges" && value.length > 0 && (
+      {presentation === "badges" && valueText === undefined && value.length > 0 && (
         <span className="schema-multi-chip-layer">
           {value.map((item, index) => (
             <span className="schema-multi-chip" key={item}>

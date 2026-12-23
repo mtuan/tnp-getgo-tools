@@ -22,7 +22,7 @@ import { marketplaceTopicState } from "../../../../features/topics/domain/market
 import { TopicReviewsManager } from "../../components/TopicReviewsManager";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
-import { V3FolderContentsTable } from "./V3FolderContentsTable";
+import { routeCompare, routeTab, V3FolderView } from "./V3FolderView";
 import { v3FolderRows } from "../../domain/v3-folder-rows";
 import { localizedText } from "../../../../shared/domain/localized-text";
 import { ActionMenu } from "../../../../shared/ui/ActionMenu";
@@ -119,22 +119,26 @@ export function renderManagerPage(context: ManagerPageContext) {
       onError={(error) => toast.show({ title: marketplaceCopy.publishFailed, description: String(error), variant: "error" })}
     />
   ) : null;
+  // A coverage cell's comparison is its own page: the folder becomes a crumb (back to its Coverage tab, the cell kept).
+  const compare = isV3 ? routeCompare(context.initialRoute) : null;
+  const v3Crumbs = v3Segments.length ? [
+    { label: v3RootLabel, onClick: () => { onRouteChange(rootRoute); setPage({ kind: "contests" }); } },
+    ...v3Segments.slice(0, compare ? undefined : -1).map((segment: string, index: number) => ({
+      label: v3PathLabel(v3Segments.slice(0, index + 1).join("/"), segment),
+      onClick: () => {
+        if (compare && index === v3Segments.length - 1) { onRouteChange(compare.back); return; }
+        onRouteChange(`${rootRoute}/${v3Segments.slice(0, index + 1).map(encodeURIComponent).join("/")}`);
+        setPage({ kind: "contests" });
+      },
+    })),
+  ] : undefined;
   return (
     <section className="manager">
       <PageHeader
         eyebrow="Quiz manager"
         crumbLabels={contentCrumbLabels({ dataset: isV3 ? "v3" : "v2", topics: snapshot.contentV2.topics, locale, otherLabel: folderCopy.other })}
         breadcrumbs={isV3
-          ? (v3Segments.length ? [
-              { label: v3RootLabel, onClick: () => { onRouteChange(rootRoute); setPage({ kind: "contests" }); } },
-              ...v3Segments.slice(0, -1).map((segment: string, index: number) => ({
-                label: v3PathLabel(v3Segments.slice(0, index + 1).join("/"), segment),
-                onClick: () => {
-                  onRouteChange(`${rootRoute}/${v3Segments.slice(0, index + 1).map(encodeURIComponent).join("/")}`);
-                  setPage({ kind: "contests" });
-                },
-              })),
-            ] : undefined)
+          ? v3Crumbs
           : isContest
             ? [
                 {
@@ -156,14 +160,14 @@ export function renderManagerPage(context: ManagerPageContext) {
             : undefined
         }
         title={
-          isV3 ? v3PathLabel(currentV3Path, v3Segments.at(-1) ?? v3RootLabel)
+          isV3 ? compare ? compare.title(locale) : v3PathLabel(currentV3Path, v3Segments.at(-1) ?? v3RootLabel)
           : isContest
             ? (selectedContest?.title ?? page.contest.toUpperCase())
             : topicMode
               ? context.version === "v2" ? "V2" : "Topics"
               : "Contests"
         }
-        titleAction={isV3 ? (<>
+        titleAction={isV3 ? compare ? undefined : (<>
           {currentV3Path && <Button className="ui-page-header-folder" icon={<Pencil />} variant="icon"
             aria-label={folderCopy.editInfo} title={folderCopy.editInfo}
             onClick={() => setFolderInfoDialogOpen(true)} />}
@@ -203,7 +207,8 @@ export function renderManagerPage(context: ManagerPageContext) {
               />
             )}
             {!isV3 && (!isContest || contestTab === "quizzes") && <ManagerHeaderControls {...context} isContest={isContest} topicMode={topicMode} headerStateControl={isContest ? topicStateControl : null} />}
-            {isV3 && <>
+            {/* Adding and AI act on the folder's contents: on its Coverage tab they are not shown. */}
+            {isV3 && routeTab(context.initialRoute) !== "coverage" && <>
               {isContest && selectedContest && managerApi.loadTopicQuizzes && <TopicDynamicBulkReview
                 locale={locale}
                 topicId={selectedContest.id}
@@ -366,7 +371,7 @@ export function renderManagerPage(context: ManagerPageContext) {
           <TopicAssetsEditor topicId={selectedTopic.id} />
         )}
       {isV3
-        ? <V3FolderContentsTable locale={locale} snapshot={snapshot} currentPath={currentV3Path}
+        ? <V3FolderView route={context.initialRoute} locale={locale} snapshot={snapshot} currentPath={currentV3Path}
             query={isContest ? context.quizSearchQuery : context.topicSearchQuery} recentActivity={context.recentActivity} rootRoute={rootRoute}
             onRouteChange={onRouteChange} openQuiz={openQuiz} setPage={setPage} />
         : renderManagerList({ ...context, isContest, topicMode } as any)}

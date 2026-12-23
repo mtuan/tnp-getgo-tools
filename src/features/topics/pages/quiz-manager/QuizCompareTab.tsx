@@ -7,7 +7,7 @@ import { QuizStaticReviewPanel } from "./QuizStaticReviewPanel";
 import type { QuizNormalizationTargets } from "./QuizNormalizeQuestions";
 import type { QuestionSearchPreview } from "./QuizSearchReplace";
 import { QuizDynamicReviewPanel } from "./QuizDynamicReviewPanel";
-import { ContextPassagePreview, ContextQuestionHeading, QuestionContextChip, QuestionSettingsAction, questionContextCopy, type QuizContextOption } from "./QuestionSettingsAction";
+import { ContextPassagePreview, ContextQuestionHeading, ContextTranscriptChip, contextPreviewText, QuestionContextChip, QuestionSettingsAction, questionContextCopy, type QuizContextOption } from "./QuestionSettingsAction";
 import { contextLetter, questionRecordLabel } from "../../domain/shared-context";
 
 type CompareMode = "original" | "dynamic";
@@ -240,7 +240,7 @@ export function QuizCompareTab({
       id: context.contextId ?? "",
       letter: contextLetter(index),
       questionNo: context.question_no,
-      preview: String((locale === "vi" && typeof context.text_vn === "string" && context.text_vn ? context.text_vn : context.text_en) ?? "").replace(/\s+/g, " ").trim().slice(0, 280),
+      preview: contextPreviewText(context, locale).replace(/\s+/g, " ").trim().slice(0, 280),
     }));
   }, [questions, locale]);
   const [savingSettings, setSavingSettings] = useState(false);
@@ -266,7 +266,8 @@ export function QuizCompareTab({
     if (record.kind === "context") {
       const context = contextOptions.find(option => option.id === record.contextId);
       return { textOnly: true, label: context ? contextCopy.label.replace("{letter}", context.letter) : undefined,
-        heading: context ? <ContextQuestionHeading context={context} locale={locale} /> : undefined };
+        heading: context ? <ContextQuestionHeading context={context} locale={locale} /> : undefined,
+        headingBadge: <ContextTranscriptChip transcript={record.contextTranscript} supportedLanguages={supportedLanguages} locale={locale} /> };
     }
     const renderContext = (context: QuizContextOption) => <ContextPassagePreview manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale}
       record={questions.find(item => item.kind === "context" && String(item.question_no) === String(context.questionNo))} />;

@@ -15186,6 +15186,7 @@ body {
 .question-preview-panel > .question-preview-with-context { flex: 1 1 0; }
 .question-context-popover { display: flex; flex-direction: column; max-height: min(70vh, 560px); }
 .question-context-popover-body { min-height: 0; overflow-y: auto; }
+.question-context-popover-body > .question-preview-translation:not(:empty) { margin-top: 10px; }
 .question-context-popover-actions { display: flex; justify-content: flex-end; padding-top: 8px; border-top: 1px solid var(--border); }
 /* The card title never wraps: it keeps one line and gives way with an ellipsis. */
 .quiz-review-panel > header h2 {
@@ -15520,6 +15521,22 @@ body {
   .contest-cell-question { border-color: #ffffff1a; }
 }
 
+/* A contest cell's quizzes and copies side by side, in place of the table: one to three share the width, more scroll. */
+.contest-compare-view { display: flex; min-height: 0; flex-direction: column; gap: 10px; }
+.contest-compare-toolbar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.contest-compare-pick { width: 260px; max-width: 40vw; }
+.contest-compare-columns {
+  display: grid;
+  min-height: 0;
+  flex: 1;
+  grid-template-columns: repeat(var(--compare-count, 1), minmax(0, 1fr));
+  gap: 12px;
+}
+.contest-compare-columns[data-many] { grid-template-columns: repeat(var(--compare-count), 440px); overflow-x: auto; }
+.contest-compare-column { position: static; height: auto; min-width: 0; min-height: 0; width: auto; }
+.contest-compare-column > .source-file-panel-pdf { overflow: auto; }
+.contest-cell-marked { display: grid; flex: 1 0 100%; min-width: 0; gap: 4px; font-size: calc(12px + var(--interface-font-size-increase)); }
+
 /* A contest's papers whose year or grade is not known, under its table; a cell's quizzes with no source paper. */
 .contest-structure-unplaced {
   display: grid;
@@ -15688,3 +15705,90 @@ body {
   flex: 1 1 480px;
   min-width: 0;
 }
+
+/* A table's selected row stays plainly selected under the pointer: hover tints other rows, and the selected row
+   only takes a stronger shade of its own colour. */
+.ui-data-table tbody tr.is-selected { background: rgb(var(--accent-500-rgb) / 12%); }
+.ui-data-table tbody tr.is-selected:hover { background: rgb(var(--accent-500-rgb) / 18%); }
+@media (prefers-color-scheme: dark) {
+  .ui-data-table tbody tr.is-selected { background: rgb(var(--accent-500-rgb) / 24%); }
+  .ui-data-table tbody tr.is-selected:hover { background: rgb(var(--accent-500-rgb) / 32%); }
+}
+
+/* Quiz lists: a quiz marked as a duplicate on the Contests pages, and the line that can hide them. */
+.v3-folder-entry-mark { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; flex-shrink: 0; }
+.v3-folder-marks { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-bottom: 8px; color: var(--muted); font-size: 0.9em; }
+
+/* A content folder's tabs (Contents, Coverage) and the coverage filter beside them. */
+.v3-folder-tabs { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+
+/* Contests page, Schedule tab: a row per contest, a column per month, a mark per round. */
+.contest-schedule { display: grid; min-width: 0; gap: 12px; }
+.contest-schedule-view { flex: 0 0 auto; box-sizing: border-box; width: max-content; height: var(--ui-control-height); }
+.contest-schedule-view.ui-segmented-control button { min-height: 0; padding-block: 0; white-space: nowrap; }
+.contest-schedule .contest-schedule-name { position: sticky; left: 0; z-index: 1; background: var(--getgo-panel); box-shadow: 1px 0 0 var(--line); }
+.contest-schedule-contest { display: grid; justify-items: start; gap: 2px; }
+.contest-schedule-contest > .ui-button { padding: 0; min-height: 0; font-weight: 600; }
+.contest-schedule-contest > strong, .contest-schedule-contest > .ui-button { color: var(--text); }
+.contest-schedule-contest > span { color: var(--muted); font-size: 0.88em; white-space: normal; }
+.contest-schedule td { vertical-align: top; }
+.contest-schedule th.contest-schedule-now { color: var(--accent-600); }
+.contest-schedule-cell { display: grid; gap: 4px; }
+.contest-schedule .contest-schedule-round { width: 100%; height: auto; min-height: 0; padding: 4px 8px; justify-content: flex-start; border-left: 3px solid var(--line); text-align: left; white-space: normal; }
+.contest-schedule-round .ui-button-content { display: grid; min-width: 0; font-weight: 400; line-height: 1.3; overflow-wrap: anywhere; }
+.contest-schedule .contest-schedule-round.is-announced { border-left-color: #16a34a; }
+.contest-schedule .contest-schedule-round.is-expected { border-left: 3px dashed #d97706; }
+.contest-schedule .contest-schedule-round.is-past { opacity: 0.65; }
+.contest-schedule-key { width: 0; height: 14px; border-left: 3px solid var(--line); }
+.contest-schedule-key.is-announced { border-left-color: #16a34a; }
+.contest-schedule-key.is-expected { border-left: 3px dashed #d97706; }
+.contest-schedule-details { display: grid; justify-items: start; gap: 10px; padding: 14px; }
+.contest-schedule-details > header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.contest-schedule-details > dl { display: grid; gap: 6px; margin: 0; }
+.contest-schedule-details > dl > div { display: grid; grid-template-columns: 100px 1fr; gap: 8px; }
+.contest-schedule-details dt { color: var(--muted); }
+.contest-schedule-details dd { margin: 0; }
+.contest-schedule-details > p { margin: 0; color: var(--muted); }
+.contest-schedule-others { display: grid; justify-items: start; gap: 4px; color: var(--muted); }
+.contest-schedule-others > .ui-button { padding: 0; min-height: 0; }
+.contest-schedule-changes { display: grid; gap: 4px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; }
+.contest-schedule-changes > ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.contest-schedule-changes li > span { color: var(--muted); }
+
+/* A contest table's cell: its papers as badges (green converted, orange not yet), wrapping; blank when nothing. */
+.contest-coverage-badges { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; min-height: 22px; padding: 2px; border-radius: 6px; cursor: pointer; }
+.contest-coverage-badges.is-selected { outline: 2px solid var(--accent-500, #6366f1); outline-offset: 1px; }
+.contest-coverage-badges .contest-coverage-slot.ui-status-badge { min-width: 0; }
+
+/* A contest's table and the open cell's preview fill the window and scroll on their own. */
+.contest-structure-section > .source-site-files-layout {
+  height: calc(100dvh - var(--routebar-height) - var(--topbar-height) - var(--sticky-content-gap) - var(--page-content-edge-spacing));
+  min-height: 320px;
+  align-items: stretch;
+}
+.contest-structure-section > .source-site-files-layout > .contest-cell-table { min-height: 0; overflow: auto; }
+.contest-structure-section > .source-site-files-layout > .source-file-panel { position: static; height: auto; min-height: 0; }
+
+/* A contest table cell's colour, filling the whole cell: default when all is done, orange to look at, red when missing. */
+.contest-coverage-badges { width: 100%; box-sizing: border-box; }
+.contest-coverage-grid td:has(.contest-coverage-badges.is-attention) { background: rgb(245 158 11 / 14%); }
+.contest-coverage-grid td:has(.contest-coverage-badges.is-missing) { background: rgb(239 68 68 / 14%); }
+.contest-coverage-grid td:has(.contest-coverage-badges.is-done) { background: rgb(34 197 94 / 10%); }
+.contest-coverage-not-held { color: var(--muted); }
+@media (prefers-color-scheme: dark) {
+  .contest-coverage-grid td:has(.contest-coverage-badges.is-attention) { background: rgb(245 158 11 / 18%); }
+  .contest-coverage-grid td:has(.contest-coverage-badges.is-missing) { background: rgb(239 68 68 / 20%); }
+  .contest-coverage-grid td:has(.contest-coverage-badges.is-done) { background: rgb(34 197 94 / 12%); }
+}
+
+/* The cell panel's header: its title centred with the switch and icons beside it. */
+.contest-cell-panel > header { align-items: center; }
+.contest-cell-panel .source-file-panel-title { flex: 1 1 0; }
+.contest-cell-panel .source-file-panel-title > strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; overflow-wrap: normal; }
+.contest-cell-panel .source-file-panel-actions { flex-shrink: 0; }
+.contest-cell-panel .icon-button.is-pressed { color: var(--accent-600, #4f46e5); background: rgb(var(--accent-500-rgb) / 14%); }
+.contest-compare-option { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; white-space: nowrap; }
+.contest-compare-option > small { overflow: hidden; color: var(--muted); font-size: 0.85em; text-overflow: ellipsis; }
+.contest-compare-region { width: 130px; }
+.contest-compare-mark-menu { min-width: 320px; max-width: min(560px, 90vw); }
+.contest-compare-mark-menu [role="menuitem"] { white-space: normal; }

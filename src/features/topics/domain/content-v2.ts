@@ -438,7 +438,8 @@ export type CompetitionStaticReviewSnapshot = z.infer<typeof competitionStaticRe
 export const competitionQuestionV2Schema = z.object({
   ...questionBase,
   // A context question sits between two questions with a fractional order (20.5) so no question is renumbered.
-  order: z.number().nonnegative(),
+  // One before the first question (order 0) sits between -1 and 0.
+  order: z.number().gt(-1),
   type: z.literal("competition-question"),
   aiResponse: z.custom<NonNullable<import("../../../shared/domain/models.js").ContestQuizQuestionRecord["aiResponse"]>>().optional(),
   aiFixHistory: z.custom<NonNullable<import("../../../shared/domain/models.js").ContestQuizQuestionRecord["aiFixHistory"]>>().optional(),
@@ -515,6 +516,8 @@ export const competitionQuestionV2Schema = z.object({
   kind: z.literal("context").optional(),
   /** The ID of the context question this question uses (see shared-context.ts). */
   contextRef: z.string().trim().min(1).optional(),
+  /** The words printed in a context's picture, for the AI and translation; players see the picture (see shared-context.ts). */
+  transcript: z.object({ en: z.string(), vi: z.string().optional() }).optional(),
 });
 export type CompetitionQuestionV2 = z.infer<typeof competitionQuestionV2Schema>;
 
@@ -732,10 +735,12 @@ export function sanitizeContentV2Question(
     aiInstruction: _aiInstruction,
     dynamicValidation: _dynamicValidation,
     sourceContent: _sourceContent,
+    transcript: _transcript,
     ...runtime
   } = contentV2QuestionSchema.parse(record) as ContentV2Question & {
     aiInstruction?: unknown;
     dynamicValidation?: unknown;
+    transcript?: unknown;
     feedback?: unknown;
     reviewStages?: unknown;
     staticReviewHistory?: unknown;

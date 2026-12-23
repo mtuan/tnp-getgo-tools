@@ -823,7 +823,7 @@ export async function createContentV2ContextQuestion(
   return saveContentV2Question(repositoryPath, topic, quiz, {
     schemaVersion: 2,
     id: `ctx-${number}`,
-    order: Math.max(0, (previous + next) / 2),
+    order: (previous + next) / 2,
     type: "competition-question",
     kind: contextQuestionKind,
     status: "pending",

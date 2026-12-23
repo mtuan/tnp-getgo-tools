@@ -48,6 +48,14 @@ import { v3TopicFolder } from "../domain/content-v3-folders";
 import { rememberedQuizTab, useRememberQuizTab } from "./quiz-manager/quiz-tab-preference";
 
 export type { QuizManagerApi } from "./quiz-manager/shared";
+/** The route's query when it opens a folder page's Coverage tab, else nothing. */
+function folderCoverageSearch(route: string | undefined): string {
+  try {
+    const url = new URL(route ?? "", "app://getgo");
+    return url.searchParams.get("tab") === "coverage" ? url.search : "";
+  } catch { return ""; }
+}
+
 export function QuizManager({
   locale,
   speechSettings,
@@ -568,8 +576,10 @@ export function QuizManager({
       if (pendingQuestionNo) setPendingQuestionNo(null);
     }
     if (page.kind === "contest") {
+      // A Content V3 folder or level page keeps its Coverage tab (and the cell open in it): ?tab=coverage&year=…
+      const coverageView = dataset === "v3" && contestTab === "quizzes" ? folderCoverageSearch(initialRoute) : "";
       onRouteChange(
-        `${contestRoute(page.contest)}${routeMode === "topics" && contestTab !== "quizzes" ? `?tab=${contestTab}` : ""}`,
+        `${contestRoute(page.contest)}${routeMode === "topics" && contestTab !== "quizzes" ? `?tab=${contestTab}` : coverageView}`,
       );
       if (pendingQuestionNo) setPendingQuestionNo(null);
     }

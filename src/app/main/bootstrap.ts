@@ -31,6 +31,7 @@ import { registerAuthIpc } from "../../features/authentication/main/auth-ipc.js"
 import { registerLegacyQuizIpc } from "../../features/topics/main/legacy-quiz-ipc.js";
 import { registerTopicResourcesIpc } from "../../features/topics/main/topic-resources-ipc.js";
 import { registerContentV2CrudIpc } from "../../features/topics/main/content-v2-crud-ipc.js";
+import { registerContestScheduleIpc } from "../../features/topics/main/contest-schedule-ipc.js";
 import { registerContestCoverageIpc } from "../../features/topics/main/contest-coverage-ipc.js";
 import { registerContentV2PublishingIpc } from "../../features/topics/main/content-v2-publishing-ipc.js";
 import { FirestorePublishingService } from "../../features/topics/main/firestore-publishing.js";
@@ -569,10 +570,11 @@ app.whenReady().then(async () => {
   void sourcePdfSyncJobs.resumeInterrupted().catch(() => undefined);
   registerSourceSitesIpc(ipcMain, repositoryRoot, sourcePdfSyncJobs, async () => (await dynamicQuestionAiJobs.list()).jobs);
   registerAiIpc(ipcMain, localAi, aiMigrationJobs, dynamicQuestionAiJobs, repositoryRoot);
+  const contestScheduleJobs = registerContestScheduleIpc(ipcMain, { userDataPath: app.getPath("userData"), preference: async () => (await settings.read()).aiCliProvider ?? "auto" });
   const backgroundJobsSnapshot = registerBackgroundJobsIpc(
     ipcMain, aiMigrationJobs, dynamicQuestionAiJobs, publishJobs, webDeploymentJobs, nativeDeploymentJobs, fullReleaseJobs, localWebRuntime,
     appNativeRuntimeJobs, localAppRuntime, localDesignRuntime,
-    amcImportJobs, settings, sourcePdfSyncJobs, repositoryRoot, webGitJobs,
+    amcImportJobs, settings, sourcePdfSyncJobs, repositoryRoot, webGitJobs, contestScheduleJobs,
   );
   ipcMain.handle(
     "publishing:quiz",

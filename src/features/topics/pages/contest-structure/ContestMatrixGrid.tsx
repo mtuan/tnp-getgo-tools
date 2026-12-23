@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import * as ui from "../../../../shared/ui";
-import { matrixCellKey, type ContestMatrix, type MatrixCell, type MatrixColumn, type MatrixStatus } from "../../domain/contest-matrix";
+import { matrixBadges, matrixCellKey, type ContestMatrix, type MatrixBadge, type MatrixCell, type MatrixColumn, type MatrixStatus } from "../../domain/contest-matrix";
 import { fill } from "../quiz-manager/contest-coverage-copy";
 import type { StructureCopy } from "./StructureSourcesDialog";
 
@@ -8,48 +8,48 @@ export const matrixTones: Record<MatrixStatus, ui.StatusBadgeTone> = {
   done: "success", available: "primary", missing: "danger", "not-held": "neutral", none: "neutral",
 };
 
-/** ✓ (with the count when several papers), ↓ converted/found, ✕, –; "×" marks a paper held twice. */
-function cellMark(cell: MatrixCell): string {
-  const converted = cell.papers.filter(paper => paper.quizzes.length).length;
-  const mark = cell.status === "done" ? `✓${Math.max(cell.papers.length, cell.quizzes.length) > 1 ? ` ${Math.max(cell.papers.length, cell.quizzes.length)}` : ""}`
-    : cell.status === "available" ? `↓ ${converted}/${cell.papers.length}`
-    : cell.status === "missing" ? "✕" : "–";
-  return cell.duplicate ? `${mark} ×` : mark;
-}
-
-export function MatrixLegend({ copy }: { copy: StructureCopy["matrix"] }) {
-  const sample = (tone: ui.StatusBadgeTone, mark: string, text: string) =>
-    <span><ui.StatusBadge tone={tone} className="contest-coverage-slot">{mark}</ui.StatusBadge>{text}</span>;
-  return <div className="contest-coverage-legend">
-    {sample("success", "✓", copy.legend.done)}
-    {sample("primary", "↓ 1/2", copy.legend.available)}
-    {sample("danger", "✕", copy.legend.missing)}
-    {sample("warning", "✓ ×", copy.legend.duplicate)}
-    {sample("neutral", "–", copy.legend.notHeld)}
-  </div>;
-}
-
 const yearWidth = 80;
-const slotWidth = 104;
+const slotWidth = 132;
 
 /** "grade-3" → "Grade 3", "pre-ecolier" → "Pre Ecolier". */
 export const gradeTitle = (slug: string) => slug.split("-").map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
 
+/** A badge's name: its country or region, else its exam number. */
+export const badgeName = (badge: MatrixBadge, copy: StructureCopy["matrix"]) =>
+  badge.region || (badge.exam ? fill(copy.exam, { number: badge.exam }) : copy.unknownRegion);
+/** As the badge reads: "Euro (24)", with a converted quiz's question count. */
+export const badgeText = (badge: MatrixBadge, copy: StructureCopy["matrix"]) =>
+  badge.questions !== undefined ? `${badgeName(badge, copy)} (${badge.questions})` : badgeName(badge, copy);
+
 /**
- * A contest by year (rows) and round, then grade (columns). A cell's mark tells whether its papers are converted,
- * found but not converted, missing or held twice; clicking it opens its papers, their copies and quizzes.
+ * A contest by year (rows) and round, then grade (columns). A cell lists its papers as badges (see `matrixBadges`);
+ * clicking one opens it beside the table, clicking the cell opens the cell.
  */
-export function ContestMatrixGrid({ folder, matrix, years, titles, copy, roundName, selectedKey, onOpen }: {
+export function ContestMatrixGrid({ folder, matrix, years, titles, copy, roundName, selectedKey, selectedItem, onOpen }: {
   folder: string; matrix: ContestMatrix; years: number[]; titles: Map<string, string>; copy: StructureCopy;
-  roundName(round: string): string; selectedKey?: string | null; onOpen(cell: MatrixCell): void;
+  roundName(round: string): string; selectedKey?: string | null; selectedItem?: string; onOpen(cell: MatrixCell, item?: string): void;
 }) {
   const title = (column: MatrixColumn) => (column.topicId && titles.get(column.topicId)) || gradeTitle(column.grade);
+  // A badge per paper, named by its country or region (else its exam number): green converted, orange not yet;
+  // no badge, nothing found. A badge opens that quiz or PDF beside the table; the cell's blank space, the cell.
   const render = (column: MatrixColumn, year: number) => {
     const cell = matrix.cells[matrixCellKey(column.round, column.grade, year)];
     if (!cell) return <span className="contest-coverage-slot is-empty" aria-hidden="true" />;
-    const label = [folder, roundName(column.round), title(column), year, copy.matrix.status[cell.status]].join(" · ");
-    return <ui.StatusBadge tone={cell.duplicate && cell.status !== "missing" ? "warning" : matrixTones[cell.status]} className={`contest-coverage-slot${cell.key === selectedKey ? " is-selected" : ""}`}
-      ariaLabel={label} title={label} onClick={() => onOpen(cell)}>{cellMark(cell)}</ui.StatusBadge>;
+    const where = [folder, roundName(column.round), title(column), year].join(" · ");
+    const badges = matrixBadges(cell);
+    const names = badges.map(badge => badgeName(badge, copy.matrix));
+    const open = cell.key === selectedKey;
+    // The cell's colour: orange when a paper is not converted or two still need a decision, red when missing.
+    const tint = cell.status === "missing" ? " is-missing" : cell.status === "available" || cell.duplicate ? " is-attention" : cell.status === "done" ? " is-done" : "";
+    return <div className={`contest-coverage-badges${tint}${open && !selectedItem ? " is-selected" : ""}`} role="button" tabIndex={0}
+      aria-label={`${where} · ${copy.matrix.status[cell.status]}`} title={`${where} · ${copy.matrix.status[cell.status]}`}
+      onClick={() => onOpen(cell)} onKeyDown={event => { if (event.key === "Enter") onOpen(cell); }}>
+      {badges.map((badge, index) => <ui.StatusBadge key={badge.item} tone={badge.converted ? "success" : "warning"}
+        className={`contest-coverage-slot${open && selectedItem === badge.item ? " is-selected" : ""}`}
+        title={`${names[index]} · ${badge.converted ? copy.matrix.convertedTo.replace("{title}", badge.title) : `${copy.matrix.notConverted} · ${badge.title}`}`}
+        onClick={() => onOpen(cell, badge.item)}>{badgeText(badge, copy.matrix)}</ui.StatusBadge>)}
+      {cell.status === "not-held" && <span className="contest-coverage-not-held">–</span>}
+    </div>;
   };
   const tableWidth = yearWidth + matrix.columns.length * slotWidth;
   return <div className="contest-coverage-grid" style={{ "--contest-grid-width": `${tableWidth}px` } as CSSProperties}>

@@ -7,6 +7,8 @@ import { contentV2TopicSchema } from "../domain/content-v2.js";
 import { contestNames, contestsNamed, matchSourceCandidates, sourcePaperSlots, type SourceCandidateFile } from "../domain/contest-source-candidates.js";
 import { readSourceCandidateFiles } from "./contest-source-candidates-repository.js";
 import { readSourceFileVocabulary } from "../../source-sites/main/source-file-facts-repository.js";
+import { readContestDuplicates } from "./contest-duplicates-repository.js";
+import { isContextQuestion } from "../domain/shared-context.js";
 
 /**
  * Reads a contest folder's topics (its levels) and their quizzes, and its coverage settings, kept with the folder's
@@ -50,19 +52,42 @@ async function subdirectories(directory: string): Promise<string[]> {
   return entries.filter(entry => entry.isDirectory() && !entry.name.startsWith(".") && !ignored.has(entry.name)).map(entry => entry.name).sort();
 }
 
+/** A quiz's questions, not counting shared contexts (passages and figures several questions use). */
+async function questionCount(quizDirectory: string): Promise<number> {
+  const directory = path.join(quizDirectory, "questions");
+  const files = (await fs.readdir(directory).catch(() => [] as string[])).filter(name => name.endsWith(".json"));
+  const records = await Promise.all(files.map(name => readJson(path.join(directory, name))));
+  return records.filter(record => record && record.type === "competition-question" && !isContextQuestion(record)).length;
+}
+
+/**
+ * The hash of the PDF a quiz was converted from, as its extract records it (near the file's top, so only that is
+ * read: some extracts are several MB). Matches the quiz to its source paper by file, not by guessing from the region.
+ */
+async function extractSourceSha256(quizDirectory: string): Promise<string | undefined> {
+  const handle = await fs.open(path.join(quizDirectory, "source-extract", "document.json"), "r").catch(() => null);
+  if (!handle) return undefined;
+  try {
+    const { buffer, bytesRead } = await handle.read(Buffer.alloc(4096), 0, 4096, 0);
+    return /"source"\s*:\s*\{[^{}]*?"sha256"\s*:\s*"([0-9a-f]{64})"/.exec(buffer.subarray(0, bytesRead).toString("utf8"))?.[1];
+  } finally { await handle.close(); }
+}
+
 async function readQuiz(repository: string, topicId: string, topicDirectory: string, quizId: string): Promise<CoverageQuiz | undefined> {
-  const document = await folderDocument(path.join(topicDirectory, "quizzes", quizId), "quiz.json");
+  const quizDirectory = path.join(topicDirectory, "quizzes", quizId);
+  const [document, questions, extractSha, sourcePdf] = await Promise.all([folderDocument(quizDirectory, "quiz.json"), questionCount(quizDirectory),
+    extractSourceSha256(quizDirectory), fs.access(path.join(quizDirectory, "source.pdf")).then(() => true, () => false)]);
   if (!document) return undefined;
   const { fields } = document;
   const icon = fields.icon && typeof fields.icon === "object" ? fields.icon as Record<string, unknown> : undefined;
   const region = typeof fields.region === "string" ? fields.region : typeof icon?.region === "string" ? icon.region : undefined;
   const id = typeof fields.id === "string" ? fields.id : quizId;
   return {
-    topicId, quizId: id, manifestPath: document.file, route: groupedQuizQuestionsRoute(repository, topicDirectory, quizId), title: text(fields.title) || id,
+    topicId, quizId: id, manifestPath: document.file, questionCount: questions, ...(sourcePdf ? { hasSourcePdf: true } : {}), route: groupedQuizQuestionsRoute(repository, topicDirectory, quizId), title: text(fields.title) || id,
     ...(fields.year !== undefined ? { storedYear: String(fields.year) } : {}),
     ...(region ? { storedRegion: region } : {}),
     ...(typeof fields.status === "string" ? { status: fields.status } : {}),
-    ...(typeof fields.sourceSha256 === "string" ? { sourceSha256: fields.sourceSha256 } : {}),
+    ...(typeof fields.sourceSha256 === "string" ? { sourceSha256: fields.sourceSha256 } : extractSha ? { sourceSha256: extractSha } : {}),
   };
 }
 
@@ -185,14 +210,17 @@ export async function contestFolderNames(repository: string): Promise<string[]> 
  * name or that were added by hand, which have no folder yet (`started: false`, with only their source files).
  */
 export async function loadAllContestCoverage(repository: string): Promise<Array<{ folder: string; coverage: ContestCoverage; started: boolean }>> {
-  const [folders, files, vocabulary] = await Promise.all([subdirectories(path.join(repository, "content-v3")),
-    readSourceCandidateFiles(repository).catch(() => null), readSourceFileVocabulary(repository)]);
+  const [folders, files, vocabulary, duplicates] = await Promise.all([subdirectories(path.join(repository, "content-v3")),
+    readSourceCandidateFiles(repository).catch(() => null), readSourceFileVocabulary(repository), readContestDuplicates(repository)]);
   const named = contestsNamed(files ?? [], vocabulary.contests);
   const started = folders.filter(name => !/\(backup\)\s*$/i.test(name) && (contestNames.includes(name.toUpperCase()) || named.has(name.toUpperCase())));
   const startedNames = new Set(started.map(name => name.toUpperCase()));
   const waiting = [...named.keys()].filter(name => !startedNames.has(name)).sort();
   return Promise.all([...started.map(folder => ({ folder, started: true })), ...waiting.map(folder => ({ folder, started: false }))]
-    .map(async ({ folder, started: has }) => ({ folder, started: has, coverage: await loadContestCoverage(repository, folder, files) })));
+    .map(async ({ folder, started: has }) => {
+      const marks = duplicates[folder.toUpperCase()];
+      return { folder, started: has, coverage: { ...await loadContestCoverage(repository, folder, files), ...marks } };
+    }));
 }
 
 export async function saveContestCoverageConfig(repository: string, relativePath: string, value: unknown): Promise<ContestCoverage> {

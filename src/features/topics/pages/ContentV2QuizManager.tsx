@@ -207,6 +207,7 @@ export function toManagerQuestion(question: ContentV2Question): QuizQuestionReco
     solutions: question.solutions,
     feedback: question.feedback,
     ...(question.kind ? { kind: question.kind, contextId: question.id } : {}),
+    ...(question.transcript ? { contextTranscript: question.transcript } : {}),
     ...(question.contextRef ? { contextRef: question.contextRef } : {}),
     ...(question.authoringMode === "reference" && question.reference
       ? { authoringMode: "reference", reference: question.reference }
