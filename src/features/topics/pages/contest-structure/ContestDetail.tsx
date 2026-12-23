@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useFillHeight } from "./useFillHeight";
 import * as ui from "../../../../shared/ui";
 import type { ContestCoverage, CoverageCell } from "../../domain/contest-coverage";
@@ -51,6 +51,27 @@ export function ContestDetail({ folder, route, coverage, started, titles, copy, 
   const layout = useRef<HTMLDivElement>(null);
   // The table and the panel fill the rest of the page, each scrolling on its own: the page itself does not.
   const height = useFillHeight(layout);
+  // The selected badge (else cell) in view, centred in the table's own scroll areas, when the route names one and
+  // it is not fully visible yet (a link, a reload, back from Compare): not on every click of a badge in view.
+  const tableRef = useRef<HTMLDivElement>(null);
+  const shownKey = useRef<string | null>(null);
+  const selectedKey = selection ? `${selection.key}|${selection.item ?? ""}` : null;
+  const comparing = Boolean(selection?.compare);
+  useEffect(() => {
+    // Compare replaces the table: on the way back, the table shows the cell again.
+    if (comparing) { shownKey.current = null; return; }
+    const table = tableRef.current;
+    if (!table || !selectedKey || shownKey.current === selectedKey) return;
+    const target = table.querySelector<HTMLElement>(".contest-coverage-slot.is-selected, .contest-coverage-badges.is-selected");
+    if (!target) return;
+    shownKey.current = selectedKey;
+    const box = target.getBoundingClientRect();
+    const view = table.getBoundingClientRect();
+    const head = table.querySelector("thead")?.getBoundingClientRect().height ?? 0;
+    const firstColumn = 80;
+    const visible = box.top >= view.top + head && box.bottom <= view.bottom && box.left >= view.left + firstColumn && box.right <= view.right;
+    if (!visible) target.scrollIntoView({ block: "center", inline: "center" });
+  }, [selectedKey, matrix, comparing]);
   const [quizView, setQuizView] = useState<"quiz" | "pdf">("quiz");
   const years = matrix.years;
   // Every country or region the contest names: its settings', its papers' and its quizzes'.
@@ -71,7 +92,7 @@ export function ContestDetail({ folder, route, coverage, started, titles, copy, 
       regions={regions} onRegion={onRegion} />
     : <div ref={layout} className={`source-site-files-layout${open ? " has-panel" : ""}`}
       style={{ ...open ? { "--source-file-panel-width": `${panelWidth}px` } : {}, ...height ? { height } : {} } as CSSProperties}>
-      <div className="contest-cell-table">{matrix.columns.length > 0
+      <div ref={tableRef} className="contest-cell-table">{matrix.columns.length > 0
         ? <ContestMatrixGrid folder={folder} matrix={matrix} years={years} titles={titles} copy={copy} roundName={roundTitle} selectedKey={openKey}
           selectedItem={selection?.item} onOpen={(cell, item) => openCell(cell, item)} />
         : <ui.EmptyState scope="section" title={text.noTable} />}
