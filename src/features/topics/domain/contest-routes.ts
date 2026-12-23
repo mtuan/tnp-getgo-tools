@@ -1,0 +1,40 @@
+import { matrixCellKey } from "./contest-matrix.js";
+
+export const contestsRoute = "/v2/topics/contests";
+
+/** A cell of a contest's table, as its route names it, and the quiz or copy its panel shows. */
+export interface ContestCellSelection { year: number; round: string; grade: string; item?: string }
+
+/**
+ * The cell a contest's route opens: `?year=2019&round=Pre-NE&grade=grade-5&item=<key>`, readable so it can be pasted
+ * to point at a cell. The main round names no round.
+ */
+export function contestCellFromRoute(route: string): (ContestCellSelection & { key: string }) | null {
+  const params = new URL(route, "app://getgo").searchParams;
+  const year = Number(params.get("year"));
+  const grade = params.get("grade");
+  if (!Number.isInteger(year) || !year || !grade) return null;
+  const round = params.get("round") ?? "";
+  const item = params.get("item") || undefined;
+  return { year, round, grade, key: matrixCellKey(round, grade, year), ...(item ? { item } : {}) };
+}
+
+/** `route` (keeping its other params, such as a folder page's ?tab=coverage) with the cell it opens, or none. */
+export function withContestCell(route: string, cell?: ContestCellSelection | null): string {
+  const [path, query = ""] = route.split("?");
+  const params = new URLSearchParams(query);
+  for (const name of ["year", "round", "grade", "item"]) params.delete(name);
+  if (cell) {
+    params.set("year", String(cell.year));
+    if (cell.round) params.set("round", cell.round);
+    params.set("grade", cell.grade);
+    if (cell.item) params.set("item", cell.item);
+  }
+  const text = params.toString();
+  return text ? `${path}?${text}` : path;
+}
+
+/** A contest's route, with the cell its panel shows and the quiz or copy chosen there. */
+export function contestRoute(folder: string, cell?: ContestCellSelection | null): string {
+  return withContestCell(`${contestsRoute}/${encodeURIComponent(folder)}`, cell);
+}

@@ -1,0 +1,79 @@
+import { useMemo, type ComponentProps } from "react";
+import * as ui from "../../../../shared/ui";
+import type { AppSettings, RepositoryViewData } from "../../../../shared/domain/models";
+import { v3ContentRoute, v3TopicRelativePath } from "../../domain/content-v3-folders";
+import type { MatrixColumn } from "../../domain/contest-matrix";
+import { useContestCoverage } from "../contest-structure/useContestCoverage";
+import { V3FolderContentsTable } from "./V3FolderContentsTable";
+import en from "../../../../shared/localization/en.json";
+import vi from "../../../../shared/localization/vi.json";
+
+type FolderTab = "contents" | "coverage";
+
+/** The selected tab of a folder page: `?tab=coverage`, else the contents. */
+function routeTab(route: string | undefined): FolderTab {
+  try { return new URL(route ?? "", "app://getgo").searchParams.get("tab") === "coverage" ? "coverage" : "contents"; } catch { return "contents"; }
+}
+
+/** The topics (a contest's levels) at or under a folder of Content V3. */
+function topicsUnder(snapshot: RepositoryViewData | null, path: string) {
+  return (snapshot?.contentV2.topics ?? []).filter(topic => {
+    const at = v3TopicRelativePath(topic.filePath);
+    return at === path || at.startsWith(`${path}/`);
+  });
+}
+
+/**
+ * The contest's table from the Contests page (same data, marks and compare), with only this folder's columns: the
+ * contest's own folder shows them all, a round folder its levels (and that round's levels only the sources have), a
+ * level only itself.
+ */
+function V3FolderCoverage({ locale, route, path, topicIds, isTopic, onNavigate }: {
+  locale: AppSettings["locale"]; route: string; path: string; topicIds: string[]; isTopic: boolean; onNavigate(route: string): void;
+}) {
+  const copy = (locale === "vi" ? vi : en).contestStructure;
+  const { contests, error, detail } = useContestCoverage(locale, onNavigate);
+  const contestFolder = path.split("/")[0];
+  const contest = contests?.find(item => item.folder.toLowerCase() === contestFolder.toLowerCase());
+  const key = topicIds.join("|");
+  const scope = useMemo(() => {
+    if (!path.includes("/")) return undefined;
+    const topics = new Set(key.split("|"));
+    return (column: MatrixColumn) => Boolean(column.topicId && topics.has(column.topicId));
+  }, [path, key]);
+  // A round folder also keeps that round's levels the source sites have but no topic does yet; a level keeps itself.
+  const scopeWithSources = useMemo(() => {
+    if (!scope || !contest || isTopic) return scope;
+    const rounds = new Set(contest.coverage.cells.filter(cell => key.split("|").includes(cell.level)).map(cell => cell.round));
+    return (column: MatrixColumn) => scope(column) || (!column.topicId && rounds.has(column.round));
+  }, [scope, contest, key, isTopic]);
+  if (error) return <ui.ErrorFrame message={copy.loadFailed.replace("{error}", error)} />;
+  if (!contests) return <ui.PageLoading label={copy.loading} />;
+  if (!contest) return <ui.EmptyState scope="section" title={copy.empty} />;
+  return detail(contest, { route, scope: scopeWithSources });
+}
+
+/**
+ * A Content V3 folder page. A contest folder, a round folder in it and a level (a topic) also get a Coverage tab:
+ * the contest's table for that folder only. Other folders show their contents only.
+ */
+export function V3FolderView({ route, ...table }: ComponentProps<typeof V3FolderContentsTable> & { route?: string }) {
+  const { snapshot, currentPath, locale, rootRoute, onRouteChange } = table;
+  const copy = (locale === "vi" ? vi : en).contestCoverage;
+  const topics = currentPath ? topicsUnder(snapshot, currentPath) : [];
+  if (!topics.length) return <V3FolderContentsTable {...table} />;
+  const tab = routeTab(route);
+  const folderRoute = v3ContentRoute(rootRoute, currentPath);
+  return <>
+    <div className="v3-folder-tabs">
+      <ui.Tabs<FolderTab> variant="underline" ariaLabel={copy.tabsLabel} value={tab}
+        onChange={next => onRouteChange(next === "coverage" ? `${folderRoute}?tab=coverage` : folderRoute)}
+        items={[{ id: "contents", label: copy.tabContents }, { id: "coverage", label: copy.tabCoverage }]} />
+    </div>
+    {tab === "coverage"
+      ? <V3FolderCoverage locale={locale} route={route ?? `${folderRoute}?tab=coverage`} path={currentPath} topicIds={topics.map(topic => topic.id).sort()}
+        isTopic={topics.some(topic => v3TopicRelativePath(topic.filePath) === currentPath)}
+        onNavigate={onRouteChange} />
+      : <V3FolderContentsTable {...table} />}
+  </>;
+}

@@ -1,3 +1,4 @@
+import { pendingKey, type PendingFacts } from "./useFactSaves";
 import { useCallback, useMemo, useState } from "react";
 import { ExternalLink, FileInput, FileText, Link2 } from "lucide-react";
 import type { ManualFact, SourceFileKind } from "../../topics/domain/contest-source-candidates";
@@ -19,7 +20,7 @@ export const downloadable = (file: SourceSiteFile) => file.status === "found";
 export const convertible = (file: SourceSiteFile) => file.status === "ready" || file.status === "failed";
 
 /** A site's found and downloaded files: what each is (contest, year, level, round, region, type), editable in place, and its actions. */
-export function SourceSiteFilesTable({ locale, files, loading = false, compact = false, converting, selectedKey, onSelectFile, onOpenFile, onConvertFile, onSetFact, vocabulary, indexSite, onNavigate }: {
+export function SourceSiteFilesTable({ locale, files, loading = false, compact = false, converting, selectedKey, onSelectFile, onOpenFile, onConvertFile, onSetFact, pendingFacts, vocabulary, indexSite, onNavigate }: {
   locale: AppSettings["locale"];
   files: SourceSiteFile[];
   /** While the site loads: the table's columns with skeleton rows. */
@@ -37,6 +38,8 @@ export function SourceSiteFilesTable({ locale, files, loading = false, compact =
   onConvertFile?(file: SourceSiteFile): void;
   /** Sets one fact (contest, year, grade, round, region, type) by hand; "" takes it back to what is read. */
   onSetFact?(file: SourceSiteFile, fact: ManualFact, value: string | null, custom: boolean): void;
+  /** Values picked and still being saved: shown in place of the row's. */
+  pendingFacts?: PendingFacts;
   /** Values added by hand, offered in the dropdowns. */
   vocabulary?: SourceFileVocabulary;
   /** The site's name in stored file names ("other-codemath-vn-2-…"), left out when showing them. */
@@ -74,11 +77,17 @@ export function SourceSiteFilesTable({ locale, files, loading = false, compact =
   const onFiltersChange = useCallback((values: ui.DataTableFilterValues) => setFiltered(new Set(Object.entries(values)
     .filter(([, value]) => Array.isArray(value) ? value.length > 0 : Boolean(value)).map(([key]) => key))), []);
   const cell = (file: SourceSiteFile, fact: ManualFact, value: string, options: ui.SelectOption[], extra: { allowCustom?(text: string): boolean }) =>
-    onSetFact ? <SourceFileFactCell file={file} fact={fact} value={value} options={options} copy={copy} onChange={onSetFact} readOnly={filtered.has(fact)} {...extra} />
+    onSetFact ? <SourceFileFactCell file={file} fact={fact} value={pendingFacts?.[pendingKey(file, fact)] ?? value} options={options} copy={copy} onChange={onSetFact} readOnly={filtered.has(fact)} {...extra} />
       : options.find(option => option.value === value)?.label || value || "—";
 
+  // What every row's cells draw from; a row's own pending picks and Convert state are its row version. A click or a pick
+  // then draws again only the rows it changes, not every row of a long site.
+  const columnsVersion = useMemo(() => ({}), [locale, compact, filtered, choices, Boolean(onSetFact), Boolean(onConvertFile), indexSite]);
+  const rowVersion = (file: SourceSiteFile) => `${converting?.has(file.key) ? 1 : 0}|${(["kind", "contest", "level", "year", "round", "region"] as const)
+    .map(fact => pendingFacts?.[pendingKey(file, fact)] ?? "\u0000").join("|")}`;
+
   return <div className="source-site-files">
-    <ui.DataTable rows={files} loading={loading} rememberFilters={false} onFiltersChange={onFiltersChange} groupToggleLabel={copy.showQuizzes} rowGroup={{
+    <ui.DataTable rows={files} columnsVersion={columnsVersion} rowVersion={rowVersion} loading={loading} rememberFilters={false} onFiltersChange={onFiltersChange} groupToggleLabel={copy.showQuizzes} rowGroup={{
       // The quizzes of one PDF stay together under a row naming the PDF.
       key: file => file.pages ? file.path : undefined,
       header: quizzes => <div className="source-site-file-group"><strong title={quizzes[0].path}>{displayName(quizzes[0])}</strong>

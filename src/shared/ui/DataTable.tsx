@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState, type DragEvent, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { readPreference, writePreference } from "./preferences";
 import { EmptyState } from "./EmptyState";
@@ -84,6 +84,13 @@ export interface DataTableProps<T> {
   rememberFilters?: boolean;
   /** Told the filter row's values, at first and on each change (to lock a filtered column's edits, say). */
   onFiltersChange?(values: DataTableFilterValues): void;
+  /**
+   * For long tables whose columns are made on every draw: a value that changes (by identity) whenever what the
+   * columns draw changes for every row, and `rowVersion` for what changes one row's cells besides the row itself.
+   * A click then draws again only the rows it changes (the one selected, say), not the whole table.
+   */
+  columnsVersion?: unknown;
+  rowVersion?(row: T): string;
 }
 
 function columnClassName<T>(column: DataColumn<T>): string | undefined {
@@ -107,18 +114,39 @@ export function DataTableCells<T>({ columns, row, index }: { columns: DataColumn
   return <>{columns.map((column) => <td className={columnClassName(column)} style={{ textAlign: column.align }} key={column.key}>{column.render(row, index)}</td>)}</>;
 }
 
+/** A row's handlers, the same functions on every draw (each told the row's index), so a row that did not change is not drawn again. */
+interface RowHandlers<T> {
+  click(row: T, index: number): void;
+  dragStart(index: number, event: DragEvent<HTMLTableRowElement>): void;
+  dragOver(index: number, event: DragEvent<HTMLTableRowElement>): void;
+  drop(index: number, event: DragEvent<HTMLTableRowElement>): void;
+  dragEnd(): void;
+}
+
 interface TableRowProps<T> {
   row: T; index: number; currentRowKey: string; columns: DataColumn<T>[];
   clickable: boolean; reorderable: boolean; selected: boolean; dragging: boolean; dragOver: boolean; grouped?: boolean;
-  onClick?(): void; onDragStart?(event: DragEvent<HTMLTableRowElement>): void;
-  onDragOver?(event: DragEvent<HTMLTableRowElement>): void; onDrop?(event: DragEvent<HTMLTableRowElement>): void; onDragEnd?(): void;
+  handlers: RowHandlers<T>;
+  /** With `columnsVersion`, the row is drawn again only when it, these versions or its state change (see DataTableProps). */
+  columnsVersion?: unknown; rowVersion?: string;
 }
-function DataTableRowInner<T>({ row, index, currentRowKey, columns, clickable, reorderable, selected, dragging, dragOver, grouped, onClick, onDragStart, onDragOver, onDrop, onDragEnd }: TableRowProps<T>) {
-  return <tr draggable={reorderable} className={[clickable && "clickable", reorderable && "reorderable", selected && "is-selected", dragging && "dragging", dragOver && "drag-over", grouped && "is-grouped"].filter(Boolean).join(" ")} onClick={onClick} onDragStart={onDragStart} onDragOver={onDragOver} onDrop={onDrop} onDragEnd={onDragEnd} data-row-key={currentRowKey}>
+function DataTableRowInner<T>({ row, index, currentRowKey, columns, clickable, reorderable, selected, dragging, dragOver, grouped, handlers }: TableRowProps<T>) {
+  // A row selected from outside (a link to it) is scrolled into view; one already in view stays put.
+  const element = useRef<HTMLTableRowElement>(null);
+  useEffect(() => { if (selected) element.current?.scrollIntoView({ block: "nearest" }); }, [selected]);
+  return <tr ref={element} draggable={reorderable} className={[clickable && "clickable", reorderable && "reorderable", selected && "is-selected", dragging && "dragging", dragOver && "drag-over", grouped && "is-grouped"].filter(Boolean).join(" ")}
+    onClick={clickable ? () => handlers.click(row, index) : undefined} onDragStart={reorderable ? event => handlers.dragStart(index, event) : undefined}
+    onDragOver={reorderable ? event => handlers.dragOver(index, event) : undefined} onDrop={reorderable ? event => handlers.drop(index, event) : undefined}
+    onDragEnd={reorderable ? handlers.dragEnd : undefined} data-row-key={currentRowKey}>
     {columns.map((column) => <td className={columnClassName(column)} style={{ textAlign: column.align }} key={column.key}>{column.render(row, index)}</td>)}
   </tr>;
 }
-const DataTableRow = memo(DataTableRowInner) as typeof DataTableRowInner;
+const sameRow = <T,>(a: TableRowProps<T>, b: TableRowProps<T>) => a.row === b.row && a.index === b.index && a.currentRowKey === b.currentRowKey
+  && a.clickable === b.clickable && a.reorderable === b.reorderable && a.selected === b.selected && a.dragging === b.dragging
+  && a.dragOver === b.dragOver && a.grouped === b.grouped && a.handlers === b.handlers
+  // Columns are usually made again on every draw: with versions, what they draw is told by the versions instead.
+  && (b.columnsVersion !== undefined ? a.columnsVersion === b.columnsVersion && a.rowVersion === b.rowVersion : a.columns === b.columns);
+const DataTableRow = memo(DataTableRowInner, sameRow) as typeof DataTableRowInner;
 
 export function DataTable<T>({
   rows,
@@ -147,7 +175,13 @@ export function DataTable<T>({
   groupToggleLabel = "Show or hide",
   onFiltersChange,
   rememberFilters = true,
+  columnsVersion,
+  rowVersion,
 }: DataTableProps<T>) {
+  // The latest columns, read by the filter and sort below, which run again only when `columnsVersion` (if given) changes.
+  const latestColumns = useRef(columns);
+  latestColumns.current = columns;
+  const columnsKey = columnsVersion ?? columns;
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const filterable = columns.some(column => column.filter);
   const [filters, setFilters] = useState<DataTableFilterValues>(() => preferenceKey && filterable && rememberFilters ? readPreference(`${preferenceKey}:filters`, {}) : {});
@@ -157,7 +191,7 @@ export function DataTable<T>({
     return next;
   });
   useEffect(() => { onFiltersChange?.(filters); }, [filters, onFiltersChange]);
-  const filteredRows = useMemo(() => filterable ? filterDataRows(rows, columns, filters) : rows, [columns, filterable, filters, rows]);
+  const filteredRows = useMemo(() => filterable ? filterDataRows(rows, latestColumns.current, filters) : rows, [columnsKey, filterable, filters, rows]);
   const [dragging, setDragging] = useState<number | null>(null);
   const [dragOver, setDragOver] = useState<number | null>(null);
   const [sort, setSort] = useState<{
@@ -168,7 +202,7 @@ export function DataTable<T>({
     : defaultSort ? { key: defaultSort.key, direction: defaultSort.direction ?? "asc" } : null);
   const displayedRows = useMemo(() => {
     if (!sort || onRowMove) return filteredRows;
-    const column = columns.find((item) => item.key === sort.key);
+    const column = latestColumns.current.find((item) => item.key === sort.key);
     if (!column?.sortValue) return filteredRows;
     const collator = new Intl.Collator(sortLocale, {
       sensitivity: "base",
@@ -186,7 +220,22 @@ export function DataTable<T>({
         return (comparison || left.index - right.index) * (sort.direction === "asc" ? 1 : -1);
       })
       .map((item) => item.row);
-  }, [columns, onRowMove, filteredRows, sort, sortLocale]);
+  }, [columnsKey, onRowMove, filteredRows, sort, sortLocale]);
+  const latest = useRef({ onRowClick, onRowMove, dragging });
+  latest.current = { onRowClick, onRowMove, dragging };
+  const handlers = useMemo<RowHandlers<T>>(() => ({
+    click: (row, index) => latest.current.onRowClick?.(row, index),
+    dragStart: (index, event) => { event.dataTransfer.effectAllowed = "move"; setDragging(index); },
+    dragOver: (index, event) => { event.preventDefault(); event.dataTransfer.dropEffect = "move"; setDragOver(index); },
+    drop: (index, event) => {
+      event.preventDefault();
+      const from = latest.current.dragging;
+      if (from !== null && from !== index) latest.current.onRowMove?.(from, index);
+      setDragging(null);
+      setDragOver(null);
+    },
+    dragEnd: () => { setDragging(null); setDragOver(null); },
+  }), []);
   if (loading) return (
     <div className={`ui-data-table ui-data-table-loading ${embedded ? "ui-data-table-embedded" : ""}`.trim()} aria-busy="true">
       <div className="ui-data-table-scroll">
@@ -249,7 +298,8 @@ export function DataTable<T>({
               if (item.group && collapsed.has(item.group)) return null;
               const row = item.row;
               const currentRowKey = rowKey(row, index);
-              return <DataTableRow key={currentRowKey} row={row} index={index} currentRowKey={currentRowKey} columns={columns} grouped={Boolean(item.group)} clickable={Boolean(onRowClick)} reorderable={Boolean(onRowMove)} selected={selectedRowKey !== undefined ? selectedRowKey === currentRowKey : selectedRowIndex === index} dragging={dragging === index} dragOver={dragOver === index && dragging !== index} onClick={onRowClick ? () => onRowClick(row, index) : undefined} onDragStart={onRowMove ? (event) => { event.dataTransfer.effectAllowed = "move"; setDragging(index); } : undefined} onDragOver={onRowMove ? (event) => { event.preventDefault(); event.dataTransfer.dropEffect = "move"; setDragOver(index); } : undefined} onDrop={onRowMove ? (event) => { event.preventDefault(); if (dragging !== null && dragging !== index) onRowMove(dragging, index); setDragging(null); setDragOver(null); } : undefined} onDragEnd={onRowMove ? () => { setDragging(null); setDragOver(null); } : undefined} />;
+              return <DataTableRow key={currentRowKey} row={row} index={index} currentRowKey={currentRowKey} columns={columns} grouped={Boolean(item.group)} clickable={Boolean(onRowClick)} reorderable={Boolean(onRowMove)} selected={selectedRowKey !== undefined ? selectedRowKey === currentRowKey : selectedRowIndex === index} dragging={dragging === index} dragOver={dragOver === index && dragging !== index} handlers={handlers}
+                columnsVersion={columnsVersion} rowVersion={columnsVersion !== undefined ? rowVersion?.(row) : undefined} />;
             })}
           </tbody>
         </table>

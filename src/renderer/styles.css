@@ -15520,6 +15520,41 @@ body {
   .contest-cell-question { border-color: #ffffff1a; }
 }
 
+/* Two things of a contest cell side by side: two quizzes question by question, or a quiz or copy beside a PDF. */
+.contest-compare-host:empty { display: none; }
+.contest-structure-section:has(> .contest-compare-host:not(:empty)) > .source-site-files-layout { display: none; }
+.crud-dialog.presentation-embedded.contest-compare-dialog {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - var(--routebar-height) - 160px);
+  min-height: 480px;
+}
+.contest-compare-dialog form { display: flex; min-height: 0; flex: 1; flex-direction: column; }
+.contest-compare-dialog .crud-body { display: flex; min-height: 0; flex: 1; flex-direction: column; gap: 10px; overflow: hidden; }
+.contest-compare-heads,
+.contest-compare-panes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.contest-compare-side { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.contest-compare-side > :first-child { flex: 1; min-width: 0; }
+.contest-compare-panes { min-height: 0; flex: 1; }
+.contest-compare-panes > .source-file-panel-pdf { overflow: auto; border-radius: 10px; }
+.contest-compare-pairs { display: grid; min-height: 0; flex: 1; align-content: start; gap: 10px; overflow: auto; }
+/* A pair of questions starts at the same height on both sides. */
+.contest-compare-row {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 4px 12px;
+  padding: 8px;
+  border-radius: 10px;
+  background: var(--soft);
+}
+.contest-compare-row .contest-cell-question { padding-bottom: 0; border-bottom: 0; }
+.contest-cell-marked { display: grid; gap: 4px; font-size: calc(12px + var(--interface-font-size-increase)); }
+
 /* A contest's papers whose year or grade is not known, under its table; a cell's quizzes with no source paper. */
 .contest-structure-unplaced {
   display: grid;
@@ -15688,3 +15723,49 @@ body {
   flex: 1 1 480px;
   min-width: 0;
 }
+
+/* A table's selected row stays plainly selected under the pointer: hover tints other rows, and the selected row
+   only takes a stronger shade of its own colour. */
+.ui-data-table tbody tr.is-selected { background: rgb(var(--accent-500-rgb) / 12%); }
+.ui-data-table tbody tr.is-selected:hover { background: rgb(var(--accent-500-rgb) / 18%); }
+@media (prefers-color-scheme: dark) {
+  .ui-data-table tbody tr.is-selected { background: rgb(var(--accent-500-rgb) / 24%); }
+  .ui-data-table tbody tr.is-selected:hover { background: rgb(var(--accent-500-rgb) / 32%); }
+}
+
+/* Quiz lists: a quiz marked as a duplicate on the Contests pages, and the line that can hide them. */
+.v3-folder-entry-mark { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; flex-shrink: 0; }
+.v3-folder-marks { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-bottom: 8px; color: var(--muted); font-size: 0.9em; }
+
+/* A content folder's tabs (Contents, Coverage) and the coverage filter beside them. */
+.v3-folder-tabs { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+
+/* A contest table's cell: its papers as badges (green converted, orange not yet), wrapping; blank when nothing. */
+.contest-coverage-badges { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; min-height: 22px; padding: 2px; border-radius: 6px; cursor: pointer; }
+.contest-coverage-badges.is-selected { outline: 2px solid var(--accent-500, #6366f1); outline-offset: 1px; }
+.contest-coverage-badges .contest-coverage-slot.ui-status-badge { min-width: 0; }
+
+/* A contest's table and the open cell's preview fill the window and scroll on their own. */
+.contest-structure-section > .source-site-files-layout {
+  height: calc(100dvh - var(--routebar-height) - var(--topbar-height) - var(--sticky-content-gap) - var(--page-content-edge-spacing));
+  min-height: 320px;
+  align-items: stretch;
+}
+.contest-structure-section > .source-site-files-layout > .contest-cell-table { min-height: 0; overflow: auto; }
+.contest-structure-section > .source-site-files-layout > .source-file-panel { position: static; height: auto; min-height: 0; }
+
+/* A contest table cell's colour, filling the whole cell: default when all is done, orange to look at, red when missing. */
+.contest-coverage-badges { width: 100%; box-sizing: border-box; }
+.contest-coverage-grid td:has(.contest-coverage-badges.is-attention) { background: rgb(245 158 11 / 14%); }
+.contest-coverage-grid td:has(.contest-coverage-badges.is-missing) { background: rgb(239 68 68 / 14%); }
+.contest-coverage-grid td:has(.contest-coverage-badges.is-done) { background: rgb(34 197 94 / 10%); }
+.contest-coverage-not-held { color: var(--muted); }
+@media (prefers-color-scheme: dark) {
+  .contest-coverage-grid td:has(.contest-coverage-badges.is-attention) { background: rgb(245 158 11 / 18%); }
+  .contest-coverage-grid td:has(.contest-coverage-badges.is-missing) { background: rgb(239 68 68 / 20%); }
+  .contest-coverage-grid td:has(.contest-coverage-badges.is-done) { background: rgb(34 197 94 / 12%); }
+}
+
+/* The cell panel's header: its title centred with the switch and icons beside it. */
+.contest-cell-panel > header { align-items: center; }
+.contest-cell-panel > header .ui-segmented-control { font-size: calc(12px + var(--interface-font-size-increase)); }
