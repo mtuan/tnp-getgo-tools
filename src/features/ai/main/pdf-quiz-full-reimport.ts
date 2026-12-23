@@ -1,11 +1,13 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import { competitionQuestionV2Schema, type ContentV2Quiz } from "../../topics/domain/content-v2.js";
+import { isContextQuestion } from "../../topics/domain/shared-context.js";
+import { competitionQuestionV2Schema, type CompetitionQuestionV2, type ContentV2Quiz } from "../../topics/domain/content-v2.js";
 import { groupedQuizQuestionsRoute } from "../../topics/repository/content-source.js";
 import { contentQuizDirectory, contentTopicDirectory, contentTopicManifestPath, loadContentV2Quiz } from "../../topics/repository/content-v2-repository.js";
 import type { CliAiProvider } from "./cli-ai-provider.js";
 import { pdfImportCheckpoint } from "./pdf-import-checkpoints.js";
 import type { trackPdfImport } from "./pdf-import-progress.js";
+import { planReimport } from "./reimport-contexts.js";
 import { reimportPdfQuiz } from "./pdf-quiz-reimport.js";
 import { planQuizExamSplit, splitQuizByExam } from "../../topics/main/quiz-exam-split.js";
 
@@ -74,22 +76,29 @@ export async function reimportSavedPdfQuiz(
   const questions = path.join(directory, "questions");
   const read = async (file: string) => JSON.parse(await fs.readFile(file, "utf8"));
   const newNames = (await fs.readdir(path.join(fresh, "questions"))).filter(name => name.endsWith(".json"));
-  const kept: string[] = [], replaced: string[] = [];
-  for (const name of newNames) {
-    const next = competitionQuestionV2Schema.parse(await read(path.join(fresh, "questions", name)));
-    const current = await read(path.join(questions, name)).catch(() => null);
-    const reviewed = current && (current.reviewStages?.static ?? current.status === "reviewed");
-    if (current && (reviewed || skip.has(next.id))) { kept.push(next.id); continue; }
-    await fs.writeFile(path.join(questions, name), JSON.stringify({
-      ...next, ...(current?.aiInstruction ? { aiInstruction: current.aiInstruction } : {}),
-    }, null, 2) + "\n");
-    replaced.push(next.id);
-  }
-  let leftover = (await fs.readdir(questions)).filter(name => name.endsWith(".json") && !newNames.includes(name));
   // The new import found several exams: a question it no longer has (an answer-key row read as a question, say)
   // has no exam to go to, so it is removed. The backup above keeps it.
-  const freshMap = await fs.readFile(path.join(fresh, "source-extract", "question-map.json"), "utf8").then(JSON.parse).catch(() => null);
+  const mapPath = path.join(fresh, "source-extract", "question-map.json");
+  const freshMap = await fs.readFile(mapPath, "utf8").then(JSON.parse).catch(() => null);
   const severalExams = new Set(Object.values(freshMap?.exams ?? {})).size > 1;
+  const load = (folder: string, names: string[]) => Promise.all(names.map(name => read(path.join(folder, name))));
+  // Read again: the import takes minutes, and the quiz may have been edited meanwhile.
+  const savedNow = await load(questions, (await fs.readdir(questions)).filter(name => name.endsWith(".json"))) as CompetitionQuestionV2[];
+  const contextNames = new Set(savedNow.filter(question => isContextQuestion(question as { kind?: unknown })).map(question => `${question.id}.json`));
+  const plan = planReimport(savedNow, (await load(path.join(fresh, "questions"), newNames)).map(question => competitionQuestionV2Schema.parse(question)),
+    question => Boolean(question.reviewStages?.static ?? question.status === "reviewed") || skip.has(question.id), severalExams);
+  const { kept } = plan, replaced = [...plan.write.keys()];
+  for (const [questionId, question] of plan.write)
+    await fs.writeFile(path.join(questions, `${questionId}.json`), JSON.stringify(question, null, 2) + "\n");
+  for (const contextId of plan.removed) await fs.rm(path.join(questions, `${contextId}.json`), { force: true });
+  for (const note of plan.notes) await progress.update(note);
+  if (plan.removed.length) await progress.update(`Removed contexts no question uses any more: ${plan.removed.join(", ")} (kept in the backup).`);
+  if (Array.isArray(freshMap?.questions))
+    await fs.writeFile(mapPath, JSON.stringify({ ...freshMap, questions: freshMap.questions.map((entry: { questionId: string }) =>
+      ({ ...entry, questionId: plan.contextIds.get(entry.questionId) ?? entry.questionId })) }, null, 2) + "\n");
+  // Contexts are merged above, so only questions can be left over.
+  let leftover = (await fs.readdir(questions)).filter(name => name.endsWith(".json") && !newNames.includes(name) && !contextNames.has(name)
+    && !plan.write.has(name.slice(0, -5)));
   if (severalExams && leftover.length) {
     for (const name of leftover) await fs.rm(path.join(questions, name), { force: true });
     await progress.update(`Removed ${leftover.length} questions the new import no longer finds (kept in the backup).`);
@@ -104,11 +113,11 @@ export async function reimportSavedPdfQuiz(
   if (kept.length && await exists(oldRegistry) && !await exists(path.join(directory, "source-extract", "derived-assets.json")))
     await fs.copyFile(oldRegistry, path.join(directory, "source-extract", "derived-assets.json"));
   await fs.rm(work, { recursive: true, force: true });
-  await progress.done(`Reimported ${replaced.length} questions from the PDF. Kept ${kept.length} reviewed or skipped questions unchanged.`
+  await progress.done(`Reimported ${replaced.length} questions and contexts from the PDF. Kept the content of ${kept.length} reviewed or skipped ones.`
     + (leftover.length ? ` Not in the new import, left as they were: ${leftover.map(name => name.slice(0, -5)).join(", ")}.` : ""));
-  const plan = severalExams ? await planQuizExamSplit(root, path.join(directory, "manifest.json")) : undefined;
-  if (plan && plan.exams.length < 2) await progress.update(`Not split into exams. ${plan.reason}`);
-  if (plan && plan.exams.length > 1) {
+  const examPlan = severalExams ? await planQuizExamSplit(root, path.join(directory, "manifest.json")) : undefined;
+  if (examPlan && examPlan.exams.length < 2) await progress.update(`Not split into exams. ${examPlan.reason}`);
+  if (examPlan && examPlan.exams.length > 1) {
     // One quiz per exam, in a folder that takes this quiz's place.
     const split = await splitQuizByExam(root, path.join(directory, "manifest.json"));
     await progress.update(`The PDF holds ${split.quizzes.length} exams; saved them as ${split.quizzes.length} quizzes in the folder "${split.folderTitle}".`);

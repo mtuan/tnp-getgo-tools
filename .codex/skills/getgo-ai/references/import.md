@@ -132,5 +132,34 @@ Re-run extraction into the existing `source-extract` directory, compare hashes a
 Some papers print a lead-in once for several questions: "Use the following information to answer questions 22 to 24", a results table, a story, a set of rules. Save it once as a context question, not inside each question (core rules).
 
 - Detect it from printed wording that names a question range, or from data printed before a group of questions that all depend on it. A sentence that belongs to one question only is not a context.
-- Return it in `contexts` with a short lowercase `key` (for example `fifa-2018`), its verbatim English and Vietnamese text (keep the lead-in sentence, tables as Markdown), its text element IDs, and the printed numbers of every question that uses it. Do not repeat its text or element IDs in those questions.
-- Tools saves it as `questions/ctx-<key>.json` with `kind: "context"`, no answer and an `order` just before the first question that uses it, and sets `contextRef` on each question that uses it. It shows as Context A, B, … in Tools and as a lettered step on the web. Contexts are reviewed like any other question.
+- Return it in `contexts` with a short lowercase `key` (for example `fifa-2018`), its verbatim English and Vietnamese text (keep the lead-in sentence, tables as Markdown), its text element IDs, the printed numbers of every question that uses it, and in `printedBefore` the number of the first question printed after it. In a PDF that collects several exams, set its `exam` like its questions'. Do not repeat its text or element IDs in those questions.
+- A question printed after a context belongs to that context unless its wording clearly points to another one. A question about the whole story or several contexts ("Put the events in order, according to the story") uses the context printed last before it.
+- Tools saves it as `questions/ctx-<key>.json` with `kind: "context"`, no answer and an `order` where the source prints it, always before the first question that uses it, and sets `contextRef` on each question that uses it. It shows as Context A, B, … in Tools and as a lettered step on the web. Contexts are reviewed like any other question.
+
+### Contexts when a quiz is imported again
+
+- Find the contexts from the PDF as in a first import; never assume the saved quiz's contexts are right or complete.
+- Tools matches each one to the saved context with the same questions and updates it under its ID, places it, keeps reviewed ones, and removes those no question uses. A context the new import does not find is kept with its questions and reported.
+
+### Showing a context as printed
+
+Learners see a shared context as the picture cut out of the PDF, with its original layout, whenever it can be cut out cleanly. The transcribed words are kept beside it for solving and translation. This task locates each context on its rendered pages.
+
+- Return one region per page and column the context covers, in reading order. A context that continues on the next page gets a region on each page.
+- A region covers everything the questions share: the title, the lead-in sentence, captions, speech bubbles, the table or picture with its labels, and any frame around them. A comic or a strip of pictures is one region, not one per picture.
+- Read each edge from the labelled grid on the page, estimating between lines. Place it in the empty space around the context, never through a letter, a bubble or a frame.
+- Leave out the questions and their choices, the question numbers, page headers and footers, contest logos, section titles such as "3 points", and page numbers.
+- Return no regions when a question is printed inside the context's area and cannot be left out, when the context is not on the attached pages, or when it is only one or two sentences with no picture, table or special layout: that reads better as text.
+- Match a context by its words and the questions that use it. Two contexts never share a region, except an instruction printed once for several groups, which only the first group's region includes.
+
+### Fixing a quiz's contexts
+
+This task corrects the contexts of a quiz that is already imported. Decide them again from the source, not from the contexts the quiz has now.
+
+- Group questions by what the source shares between them: a passage, a table, a set of rules, or a picture printed above several questions that ask about it. Each shared item is its own context, used only by the questions that need it. A picture strip on every page gives one context per page; one passage for the whole paper gives one context.
+- Put a shared picture in its context's images, not on the first question that uses it. Questions such as "Look at picture 1" or "Who tells Arthur where to find a sword?" need the picture above them even when it is stored on another question. A picture that only one question uses, or that decorates the page (a logo, a border), stays where it is.
+- Keep each context where the source prints it: set `printedBefore` to the first question after it, even when that question uses another context. Link questions about the whole story as described above.
+- Use the page order and the look of each picture to decide which questions continue it. A question after a page break may still belong to the previous picture.
+- Copy the lead-in verbatim. An instruction printed once for several groups ("Read, look at the pictures and answer the questions.") is repeated in each group's context. Leave the text empty only when nothing is printed.
+- Keep the stored Vietnamese text. When the quiz has Vietnamese questions and a context has none, translate it faithfully.
+- Reuse the ID of a current context for the group that starts where it starts. Keep a context that is already right exactly as it is.

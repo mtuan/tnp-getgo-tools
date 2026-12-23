@@ -5,6 +5,7 @@ import {
   type QuizExamSplitPlan, type QuizExamSplitQuestion, type QuizExamSplitResult,
 } from "../domain/quiz-exam-split.js";
 import { subsetQuizSource } from "./quiz-source-subset.js";
+import { isContextQuestion, orderBefore } from "../domain/shared-context.js";
 import { contentV2TopicSchema } from "../domain/content-v2.js";
 import { folderManifest } from "../domain/content-v3-folder-manifest.js";
 
@@ -30,13 +31,15 @@ async function loadQuiz(manifestPath: string) {
   const questionsDirectory = path.join(directory, "questions");
   const files = (await fs.readdir(questionsDirectory).catch(() => [] as string[])).filter(file => !file.startsWith("."));
   const questions: LoadedQuestion[] = [];
+  const contexts: Array<{ file: string; document: Json; pages: number[] }> = [];
   const unsupported: string[] = [];
   for (const file of files) {
     const id = file.replace(/\.json$/, "");
     const number = file.endsWith(".json") ? splitQuestionNumber(id) : undefined;
-    if (number === undefined) { unsupported.push(file); continue; }
-    const document = await readJson(path.join(questionsDirectory, file));
+    const document = file.endsWith(".json") ? await readJson(path.join(questionsDirectory, file)) : {};
     const pages = Array.isArray(document.sourceContent?.pages) ? document.sourceContent.pages.filter(Number.isInteger) as number[] : [];
+    if (isContextQuestion(document as { kind?: unknown })) { contexts.push({ file, document, pages }); continue; }
+    if (number === undefined) { unsupported.push(file); continue; }
     const page = pages.length ? Math.min(...pages) : undefined;
     const tops = (Array.isArray(document.sourceContent?.elements) ? document.sourceContent.elements : [])
       .filter((element: Json) => element?.page === page && Array.isArray(element.bbox) && Number.isFinite(element.bbox[1]))
@@ -58,7 +61,8 @@ async function loadQuiz(manifestPath: string) {
       const number = examHeadingNumber(element.text);
       if (number !== undefined) headings.push({ number, page: Number(sourcePage.number), top: Number(element.bbox[1]) });
     }
-  return { directory, manifest, fields, questions, unsupported, headings };
+  contexts.sort((left, right) => Number(left.document.order) - Number(right.document.order));
+  return { directory, manifest, fields, questions, contexts, unsupported, headings };
 }
 
 export async function planQuizExamSplit(root: string, manifestPathValue: unknown): Promise<QuizExamSplitPlan & { loaded: Awaited<ReturnType<typeof loadQuiz>>; groups: LoadedQuestion[][] }> {
@@ -73,8 +77,8 @@ export async function planQuizExamSplit(root: string, manifestPathValue: unknown
     return empty("No question number repeats, so this quiz holds a single exam.");
   if (loaded.unsupported.length)
     return empty(`Split by hand: the quiz has other question files (${loaded.unsupported.slice(0, 3).join(", ")}).`);
-  if (loaded.questions.some(question => question.document.contextRefs || question.document.kind === "context"))
-    return empty("Split by hand: some questions use shared contexts.");
+  const unused = loaded.contexts.find(context => !loaded.questions.some(question => question.document.contextRef === context.document.id));
+  if (unused) return empty(`Split by hand: no question uses the context ${unused.document.id}, so its exam is unknown.`);
   const publishState = await readJson(path.join(loaded.directory, "publish-state.json")).catch(() => null);
   if (publishState?.targets && Object.keys(publishState.targets).length)
     return empty("This quiz is already published; split it by hand so published links are not lost.");
@@ -93,10 +97,26 @@ export async function planQuizExamSplit(root: string, manifestPathValue: unknown
     quizId: `${quizId}-de-${index + 1}`,
     // The collection's folder carries its name, so each quiz is just its exam.
     title: `Đề ${index + 1}`,
-    pages: [...new Set(group.flatMap(question => question.page === undefined ? [] : [question.page]))].sort((a, b) => a - b),
+    pages: [...new Set([
+      ...group.flatMap(question => question.page === undefined ? [] : [question.page]),
+      ...contextsOf(loaded, group).flatMap(context => context.pages),
+    ])].sort((a, b) => a - b),
     questionIds: group.map(question => question.id),
   }));
   return { quizId, title, exams, loaded, groups };
+}
+
+/** The contexts an exam's questions use, in order. One used by two exams goes to both. */
+const contextsOf = (loaded: Awaited<ReturnType<typeof loadQuiz>>, group: readonly LoadedQuestion[]) =>
+  loaded.contexts.filter(context => group.some(question => question.document.contextRef === context.document.id));
+
+/** A context's place in its exam: before the question it was printed before, and before every question that uses it. */
+function contextOrder(context: Json, group: readonly LoadedQuestion[], taken: Set<number>) {
+  const next = group.map((question, index) => ({ index, order: question.order })).filter(item => item.order > Number(context.order))
+    .sort((left, right) => left.order - right.order)[0]?.index ?? Infinity;
+  const order = orderBefore(Math.min(next, group.findIndex(question => question.document.contextRef === context.id)), taken);
+  taken.add(order);
+  return order;
 }
 
 /** Text of the import's duplicate-number warning, which no longer applies once each exam has its own quiz. */
@@ -159,6 +179,14 @@ export async function splitQuizByExam(root: string, manifestPathValue: unknown):
         const document = renameQuestion(question.document, id, order);
         await writeJson(path.join(directory, "questions", `${id}.json`), document);
         const text = JSON.stringify(document);
+        for (const asset of assetFiles) if (text.includes(asset)) used.add(asset);
+      }
+      const taken = new Set<number>();
+      for (const { file, document } of contextsOf(loaded, group)) {
+        renamed.set(document.id, document.id);
+        const context = { ...document, order: contextOrder(document, group, taken) };
+        await writeJson(path.join(directory, "questions", file), context);
+        const text = JSON.stringify(context);
         for (const asset of assetFiles) if (text.includes(asset)) used.add(asset);
       }
       if (used.size) await fs.mkdir(path.join(directory, "assets"), { recursive: true });

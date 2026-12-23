@@ -4,7 +4,8 @@
  *
  * A context is a competition question with `kind: "context"`, stored in `questions/` like any other and placed by its
  * `order` (a fraction, such as 20.5, puts it between two questions without renumbering them). It has text and images
- * only: no answer, no explanation, no number and no score. It is labelled with a letter (Context A, B, …) in order.
+ * only: no answer, no explanation, no number and no score. A context cut out of its PDF is shown as that picture, with
+ * its words kept in `transcript` for the AI and the translation. It is labelled with a letter (Context A, B, …) in order.
  *
  * The link goes one way: a question that uses a context names it in `contextRef`; which questions use a context is
  * derived from those references, never stored on the context.
@@ -111,6 +112,40 @@ export function contextContent(question: { text?: { en?: unknown; vi?: unknown }
     ...(vi.trim() ? { vi } : {}),
     images: Array.isArray(question.assets) ? question.assets.filter((item): item is string => typeof item === "string") : [],
   };
+}
+
+interface ReadableContext {
+  text?: { en?: unknown; vi?: unknown };
+  assets?: unknown;
+  transcript?: { en?: string; vi?: string };
+}
+
+/** Everything a context says: its shown text, then the words printed in its picture. Never shown to players. */
+export function contextReadableText(question: ReadableContext): { en: string; vi: string } {
+  const both = (language: "en" | "vi") => [joinedText(question.text?.[language]), question.transcript?.[language] ?? ""]
+    .filter(text => text.trim()).join("\n");
+  return { en: both("en"), vi: both("vi") };
+}
+
+/** Removes the `image:p3-image-2` markers a transcription uses for pictures inside its text. */
+export const withoutSourceMarkers = (text: string) => text.replace(/[ \t]*\bimage:p\d+-[a-z0-9_-]+/gi, "");
+
+/** The context shown as `images`, with its text moved to `transcript`. Inline pictures are part of the new images. */
+export function contextShownAsImages<T extends ReadableContext>(question: T, images: string[]): T & { transcript: { en: string; vi?: string } } {
+  const plain = (text: string) => withoutSourceMarkers(text).replace(/!\[[^\]]*\]\(asset:[^)]*\)/g, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  const words = contextReadableText(question);
+  return { ...question, text: { en: "" }, assets: images,
+    transcript: { en: plain(words.en), ...(words.vi.trim() ? { vi: plain(words.vi) } : {}) } };
+}
+
+/**
+ * An order just before the question at `first`. Contexts placed one after another before the same question keep that
+ * sequence: `taken` holds the orders already given to contexts.
+ */
+export function orderBefore(first: number, taken: ReadonlySet<number>): number {
+  let order = first - 0.5;
+  while (taken.has(order)) order = (order + first) / 2;
+  return order;
 }
 
 type PublishableQuestion = QuestionLike & { text?: { en?: unknown; vi?: unknown }; assets?: unknown };
