@@ -15748,7 +15748,7 @@ body {
 /* A contest's table and the open cell's preview fill the window and scroll on their own. */
 .contest-structure-section > .source-site-files-layout {
   height: calc(100dvh - var(--routebar-height) - var(--topbar-height) - var(--sticky-content-gap) - var(--page-content-edge-spacing));
-  min-height: 420px;
+  min-height: 320px;
   align-items: stretch;
 }
 .contest-structure-section > .source-site-files-layout > .contest-cell-table { min-height: 0; overflow: auto; }

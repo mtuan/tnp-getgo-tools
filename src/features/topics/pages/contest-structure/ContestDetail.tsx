@@ -1,4 +1,5 @@
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useMemo, useRef, useState, type CSSProperties } from "react";
+import { useFillHeight } from "./useFillHeight";
 import * as ui from "../../../../shared/ui";
 import type { ContestCoverage, CoverageCell } from "../../domain/contest-coverage";
 import { contestMatrix, scopeMatrix, type MatrixCell, type MatrixColumn } from "../../domain/contest-matrix";
@@ -45,18 +46,8 @@ export function ContestDetail({ folder, route, coverage, started, titles, copy, 
   const open: MatrixCell | null = openKey ? matrix.cells[openKey] ?? null : null;
   const [panelWidth, setPanelWidth] = useState(() => readPreference(panelWidthKey, 520));
   const layout = useRef<HTMLDivElement>(null);
-  // The table and the panel fill the window below where they start, each scrolling on its own: the page does not.
-  const [height, setHeight] = useState<number | null>(null);
-  useLayoutEffect(() => {
-    const element = layout.current;
-    if (!element) return;
-    const measure = () => setHeight(Math.max(320, Math.floor(window.innerHeight - element.getBoundingClientRect().top - 12)));
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(document.body);
-    window.addEventListener("resize", measure);
-    return () => { observer.disconnect(); window.removeEventListener("resize", measure); };
-  }, []);
+  // The table and the panel fill the rest of the page, each scrolling on its own: the page itself does not.
+  const height = useFillHeight(layout);
   const [compareHost, setCompareHost] = useState<HTMLDivElement | null>(null);
   const years = matrix.years;
   const column = open && matrix.columns.find(item => item.round === open.round && item.grade === open.grade);
