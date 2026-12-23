@@ -15732,3 +15732,7 @@ body {
   .ui-data-table tbody tr.is-selected { background: rgb(var(--accent-500-rgb) / 24%); }
   .ui-data-table tbody tr.is-selected:hover { background: rgb(var(--accent-500-rgb) / 32%); }
 }
+
+/* Quiz lists: a quiz marked as a duplicate on the Contests pages, and the line that can hide them. */
+.v3-folder-entry-mark { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; flex-shrink: 0; }
+.v3-folder-marks { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-bottom: 8px; color: var(--muted); font-size: 0.9em; }

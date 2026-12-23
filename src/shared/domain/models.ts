@@ -1127,6 +1127,8 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   /** Saves the folder's coverage settings in its manifest and returns the coverage they give. */
   saveContestCoverageConfig(relativePath: string, config: ContestCoverageConfig): Promise<ContestCoverage>;
   /** Marks a quiz or source file of a contest as a copy of `keep`, or (keep null) no longer; returns the contest's marks. */
+  /** Every contest's duplicate marks and checked pairs, by contest name in capitals. */
+  readContestDuplicates(): Promise<Record<string, import("../../features/topics/domain/contest-coverage.js").ContestMarks>>;
   saveContestDuplicate(contest: string, item: string, keep: string | null): Promise<import("../../features/topics/domain/contest-coverage.js").ContestMarks>;
   /** Marks two quizzes or copies of a contest as different papers (both kept), or no longer; returns the contest's marks. */
   saveContestDistinct(contest: string, a: string, b: string, distinct: boolean): Promise<import("../../features/topics/domain/contest-coverage.js").ContestMarks>;
