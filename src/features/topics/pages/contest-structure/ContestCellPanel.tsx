@@ -45,12 +45,14 @@ const fileItem = (file: CatalogFile, paper?: MatrixPaper, name?: string): Item =
  * One cell of a contest's table, beside it: a dropdown of its papers' quizzes and copies, then the chosen one, a
  * converted quiz's questions or a source file's PDF, with where it comes from and its actions.
  */
-export function ContestCellPanel({ cell, slot, topicId, folder, copy, coverage, sourceCopy, compareHost, chosen, onNavigate, onHeld, onMark, onDistinct, onConverting, onClose }: {
+export function ContestCellPanel({ cell, slot, topicId, folder, copy, coverage, sourceCopy, compareHost, chosen, view, onView, onNavigate, onHeld, onMark, onDistinct, onConverting, onClose }: {
   cell: MatrixCell; slot: string; topicId?: string; folder: string; copy: StructureCopy; coverage: CoverageCopy; sourceCopy: typeof en.sourceSites;
   /** Where the comparison opens, in place of the table. */
   compareHost: HTMLElement | null;
   /** The quiz or copy shown (from the route; a badge of the table chooses it). */
   chosen?: string;
+  /** A converted quiz shown as its questions or as its source PDF; kept from one badge to the next. */
+  view: "quiz" | "pdf"; onView(view: "quiz" | "pdf"): void;
   onNavigate(route: string): void; onHeld?(held: boolean): Promise<void>;
   /** Marks `item` as a duplicate of `keep`, or (keep null) no longer; absent where marks cannot be saved. */
   onMark?(item: string, keep: string | null): Promise<void>;
@@ -99,11 +101,16 @@ export function ContestCellPanel({ cell, slot, topicId, folder, copy, coverage, 
   const source = item?.kind === "file" ? item.file : item?.paper?.copies[0];
   const heading = !item ? slot : item.kind === "quiz" ? item.quiz.title
     : [fileName(item.file), item.file.pages && fill(coverage.pages, { from: item.file.pages[0], to: item.file.pages[1] })].filter(Boolean).join(" · ");
+  // A converted quiz's source PDF, to show in its place (at the quiz's own pages when part of a longer file).
+  const sourcePdf = item?.kind === "quiz" && source?.path?.toLowerCase().endsWith(".pdf") ? source : undefined;
+  const showPdf = Boolean(sourcePdf) && view === "pdf";
   const tooltip = [slot, source && `${source.siteName} · ${source.path ? `sources/${source.path}` : source.url}`].filter(Boolean).join("\n");
   return <aside className="source-file-panel contest-cell-panel" aria-label={slot}>
     <header>
-      <div className="source-file-panel-title"><ui.CellText lines={2} title={tooltip}><strong>{heading}</strong></ui.CellText></div>
+      <div className="source-file-panel-title"><strong title={tooltip}>{heading}</strong></div>
       <div className="source-file-panel-actions">
+        {sourcePdf && <ui.SegmentedControl ariaLabel={text.viewLabel} value={showPdf ? "pdf" : "quiz"} onValueChange={next => onView(next as "quiz" | "pdf")}
+          options={[{ value: "quiz", label: text.viewQuiz }, { value: "pdf", label: text.viewPdf }]} />}
         {item?.kind === "quiz" && item.quiz.route && <ui.Button variant="icon" icon={<ExternalLink />} aria-label={coverage.openQuiz} title={coverage.openQuiz}
           onClick={() => onNavigate(item.quiz.route!)} />}
         {source && fileActions(source, item?.paper)}
@@ -137,6 +144,8 @@ export function ContestCellPanel({ cell, slot, topicId, folder, copy, coverage, 
       {!item ? <ui.EmptyState scope="section" title={text.noPapers} description={text.statusHint[cell.status]} />
         : item.kind === "file" ? <SourcePdfPreview pdf={item.file.path?.toLowerCase().endsWith(".pdf") ? item.file.path : ""} page={item.file.pages?.[0]}
           title={fileName(item.file)} missing={item.file.path ? sourceCopy.previewNotPdf : sourceCopy.previewNotDownloaded} copy={sourceCopy} />
+        : showPdf && sourcePdf ? <SourcePdfPreview pdf={sourcePdf.path!} page={sourcePdf.pages?.[0]} title={fileName(sourcePdf)}
+          missing={sourceCopy.previewNotPdf} copy={sourceCopy} />
         : item.quiz.manifestPath ? <QuizQuestionsPreview manifestPath={item.quiz.manifestPath} loading={text.quizLoading} failed={text.quizFailed} empty={text.quizEmpty} />
         : <ui.EmptyState scope="section" title={text.quizFailed} />}
     </div>
