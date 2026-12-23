@@ -35,6 +35,7 @@ function defaultResultRoute(job: RouteFields): string {
     case "amc-import": return "/v2/import/pdf";
     case "source-pdf-sync": return "/v2/topics/source-pdfs";
     case "web-git": return "/v2/web";
+    case "contest-schedule": return "/v2/topics/contests?tab=schedule";
     case "deploy":
       if (job.component === "mobile-ios") return "/v2/ios";
       if (job.component === "mobile-android") return "/v2/android";

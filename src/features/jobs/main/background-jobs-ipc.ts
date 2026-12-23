@@ -11,6 +11,7 @@ import type { FullReleaseJobManager } from "../../deployment/main/full-release-j
 import type { BackgroundJob } from "../../../shared/domain/models.js";
 import type { AmcImportJobManager } from "../../amc-import/main/amc-import-jobs.js";
 import type { SourcePdfSyncJobManager } from "../../source-pdf-sync/main/source-pdf-sync-jobs.js";
+import type { ContestScheduleJobManager } from "../../topics/main/contest-schedule-jobs.js";
 import type { WebGitJobManager } from "../../deployment/main/web-git-jobs.js";
 import type { SettingsStore } from "../../settings/main/settings.js";
 import { normalizeBackgroundJobReport } from "./background-job-report.js";
@@ -48,6 +49,7 @@ export function registerBackgroundJobsIpc(
   sourcePdfSyncJobs: SourcePdfSyncJobManager,
   repositoryRoot: () => Promise<string>,
   webGitJobs: WebGitJobManager,
+  contestScheduleJobs: ContestScheduleJobManager,
 ) {
   const deploymentProduct = (value: unknown) => {
     if (value === undefined || value === "web") return "web" as const;
@@ -55,8 +57,8 @@ export function registerBackgroundJobsIpc(
     throw new Error("Invalid deployment product.");
   };
   const snapshot = async () => {
-    const [migration, questionAi, published, deployments, nativeDeployments, releases, appNativeJobs, amcImports, sourcePdfSyncs, webGitJobList] = await Promise.all([
-      aiMigrationJobs.list(), dynamicQuestionAiJobs.list(), publishJobs.list(), webDeploymentJobs.list(), nativeDeploymentJobs.list(), fullReleaseJobs.list(), appNativeRuntimeJobs.list(), amcImportJobs.list(), sourcePdfSyncJobs.list(), webGitJobs.list(),
+    const [migration, questionAi, published, deployments, nativeDeployments, releases, appNativeJobs, amcImports, sourcePdfSyncs, webGitJobList, contestScheduleJobList] = await Promise.all([
+      aiMigrationJobs.list(), dynamicQuestionAiJobs.list(), publishJobs.list(), webDeploymentJobs.list(), nativeDeploymentJobs.list(), fullReleaseJobs.list(), appNativeRuntimeJobs.list(), amcImportJobs.list(), sourcePdfSyncJobs.list(), webGitJobs.list(), contestScheduleJobs.list(),
     ]);
     const questionJobs = questionAi.jobs.map((job) => ({
       id: job.id,
@@ -147,10 +149,11 @@ export function registerBackgroundJobsIpc(
       };
     })() : job.scope === "detect-contexts" ? (() => {
       const counts = detectContextsCounts(job);
-      const settings = (job.context.detectContexts ?? {}) as { route?: string };
+      const settings = (job.context.detectContexts ?? {}) as { route?: string; mode?: string };
+      const action = settings.mode === "fix" ? "Context fix" : "Context detection";
       return {
         id: job.id, kind: "ai-migrate" as const,
-        name: `Detect contexts · ${job.quizTitle}`,
+        name: `${settings.mode === "fix" ? "Fix" : "Detect"} contexts · ${job.quizTitle}`,
         description: `${job.processed}/${job.total} quizzes · ${counts.contexts} contexts · ${counts.linked} questions linked · ${counts.fixed} re-solved with fixes · ${counts.unchanged} unchanged · ${counts.needsReview} need review · ${counts.failed} failed · ${counts.skipped} skipped`,
         status: job.status, completed: job.processed, total: job.total,
         progressLabel: job.currentQuestion ?? `${job.processed}/${job.total}`,
@@ -160,10 +163,10 @@ export function registerBackgroundJobsIpc(
         retryable: ["failed", "cancelled"].includes(job.status), error: job.errors.at(-1)?.message, aiProviders: job.aiProviders,
         report: createAiQuestionJobReport(job),
         logs: [
-          { timestamp: job.createdAt, stream: "system" as const, message: "Context detection queued." },
-          ...(job.startedAt ? [{ timestamp: job.startedAt, stream: "system" as const, message: "Context detection started." }] : []),
+          { timestamp: job.createdAt, stream: "system" as const, message: `${action} queued.` },
+          ...(job.startedAt ? [{ timestamp: job.startedAt, stream: "system" as const, message: `${action} started.` }] : []),
           ...job.errors.map(error => ({ timestamp: job.finishedAt ?? job.startedAt ?? job.createdAt, stream: "stderr" as const, message: `${error.questionNo}: ${error.message}` })),
-          ...(job.finishedAt ? [{ timestamp: job.finishedAt, stream: "system" as const, message: `Context detection ${job.status}.` }] : []),
+          ...(job.finishedAt ? [{ timestamp: job.finishedAt, stream: "system" as const, message: `${action} ${job.status}.` }] : []),
         ],
       };
     })() : job.scope === "verify-answers" ? (() => {
@@ -262,7 +265,7 @@ export function registerBackgroundJobsIpc(
       ...questionAi.jobs.filter(job => job.status === "paused" && job.autoResumeAt).map(job => [job.id, { at: job.autoResumeAt!, reason: job.error }] as const),
       ...migration.jobs.filter(job => job.status === "paused" && job.autoResumeAt).map(job => [job.id, { at: job.autoResumeAt!, reason: job.autoResumeReason }] as const),
     ]);
-    const jobs = [...questionJobs, ...migrated, ...published, ...deployments, ...nativeDeployments, ...releases, ...appNativeJobs, ...amcImports, ...sourcePdfSyncs, ...webGitJobList]
+    const jobs = [...questionJobs, ...migrated, ...published, ...deployments, ...nativeDeployments, ...releases, ...appNativeJobs, ...amcImports, ...sourcePdfSyncs, ...webGitJobList, ...contestScheduleJobList]
       .map(job => {
         const wait = waiting.get(job.id);
         return wait ? { ...job, autoResumeAt: wait.at, cancellable: true, error: wait.reason ?? job.error } : job;
@@ -317,7 +320,7 @@ export function registerBackgroundJobsIpc(
       appNativeRuntimeJobs.clearFinished(),
       amcImportJobs.clearFinished(),
       sourcePdfSyncJobs.clearFinished(),
-      webGitJobs.clearFinished(),
+      webGitJobs.clearFinished(), contestScheduleJobs.clearFinished(),
     ]);
     return snapshot();
   });
@@ -441,7 +444,7 @@ export function registerBackgroundJobsIpc(
   for (const action of ["cancel", "pause", "resume", "retry", "delete"] as const)
     ipcMain.handle(`jobs:${action}`, async (_event, jobId: unknown) => {
       if (typeof jobId !== "string") throw new Error("Invalid job ID.");
-      await Promise.all([aiMigrationJobs[action](jobId), dynamicQuestionAiJobs[action](jobId), publishJobs[action](jobId), webDeploymentJobs[action](jobId), nativeDeploymentJobs[action](jobId), fullReleaseJobs[action](jobId), appNativeRuntimeJobs[action](jobId), amcImportJobs[action](jobId), sourcePdfSyncJobs[action](jobId), webGitJobs[action](jobId)]);
+      await Promise.all([aiMigrationJobs[action](jobId), dynamicQuestionAiJobs[action](jobId), publishJobs[action](jobId), webDeploymentJobs[action](jobId), nativeDeploymentJobs[action](jobId), fullReleaseJobs[action](jobId), appNativeRuntimeJobs[action](jobId), amcImportJobs[action](jobId), sourcePdfSyncJobs[action](jobId), webGitJobs[action](jobId), contestScheduleJobs[action](jobId)]);
       return snapshot();
     });
   return snapshot;
