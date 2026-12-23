@@ -23,6 +23,7 @@ export async function readSourceCandidateFiles(root: string): Promise<SourceCand
         siteId: site?.id ?? entry.site, siteName: site?.name ?? entry.site, url: entry.url, path: file.startsWith(`${folder}/`) ? file : `${folder}/${file}`,
         folder, ...(entry.label ? { label: entry.label } : {}), ...(entry.year ? { year: entry.year } : {}), ...(entry.level ? { level: entry.level } : {}),
         ...(entry.contest ? { contest: entry.contest } : {}), ...(entry.sha256 ? { sha256: entry.sha256 } : {}),
+        ...(site ? {} : { noSitePage: true as const }),
       });
     }
   }

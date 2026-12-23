@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { FileDown, FileInput, FileText, Link2, Table2 } from "lucide-react";
 import * as ui from "../../../../shared/ui";
-import type { SourceCandidateFile, SourceFileFacts } from "../../domain/contest-source-candidates";
+import { onSitePage, type SourceCandidateFile, type SourceFileFacts } from "../../domain/contest-source-candidates";
 import { errorText, fill, type CoverageCopy } from "./contest-coverage-copy";
 import { sourceSiteRoute } from "../../../source-sites/domain/source-site-routes";
 
@@ -16,12 +16,14 @@ function FileActions({ file, copy, convert, onNavigate }: { file: Row; copy: Cov
       toast.show({ title: copy.downloadStarted, description: copy.downloadStartedDescription, job: true });
     } catch (cause) { toast.show({ title: copy.downloadFailed, description: errorText(cause), variant: "error" }); }
   };
+  const site = onSitePage(file);
   return <div className="source-site-file-actions" onClick={event => event.stopPropagation()}>
     {convert && <ui.TableActionButton variant="outline" icon={<FileInput />} loading={convert.busy} disabled={convert.busy}
       aria-label={copy.convert} title={convert.title} onClick={convert.run} />}
     {/* The file on its source site page, selected there, to set its facts. */}
-    {onNavigate && <ui.TableActionButton variant="outline" icon={<Table2 />} aria-label={copy.openInSite} title={copy.openInSite}
-      onClick={() => onNavigate(sourceSiteRoute(file.siteId, file.path ? `${file.path}${file.pages ? `#${file.pages[0]}-${file.pages[1]}` : ""}` : file.url))} />}
+    {/* A backup's file has no site page: an identical copy on a source site opens instead, else no button. */}
+    {onNavigate && site && <ui.TableActionButton variant="outline" icon={<Table2 />} aria-label={copy.openInSite} title={`${copy.openInSite}: ${site.siteName}`}
+      onClick={() => onNavigate(sourceSiteRoute(site.siteId, site.path ? `${site.path}${site.pages ? `#${site.pages[0]}-${site.pages[1]}` : ""}` : site.url))} />}
     {!file.path && file.url && <ui.TableActionButton variant="outline" icon={<FileDown />} aria-label={copy.download} title={copy.download}
       onClick={() => void download()} />}
     {file.url && <ui.TableActionButton variant="outline" icon={<Link2 />} aria-label={copy.openLink} title={`${copy.openLink}: ${file.url}`}

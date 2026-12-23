@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { CircleOff, Columns2, ExternalLink, FileInput, FileText, Link2, RotateCcw, Table2, Undo2, X } from "lucide-react";
 import * as ui from "../../../../shared/ui";
 import type { PlacedQuiz } from "../../domain/contest-coverage";
-import type { CatalogFile } from "../../domain/contest-source-candidates";
+import { onSitePage, type CatalogFile, type SourceCandidateFile } from "../../domain/contest-source-candidates";
 import { pairKey } from "../../domain/contest-coverage";
 import { fileItemKey, quizItemKey, type MatrixCell, type MatrixPaper } from "../../domain/contest-matrix";
 import { sourceSiteRoute } from "../../../source-sites/domain/source-site-routes";
@@ -19,7 +19,7 @@ import { ContestCompareDialog, type CompareItem } from "./ContestCompareDialog";
 type Item = CompareItem & { paper?: MatrixPaper };
 
 /** A copy's key on its source site page. */
-const fileKey = (file: CatalogFile) => `${file.path ?? file.url}${file.pages ? `#${file.pages[0]}-${file.pages[1]}` : ""}`;
+const fileKey = (file: SourceCandidateFile) => `${file.path ?? file.url}${file.pages ? `#${file.pages[0]}-${file.pages[1]}` : ""}`;
 const fileName = (file: CatalogFile) => (file.path ?? file.url).split("/").pop() ?? file.url;
 
 /**
@@ -85,11 +85,12 @@ export function ContestCellPanel({ cell, slot, topicId, folder, copy, coverage, 
     finally { setConverting(false); }
   };
   const held = onHeld && (cell.status === "missing" || cell.status === "not-held");
-  const fileActions = (file: CatalogFile, paper?: MatrixPaper) => <>
+  const fileActions = (file: CatalogFile, paper?: MatrixPaper, site = onSitePage(file, paper?.twins[fileItemKey(file)])) => <>
     {!paper?.quizzes.length && topicId && file.path && <ui.Button variant="icon" icon={<FileInput />} disabled={converting}
       aria-label={coverage.convert} title={fill(coverage.convertHelp, { folder: folder.toLowerCase() })} onClick={() => void convert(file)} />}
-    <ui.Button variant="icon" icon={<Table2 />} aria-label={text.openInSite} title={text.openInSite}
-      onClick={() => onNavigate(sourceSiteRoute(file.siteId, file.path ? fileKey(file) : file.url))} />
+    {/* A backup's file has no site page: an identical copy on a source site opens instead, else no button. */}
+    {site && <ui.Button variant="icon" icon={<Table2 />} aria-label={text.openInSite} title={`${text.openInSite}: ${site.siteName}`}
+      onClick={() => onNavigate(sourceSiteRoute(site.siteId, site.path ? fileKey(site) : site.url))} />}
     {file.url && <ui.Button variant="icon" icon={<Link2 />} aria-label={coverage.openLink} title={`${coverage.openLink}: ${file.url}`}
       onClick={() => void window.getgo.openSourceSiteUrl(file.url).catch(() => undefined)} />}
     {file.path && <ui.Button variant="icon" icon={<FileText />} aria-label={coverage.openPdf} title={coverage.openPdf}

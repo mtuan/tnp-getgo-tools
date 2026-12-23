@@ -36,6 +36,13 @@ export interface SourceCandidateFile {
   partlyRead?: boolean;
   /** What someone set by hand for this file (or this exam of it); it wins over everything read. */
   manual?: ManualFileFacts;
+  /** Kept in an archive folder no source site lists (a backup, such as getgo-v3-backup): it has no source site page. */
+  noSitePage?: true;
+}
+
+/** Where a file can be shown on a source site page: itself, else an identical copy on a site that has one. */
+export function onSitePage<T extends SourceCandidateFile>(file: T, twins: SourceCandidateFile[] = []): SourceCandidateFile | undefined {
+  return [file, ...twins, ...file.twins ?? []].find(copy => !copy.noSitePage);
 }
 
 /** Facts set by hand for a source file. `round: "main"` is the main round. */
@@ -305,7 +312,8 @@ const papersFirst = (a: SourceCandidate, b: SourceCandidate) =>
 function distinct(files: SourceCandidateFile[]): SourceCandidateFile[] {
   const seen = new Map<string, SourceCandidateFile>();
   const result: SourceCandidateFile[] = [];
-  for (const file of [...files].sort((a, b) => Number(!a.path) - Number(!b.path))) {
+  // A downloaded copy first, and one a source site lists before a backup's: the kept one can open its site page.
+  for (const file of [...files].sort((a, b) => Number(!a.path) - Number(!b.path) || Number(Boolean(a.noSitePage)) - Number(Boolean(b.noSitePage)))) {
     const part = file.pages ? `#${file.pages.join("-")}` : "";
     const keys = [file.sha256 && `sha:${file.sha256}${part}`, file.url && `url:${file.url}${part}`].filter((key): key is string => Boolean(key));
     const kept = keys.map(key => seen.get(key)).find(Boolean);

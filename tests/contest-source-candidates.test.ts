@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildContestCoverage, coverageCellKey, type CoverageQuiz } from "../src/features/topics/domain/contest-coverage.js";
-import { examFiles, levelSlug, matchSourceCandidates, sourceFileFacts, sourcePaperSlots, type SourceCandidateFile } from "../src/features/topics/domain/contest-source-candidates.js";
+import { examFiles, levelSlug, matchSourceCandidates, onSitePage, sourceFileFacts, sourcePaperSlots, type SourceCandidateFile } from "../src/features/topics/domain/contest-source-candidates.js";
 
 const file = (folder: string, name: string, extra: Partial<SourceCandidateFile> = {}): SourceCandidateFile =>
   ({ siteId: folder, siteName: folder, url: `https://example.org/${name}`, path: `${folder}/undated/${name}`, folder, ...extra });
@@ -87,4 +87,15 @@ test("the same file on several sites is catalogued once, the other copies kept o
   const { catalog } = matchSourceCandidates("ITMC", coverage, [gmaths, monsu]);
   assert.equal(catalog.length, 1);
   assert.deepEqual(catalog[0].twins?.map(twin => twin.path), [monsu.path]);
+});
+
+test("a backup's copy has no site page: the identical copy on a source site is kept and opens there", () => {
+  const coverage = buildContestCoverage([], [], null);
+  const facts = { label: "grade-5-1.pdf", year: 2019, sha256: "same" };
+  const backup = { ...file("getgo-v3-backup", "itmc/2019/grade-5-1.pdf", facts), noSitePage: true as const };
+  const site = file("monsu-vn", "other-monsu-vn-Grade-5_ITMC2019.pdf", facts);
+  const { catalog } = matchSourceCandidates("ITMC", coverage, [backup, site]);
+  assert.equal(catalog[0].siteId, "monsu-vn");
+  assert.equal(onSitePage(backup)?.siteId, undefined);
+  assert.equal(onSitePage(backup, [site])?.siteId, "monsu-vn");
 });
