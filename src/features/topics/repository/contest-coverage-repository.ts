@@ -8,6 +8,7 @@ import { contestNames, contestsNamed, matchSourceCandidates, sourcePaperSlots, t
 import { readSourceCandidateFiles } from "./contest-source-candidates-repository.js";
 import { readSourceFileVocabulary } from "../../source-sites/main/source-file-facts-repository.js";
 import { readContestDuplicates } from "./contest-duplicates-repository.js";
+import { isContextQuestion } from "../domain/shared-context.js";
 
 /**
  * Reads a contest folder's topics (its levels) and their quizzes, and its coverage settings, kept with the folder's
@@ -51,15 +52,24 @@ async function subdirectories(directory: string): Promise<string[]> {
   return entries.filter(entry => entry.isDirectory() && !entry.name.startsWith(".") && !ignored.has(entry.name)).map(entry => entry.name).sort();
 }
 
+/** A quiz's questions, not counting shared contexts (passages and figures several questions use). */
+async function questionCount(quizDirectory: string): Promise<number> {
+  const directory = path.join(quizDirectory, "questions");
+  const files = (await fs.readdir(directory).catch(() => [] as string[])).filter(name => name.endsWith(".json"));
+  const records = await Promise.all(files.map(name => readJson(path.join(directory, name))));
+  return records.filter(record => record && record.type === "competition-question" && !isContextQuestion(record)).length;
+}
+
 async function readQuiz(repository: string, topicId: string, topicDirectory: string, quizId: string): Promise<CoverageQuiz | undefined> {
-  const document = await folderDocument(path.join(topicDirectory, "quizzes", quizId), "quiz.json");
+  const quizDirectory = path.join(topicDirectory, "quizzes", quizId);
+  const [document, questions] = await Promise.all([folderDocument(quizDirectory, "quiz.json"), questionCount(quizDirectory)]);
   if (!document) return undefined;
   const { fields } = document;
   const icon = fields.icon && typeof fields.icon === "object" ? fields.icon as Record<string, unknown> : undefined;
   const region = typeof fields.region === "string" ? fields.region : typeof icon?.region === "string" ? icon.region : undefined;
   const id = typeof fields.id === "string" ? fields.id : quizId;
   return {
-    topicId, quizId: id, manifestPath: document.file, route: groupedQuizQuestionsRoute(repository, topicDirectory, quizId), title: text(fields.title) || id,
+    topicId, quizId: id, manifestPath: document.file, questionCount: questions, route: groupedQuizQuestionsRoute(repository, topicDirectory, quizId), title: text(fields.title) || id,
     ...(fields.year !== undefined ? { storedYear: String(fields.year) } : {}),
     ...(region ? { storedRegion: region } : {}),
     ...(typeof fields.status === "string" ? { status: fields.status } : {}),

@@ -30,6 +30,8 @@ export interface CoverageQuiz {
   sourceSha256?: string;
   /** The quiz's page in Tools. */
   route?: string;
+  /** Its questions, not counting shared contexts. */
+  questionCount?: number;
   /** The quiz's manifest.json (or legacy quiz.json), for reading its source PDF. */
   manifestPath?: string;
   /** The round its round folder holds ("" for the main round); read from its title when absent. */

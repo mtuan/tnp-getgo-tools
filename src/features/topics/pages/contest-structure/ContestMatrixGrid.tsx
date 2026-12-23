@@ -33,14 +33,14 @@ export function ContestMatrixGrid({ folder, matrix, years, titles, copy, roundNa
     const names = badges.map(badge => badge.region || (badge.exam ? fill(copy.matrix.exam, { number: badge.exam }) : copy.matrix.unknownRegion));
     const open = cell.key === selectedKey;
     // The cell's colour: orange when a paper is not converted or two still need a decision, red when missing.
-    const tint = cell.status === "missing" ? " is-missing" : cell.status === "available" || cell.duplicate ? " is-attention" : "";
+    const tint = cell.status === "missing" ? " is-missing" : cell.status === "available" || cell.duplicate ? " is-attention" : cell.status === "done" ? " is-done" : "";
     return <div className={`contest-coverage-badges${tint}${open && !selectedItem ? " is-selected" : ""}`} role="button" tabIndex={0}
       aria-label={`${where} · ${copy.matrix.status[cell.status]}`} title={`${where} · ${copy.matrix.status[cell.status]}`}
       onClick={() => onOpen(cell)} onKeyDown={event => { if (event.key === "Enter") onOpen(cell); }}>
       {badges.map((badge, index) => <ui.StatusBadge key={badge.item} tone={badge.converted ? "success" : "warning"}
         className={`contest-coverage-slot${open && selectedItem === badge.item ? " is-selected" : ""}`}
         title={`${names[index]} · ${badge.converted ? copy.matrix.convertedTo.replace("{title}", badge.title) : `${copy.matrix.notConverted} · ${badge.title}`}`}
-        onClick={() => onOpen(cell, badge.item)}>{names[index]}</ui.StatusBadge>)}
+        onClick={() => onOpen(cell, badge.item)}>{badge.questions !== undefined ? `${names[index]} (${badge.questions})` : names[index]}</ui.StatusBadge>)}
       {cell.status === "not-held" && <span className="contest-coverage-not-held">–</span>}
     </div>;
   };

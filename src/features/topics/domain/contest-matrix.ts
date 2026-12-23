@@ -202,7 +202,7 @@ export function scopeMatrix(matrix: ContestMatrix, keep: (column: MatrixColumn) 
 }
 
 /** One paper of a cell as its badge: converted (a quiz, opened in the panel) or not yet (a copy's PDF). */
-export interface MatrixBadge { item: string; converted: boolean; region?: string; exam?: string; title: string }
+export interface MatrixBadge { item: string; converted: boolean; region?: string; exam?: string; title: string; questions?: number }
 
 /**
  * A cell's papers as badges: each quiz made from a paper (green), each paper not converted yet (one badge for its
@@ -214,9 +214,9 @@ export function matrixBadges(cell: MatrixCell): MatrixBadge[] {
   const fileName = (file: CatalogFile) => (file.path ?? file.url).split("/").pop() ?? file.url;
   return [
     ...cell.papers.flatMap(paper => paper.quizzes.length
-      ? paper.quizzes.map(quiz => ({ item: quizItemKey(quiz), converted: true, region: paper.region || quiz.region || undefined, exam: exam(paper), title: quiz.title }))
+      ? paper.quizzes.map(quiz => ({ item: quizItemKey(quiz), converted: true, region: paper.region || quiz.region || undefined, exam: exam(paper), title: quiz.title, questions: quiz.questionCount }))
       : [{ item: fileItemKey(paper.copies[0]), converted: false, region: paper.region, exam: exam(paper), title: paper.copies.map(fileName).join(", ") }]),
-    ...cell.quizzes.filter(quiz => !matched.has(quiz)).map(quiz => ({ item: quizItemKey(quiz), converted: true, region: quiz.region || undefined, title: quiz.title })),
+    ...cell.quizzes.filter(quiz => !matched.has(quiz)).map(quiz => ({ item: quizItemKey(quiz), converted: true, region: quiz.region || undefined, title: quiz.title, questions: quiz.questionCount })),
   ].map(badge => Object.fromEntries(Object.entries(badge).filter(([, value]) => value !== undefined)) as unknown as MatrixBadge);
 }
 

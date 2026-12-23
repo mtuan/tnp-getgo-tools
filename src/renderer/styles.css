@@ -15758,8 +15758,10 @@ body {
 .contest-coverage-badges { width: 100%; box-sizing: border-box; }
 .contest-coverage-grid td:has(.contest-coverage-badges.is-attention) { background: rgb(245 158 11 / 14%); }
 .contest-coverage-grid td:has(.contest-coverage-badges.is-missing) { background: rgb(239 68 68 / 14%); }
+.contest-coverage-grid td:has(.contest-coverage-badges.is-done) { background: rgb(34 197 94 / 10%); }
 .contest-coverage-not-held { color: var(--muted); }
 @media (prefers-color-scheme: dark) {
   .contest-coverage-grid td:has(.contest-coverage-badges.is-attention) { background: rgb(245 158 11 / 18%); }
   .contest-coverage-grid td:has(.contest-coverage-badges.is-missing) { background: rgb(239 68 68 / 20%); }
+  .contest-coverage-grid td:has(.contest-coverage-badges.is-done) { background: rgb(34 197 94 / 12%); }
 }
