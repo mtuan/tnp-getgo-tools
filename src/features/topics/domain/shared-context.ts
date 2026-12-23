@@ -171,8 +171,18 @@ export function questionRouteKey(record: LabelledRecord, records: readonly Label
     ?? String(record.question_no);
 }
 
-/** Finds the record a `?question=` value names. Old links that carry a context's position ("21.5") still work. */
-export function findQuestionIndexByRouteKey(records: readonly LabelledRecord[], key: string): number {
+/**
+ * Finds the record a `?question=` value names. Old links that carry a context's position ("21.5") still work,
+ * and so do links that carry the question file's id ("q10", "ctx-tea"), given each id's order in the quiz.
+ */
+export function findQuestionIndexByRouteKey(
+  records: readonly LabelledRecord[],
+  key: string,
+  storedQuestions: ReadonlyArray<{ id: string; order: number }> = [],
+): number {
   const index = records.findIndex(record => questionRouteKey(record, records).toUpperCase() === key.toUpperCase());
-  return index >= 0 ? index : records.findIndex(record => String(record.question_no) === key);
+  if (index >= 0) return index;
+  const stored = storedQuestions.find(question => question.id.toLowerCase() === key.toLowerCase());
+  const number = stored ? String(stored.order + 1) : /^q\d+$/i.test(key) ? String(Number(key.slice(1))) : key;
+  return records.findIndex(record => String(record.question_no) === number);
 }
