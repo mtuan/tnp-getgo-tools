@@ -168,10 +168,12 @@ export function QuizManager({
       requestedQuestionNo = restored.reviewQuestionNo;
     }
     if (!requestedQuestionNo) return;
-    const index = findQuestionIndexByRouteKey(questionRecords, requestedQuestionNo);
+    const quiz = page.quiz;
+    const index = findQuestionIndexByRouteKey(questionRecords, requestedQuestionNo,
+      snapshot.contentV2.questions.filter(item => item.topicId === quiz.contest && item.quizId === quiz.id));
     if (index >= 0)
       setCompareQuestionIndex((current) => current === index ? current : index);
-  }, [compareQuizKey, initialRoute, questionRecords, singleQuestionTab, restored.reviewQuestionNo]);
+  }, [compareQuizKey, initialRoute, questionRecords, singleQuestionTab, restored.reviewQuestionNo, snapshot.contentV2.questions]);
   const [alphabetDictionary, setAlphabetDictionary] = useState<AlphabetDictionary>({ schemaVersion: 1, words: [] });
   const [topicDictionary, setTopicDictionary] = useState<KidLearningDictionary>({ schemaVersion: 2, entries: [] });
   const [topicResourceError, setTopicResourceError] = useState<string | null>(null);
@@ -551,7 +553,8 @@ export function QuizManager({
         if (incoming.page.quiz.manifestPath !== page.quiz.manifestPath)
           setPage(incoming.page);
         const index = incoming.reviewQuestionNo
-          ? questionRecords.findIndex(record => String(record.question_no) === incoming.reviewQuestionNo) : -1;
+          ? findQuestionIndexByRouteKey(questionRecords, incoming.reviewQuestionNo, snapshot.contentV2.questions
+            .filter(item => item.topicId === page.quiz.contest && item.quizId === page.quiz.id)) : -1;
         const selectionChanged = index >= 0 && index !== compareQuestionIndex;
         setReviewQuestionInRoute(Boolean(incoming.reviewQuestionNo));
         if (incoming.quizTab !== quizTab) setQuizTab(incoming.quizTab);
