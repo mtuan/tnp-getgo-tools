@@ -15,7 +15,6 @@ export function MatrixLegend({ copy }: { copy: StructureCopy["matrix"] }) {
     {sample("success", "Euro", copy.legend.converted)}
     {sample("warning", "Inter", copy.legend.notConverted)}
     <span><span className="contest-coverage-slot is-empty is-sample" />{copy.legend.nothing}</span>
-    {sample("danger", "×", copy.legend.duplicate)}
   </div>;
 }
 
@@ -42,16 +41,14 @@ export function ContestMatrixGrid({ folder, matrix, years, titles, copy, roundNa
     const where = [folder, roundName(column.round), title(column), year].join(" · ");
     const badges = matrixBadges(cell);
     const names = badges.map(badge => badge.region || (badge.exam ? fill(copy.matrix.exam, { number: badge.exam }) : copy.matrix.unknownRegion));
-    const named = names.map((name, index) => names.filter(other => other === name).length > 1 ? `${name} ${names.slice(0, index + 1).filter(other => other === name).length}` : name);
     const open = cell.key === selectedKey;
     return <div className={`contest-coverage-badges${open && !selectedItem ? " is-selected" : ""}`} role="button" tabIndex={0}
       aria-label={`${where} · ${copy.matrix.status[cell.status]}`} title={`${where} · ${copy.matrix.status[cell.status]}`}
       onClick={() => onOpen(cell)} onKeyDown={event => { if (event.key === "Enter") onOpen(cell); }}>
       {badges.map((badge, index) => <ui.StatusBadge key={badge.item} tone={badge.converted ? "success" : "warning"}
         className={`contest-coverage-slot${open && selectedItem === badge.item ? " is-selected" : ""}`}
-        title={`${named[index]} · ${badge.converted ? copy.matrix.convertedTo.replace("{title}", badge.title) : `${copy.matrix.notConverted} · ${badge.title}`}`}
-        onClick={() => onOpen(cell, badge.item)}>{named[index]}</ui.StatusBadge>)}
-      {cell.duplicate && <ui.StatusBadge tone="danger" className="contest-coverage-slot" title={copy.matrix.legend.duplicate} onClick={() => onOpen(cell)}>×</ui.StatusBadge>}
+        title={`${names[index]} · ${badge.converted ? copy.matrix.convertedTo.replace("{title}", badge.title) : `${copy.matrix.notConverted} · ${badge.title}`}`}
+        onClick={() => onOpen(cell, badge.item)}>{names[index]}</ui.StatusBadge>)}
     </div>;
   };
   const tableWidth = yearWidth + matrix.columns.length * slotWidth;
