@@ -1,4 +1,4 @@
-import { useMemo, useState, type ComponentProps } from "react";
+import { useMemo, type ComponentProps } from "react";
 import * as ui from "../../../../shared/ui";
 import type { AppSettings, RepositoryViewData } from "../../../../shared/domain/models";
 import { v3ContentRoute, v3TopicRelativePath } from "../../domain/content-v3-folders";
@@ -28,8 +28,8 @@ function topicsUnder(snapshot: RepositoryViewData | null, path: string) {
  * contest's own folder shows them all, a round folder its levels (and that round's levels only the sources have), a
  * level only itself.
  */
-function V3FolderCoverage({ locale, route, path, topicIds, isTopic, focus, onNavigate }: {
-  locale: AppSettings["locale"]; route: string; path: string; topicIds: string[]; isTopic: boolean; focus: boolean; onNavigate(route: string): void;
+function V3FolderCoverage({ locale, route, path, topicIds, isTopic, onNavigate }: {
+  locale: AppSettings["locale"]; route: string; path: string; topicIds: string[]; isTopic: boolean; onNavigate(route: string): void;
 }) {
   const copy = (locale === "vi" ? vi : en).contestStructure;
   const { contests, error, detail } = useContestCoverage(locale, onNavigate);
@@ -50,7 +50,7 @@ function V3FolderCoverage({ locale, route, path, topicIds, isTopic, focus, onNav
   if (error) return <ui.ErrorFrame message={copy.loadFailed.replace("{error}", error)} />;
   if (!contests) return <ui.PageLoading label={copy.loading} />;
   if (!contest) return <ui.EmptyState scope="section" title={copy.empty} />;
-  return detail(contest, { route, focus, scope: scopeWithSources });
+  return detail(contest, { route, scope: scopeWithSources });
 }
 
 /**
@@ -60,7 +60,6 @@ function V3FolderCoverage({ locale, route, path, topicIds, isTopic, focus, onNav
 export function V3FolderView({ route, ...table }: ComponentProps<typeof V3FolderContentsTable> & { route?: string }) {
   const { snapshot, currentPath, locale, rootRoute, onRouteChange } = table;
   const copy = (locale === "vi" ? vi : en).contestCoverage;
-  const [focus, setFocus] = useState(false);
   const topics = currentPath ? topicsUnder(snapshot, currentPath) : [];
   if (!topics.length) return <V3FolderContentsTable {...table} />;
   const tab = routeTab(route);
@@ -70,13 +69,11 @@ export function V3FolderView({ route, ...table }: ComponentProps<typeof V3Folder
       <ui.Tabs<FolderTab> variant="underline" ariaLabel={copy.tabsLabel} value={tab}
         onChange={next => onRouteChange(next === "coverage" ? `${folderRoute}?tab=coverage` : folderRoute)}
         items={[{ id: "contents", label: copy.tabContents }, { id: "coverage", label: copy.tabCoverage }]} />
-      {tab === "coverage" && <ui.SegmentedControl ariaLabel={copy.showLabel} value={focus ? "problems" : "all"} onValueChange={value => setFocus(value === "problems")}
-        options={[{ value: "problems", label: copy.showProblems }, { value: "all", label: copy.showAll }]} />}
     </div>
     {tab === "coverage"
       ? <V3FolderCoverage locale={locale} route={route ?? `${folderRoute}?tab=coverage`} path={currentPath} topicIds={topics.map(topic => topic.id).sort()}
         isTopic={topics.some(topic => v3TopicRelativePath(topic.filePath) === currentPath)}
-        focus={focus} onNavigate={onRouteChange} />
+        onNavigate={onRouteChange} />
       : <V3FolderContentsTable {...table} />}
   </>;
 }

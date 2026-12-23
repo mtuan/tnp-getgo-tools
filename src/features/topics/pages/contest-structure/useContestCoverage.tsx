@@ -54,8 +54,8 @@ export function useContestCoverage(locale: AppSettings["locale"], onNavigate: (r
   const setMarks = (folder: string, marks: ContestMarks) =>
     setContests(current => current?.map(item => item.folder === folder ? { ...item, coverage: { ...item.coverage, ...marks } } : item) ?? null);
   const roundName = (item: ContestCoverage, round: string) => roundTitle(item, round, locale === "vi" ? "vi" : "en", coverage.mainRound);
-  const detail = ({ folder, coverage: item, started }: Contest, view: { route: string; focus: boolean; scope?: (column: MatrixColumn) => boolean }) =>
-    <ContestDetail key={folder} folder={folder} route={view.route} coverage={item} started={started} focus={view.focus} scope={view.scope}
+  const detail = ({ folder, coverage: item, started }: Contest, view: { route: string; scope?: (column: MatrixColumn) => boolean }) =>
+    <ContestDetail key={folder} folder={folder} route={view.route} coverage={item} started={started} scope={view.scope}
       titles={titles.get(folder) ?? new Map()} copy={copy} coverageCopy={coverage} sourceCopy={(locale === "vi" ? vi : en).sourceSites}
       roundName={round => roundName(item, round)} onNavigate={onNavigate} onSetHeld={(slots, held) => setHeld(folder, slots, held)} onConverting={watchJobs}
       onMark={async (entry, keep) => setMarks(folder, await window.getgo.saveContestDuplicate(folder, entry, keep))}
