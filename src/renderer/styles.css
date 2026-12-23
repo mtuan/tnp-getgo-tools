@@ -15753,3 +15753,14 @@ body {
 }
 .contest-structure-section > .source-site-files-layout > .contest-cell-table { min-height: 0; overflow: auto; }
 .contest-structure-section > .source-site-files-layout > .source-file-panel { position: static; height: auto; min-height: 0; }
+
+/* A contest table cell's colour: default when all is done, orange to look at, red when missing; light tints. */
+.contest-coverage-badges { width: 100%; box-sizing: border-box; }
+.contest-coverage-badges.is-attention, .contest-coverage-swatch.is-attention { background: rgb(245 158 11 / 14%); }
+.contest-coverage-badges.is-missing, .contest-coverage-swatch.is-missing { background: rgb(239 68 68 / 14%); }
+.contest-coverage-swatch { display: inline-flex; width: 22px; height: 18px; align-items: center; justify-content: center; margin-right: 6px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); vertical-align: middle; }
+.contest-coverage-not-held { color: var(--muted); }
+@media (prefers-color-scheme: dark) {
+  .contest-coverage-badges.is-attention, .contest-coverage-swatch.is-attention { background: rgb(245 158 11 / 18%); }
+  .contest-coverage-badges.is-missing, .contest-coverage-swatch.is-missing { background: rgb(239 68 68 / 20%); }
+}

@@ -15,6 +15,9 @@ export function MatrixLegend({ copy }: { copy: StructureCopy["matrix"] }) {
     {sample("success", "Euro", copy.legend.converted)}
     {sample("warning", "Inter", copy.legend.notConverted)}
     <span><span className="contest-coverage-slot is-empty is-sample" />{copy.legend.nothing}</span>
+    <span><span className="contest-coverage-swatch is-attention" />{copy.legend.attention}</span>
+    <span><span className="contest-coverage-swatch is-missing" />{copy.legend.missingCell}</span>
+    <span><span className="contest-coverage-swatch">–</span>{copy.legend.notHeld}</span>
   </div>;
 }
 
@@ -42,13 +45,16 @@ export function ContestMatrixGrid({ folder, matrix, years, titles, copy, roundNa
     const badges = matrixBadges(cell);
     const names = badges.map(badge => badge.region || (badge.exam ? fill(copy.matrix.exam, { number: badge.exam }) : copy.matrix.unknownRegion));
     const open = cell.key === selectedKey;
-    return <div className={`contest-coverage-badges${open && !selectedItem ? " is-selected" : ""}`} role="button" tabIndex={0}
+    // The cell's colour: orange when a paper is not converted or two still need a decision, red when missing.
+    const tint = cell.status === "missing" ? " is-missing" : cell.status === "available" || cell.duplicate ? " is-attention" : "";
+    return <div className={`contest-coverage-badges${tint}${open && !selectedItem ? " is-selected" : ""}`} role="button" tabIndex={0}
       aria-label={`${where} · ${copy.matrix.status[cell.status]}`} title={`${where} · ${copy.matrix.status[cell.status]}`}
       onClick={() => onOpen(cell)} onKeyDown={event => { if (event.key === "Enter") onOpen(cell); }}>
       {badges.map((badge, index) => <ui.StatusBadge key={badge.item} tone={badge.converted ? "success" : "warning"}
         className={`contest-coverage-slot${open && selectedItem === badge.item ? " is-selected" : ""}`}
         title={`${names[index]} · ${badge.converted ? copy.matrix.convertedTo.replace("{title}", badge.title) : `${copy.matrix.notConverted} · ${badge.title}`}`}
         onClick={() => onOpen(cell, badge.item)}>{names[index]}</ui.StatusBadge>)}
+      {cell.status === "not-held" && <span className="contest-coverage-not-held">–</span>}
     </div>;
   };
   const tableWidth = yearWidth + matrix.columns.length * slotWidth;
