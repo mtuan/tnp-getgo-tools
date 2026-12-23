@@ -72,7 +72,7 @@ export function ContestDetail({ folder, route, coverage, started, focus, titles,
       {open && <ui.ResizeHandle ariaLabel={text.resize} value={panelWidth} min={360}
         max={(layout.current?.clientWidth ?? 1200) - 360} onChange={setPanelWidth} onCommit={width => writePreference(panelWidthKey, width)} />}
       {open && <ContestCellPanel key={open.key} cell={open} slot={slot} topicId={column?.topicId} folder={folder} copy={copy} coverage={coverageCopy}
-        sourceCopy={sourceCopy} compareHost={compareHost} onNavigate={onNavigate} chosen={selection?.item} onChoose={item => openCell(open, item)} onClose={() => openCell(null)}
+        sourceCopy={sourceCopy} compareHost={compareHost} onNavigate={onNavigate} chosen={selection?.item} onClose={() => openCell(null)}
         onHeld={started && open.slots.length ? held => onSetHeld(open.slots, held) : undefined}
         onMark={onMark} onDistinct={onDistinct} onConverting={onConverting} />}
     </div>
