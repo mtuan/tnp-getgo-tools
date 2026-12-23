@@ -16,9 +16,11 @@ import { reimportPdfQuiz } from "../../ai/main/pdf-quiz-reimport.js";
 import { splitImportedExams } from "../../ai/main/pdf-quiz-create.js";
 import { generateV3DynamicQuestions, hasCompleteV3DynamicQuestions, validateV3DynamicQuestions } from "../../ai/main/content-v3-dynamic.js";
 import {
-  archiveContestFolder, archiveLevelTitle, archiveTopicId, kangarooLevels, planArchiveImport, type ArchivePaper, type ExistingV3Quiz, type KangarooLevel,
+  archiveContestFolder, archiveLevelTitle, archiveRoundLevel, archiveTopicId, kangarooLevels, planArchiveImport, type ArchivePaper, type ExistingV3Quiz, type KangarooLevel,
 } from "../domain/source-pdf-sync.js";
 import { archiveImportMatcher, archiveImportWithDynamic } from "../domain/source-pdf-browser.js";
+import { normalizeRound, roundOfFolder, standardRoundTitles } from "../../topics/domain/contest-rounds.js";
+import { seamoXRound } from "../../topics/domain/contest-source-candidates.js";
 import { readArchive } from "./archive-papers.js";
 import { liveUsageLimitResumeAt } from "../../ai/main/usage-limit-auto-resume.js";
 
@@ -64,29 +66,88 @@ async function existingV3Quizzes(root: string): Promise<{ quizzes: ExistingV3Qui
 /** Contest topics the archive import reads and writes: ikmc-main-benjamin, iksc-main-cadet, hippo-main, mathx-vn-main, … */
 const contestTopic = /^[a-z0-9]+(?:-[a-z0-9]+)*?-main(?:-[a-z0-9-]+)?$/;
 
+type TopicFields = Record<string, unknown>;
+
+/** A topic folder's fields: its topic.json, or the fields of its manifest.json. */
+async function readTopicFields(directory: string): Promise<TopicFields> {
+  const legacy = await fs.readFile(path.join(directory, "topic.json"), "utf8").catch(() => null);
+  if (legacy) return JSON.parse(legacy);
+  const manifest = JSON.parse(await fs.readFile(path.join(directory, "manifest.json"), "utf8"));
+  return manifest.fields ?? manifest;
+}
+
+/** SEAMO's archive keeps X papers as levels ("x-paper-a"): Paper A of the SEAMO X round. */
+function paperRound(paper: ArchivePaper): { round: string; level?: string } {
+  const inner = paper.contest === "seamo" ? /^x-(paper-[a-f])$/.exec(paper.level ?? "")?.[1] : undefined;
+  return inner ? { round: seamoXRound, level: inner } : { round: paper.round ?? "", level: paper.level };
+}
+
 /**
- * Creates content-v3/<CONTEST>/<topicId> from the content-v2 topic metadata, or from an existing contest topic:
- * the same level of another contest first (so grades carry over), then any topic of the same contest, then any.
+ * The folder a round's topics are in: the contest's round folder of that round ("SEAMO/SEAMO X", "ITMC/Round 1"), a new one
+ * named after the round, or the contest folder itself for the main round of a contest that keeps none.
  */
-async function ensureTopic(root: string, paper: ArchivePaper, topicId: string, topics: Map<string, string>): Promise<string> {
+async function roundDirectory(contestDirectory: string, contest: string, round: string, topics: Map<string, string>): Promise<string> {
+  const topicDirectories = new Set(topics.values());
+  for (const entry of await fs.readdir(contestDirectory, { withFileTypes: true }).catch(() => [])) {
+    const directory = path.join(contestDirectory, entry.name);
+    if (!entry.isDirectory() || entry.name.startsWith(".") || entry.name === "source-bundles" || topicDirectories.has(directory) || await exists(path.join(directory, "quizzes"))) continue;
+    if (normalizeRound(contest, roundOfFolder(entry.name)) === round) return directory;
+  }
+  return round ? path.join(contestDirectory, round) : contestDirectory;
+}
+
+/** A title's parts by language: "SEAMO · National Round · PAPER A" → its last part is the level. */
+const titleParts = (title: unknown, language: "en" | "vi"): string[] => {
+  const value = typeof title === "string" ? title : (title as { en?: string; vi?: string } | undefined)?.[language] ?? "";
+  return value.split(" · ").filter(Boolean);
+};
+
+/** Another round's topic of a level: the level's main-round topic, named and grouped like the topics beside it, never published. */
+async function roundTopic(paper: ArchivePaper, topicId: string, round: string, levelTopic: TopicFields, directory: string, topics: Map<string, string>): Promise<TopicFields> {
+  const beside = [...topics.values()].find(item => path.dirname(item) === directory);
+  const sibling = beside ? await readTopicFields(beside) : undefined;
+  const contest = archiveContestFolder(paper.contest);
+  const names = standardRoundTitles(contest)[round] ?? { en: round, vi: round };
+  const title = (language: "en" | "vi") => [...(sibling ? titleParts(sibling.title, language).slice(0, -1) : [contest, names[language]]),
+    titleParts(levelTopic.title, language).at(-1) ?? archiveLevelTitle(paper.level ?? "")].join(" · ");
+  const { publishedHash: _hash, publishedAt: _at, ...fields } = levelTopic;
+  const { publishedHash: _marketHash, publishedAt: _marketAt, ...marketplace } = (fields.marketplace ?? {}) as TopicFields;
+  return { ...fields, id: topicId, title: { en: title("en"), vi: title("vi") }, status: "draft",
+    order: typeof sibling?.order === "number" ? sibling.order : fields.order ?? 0, rounds: sibling?.rounds ?? [{ id: archiveRoundLevel(paper.contest, undefined, round), title: names }],
+    ...(fields.marketplace ? { marketplace: { ...marketplace, state: "unlisted", listed: false } } : {}) };
+}
+
+/**
+ * Creates the paper's topic in its round's folder (content-v3/<CONTEST>[/<round>]/<topicId>) from the content-v2 topic
+ * metadata, or from an existing contest topic: the same level of the contest's main round, or of another contest
+ * (so grades carry over), then any topic of the same contest, then any.
+ */
+export async function ensureTopic(root: string, paper: ArchivePaper, topicId: string, topics: Map<string, string>): Promise<string> {
   const known = topics.get(topicId);
   if (known) return known;
-  const destination = path.join(root, "content-v3", archiveContestFolder(paper.contest), topicId);
+  const contest = paper.contest || "ikmc";
+  const { round, level } = paperRound(paper);
+  const parent = await roundDirectory(path.join(root, "content-v3", archiveContestFolder(contest)), contest, round, topics);
+  const destination = path.join(parent, topicId);
   const v2 = path.join(root, "content-v2", "topics", topicId, "topic.json");
-  let topic: Record<string, unknown>;
+  const levelTopic = round ? topics.get(archiveTopicId(contest, level)) : undefined;
+  let topic: TopicFields;
   if (await exists(v2)) topic = JSON.parse(await fs.readFile(v2, "utf8"));
+  else if (levelTopic) topic = await roundTopic(paper, topicId, round, await readTopicFields(levelTopic), parent, topics);
   else {
     const ids = [...topics.keys()];
-    const contest = paper.contest || "ikmc";
-    const template = (paper.level && ids.find(id => id.endsWith(`-main-${paper.level}`)))
+    const template = (level && ids.find(id => id.endsWith(`-main-${level}`)))
       || ids.find(id => id.startsWith(`${contest}-main`)) || ids[0];
     if (!template) throw new Error(`No V3 contest topic exists to copy for ${topicId}.`);
-    topic = JSON.parse(await fs.readFile(path.join(topics.get(template)!, "topic.json"), "utf8"));
-    const levelOrder = kangarooLevels.indexOf(paper.level as KangarooLevel);
+    topic = await readTopicFields(topics.get(template)!);
+    const levelOrder = kangarooLevels.indexOf(level as KangarooLevel);
+    const roundName = round ? standardRoundTitles(contest)[round]?.en ?? round : "";
+    // The coverage table reads the level from the title's last part, so a round is named before it.
     topic = {
-      ...topic, id: topicId, title: [contest === "ikmc" ? "Kangaroo" : contest.toUpperCase(), paper.level ? archiveLevelTitle(paper.level) : ""].filter(Boolean).join(" "),
+      ...topic, id: topicId, title: roundName ? [archiveContestFolder(contest), roundName, archiveLevelTitle(level ?? "")].filter(Boolean).join(" · ")
+        : [contest === "ikmc" ? "Kangaroo" : contest.toUpperCase(), level ? archiveLevelTitle(level) : ""].filter(Boolean).join(" "),
       order: levelOrder >= 0 ? levelOrder : ids.filter(id => id.startsWith(`${contest}-main`)).length,
-      ...(paper.level && levelOrder < 0 ? { grades: [] } : {}),
+      ...(level && levelOrder < 0 ? { grades: [] } : {}),
     };
   }
   await fs.mkdir(path.join(destination, "quizzes"), { recursive: true });
@@ -139,7 +200,7 @@ export async function importArchiveToV3(
       entries.push({ paper, absolute: item.absolute, ...started, title: startedQuiz.title, task: earlier, staticDone: true });
       continue;
     }
-    const matches = existing.filter(quiz => quiz.topicId === archiveTopicId(paper.contest, paper.level)
+    const matches = existing.filter(quiz => quiz.topicId === archiveTopicId(paper.contest, paper.level, paper.round)
       && quiz.year === paper.year && exactSources.get(`${quiz.topicId}/${quiz.quizId}`) === paper.sha256);
     const match = matches.length === 1 ? matches[0] : undefined;
     if (match) {

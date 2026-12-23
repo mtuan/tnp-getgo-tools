@@ -1,5 +1,5 @@
 export function adjacentQuestionValue(
-  items: readonly { value: string; reviewed?: boolean }[],
+  items: readonly { value: string; reviewed?: boolean; ignoredLabel?: string }[],
   value: string,
   direction: -1 | 1,
   unreviewedOnly = false,
@@ -7,7 +7,7 @@ export function adjacentQuestionValue(
   const current = items.findIndex(item => item.value === value);
   if (current < 0) return undefined;
   for (let index = current + direction; index >= 0 && index < items.length; index += direction) {
-    if (!unreviewedOnly || !items[index].reviewed) return items[index].value;
+    if (!unreviewedOnly || !(items[index].reviewed || items[index].ignoredLabel)) return items[index].value;
   }
   return undefined;
 }

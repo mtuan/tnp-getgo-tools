@@ -16,9 +16,23 @@ async function sha256(file: string): Promise<string> {
   return hash.digest("hex");
 }
 
+type ExtractedPages = Array<{ elements?: Array<{ type?: string; role?: string; text?: string }> }>;
+
+/**
+ * An extraction by an older extractor of a PDF without any text layer (its letters are drawn as shapes), where some
+ * pages were not rendered. Their questions cannot be read, so the PDF must be extracted again.
+ */
+export function hasUnreadablePages(document: { pages?: ExtractedPages } | null): boolean {
+  const pages = document?.pages ?? [];
+  if (pages.some(page => page.elements?.some(element => element.type === "text" && element.text?.trim()))) return false;
+  // The extractor renders such a page from 20 drawings (TEXTLESS_DOCUMENT_DRAWINGS in extract.py).
+  return pages.some(({ elements = [] }) => elements.filter(element => element.type === "drawing").length >= 20
+    && !elements.some(element => element.role === "scanned-page"));
+}
+
 async function extractionOf(directory: string, sha: string): Promise<boolean> {
-  const document = await fs.readFile(path.join(directory, "document.json"), "utf8").then(JSON.parse).catch(() => null) as { source?: { sha256?: string } } | null;
-  return document?.source?.sha256 === sha;
+  const document = await fs.readFile(path.join(directory, "document.json"), "utf8").then(JSON.parse).catch(() => null) as { source?: { sha256?: string }; pages?: ExtractedPages } | null;
+  return document?.source?.sha256 === sha && !hasUnreadablePages(document);
 }
 
 /** The cached extraction of this PDF (absolute path), when one was saved for the same bytes. */

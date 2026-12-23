@@ -12,7 +12,7 @@ import { v3QuizTitle } from "../domain/v3-quiz-identity.js";
 import { imageAssetPath, formatImageAssetReference } from "../../../shared/domain/image-asset-reference.js";
 import { contentTopicDirectory } from "../../topics/repository/content-v2-repository.js";
 import type { ContentV2Quiz } from "../../topics/domain/content-v2.js";
-import { addImportWarning, collectValidScanRegions, importFeedbackIssues, pdfSourceReviewPrefix, pdfTranscriptionMatches, pdfTranscriptionPages, sourceDisplayReference } from "./pdf-import-tolerance.js";
+import { addImportWarning, collectValidScanRegions, importFeedbackIssues, pdfImportGapWarning, pdfSourceReviewPrefix, pdfTranscriptionMatches, pdfTranscriptionPages, sourceDisplayReference } from "./pdf-import-tolerance.js";
 import { detectPdfBundleSections, selectPdfBundleSection } from "../domain/pdf-bundle-sections.js";
 import { validatePdfDraftQuiz, verifyPdfDraftSource } from "./pdf-draft-validation.js";
 import { folderManifest } from "../../topics/domain/content-v3-folder-manifest.js";
@@ -661,8 +661,10 @@ export async function reimportPdfQuiz(
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
+    const savedMap = await read(path.join(extraction, "question-map.json")) as { questions?: Array<{ elementIds: string[] }> };
+    const gapWarning = pdfImportGapWarning(questionIds, document.pages, new Set(savedMap.questions?.flatMap(entry => entry.elementIds)));
     await fs.rename(stagedQuiz, destination);
-    await progress.done(`Validated and saved draft quiz ${quizId}.`);
+    await progress.done(`Validated and saved draft quiz ${quizId}.${gapWarning ? ` ⚠ Compare with the PDF: ${gapWarning}` : ""}`);
     saved = true;
     const route = directSource
       ? groupedQuizQuestionsRoute(root, contentTopicDirectory(root, topicId), quizId)

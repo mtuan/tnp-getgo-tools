@@ -1,7 +1,7 @@
 import type { BackgroundJob } from "../../../shared/domain/models.js";
 import { buildSourceFileSearchIndex, type SourceFileSearchItem } from "../domain/source-file-search.js";
 import { kangarooArchiveFolder, type FoundSourceFile } from "../domain/source-sites.js";
-import { archiveFolders, indexedFile, readArchiveIndex, readScanResult, readSourceSites } from "./source-sites-repository.js";
+import { archiveFolders, indexedFile, readArchiveIndex, readDeadLinks, readScanResult, readSourceSites } from "./source-sites-repository.js";
 
 /** A source site job as the job manager lists it: a download names its URLs, one task per URL. */
 export type SourceSiteJobRecord = Pick<BackgroundJob, "createdAt" | "report"> & { download?: { siteId: string; urls: string[] } };
@@ -25,5 +25,5 @@ export async function loadSourceFileSearchIndex(root: string, jobs: SourceSiteJo
   const stored: Array<{ folder: string; entry: Awaited<ReturnType<typeof readArchiveIndex>>[number]; path: string | null }> = [];
   for (const folder of new Set([kangarooArchiveFolder, ...await archiveFolders(root)]))
     for (const entry of await readArchiveIndex(root, folder)) stored.push({ folder, entry, path: await indexedFile(root, folder, entry) });
-  return buildSourceFileSearchIndex({ sites, scans, stored, failures: downloadFailures(jobs) });
+  return buildSourceFileSearchIndex({ sites, scans, stored, failures: downloadFailures(jobs), dead: await readDeadLinks(root) });
 }

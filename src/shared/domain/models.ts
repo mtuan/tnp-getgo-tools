@@ -230,6 +230,8 @@ export interface ContentV2QuestionSummary {
   hasImages?: boolean;
   dynamic?: boolean;
   aiGenerated?: boolean;
+  /** Left out of the Content V3 sync, and of the review counts. */
+  syncIgnored?: true;
 }
 
 export interface ContentV2Snapshot {
@@ -371,6 +373,8 @@ export interface ContestQuizQuestionRecord extends QuestionRecordBase {
   contextTranscript?: { en: string; vi?: string };
   /** The ID of the context question this question uses. */
   contextRef?: string;
+  /** Left out of the Content V3 sync, and not waited for in review counts. */
+  syncIgnored?: true;
   advancedDynamic?: {
     paramsGeneratorTs: string;
     questionGeneratorTs: string;
@@ -1141,7 +1145,7 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   saveContestQuizRegion(manifestPath: string, region: string | null): Promise<void>;
   saveContestDistinct(contest: string, a: string, b: string, distinct: boolean): Promise<import("../../features/topics/domain/contest-coverage.js").ContestMarks>;
   /** Puts a source PDF into the contest archive for a missing slot; returns its path relative to sources/, ready to convert. */
-  placeContestSourceFile(relativePath: string, sourcePath: string, slot: { level: string; year: number }, pages?: [number, number]): Promise<string>;
+  placeContestSourceFile(relativePath: string, sourcePath: string, slot: { level: string; year: number; round: string }, pages?: [number, number]): Promise<string>;
   /** Reads the contest's source PDFs whose name leaves the year, level or exams unknown; cached, so each is read once. */
   createContentV3Folder(parentPath: string, name: string): Promise<{ path: string; label: string; hasChildren: boolean; acceptsQuizzes: boolean }>;
   createContentV3Topic(parentPath: string, topic: ContentV2Topic): Promise<void>;

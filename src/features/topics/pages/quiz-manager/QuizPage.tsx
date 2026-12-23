@@ -117,6 +117,7 @@ export function renderQuizPage(context: QuizPageContext) {
         reviewed: questionIsVerified(record),
         staticVerified: questionReviewStageIsVerified(record, "static"),
         dynamicVerified: questionReviewStageIsVerified(record, "dynamic"),
+        syncIgnored: (record as ContestQuizQuestionRecord).syncIgnored === true,
         dynamicValidationError: validation?.status === "error" ? validation.diagnostics.join("\n") : undefined,
         status: questionStatus(record),
         record,
@@ -177,15 +178,17 @@ export function renderQuizPage(context: QuizPageContext) {
         return next;
       });
     };
-    const verifiedCount = questions.filter(
+    // Questions the sync leaves out are not counted, reviewed or not.
+    const countedQuestions = questions.filter((question) => !question.syncIgnored);
+    const verifiedCount = countedQuestions.filter(
       (question) => question.reviewed,
     ).length;
-    const verificationTotal = questions.length || quiz.questionCount || 0;
+    const verificationTotal = questions.length ? countedQuestions.length : quiz.questionCount || 0;
     const displayedVerifiedCount = questions.length
       ? verifiedCount
       : quiz.reviewedQuestionCount;
-    const staticVerifiedCount = questions.filter((question) => question.staticVerified).length;
-    const dynamicVerifiedCount = questions.filter((question) => question.dynamicVerified).length;
+    const staticVerifiedCount = countedQuestions.filter((question) => question.staticVerified).length;
+    const dynamicVerifiedCount = countedQuestions.filter((question) => question.dynamicVerified).length;
     const markAllQuestionsReviewed = async () => {
       const pendingRecords = questionRecords.filter(
         (record) => !questionIsVerified(record),
@@ -260,7 +263,7 @@ export function renderQuizPage(context: QuizPageContext) {
         title: `${compareCopy.staticQuestion} (${staticVerifiedCount}/${verificationTotal})`,
         width: 120,
         align: "center" as const,
-        render: (item: QuestionListItem) => (
+        render: (item: QuestionListItem) => item.syncIgnored ? <ui.StatusBadge tone="warning" title={compareCopy.syncIgnored}>{compareCopy.syncIgnoredBadge}</ui.StatusBadge> : (
           <span
             className={`question-stage-verification ${item.staticVerified ? "is-verified" : "is-pending"}`}
             title={item.staticVerified ? compareCopy.verifiedAction : compareCopy.pendingAction}
@@ -276,7 +279,7 @@ export function renderQuizPage(context: QuizPageContext) {
         title: `${compareCopy.dynamicQuestion} (${dynamicVerifiedCount}/${verificationTotal})`,
         width: 120,
         align: "center" as const,
-        render: (item: QuestionListItem) => item.dynamicValidationError ? (
+        render: (item: QuestionListItem) => item.syncIgnored ? <ui.StatusBadge tone="warning" title={compareCopy.syncIgnored}>{compareCopy.syncIgnoredBadge}</ui.StatusBadge> : item.dynamicValidationError ? (
           <ui.StatusBadge tone="danger" title={item.dynamicValidationError}>
             <AlertTriangle size={13} aria-hidden="true" />{compareCopy.dynamicNeedsReview}
           </ui.StatusBadge>
@@ -296,7 +299,7 @@ export function renderQuizPage(context: QuizPageContext) {
         key: "status",
         title: `Status (${displayedVerifiedCount}/${verificationTotal})`,
         width: 140,
-        render: (item) => (
+        render: (item) => item.syncIgnored ? <ui.StatusBadge tone="warning" title={compareCopy.syncIgnored}>{compareCopy.syncIgnoredBadge}</ui.StatusBadge> : (
           <span
             className={`badge question-status-${item.status.replace(/[^a-z0-9_-]/gi, "-")}`}
           >

@@ -5,6 +5,7 @@ import { Eye, EyeOff } from "lucide-react";
 import type { ContentV3DeployTarget, ContentV3QuizPreview as Preview } from "../../content-v3-deploy/domain/content-v3-deploy";
 import type { AppSettings } from "../../../shared/domain/models";
 import { ContentV3PreviewQuestion } from "./ContentV3PreviewQuestion";
+import { questionNumberOf } from "../../topics/domain/shared-context";
 import * as ui from "../../../shared/ui";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
@@ -78,7 +79,7 @@ export function ContentV3QuizPreview({ locale, target, projectId, quizId, tabs, 
       <ui.Banner tone="info">{copy.contentV3PreviewFrom.replace("{project}", preview.projectId).replace("{count}", String(preview.questions.length))}</ui.Banner>
       <QuestionAssetSourceContext.Provider value={assetSource}><div className="content-v3-preview-questions">
         {preview.questions.map((question, index) => <ContentV3PreviewQuestion key={String(question.id ?? index)} question={question}
-          number={index + 1} sharedCode={preview.sharedCode} locale={locale} supportedLanguages={preview.supportedLanguages} />)}
+          number={questionNumberOf({ id: String(question.id ?? ""), order: Number(question.order ?? index) })} sharedCode={preview.sharedCode} locale={locale} supportedLanguages={preview.supportedLanguages} />)}
       </div></QuestionAssetSourceContext.Provider>
     </>}
   </>;

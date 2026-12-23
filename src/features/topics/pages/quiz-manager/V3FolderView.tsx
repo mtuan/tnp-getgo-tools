@@ -3,8 +3,10 @@ import * as ui from "../../../../shared/ui";
 import type { AppSettings, RepositoryViewData } from "../../../../shared/domain/models";
 import { v3ContentRoute, v3TopicRelativePath } from "../../domain/content-v3-folders";
 import type { MatrixColumn } from "../../domain/contest-matrix";
+import { normalizeRound, roundOfFolder } from "../../domain/contest-rounds";
 import { useContestCoverage } from "../contest-structure/useContestCoverage";
 import { V3FolderContentsTable } from "./V3FolderContentsTable";
+import { useNextRoundColumn } from "./useNextRoundColumn";
 import { contestCellFromRoute, withContestCell } from "../../domain/contest-routes";
 import { gradeTitle } from "../contest-structure/ContestMatrixGrid";
 import en from "../../../../shared/localization/en.json";
@@ -51,17 +53,24 @@ function V3FolderCoverage({ locale, route, path, topicIds, isTopic, onNavigate }
   const contestFolder = path.split("/")[0];
   const contest = contests?.find(item => item.folder.toLowerCase() === contestFolder.toLowerCase());
   const key = topicIds.join("|");
+  // Inside a round folder ("SEAMO/National Round", or a level in it) only that round's columns: a level's topic also
+  // names the cells of rounds that have no folder of their own (SEAMO's International papers of Paper A).
+  const parts = path.split("/");
+  const roundFolder = parts.length >= 3 || (parts.length === 2 && !isTopic) ? parts[1] : undefined;
+  const folderRound = roundFolder === undefined ? undefined : normalizeRound(contestFolder, roundOfFolder(roundFolder));
   const scope = useMemo(() => {
     if (!path.includes("/")) return undefined;
     const topics = new Set(key.split("|"));
-    return (column: MatrixColumn) => Boolean(column.topicId && topics.has(column.topicId));
-  }, [path, key]);
+    return (column: MatrixColumn) => Boolean(column.topicId && topics.has(column.topicId))
+      && (folderRound === undefined || column.round === folderRound);
+  }, [path, key, folderRound]);
   // A round folder also keeps that round's levels the source sites have but no topic does yet; a level keeps itself.
   const scopeWithSources = useMemo(() => {
     if (!scope || !contest || isTopic) return scope;
     const rounds = new Set(contest.coverage.cells.filter(cell => key.split("|").includes(cell.level)).map(cell => cell.round));
-    return (column: MatrixColumn) => scope(column) || (!column.topicId && rounds.has(column.round));
-  }, [scope, contest, key, isTopic]);
+    return (column: MatrixColumn) => scope(column)
+      || (!column.topicId && rounds.has(column.round) && (folderRound === undefined || column.round === folderRound));
+  }, [scope, contest, key, isTopic, folderRound]);
   if (error) return <ui.ErrorFrame message={copy.loadFailed.replace("{error}", error)} />;
   if (!contests) return <ui.PageLoading label={copy.loading} />;
   if (!contest) return <ui.EmptyState scope="section" title={copy.empty} />;
@@ -76,7 +85,8 @@ export function V3FolderView({ route, ...table }: ComponentProps<typeof V3Folder
   const { snapshot, currentPath, locale, rootRoute, onRouteChange } = table;
   const copy = (locale === "vi" ? vi : en).contestCoverage;
   const topics = currentPath ? topicsUnder(snapshot, currentPath) : [];
-  if (!topics.length) return <V3FolderContentsTable {...table} />;
+  const nextRoundColumn = useNextRoundColumn(locale, currentPath);
+  if (!topics.length) return <V3FolderContentsTable {...table} extraColumns={nextRoundColumn} />;
   const tab = routeTab(route);
   const folderRoute = v3ContentRoute(rootRoute, currentPath);
   return <>

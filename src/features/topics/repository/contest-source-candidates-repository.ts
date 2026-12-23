@@ -1,7 +1,7 @@
 import { archiveFolders, readArchiveIndex, readScanResult, readSourceSites } from "../../source-sites/main/source-sites-repository.js";
 import { readManualFileFacts } from "../../source-sites/main/source-file-facts-repository.js";
 import { examFiles, manualFactsFor, sourceFileFacts, type SourceCandidateFile } from "../domain/contest-source-candidates.js";
-import { pdfOutline } from "../domain/source-pdf-exams.js";
+import { pdfOutline, type PdfContents } from "../domain/source-pdf-exams.js";
 import { cachedPdfContents } from "./source-pdf-contents-cache.js";
 
 /**
@@ -21,7 +21,7 @@ export async function readSourceCandidateFiles(root: string): Promise<SourceCand
       for (const url of [entry.url, ...entry.aliases ?? []]) if (url) stored.add(url);
       files.push({
         siteId: site?.id ?? entry.site, siteName: site?.name ?? entry.site, url: entry.url, path: file.startsWith(`${folder}/`) ? file : `${folder}/${file}`,
-        folder, ...(entry.label ? { label: entry.label } : {}), ...(entry.year ? { year: entry.year } : {}), ...(entry.level ? { level: entry.level } : {}),
+        folder, ...(entry.label ? { label: entry.label } : {}), ...(entry.year ? { year: entry.year } : {}), ...(entry.level ? { level: entry.level } : {}), ...(entry.round ? { round: entry.round } : {}),
         ...(entry.contest ? { contest: entry.contest } : {}), ...(entry.sha256 ? { sha256: entry.sha256 } : {}),
         ...(site ? {} : { noSitePage: true as const }),
       });
@@ -45,13 +45,31 @@ export async function readSourceCandidateFiles(root: string): Promise<SourceCand
 }
 
 /**
+ * One read per document, by its hash: identical PDFs read at different times (or only one of them read) would give
+ * their exams different pages, and each would be listed as a paper of its own. A whole read wins over a partial one,
+ * then the newest summary.
+ */
+export function sharedReads(files: SourceCandidateFile[], contents: Map<string, PdfContents>): Map<string, PdfContents> {
+  const shared = new Map<string, PdfContents>();
+  const better = (a: PdfContents, b: PdfContents) => Number(Boolean(b.partial)) - Number(Boolean(a.partial)) || Number(Boolean(b.upgraded)) - Number(Boolean(a.upgraded));
+  for (const file of files) {
+    const read = file.path ? contents.get(file.path) : undefined;
+    if (!file.sha256 || !read) continue;
+    const kept = shared.get(file.sha256);
+    if (!kept || better(read, kept) > 0) shared.set(file.sha256, read);
+  }
+  return shared;
+}
+
+/**
  * Files whose PDF was read get its title; a PDF that holds several exams becomes one file per exam, with its pages
  * and heading, so each exam is catalogued and matched on its own.
  */
 async function withPdfContents(root: string, files: SourceCandidateFile[]): Promise<SourceCandidateFile[]> {
   const contents = await cachedPdfContents(root, files.flatMap(file => file.path ? [file.path] : []), true);
+  const shared = sharedReads(files, contents);
   return files.flatMap(file => {
-    const read = file.path ? contents.get(file.path) : undefined;
+    const read = (file.sha256 ? shared.get(file.sha256) : undefined) ?? (file.path ? contents.get(file.path) : undefined);
     if (!read) return [file];
     const outline = pdfOutline(read);
     const titled = { ...file, ...(outline.title ? { documentTitle: outline.title } : {}), ...(read.partial ? { partlyRead: true } : {}) };

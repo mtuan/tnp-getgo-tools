@@ -4,6 +4,7 @@ import type { ContestQuizQuestionRecord } from "../../../../shared/domain/models
 import * as ui from "../../../../shared/ui";
 import { questionService, type GeneratedQuestion } from "../../../quiz-editor/components/question-service";
 import { withTrailingEmptyInlineChoice } from "../../../quiz-editor/domain/inline-choice-editor";
+import { editInlineCorrectAnswer } from "../../../quiz-editor/domain/inline-correct-answer";
 import { editInlineQuestionText } from "../../../quiz-editor/domain/inline-question-text";
 import { PdfExtractedImagePickerDialog, type PdfImagePickerCopy } from "./PdfExtractedImagePickerDialog";
 import { formatImageAssetReference, imageAssetLabel, imageAssetPath, parseImageAssetReference, withImageAssetLabel } from "../../../../shared/domain/image-asset-reference";
@@ -279,6 +280,9 @@ export function QuestionInlinePreviewEditor({
   const setCorrectChoice = (label: string) => setDraft((current) => current
     ? { ...current, answer: { ...answerOf(current), correct: label } }
     : current);
+  const updateCorrectAnswer = (value: string | string[], partIndex?: number) => setDraft((current) => current
+    ? { ...current, answer: editInlineCorrectAnswer(answerOf(current), value, partIndex) }
+    : current);
   const setOtherChoice = (label: string | undefined) => setDraft((current) => {
     if (!current) return current;
     const answer = { ...answerOf(current) };
@@ -307,6 +311,8 @@ export function QuestionInlinePreviewEditor({
         onExplanationChange: updateExplanation,
         onChoiceChange: updateChoice,
         onSetCorrectChoice: setCorrectChoice,
+        // A Dynamic answer is computed by its generator, so it stays read-only here.
+        onCorrectAnswerChange: preserveDynamicLogic ? undefined : updateCorrectAnswer,
         onSetOtherChoice: setOtherChoice,
         onChooseChoiceImage: (label) => setExtractedImageTarget({ kind: "choice", label }),
         onChooseQuestionImage: (index) => setExtractedImageTarget({ kind: "question", index }),

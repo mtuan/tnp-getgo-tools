@@ -18,7 +18,7 @@ export type LoadedV2QuestionEdit = {
     recommendedAgeRange?: { minimum: number; maximum: number };
   };
   crumbLabels: Record<string, string>;
-  navigationItems: Array<{ value: string; label: string; description?: string; reviewed: boolean }>;
+  navigationItems: Array<{ value: string; label: string; description?: string; reviewed: boolean; ignoredLabel?: string }>;
 };
 
 export async function loadV2QuestionEdit({
@@ -96,6 +96,7 @@ export async function loadV2QuestionEdit({
         description: item.category,
         reviewed: navigationQuestion?.type === "competition-question"
           && Boolean(navigationQuestion.reviewStages?.[stage]),
+        ignoredLabel: item.syncIgnored ? translations.quizCompare.syncIgnoredBadge : undefined,
       };
     }) : [],
   };

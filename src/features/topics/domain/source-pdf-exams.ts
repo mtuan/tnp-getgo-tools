@@ -42,7 +42,7 @@ export function upgradedPdfSummary<T extends PdfContents>(contents: T): T {
     }
     if (from < first - 1) marked[from] = true;
   }
-  return { ...contents, version: pdfSummaryVersion, pages: contents.pages.map((page, index) => marked[index] && !page.answers ? { ...page, answers: true as const } : page) };
+  return { ...contents, version: pdfSummaryVersion, upgraded: true, pages: contents.pages.map((page, index) => marked[index] && !page.answers ? { ...page, answers: true as const } : page) };
 }
 
 /**
@@ -60,8 +60,11 @@ export interface PdfPageSummary {
   answers?: true;
 }
 
-/** `partial`: only the first pages were read, enough for the title (a file of no known contest). */
-export interface PdfContents { pageCount: number; pages: PdfPageSummary[]; ocr?: boolean; partial?: boolean; version?: number }
+/**
+ * `partial`: only the first pages were read, enough for the title (a file of no known contest). `upgraded`: an older
+ * summary brought up to date for showing, less exact than a new read.
+ */
+export interface PdfContents { pageCount: number; pages: PdfPageSummary[]; ocr?: boolean; partial?: boolean; version?: number; upgraded?: true }
 
 /** One exam inside a PDF: its pages (first and last, both inclusive) and the heading that names it. */
 export interface PdfExam { pages: [number, number]; heading: string }

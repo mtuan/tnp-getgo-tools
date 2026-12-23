@@ -8,7 +8,7 @@ import {
 } from "../domain/source-sites.js";
 import { fillSourceFileFacts } from "../domain/source-file-facts.js";
 import { fileSha256, saveFileHashCache, useFileHashCache } from "./file-hash.js";
-import { archiveFolders, entryOfSite, indexedFile, readArchiveIndex, readScanResult, readSourceSites } from "./source-sites-repository.js";
+import { archiveFolders, entryOfSite, indexedFile, readArchiveIndex, readDeadLinks, readScanResult, readSourceSites } from "./source-sites-repository.js";
 import { withPdfFacts } from "./source-site-pdf-facts.js";
 import { readSourceFileVocabulary } from "./source-file-facts-repository.js";
 import { isBackupFolder } from "../../content-v3-deploy/main/v3-local-catalog.js";
@@ -93,11 +93,13 @@ async function siteFiles(root: string, site: SourceSite, indexes: Indexes, quizz
     files.push(...await downloadedFiles(root, site, folder, index, quizzes, jobs, topics));
   }
   const scan = await readScanResult(root, site.id);
+  const dead = await readDeadLinks(root);
   for (const found of scan?.files ?? []) {
     if (stored.has(found.url)) continue;
     files.push(fillSourceFileFacts({
       key: found.url, path: "", name: found.label || found.url, url: found.url, label: found.label, year: found.year,
-      level: found.answersFor ? `${found.answersFor} answers` : found.level, contest: found.contest, bytes: 0, extension: found.extension, status: "found",
+      level: found.answersFor ? `${found.answersFor} answers` : found.level, contest: found.contest, bytes: 0, extension: found.extension,
+      ...(dead[found.url] ? { status: "dead-link" as const, reason: dead[found.url].error } : { status: "found" as const }),
     }, [found.label, fileName(found.url)], [site.name, site.folder]));
   }
   return files.sort((a, b) => (b.year ?? 0) - (a.year ?? 0) || (a.path || a.url).localeCompare(b.path || b.url, undefined, { numeric: true }));
@@ -117,7 +119,7 @@ async function downloadedFiles(root: string, site: SourceSite, folder: string, i
     const extension = fileExtension(`file:///${file}`);
     const row: SourceSiteFile = {
       key: file.replace(/^sources\//, ""), path: file.replace(/^sources\//, ""), contest: entry.contest, name: file.split("/").pop() ?? file, url: entry.url, label: entry.label,
-      year: entry.year, level: entry.level, bytes: entry.bytes, extension, downloadedAt: entry.downloadedAt, status: "not-convertible",
+      year: entry.year, level: entry.level, ...(entry.round ? { round: entry.round } : {}), bytes: entry.bytes, extension, downloadedAt: entry.downloadedAt, status: "not-convertible",
     };
     files.push(fillSourceFileFacts(row, [row.label, row.name, row.url && fileName(row.url), row.path], [site.name, site.folder, folder]));
     const sha256 = entry.sha256 ?? await fileSha256(path.join(root, file));
@@ -132,7 +134,7 @@ async function downloadedFiles(root: string, site: SourceSite, folder: string, i
       : level === "answers" || (generic && isAnswerKeyFile(file, entry.label, folder)) ? "This is an answer key, not a question paper, so it does not become a quiz of its own."
       : level === "other" ? "This file is not a question paper." : undefined;
     if (reason) { row.reason = reason; continue; }
-    const plan = planArchiveImport({ contest: folder, ...(entry.year ? { year: entry.year } : {}), level, site: /matematica/.test(entry.site) ? "matematica-pt" : "kangaroo-pakistan", file, sha256, ...(entry.title ? { title: entry.title } : {}), ...(entry.label ? { label: entry.label } : {}), ...(generic ? { generic } : {}) }, contestQuizzes, takenIds);
+    const plan = planArchiveImport({ contest: folder, ...(entry.year ? { year: entry.year } : {}), level, ...(entry.round ? { round: entry.round } : {}), site: /matematica/.test(entry.site) ? "matematica-pt" : "kangaroo-pakistan", file, sha256, ...(entry.title ? { title: entry.title } : {}), ...(entry.label ? { label: entry.label } : {}), ...(generic ? { generic } : {}) }, contestQuizzes, takenIds);
     if ("skip" in plan) {
       const quizzes = plan.matches.map(match => routes.get(`${match.topicId}/${match.quizId}`)).filter((link): link is SourceSiteQuizLink => Boolean(link));
       Object.assign(row, { status: "covered", reason: plan.skip, quizzes });
@@ -175,7 +177,7 @@ async function readOverviews(root: string, jobs: DynamicQuestionAiJob[]): Promis
     const found = files.filter(file => file.status === "found").length;
     const lastActivityAt = latestTime(site.lastScan?.at, site.editedAt,
       ...files.flatMap(file => [file.downloadedAt, file.path ? imported.get(`sources/${file.path}`) : undefined]));
-    overviews.push({ site, found, files: files.length - found, converted: files.filter(file => file.status === "converted").length, ready: files.filter(file => file.status === "ready").length, ...(lastActivityAt ? { lastActivityAt } : {}) });
+    overviews.push({ site, found, files: files.filter(file => file.path).length, converted: files.filter(file => file.status === "converted").length, ready: files.filter(file => file.status === "ready").length, ...(lastActivityAt ? { lastActivityAt } : {}) });
   }
   return overviews.sort(bySiteActivity);
 }

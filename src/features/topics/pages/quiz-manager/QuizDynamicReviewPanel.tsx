@@ -13,6 +13,7 @@ import { applyDynamicInlineEdits } from "../../../quiz-editor/domain/dynamic-inl
 import { QuestionMatchIndicator } from "../../../quiz-editor/components/QuestionMatchIndicator";
 import { QuestionMatchDetailsDialog, type MatchDetailsCopy } from "../../../quiz-editor/components/QuestionMatchDetailsDialog";
 import { QuizReviewToggle } from "./QuizReviewToggle";
+import { QuestionTestButton } from "../../../quiz-editor/components/QuestionTestButton";
 import { QuestionInlinePreviewEditor, type InlineQuestionEditorCopy } from "./QuestionInlinePreviewEditor";
 
 type Copy = InlineQuestionEditorCopy & MatchDetailsCopy & {
@@ -219,6 +220,9 @@ export function QuizDynamicReviewPanel({ locale, record, generated, staticQuesti
       </h2>
       <span className="question-preview-actions">
         <QuestionDynamicHistoryButton record={record} locale={locale} />
+        <QuestionTestButton locale={locale} supportedLanguages={supportedLanguages} record={record} manifestPath={manifestPath} disabled={anyBusy}
+          question={inlineDraft ? inlineDraft as unknown as RuntimeQuestion : displayed?.question}
+          onNewVersion={inlineDraft ? undefined : async () => (await onGenerateDraft(codeDraft ?? record, "dynamic")).question} />
         {inlineDraft && <InlineInsertHeaderAction locale={locale} />}
         <ui.Popover label={copy.aiInstruction} className="question-ai-instruction-popover" width={390}
           trigger={(props) => <ui.Button {...props} type="button" variant="icon" color={hasAiInstruction ? "primary" : "neutral"}

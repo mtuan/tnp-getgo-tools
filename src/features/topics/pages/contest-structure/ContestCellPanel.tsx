@@ -48,7 +48,7 @@ export function ContestCellPanel({ cell, slot, topicId, folder, copy, coverage, 
         {held && <ui.Button variant="icon" icon={cell.status === "missing" ? <CircleOff /> : <RotateCcw />}
           aria-label={cell.status === "missing" ? coverage.markNotHeld : coverage.markExpected} title={cell.status === "missing" ? coverage.markNotHeldHint : coverage.markExpected}
           onClick={() => void onHeld(cell.status === "not-held").catch(cause => toast.show({ title: coverage.markNotHeld, description: errorText(cause), variant: "error" }))} />}
-        {everything.length > 1 && <ui.Button variant="icon" icon={<Columns2 />} aria-label={text.compareOpen} title={text.compareHint} onClick={onCompare} />}
+        {everything.length > 1 && <ui.Button variant="icon" icon={<Columns2 />} aria-label={text.compareOpen} title={text.compareHint} onClick={() => onCompare()} />}
         <ui.Button variant="icon" icon={<X />} aria-label={sourceCopy.closePreview} title={sourceCopy.closePreview} onClick={onClose} />
       </div>
       {/* The cell itself (clicked outside its badges): its marks, to undo. */}

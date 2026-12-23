@@ -4,6 +4,7 @@ import { PageLoading } from "../../../shared/ui";
 import { cacheContentV2Route, cachedContentV2Route } from "../domain/content-v2-route-cache";
 import { ContentV2QuizManager } from "./ContentV2QuizManager";
 import { V3FolderContentsTable } from "./quiz-manager/V3FolderContentsTable";
+import { useNextRoundColumn } from "./quiz-manager/useNextRoundColumn";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
 import { topicIdFromManagerRoute } from "../domain/content-manager-route";
@@ -86,6 +87,8 @@ export function FilesystemContentV2Manager(props: Props) {
     });
     return () => { active = false; };
   }, [initialTopicId, props.environment, pdfImport, requestedQuizId, dataset]);
+  const v3FolderPath = url.pathname.replace(/^\/topics\/?/, "").split("/").filter(Boolean).map(decodeURIComponent).join("/");
+  const nextRoundColumn = useNextRoundColumn(props.locale, dataset === "v3" ? v3FolderPath : dataset);
   const data = loaded?.environment === props.environment ? loaded.data : null;
   if (error) return <div className="ui-error-frame">{error}</div>;
   // The manager resolves its initial route at mount time. A cached topic
@@ -96,8 +99,8 @@ export function FilesystemContentV2Manager(props: Props) {
   // A Content V3 folder level keeps its ready layout while it loads: the folder table's columns with skeleton rows
   // (the route header already shows the folder's trail).
   if (!data && dataset === "v3" && !url.pathname.includes("/quizzes/")) return <section className="manager">
-    <V3FolderContentsTable locale={props.locale} snapshot={null} rootRoute="" onRouteChange={() => undefined}
-      currentPath={url.pathname.replace(/^\/topics\/?/, "").split("/").filter(Boolean).map(decodeURIComponent).join("/")} />
+    <V3FolderContentsTable locale={props.locale} snapshot={null} rootRoute="" onRouteChange={() => undefined} extraColumns={nextRoundColumn}
+      currentPath={v3FolderPath} />
   </section>;
   if (!data || awaitingImportedQuiz) return <PageLoading label={props.locale === "vi" ? "Đang tải chủ đề" : "Loading topics"} />;
   return <ContentV2QuizManager

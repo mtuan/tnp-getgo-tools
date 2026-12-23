@@ -2,7 +2,7 @@ import { shell, type IpcMain } from "electron";
 import type { DynamicQuestionAiJob } from "../../../shared/domain/models.js";
 import type { SourcePdfSyncJobManager } from "../../source-pdf-sync/main/source-pdf-sync-jobs.js";
 import {
-  archiveFolders, createSourceSite, deleteSourceSite, readArchiveIndex, readScanResult, readSourceSites, refreshFolderSource, updateSourceSite,
+  archiveFolders, createSourceSite, deleteSourceSite, readArchiveIndex, readScanResult, readSourceSites, refreshFolderSource, setDeadLink, updateSourceSite,
 } from "./source-sites-repository.js";
 
 /** Every link Tools found or stored for the source sites: start pages, scanned files and archived files' links. */
@@ -51,6 +51,8 @@ export function registerSourceSitesIpc(ipcMain: IpcMain, repositoryRoot: () => P
     if (isFolderSite(site)) throw new Error("A local folder has nothing to download.");
     if (!Array.isArray(urls) || !urls.length || urls.some(url => typeof url !== "string")) throw new Error("Choose at least one file to download.");
     const unique = [...new Set(urls as string[])];
+    // One file is chosen by hand, so it is tried even when its link was dead before; Download all leaves those out.
+    if (unique.length === 1) await setDeadLink(await repositoryRoot(), unique[0]);
     await scanJobs.start({ download: { siteId: site.id, urls: unique, label: `${unique.length} ${unique.length === 1 ? "file" : "files"} from ${site.name}` } });
   });
   // Reads source PDFs in a job: the chosen sites' (every site's when none are given), or those one contest needs.

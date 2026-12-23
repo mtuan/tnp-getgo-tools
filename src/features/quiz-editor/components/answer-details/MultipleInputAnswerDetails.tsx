@@ -130,6 +130,7 @@ export function MultipleInputAnswerDetails({ answer, onChange, supportedLanguage
     ...answer,
     type: "multiple_input",
     choices: undefined,
+    verify: undefined,
     correct: nextRows.map(row => Array.isArray(row.correct) ? JSON.stringify(row.correct) : row.correct),
     inputs: nextRows.map(row => ({
       question_en: row.question_en,

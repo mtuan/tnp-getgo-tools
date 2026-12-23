@@ -1,8 +1,8 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { groupedQuizQuestionsRoute } from "./content-source.js";
-import { normalizeRound, readRound, sortRounds, standardRoundTitles } from "../domain/contest-rounds.js";
-import { buildContestCoverage, detectRound, contestCoverageConfigSchema, type ContestCoverage, type ContestCoverageConfig, type CoverageLevel, type CoverageQuiz } from "../domain/contest-coverage.js";
+import { normalizeRound, readRound, roundOfFolder, sortRounds, standardRoundTitles } from "../domain/contest-rounds.js";
+import { buildContestCoverage, contestCoverageConfigSchema, type ContestCoverage, type ContestCoverageConfig, type CoverageLevel, type CoverageQuiz } from "../domain/contest-coverage.js";
 import { contentV3FolderManifestSchema, folderManifest } from "../domain/content-v3-folder-manifest.js";
 import { contentV2TopicSchema } from "../domain/content-v2.js";
 import { contestNames, contestsNamed, matchSourceCandidates, sourcePaperSlots, type SourceCandidateFile } from "../domain/contest-source-candidates.js";
@@ -53,12 +53,22 @@ async function subdirectories(directory: string): Promise<string[]> {
   return entries.filter(entry => entry.isDirectory() && !entry.name.startsWith(".") && !ignored.has(entry.name)).map(entry => entry.name).sort();
 }
 
-/** A quiz's questions, not counting shared contexts (passages and figures several questions use). */
-async function questionCount(quizDirectory: string): Promise<number> {
+/**
+ * A quiz's questions, not counting shared contexts (passages and figures several questions use); and how many of
+ * its records are reviewed in both Static and Dynamic, of how many, as the quiz list's review column counts them.
+ */
+async function questionCount(quizDirectory: string): Promise<{ count: number; review: { reviewed: number; total: number } }> {
   const directory = path.join(quizDirectory, "questions");
   const files = (await fs.readdir(directory).catch(() => [] as string[])).filter(name => name.endsWith(".json"));
-  const records = await Promise.all(files.map(name => readJson(path.join(directory, name))));
-  return records.filter(record => record && record.type === "competition-question" && !isContextQuestion(record)).length;
+  const records = (await Promise.all(files.map(name => readJson(path.join(directory, name))))).filter((record): record is Record<string, unknown> => Boolean(record) && record!.type === "competition-question");
+  const stages = (record: Record<string, unknown>) => (record.reviewStages && typeof record.reviewStages === "object" ? record.reviewStages : {}) as { static?: boolean; dynamic?: boolean };
+  const done = (record: Record<string, unknown>) => record.status === "reviewed";
+  // Questions the sync leaves out are not counted, reviewed or not.
+  const counted = records.filter(record => record.syncIgnored !== true);
+  const reviewedStatic = counted.filter(record => stages(record).static ?? done(record)).length;
+  // A shared context passage has no dynamic version, so it counts as reviewed for Dynamic.
+  const reviewedDynamic = counted.filter(record => isContextQuestion(record) || (stages(record).dynamic ?? done(record))).length;
+  return { count: records.filter(record => !isContextQuestion(record)).length, review: { reviewed: Math.min(reviewedStatic, reviewedDynamic), total: counted.length } };
 }
 
 /**
@@ -84,7 +94,7 @@ async function readQuiz(repository: string, topicId: string, topicDirectory: str
   const region = typeof fields.region === "string" ? fields.region : typeof icon?.region === "string" ? icon.region : undefined;
   const id = typeof fields.id === "string" ? fields.id : quizId;
   return {
-    topicId, quizId: id, manifestPath: document.file, questionCount: questions, ...(sourcePdf ? { hasSourcePdf: true } : {}), route: groupedQuizQuestionsRoute(repository, topicDirectory, quizId), title: text(fields.title) || id,
+    topicId, quizId: id, manifestPath: document.file, questionCount: questions.count, review: questions.review, ...(sourcePdf ? { hasSourcePdf: true } : {}), route: groupedQuizQuestionsRoute(repository, topicDirectory, quizId), title: text(fields.title) || id,
     ...(fields.year !== undefined ? { storedYear: String(fields.year) } : {}),
     ...(region ? { storedRegion: region } : {}),
     ...(typeof fields.status === "string" ? { status: fields.status } : {}),
@@ -114,10 +124,7 @@ async function hasTopics(directory: string): Promise<boolean> {
  * The round a round folder holds: "" (the main round) for "National Round", "Main Round" or "Round 1", else the
  * round it names ("Final") or its own name ("SEAMO X").
  */
-export function roundOfFolder(name: string): string {
-  if (/\b(?:national|main|chinh)\b|\b(?:round|vong) ?1\b/i.test(name)) return "";
-  return detectRound(name) ?? name;
-}
+export { roundOfFolder };
 
 /** "SEAMO · International Round · PAPER A" → "paper a": the level a topic is, whatever its round. */
 const levelName = (title: string) => (title.split(/\s+[·|-]\s+/).pop() ?? title).toLowerCase().replace(/\s+/g, " ").trim();

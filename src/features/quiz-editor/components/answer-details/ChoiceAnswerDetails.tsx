@@ -59,7 +59,7 @@ export function ChoiceAnswerDetails({ answer, onChange, manifestPath, questionNo
     const populated = visibleRows.filter(row => String(row.value ?? "").trim() !== "")
     const selected = populated.filter(row => row.correct).map(row => row.label)
     const otherChoiceKey = populated.find(row => row.type === "other")?.label
-    const nextAnswer = { ...answer, type: "choice", inputs: undefined, choices: Object.fromEntries(populated.map(row => [row.label, row.value])), correct: selected.length > 1 ? selected : selected[0] ?? "" }
+    const nextAnswer = { ...answer, type: "choice", inputs: undefined, verify: undefined, choices: Object.fromEntries(populated.map(row => [row.label, row.value])), correct: selected.length > 1 ? selected : selected[0] ?? "" }
     if (otherChoiceKey) nextAnswer.otherChoiceKey = otherChoiceKey
     else delete nextAnswer.otherChoiceKey
     lastEmittedSignature.current = answerSignature(nextAnswer)

@@ -1,0 +1,111 @@
+import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { Check, FlaskConical, RotateCcw } from "lucide-react";
+import { checkAnswer } from "@tnp/getgo-logics/domain";
+import type { AppSettings, ContestQuizQuestionRecord } from "../../../shared/domain/models";
+import { Button } from "../../../shared/ui/Button";
+import { DialogFrame } from "../../../shared/ui/DialogFrame";
+import { QuestionPreview } from "../../../shared/ui/QuestionPreview";
+import en from "../../../shared/localization/en.json";
+import vi from "../../../shared/localization/vi.json";
+import { isAnswerComplete, questionTestPayload } from "./question-test-payload";
+import { QuestionTestAnswer, type QuestionTestPhase } from "./QuestionTestAnswer";
+import { questionService, type RuntimeQuestion } from "./question-service";
+
+/** The quiz's questions, so a tested question also shows the context (passage) it uses. */
+export const QuestionTestQuizContext = createContext<readonly ContestQuizQuestionRecord[]>([]);
+
+interface QuestionTestProps {
+  locale: AppSettings["locale"];
+  /** What the card shows now, unsaved edits included. */
+  question: RuntimeQuestion;
+  record: ContestQuizQuestionRecord;
+  manifestPath: string;
+  supportedLanguages: Array<"en" | "vi">;
+  /** Dynamic questions: another version, for trying again once the answer is known; the card keeps its own. */
+  onNewVersion?(): Promise<RuntimeQuestion>;
+}
+
+/** A question card's header action: tries the question as a student. Nothing is saved. */
+export function QuestionTestButton({ disabled = false, question, ...props }: Omit<QuestionTestProps, "question"> & {
+  question: RuntimeQuestion | undefined;
+  disabled?: boolean;
+}) {
+  const copy = (props.locale === "vi" ? vi : en).questionTest;
+  const [tested, setTested] = useState<RuntimeQuestion | null>(null);
+  const close = useCallback(() => setTested(null), []);
+  return <>
+    <Button variant="icon" title={copy.action} aria-label={copy.action} icon={<FlaskConical size={16} />}
+      disabled={disabled || !question} onClick={() => question && setTested(question)} />
+    {tested && <QuestionTestDialog {...props} question={tested} onClose={close} />}
+  </>;
+}
+
+/** Looks and works like the GetGo app's practice window (WeakPointExerciseModal in tnp-getgo-web). */
+export function QuestionTestDialog({ locale, question: tested, record, manifestPath, supportedLanguages, onNewVersion, onClose }: QuestionTestProps & { onClose(): void }) {
+  const copy = (locale === "vi" ? vi : en).questionTest;
+  const quiz = useContext(QuestionTestQuizContext);
+  const [question, setQuestion] = useState(tested);
+  const [attempt, setAttempt] = useState(0);
+  const [answer, setAnswer] = useState("");
+  const [phase, setPhase] = useState<QuestionTestPhase>("answering");
+  const [right, setRight] = useState(false);
+  const [generating, setGenerating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const runtime = useMemo(() => questionTestPayload(question), [question]);
+  const contextRef = "contextRef" in record ? record.contextRef
+    : quiz.find(item => String(item.question_no) === String(record.question_no))?.contextRef;
+  const context = contextRef ? quiz.find(item => item.kind === "context" && item.contextId === contextRef) : undefined;
+
+  const submit = () => {
+    const result = checkAnswer(runtime, answer);
+    setRight(result.correct);
+    setPhase(result.correct ? "finished" : "wrong");
+    setError(result.error ? `${copy.verifierError} ${result.error}` : null);
+  };
+  /** Empties the answer; the question keeps its values. */
+  const startAgain = () => {
+    setAttempt(current => current + 1);
+    setAnswer("");
+    setPhase("answering");
+    setError(null);
+  };
+  const newVersion = async () => {
+    if (!onNewVersion) return;
+    setGenerating(true);
+    try {
+      setQuestion(await onNewVersion());
+      startAgain();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  return <DialogFrame className="question-test-dialog" presentation="modal" busy={false} error={error} onClose={onClose}
+    title={copy.title.replace("{number}", String(record.question_no))}
+    onSubmit={() => { if (phase === "answering" && isAnswerComplete(answer, runtime.inputParts?.length)) submit(); }}
+    footer={<>
+      {phase === "wrong"
+        ? <Button color="neutral" onClick={() => { setRight(false); setPhase("finished"); }}>{copy.giveUp}</Button>
+        : <Button color="neutral" onClick={onClose}>{copy.close}</Button>}
+      {phase === "answering"
+        ? <Button type="submit" variant="solid" disabled={!isAnswerComplete(answer, runtime.inputParts?.length)}>{copy.submit}</Button>
+        : phase === "wrong"
+          ? <Button variant="solid" color="danger" icon={<RotateCcw size={16} />} onClick={startAgain}>{copy.retryAfterWrong}</Button>
+          : <Button variant="solid" color={right ? "success" : "primary"} icon={<RotateCcw size={16} />}
+              loading={generating} onClick={() => onNewVersion ? void newVersion() : startAgain()}>
+              {copy.again}
+            </Button>}
+    </>}>
+    {context && <QuestionPreview hideAnswer question={questionService.loadStatic(context).question}
+      manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale} />}
+    <QuestionPreview question={question} manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale}
+      hideExplanation={phase !== "finished"}
+      answerSlot={<>
+        {phase === "finished" && right && <p className="question-test-correct" role="status"><Check size={18} strokeWidth={3} />{copy.correct}</p>}
+        <QuestionTestAnswer key={attempt} question={question} runtime={runtime} answer={answer} phase={phase}
+          manifestPath={manifestPath} copy={copy} onChange={setAnswer} />
+      </>} />
+  </DialogFrame>;
+}

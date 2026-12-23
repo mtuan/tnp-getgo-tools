@@ -19,6 +19,7 @@ import { loadV2QuestionEdit, type LoadedV2QuestionEdit } from "./load-v2-questio
 import { loadDynamicReviewDraft } from "./dynamic-review-draft";
 import { dynamicResetParts, resetDynamicReviewDraftParts, type DynamicResetPart } from "./dynamic-partial-reset";
 import { mergeStaticQuestionFields, resetChangedQuestionReviewStages } from "../../quiz-editor/domain/static-question-fields";
+import { QuestionSyncButton } from "../../topics/pages/quiz-manager/QuestionSyncButton";
 import { QuizReviewToggle } from "../../topics/pages/quiz-manager/QuizReviewToggle";
 
 type Props = {
@@ -366,6 +367,26 @@ export function V2DynamicQuestionEditPage({
     aria-pressed={dynamicReviewed}
     onClick={() => void toggleDynamicReview(!dynamicReviewed)}
   >{embedded ? undefined : dynamicReviewed ? copy.verifiedAction : copy.verifyAction}</ui.Button>;
+  // Saves the mark alone: unsaved edits in the draft stay unsaved, and the review stays as it is.
+  const toggleSyncIgnored = async (ignored: boolean) => {
+    setSaving(true);
+    try {
+      const pendingReview = reviewSaves.current.get(loaded.stored.id);
+      await pendingReview?.queue;
+      const before = pendingReview?.stored ?? loaded.stored;
+      const stored = await saveContentV2ManagerQuestion(routeInfo.topicId, routeInfo.quizId, before,
+        { ...toManagerQuestion(before) as ContestQuizQuestionRecord, syncIgnored: ignored || undefined }, routeInfo.dataset);
+      const saved = toManagerQuestion(stored) as ContestQuizQuestionRecord;
+      setLoaded(current => current?.stored.id === stored.id ? { ...current, stored } : current);
+      if (dirty) setDraft(current => current ? { ...current, syncIgnored: ignored || undefined } : current);
+      else setDraft(structuredClone(saved.advancedDynamic ? saved : questionService.createDynamicDraft(saved)));
+      onQuestionSaved?.(saved);
+    } finally {
+      setSaving(false);
+    }
+  };
+  const syncAction = embedded && routeInfo.dataset === "v3" ? <QuestionSyncButton locale={locale}
+    ignored={draft.syncIgnored === true} disabled={saving || loadingQuestion} onToggle={toggleSyncIgnored} /> : undefined;
   const questionNavigation = <ui.QuestionNavigator
     keyboardNavigation={!embedded}
     value={loaded.stored.id}
@@ -401,12 +422,13 @@ export function V2DynamicQuestionEditPage({
       aiLeadingActions={embedded ? undefined : resetAction}
       previewBadge={previewBadge}
       dynamicHeaderActions={embedded ? <>{resetAction}<QuizReviewToggle
-        reviewed={dynamicReviewed} pending={saving} disabled={saving || loadingQuestion}
+        reviewed={dynamicReviewed} ignoredLabel={draft.syncIgnored ? copy.syncIgnored : undefined} pending={saving} disabled={saving || loadingQuestion}
         reviewedLabel={copy.markDynamicReviewed} pendingLabel={copy.markDynamicPending}
         onToggle={(advance) => {
           if (toggleDynamicReview(!dynamicReviewed) && !dynamicReviewed && advance) onReviewAdvance?.();
         }}
-      /></> : undefined}
+      />{syncAction}</> : undefined}
+      staticSyncAction={syncAction}
       aiTrailingActions={<>
         {(embedded || !aiDraftJobId) && <ui.Button
           variant={embedded ? "icon" : "outline"}

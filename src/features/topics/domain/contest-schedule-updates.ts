@@ -1,5 +1,5 @@
 import type { ContestSchedule, RoundDateStatus, ScheduleRound } from "./contest-schedule.js";
-import { isPastRound, vietnamToday } from "./contest-schedule.js";
+import { isPastRound, nextRound, vietnamToday } from "./contest-schedule.js";
 
 /**
  * What the daily check finds on the watched pages, and which finds may change the schedule. The AI only points at a
@@ -135,6 +135,22 @@ export function withFoundDates(schedules: ContestSchedule[], checks: RoundChecks
     const { note: _note, from: _from, to: _to, ...rest } = round;
     return { ...rest, from: found.from, ...(found.to ? { to: found.to } : {}), status: found.status, source: found.source };
   }) }));
+}
+
+/**
+ * The round a contest has next, also when its date is not set: then the first round without one. When other sites
+ * name dates for that round but disagree, it gets the months those dates span, as expected.
+ */
+export function upcomingRound(schedule: ContestSchedule, checks: RoundChecks, today: string): ScheduleRound | undefined {
+  const dated = nextRound(schedule, today);
+  if (dated) return dated;
+  const round = schedule.rounds.find(item => !item.from);
+  if (!round) return undefined;
+  const others = (checks[roundKey(schedule.contest, round.id)]?.others ?? []).filter(other => (other.to ?? other.from).slice(0, 7) >= today.slice(0, 7));
+  const months = others.flatMap(other => [other.from.slice(0, 7), (other.to ?? other.from).slice(0, 7)]).sort();
+  if (!months.length) return round;
+  const [from, to] = [months[0], months[months.length - 1]];
+  return { ...round, from, ...(to !== from ? { to } : {}), status: "expected" };
 }
 
 /** The rounds still worth checking, contest by contest: unknown, expected and upcoming ones. */

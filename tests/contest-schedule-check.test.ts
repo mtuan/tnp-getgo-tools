@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { announcementLinks, datedExcerpt, pageText } from "../src/features/topics/domain/contest-schedule-page.js";
 import type { ContestSchedule, ScheduleRound } from "../src/features/topics/domain/contest-schedule.js";
-import { decideRoundDate, namesDate, roundsToCheck, verifiedFinds, withFoundDates, type DateFind } from "../src/features/topics/domain/contest-schedule-updates.js";
+import { upcomingRound, decideRoundDate, namesDate, roundsToCheck, verifiedFinds, withFoundDates, type DateFind } from "../src/features/topics/domain/contest-schedule-updates.js";
 import { ContestScheduleJobManager } from "../src/features/topics/main/contest-schedule-jobs.js";
 import { ContestScheduleRepository } from "../src/features/topics/repository/contest-schedule-repository.js";
 
@@ -129,4 +129,17 @@ test("a check waits while offline, fails when no page can be read, and can be ca
   release();
   const cancelled = await ended(slow);
   assert.equal(cancelled.status, "cancelled");
+});
+
+test("a contest without a dated round shows its undated one, with the months other sites name", () => {
+  const source = { url: "https://example.com", official: true };
+  const past = { id: "national", name: { en: "National", vi: "Quốc gia" }, from: "2026-12-20", status: "announced" as const, source };
+  const undated = { id: "international", name: { en: "International", vi: "Quốc tế" }, source };
+  const schedule = { contest: "ITMC", rounds: [past, undated] };
+  assert.equal(upcomingRound(schedule, {}, "2026-12-20")?.id, "national");
+  assert.equal(upcomingRound(schedule, {}, "2026-12-23"), undated);
+  const checks = { "ITMC/international": { others: [{ from: "2027-03-02", url: "https://b.vn" }, { from: "2027-02-20", to: "2027-02-24", url: "https://a.vn" }] } };
+  assert.deepEqual(upcomingRound(schedule, checks, "2026-12-23"), { ...undated, from: "2027-02", to: "2027-03", status: "expected" });
+  assert.equal(upcomingRound(schedule, checks, "2027-04-01"), undated);
+  assert.equal(upcomingRound({ contest: "ITMC", rounds: [past] }, checks, "2026-12-23"), undefined);
 });

@@ -1,4 +1,4 @@
-import { contestFromText } from "../../source-sites/domain/source-file-facts.js";
+import { contestFromText, levelFromText as sourceSiteLevel } from "../../source-sites/domain/source-file-facts.js";
 import { levelFromLabel, safeDecode } from "../../source-pdf-sync/domain/source-pdf-sync.js";
 import { includedRound, normalizeRound, readRound } from "./contest-rounds.js";
 import { coverageCellKey, type ContestCoverage, type CoverageLevel } from "./contest-coverage.js";
@@ -20,6 +20,8 @@ export interface SourceCandidateFile {
   label?: string;
   year?: number;
   level?: string;
+  /** The round it was put in the contest's archive for, when not the main one. */
+  round?: string;
   contest?: string;
   /** The archive folder under sources/ the site stores into ("itmc", "monsu-vn"). */
   folder: string;
@@ -171,12 +173,16 @@ const formWords = /\b(?:answer ?sheets?|phieu ?tra ?loi|phieu ?tltn|tltn|instruc
 const compilationWords = /\b(?:tong ?hop|tuyen ?tap|collection|compilation)\b/;
 
 /** The level a file name gives: "grade 4", "khoi 4", "lop4" → "grade-4"; "Seamo X Paper B" → "x-paper-b"; Kangaroo levels. */
-export function levelFromText(text: string): string | undefined {
+export function levelFromText(text: string, contest?: string): string | undefined {
   const paper = /\bpaper ?([a-f])\b/.exec(text);
   if (paper) return `${/\bseamo ?x\b|\bx ?paper\b/.test(text) ? "x-" : ""}paper-${paper[1]}`;
   const grade = /\b(?:grade|khoi|lop|class|g)(?: ?lop)? ?(\d{1,2})\b/.exec(text) ?? /\b(?:itmc|seamo)(\d{1,2})\b/.exec(text);
   if (grade && Number(grade[1]) >= 1 && Number(grade[1]) <= 12) return `grade-${Number(grade[1])}`;
-  return levelFromLabel(text) ?? undefined;
+  const kangaroo = levelFromLabel(text);
+  if (kangaroo) return kangaroo;
+  // Then as the source site pages read it, so a grade they show counts here too ("SEAMO_X_PAPER_A2020", "De_SEAMO_A_2023").
+  const read = sourceSiteLevel(text, contest);
+  return read?.startsWith("paper-") && /\bseamo ?x\b|\bx ?paper\b/.test(text) ? `x-${read}` : read;
 }
 
 const regionWords: Array<[RegExp, string]> = [
@@ -256,10 +262,10 @@ export function sourceFileFacts(file: SourceCandidateFile): SourceFileFacts {
   const exam = Boolean(file.pages);
   const year = (exam ? textYear(file.heading ?? "") : undefined) ?? file.year ?? textYear(safeDecode(`${file.label ?? ""} ${name}`)) ?? textYear(file.heading ?? "");
   const listed = file.level && !["answers", "other"].includes(file.level) ? file.level : undefined;
-  let level = listed ?? levelFromText(named) ?? levelFromText(title) ?? levelFromText(heading);
+  let level = listed ?? levelFromText(named, contest) ?? levelFromText(title, contest) ?? levelFromText(heading, contest);
   if (!listed && (contest === "IKMC" || contest === "IKSC" || contest === "IKLC")) level = kangarooLevel(level, all);
   const region = regionWords.find(([pattern]) => pattern.test(exam ? heading : all))?.[1] ?? siteRegions.find(([pattern]) => pattern.test(file.siteId))?.[1];
-  const round = readRound(file.manual?.contest || contest, exam ? heading : all) ?? (exam && !anyYear.test(file.heading ?? "") ? file.sectionRound : undefined);
+  const round = file.round ?? readRound(file.manual?.contest || contest, exam ? heading : all) ?? (exam && !anyYear.test(file.heading ?? "") ? file.sectionRound : undefined);
   // An exam of a practice set or answer book is that too, unless its heading names the year it was set
   // ("ĐỀ SỐ 01: 2018 Pre-NE" in a review book is a real paper); otherwise its heading tells.
   // The name says what a file is; the PDF's own first lines are often a paper's instructions ("write your answer"),
@@ -315,6 +321,16 @@ const papersFirst = (a: SourceCandidate, b: SourceCandidate) =>
   Number(a.match !== "exact") - Number(b.match !== "exact") || Number(!a.path) - Number(!b.path)
   || (a.path ?? a.url).localeCompare(b.path ?? b.url, undefined, { numeric: true }) || (a.pages?.[0] ?? 0) - (b.pages?.[0] ?? 0);
 
+/**
+ * The pages an archive file was cut out at ("… (site/all.pdf, pages 33–37)", the label contest-source-import gives
+ * it): files cut at different pages share the PDF's link, but are different papers.
+ */
+const cutPages = (file: SourceCandidateFile) => /, pages (\d+–\d+)\)$/.exec(file.label ?? "")?.[1];
+
+/** Whether a file is this exam of a PDF, cut out into a file of its own: the same source file and pages. */
+export const isCutOf = (file: SourceCandidateFile, exam: SourceCandidateFile) =>
+  Boolean(exam.path && exam.pages && file.label?.endsWith(`(${exam.path}, pages ${exam.pages[0]}–${exam.pages[1]})`));
+
 /** One file per paper: a stored copy wins over a found link, and files with the same bytes or link are one. */
 /**
  * One file per document: the same bytes (or link) stored on several sites count once. The other stored copies are
@@ -323,10 +339,12 @@ const papersFirst = (a: SourceCandidate, b: SourceCandidate) =>
 function distinct(files: SourceCandidateFile[]): SourceCandidateFile[] {
   const seen = new Map<string, SourceCandidateFile>();
   const result: SourceCandidateFile[] = [];
-  // A downloaded copy first, and one a source site lists before a backup's: the kept one can open its site page.
-  for (const file of [...files].sort((a, b) => Number(!a.path) - Number(!b.path) || Number(Boolean(a.noSitePage)) - Number(Boolean(b.noSitePage)))) {
+  // A downloaded copy first, then one with facts set by hand (they would be lost with it), then one a source site
+  // lists before a backup's: the kept one can open its site page.
+  for (const file of [...files].sort((a, b) => Number(!a.path) - Number(!b.path) || Number(!a.manual) - Number(!b.manual) || Number(Boolean(a.noSitePage)) - Number(Boolean(b.noSitePage)))) {
     const part = file.pages ? `#${file.pages.join("-")}` : "";
-    const keys = [file.sha256 && `sha:${file.sha256}${part}`, file.url && `url:${file.url}${part}`].filter((key): key is string => Boolean(key));
+    const cut = cutPages(file);
+    const keys = [file.sha256 && `sha:${file.sha256}${part}`, file.url && `url:${file.url}${part}${cut ? `#cut:${cut}` : ""}`].filter((key): key is string => Boolean(key));
     const kept = keys.map(key => seen.get(key)).find(Boolean);
     if (kept) {
       if (file.path && file.path !== kept.path && !kept.twins?.some(twin => twin.path === file.path)) kept.twins = [...kept.twins ?? [], file];

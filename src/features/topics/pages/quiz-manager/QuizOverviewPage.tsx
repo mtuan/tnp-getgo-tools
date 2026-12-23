@@ -22,6 +22,7 @@ import { effectiveQuizReviewCounts, QuestionOrderActions, type QuestionListItem,
 import { QuizSharedCodeTab } from "./QuizSharedCodeTab";
 import { PageLoading } from "../../../../shared/ui/PageLoading";
 import { QuizCompareTab } from "./QuizCompareTab";
+import { QuestionTestQuizContext } from "../../../quiz-editor/components/QuestionTestButton";
 import { isBulkCodexQuestionCandidate, wasGeneratedByCurrentCodexSkill } from "../../../ai/domain/bulk-question-generation";
 import { AiGeneratedIndicator } from "../../components/AiGeneratedIndicator";
 import { withQuestionStatus } from "../../../quiz-editor/domain/question-status";
@@ -136,7 +137,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
   );
   const marketplaceQuizReview = effectiveQuizReviewCounts(
     verifiedCount,
-    questions.length,
+    questions.filter(question => !question.syncIgnored).length,
     quiz.reviewedQuestionCount,
     quiz.questionCount ?? 0,
   );
@@ -209,7 +210,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
     const nextNumber = adjacentQuestionValue(
       questions.filter((_, index) => stage !== "dynamic" || !isContextAt(index)).map((question) => ({
         value: question.number,
-        reviewed: stage === "dynamic" ? question.dynamicVerified : question.staticVerified,
+        reviewed: question.syncIgnored || (stage === "dynamic" ? question.dynamicVerified : question.staticVerified),
       })),
       questionNumber,
       1,
@@ -405,9 +406,8 @@ export function renderQuizOverview(context: QuizOverviewContext) {
                 .map(({ question, index }) => ({
                 value: String(index),
                 label: question.label,
-                description: question.category === "—"
-                  ? undefined
-                  : question.category,
+                description: question.category === "—" ? undefined : question.category,
+                ignoredLabel: question.syncIgnored ? compareCopy.syncIgnoredBadge : undefined,
                 reviewed: quizTab === "dynamic" ? question.dynamicVerified : staticReview ? question.staticVerified : question.reviewed,
               }))}
               disabled={quizTab === "dynamic" && dynamicReviewBusy}
@@ -736,6 +736,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
             notify={(title, description, error) => toast.show({ title, description, ...(error ? { variant: "error" } : {}) })}
           />
         )}
+        <QuestionTestQuizContext.Provider value={questionRecords as ContestQuizQuestionRecord[]}>
         {isV3 && quizTab === "dynamic" && quiz.type === "contest" && questions[compareQuestionIndex]
           && !isContextAt(compareQuestionIndex) && (
           <Suspense fallback={<PageLoading label={compareCopy.dynamicPageLoading} />}><DynamicBulkReviewRevision>{reloadToken => (
@@ -867,6 +868,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
                 throw cause;
               }
             }}
+            onSaveSyncIgnored={isV3 && staticReview ? async record => { await saveQuestionRecords([record]); } : undefined}
             onSaveStaticQuestion={reviewSaveActions.saveStatic}
             onSaveDynamicQuestion={reviewSaveActions.saveDynamic}
             onSaveReflectedQuestion={reviewSaveActions.saveReflected}
@@ -908,6 +910,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
             />
           )
         )}
+        </QuestionTestQuizContext.Provider>
         {quizTab === "questions" && (
           <>
             {sourceError && (

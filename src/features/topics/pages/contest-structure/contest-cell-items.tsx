@@ -34,10 +34,13 @@ const fileItem = (file: CatalogFile, copy: MatrixCopy, paper?: MatrixPaper): Cel
  */
 export function cellItems(cell: MatrixCell, copy: MatrixCopy, { sources = false, marked = false } = {}): CellItem[] {
   const matched = new Set(cell.papers.flatMap(paper => paper.quizzes));
+  // A converted paper's copies are its quiz's sources, except one still to decide on: it has a badge of its own.
+  const open = new Set((cell.undecided ?? []).flat());
   return [
     ...cell.papers.flatMap(paper => [
       ...paper.quizzes.map(quiz => quizItem(quiz, copy, paper)),
-      ...paper.quizzes.length && !sources ? [] : paper.copies.map(file => fileItem(file, copy, paper)),
+      ...paper.copies.filter((file, index) => !paper.quizzes.length || sources || (index > 0 && open.has(fileItemKey(file))))
+        .map(file => fileItem(file, copy, paper)),
     ]),
     ...[...cell.quizzes.filter(quiz => !matched.has(quiz)), ...cell.extras].map(quiz => quizItem(quiz, copy)),
     ...marked ? cell.marked.map(entry => entry.quiz ? quizItem(entry.quiz, copy) : fileItem(entry.file!, copy)) : [],
@@ -65,7 +68,7 @@ export function useCellItemActions({ cell, folder, topicId, copy, coverage, onNa
   const convert = async (file: CatalogFile) => {
     setConverting(true);
     try {
-      const placed = await window.getgo.placeContestSourceFile(folder, file.path!, { level: topicId!, year: cell.year }, file.pages);
+      const placed = await window.getgo.placeContestSourceFile(folder, file.path!, { level: topicId!, year: cell.year, round: cell.round }, file.pages);
       const before = new Set((await window.getgo.getBackgroundJobs()).jobs.map(job => job.id));
       const after = await window.getgo.startArchiveV3Import({ includeFiles: [placed], aiProvider: "auto", dynamic: false });
       onConverting(after.jobs.map(job => job.id).filter(id => !before.has(id)));

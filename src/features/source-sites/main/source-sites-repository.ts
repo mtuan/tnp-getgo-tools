@@ -115,6 +115,30 @@ export async function readScanResult(root: string, id: string): Promise<SourceSi
 
 export const writeScanResult = (root: string, result: SourceSiteScanResult) => writeJson(scanResultPath(root, result.siteId), result);
 
+/** Per URL, a found file whose link is gone for good (HTTP 404 or 410): later downloads leave it out. */
+export type DeadLinks = Record<string, { error: string; at: string }>;
+// The underscore keeps it apart from the scan results beside it: a site id never has one.
+const deadLinksPath = (root: string) => path.join(root, "sources", "site-scans", "_dead-links.json");
+
+export async function readDeadLinks(root: string): Promise<DeadLinks> {
+  const text = await fs.readFile(deadLinksPath(root), "utf8").catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return "{}";
+    throw error;
+  });
+  return JSON.parse(text) as DeadLinks;
+}
+
+/** Marks a link as gone, or with no error, takes the mark back so the file is downloaded again. */
+export function setDeadLink(root: string, url: string, error?: string): Promise<void> {
+  return serialized(async () => {
+    const links = await readDeadLinks(root);
+    if (error) links[url] = { error, at: new Date().toISOString() };
+    else if (links[url]) delete links[url];
+    else return;
+    await writeJson(deadLinksPath(root), links);
+  });
+}
+
 /** Every archive folder under sources/ that has an index.json. */
 export async function archiveFolders(root: string): Promise<string[]> {
   const entries = await fs.readdir(path.join(root, "sources"), { withFileTypes: true }).catch(() => []);

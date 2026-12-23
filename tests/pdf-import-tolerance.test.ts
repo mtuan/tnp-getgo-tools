@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { finishExplanation, learnerDescription, normalizePdfQuestions, stripAppendedChoices } from "../src/features/ai/main/pdf-ai-generation.js";
 import { verifyPdfDraftSource } from "../src/features/ai/main/pdf-draft-validation.js";
-import { collectValidScanRegions, importFeedbackIssues, pdfTranscriptionMatches, sourceDisplayReference, pdfTranscriptionPages } from "../src/features/ai/main/pdf-import-tolerance.js";
+import { collectValidScanRegions, importFeedbackIssues, pdfImportGapWarning, pdfTranscriptionMatches, sourceDisplayReference, pdfTranscriptionPages } from "../src/features/ai/main/pdf-import-tolerance.js";
 
 test("PDF transcription rejects a neighboring paper, wrong number, and reordered choices", () => {
   const source = "1) Which number replaces ▲?\nA) 2 B) 3 C) 4";
@@ -247,4 +247,13 @@ test("a question printed only in Vietnamese is translated into English before it
   assert.equal(q1.text.vi, vietnamese);
   assert.equal(q1.answer.correct, "10");
   assert.equal(q1.explanation.vi, "- 2 × 3 = 6.\n- 6 + 4 = 10.\n\nĐáp án là 10.");
+});
+
+test("an import reports skipped question numbers and pages it could not read", () => {
+  const scan = { number: 1, elements: [{ id: "p1-scan", type: "image", role: "scanned-page" }] };
+  const unread = { number: 2, elements: [{ id: "p2-drawing-1", type: "drawing" }] };
+  assert.equal(pdfImportGapWarning(["q1", "q2", "q2-duplicate-2", "q3", "context-1"], [scan], new Set()), "");
+  assert.equal(pdfImportGapWarning(["q6", "q8"], [scan, unread], new Set()),
+    "Missing questions: Q1, Q2, Q3, Q4, Q5, Q7. No text could be read on PDF page(s) 2.");
+  assert.equal(pdfImportGapWarning(["q1"], [unread], new Set(["p2-drawing-1"])), "");
 });

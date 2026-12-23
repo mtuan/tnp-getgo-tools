@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import * as ui from "../../../../shared/ui";
-import { matrixBadges, matrixCellKey, type ContestMatrix, type MatrixBadge, type MatrixCell, type MatrixColumn, type MatrixStatus } from "../../domain/contest-matrix";
+import { badgeUnreviewed, matrixBadges, matrixCellKey, type ContestMatrix, type MatrixBadge, type MatrixCell, type MatrixColumn, type MatrixStatus } from "../../domain/contest-matrix";
 import { fill } from "../quiz-manager/contest-coverage-copy";
 import type { StructureCopy } from "./StructureSourcesDialog";
 
@@ -40,13 +40,16 @@ export function ContestMatrixGrid({ folder, matrix, years, titles, copy, roundNa
     const names = badges.map(badge => badgeName(badge, copy.matrix));
     const open = cell.key === selectedKey;
     // The cell's colour: orange when a paper is not converted or two still need a decision, red when missing.
-    const tint = cell.status === "missing" ? " is-missing" : cell.status === "available" || cell.duplicate ? " is-attention" : cell.status === "done" ? " is-done" : "";
+    // Then blue while a converted quiz has questions not reviewed yet; green once every one is reviewed.
+    const tint = cell.status === "missing" ? " is-missing" : cell.status === "available" || cell.duplicate ? " is-attention"
+      : cell.status === "done" ? badges.some(badgeUnreviewed) ? " is-reviewing" : " is-done" : "";
     return <div className={`contest-coverage-badges${tint}${open && !selectedItem ? " is-selected" : ""}`} role="button" tabIndex={0}
       aria-label={`${where} · ${copy.matrix.status[cell.status]}`} title={`${where} · ${copy.matrix.status[cell.status]}`}
       onClick={() => onOpen(cell)} onKeyDown={event => { if (event.key === "Enter") onOpen(cell); }}>
-      {badges.map((badge, index) => <ui.StatusBadge key={badge.item} tone={badge.converted ? "success" : "warning"}
+      {badges.map((badge, index) => <ui.StatusBadge key={badge.item} tone={!badge.converted ? "warning" : badgeUnreviewed(badge) ? "info" : "success"}
         className={`contest-coverage-slot${open && selectedItem === badge.item ? " is-selected" : ""}`}
-        title={`${names[index]} · ${badge.converted ? copy.matrix.convertedTo.replace("{title}", badge.title) : `${copy.matrix.notConverted} · ${badge.title}`}`}
+        title={[names[index], badge.converted ? copy.matrix.convertedTo.replace("{title}", badge.title) : `${copy.matrix.notConverted} · ${badge.title}`,
+          badge.review && fill(copy.matrix.reviewedOf, badge.review)].filter(Boolean).join(" · ")}
         onClick={() => onOpen(cell, badge.item)}>{badgeText(badge, copy.matrix)}</ui.StatusBadge>)}
       {cell.status === "not-held" && <span className="contest-coverage-not-held">–</span>}
     </div>;

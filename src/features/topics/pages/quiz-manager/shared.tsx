@@ -186,6 +186,8 @@ export interface QuestionListItem {
   reviewed: boolean;
   staticVerified: boolean;
   dynamicVerified: boolean;
+  /** Left out of the sync: shown as ignored, never as reviewed, and not counted. */
+  syncIgnored: boolean;
   dynamicValidationError?: string;
   status: string;
   record: QuizQuestionRecord;
@@ -293,7 +295,7 @@ export function contentV2QuizReviewStatus(
 ) {
   const questions = snapshot.contentV2.questions.filter(
     (question) =>
-      question.topicId === quiz.contest && question.quizId === quiz.id,
+      question.topicId === quiz.contest && question.quizId === quiz.id && !question.syncIgnored,
   );
   const loadedReviewed = questions.filter(
     (question) => question.status === "reviewed",
@@ -314,7 +316,7 @@ export function contentV2QuizReviewStatus(
 }
 
 export function contentV2TopicReviewCounts(snapshot: RepositoryViewData, topicId: string) {
-  const questions = snapshot.contentV2.questions.filter(question => question.topicId === topicId);
+  const questions = snapshot.contentV2.questions.filter(question => question.topicId === topicId && !question.syncIgnored);
   if (questions.length) return {
     reviewed: questions.filter(question => question.status === "reviewed").length,
     total: questions.length,

@@ -53,6 +53,14 @@ export function nextRound(schedule: ContestSchedule, today: string): ScheduleRou
   return schedule.rounds.filter(round => round.from && !isPastRound(round, today)).sort((a, b) => a.from!.localeCompare(b.from!))[0];
 }
 
+/** Orders rounds by when they start; one with only a month known comes after that month's exact days. */
+export const roundSortValue = (round: ScheduleRound | undefined): number | undefined =>
+  round?.from ? Number((round.from.length === 7 ? `${round.from}-99` : round.from).replaceAll("-", "")) : undefined;
+
+/** A day ("2027-03-21") or month ("2027-04") in the interface language, as a calendar date with no time zone shift. */
+export const formatScheduleDate = (value: string, language: string, options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat(language, { ...options, timeZone: "UTC" }).format(new Date(value.length === 7 ? `${value}-01` : value));
+
 /** Whether the round takes place, at least partly, in the month ("2027-01"). */
 export const isInMonth = (round: ScheduleRound, month: string) =>
   Boolean(round.from && round.from.slice(0, 7) <= month && roundEnd(round)!.slice(0, 7) >= month);

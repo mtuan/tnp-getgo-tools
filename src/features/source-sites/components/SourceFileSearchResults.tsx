@@ -5,8 +5,8 @@ import * as ui from "../../../shared/ui";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
 
-const statusTones: Record<SourceFileSearchStatus, ui.StatusBadgeTone> = { downloaded: "success", found: "warning", failed: "danger" };
-const statusOrder: SourceFileSearchStatus[] = ["downloaded", "found", "failed"];
+const statusTones: Record<SourceFileSearchStatus, ui.StatusBadgeTone> = { downloaded: "success", found: "warning", failed: "danger", dead: "neutral" };
+const statusOrder: SourceFileSearchStatus[] = ["downloaded", "found", "failed", "dead"];
 
 /** The files of every source site that match the search on the Source sites page. */
 export function SourceFileSearchResults({ locale, files, loading, downloading, siteRoute, onNavigate, onDownload }: {
@@ -26,7 +26,7 @@ export function SourceFileSearchResults({ locale, files, loading, downloading, s
     preferenceKey="source-file-search" emptyText={copy.searchNoResults} emptyDescription={copy.searchNoResultsDescription} emptyScope="section"
     onRowClick={openSite} defaultSort={{ key: "year", direction: "desc" }} columns={[
       { key: "file", title: copy.file, sortValue: file => file.label || file.name, render: file => <div className="v3-folder-entry">
-        <span className="manager-list-icon manager-list-icon-default" aria-hidden="true">{file.status === "downloaded" ? <FileText /> : file.status === "failed" ? <FileX /> : <FileDown />}</span>
+        <span className="manager-list-icon manager-list-icon-default" aria-hidden="true">{file.status === "downloaded" ? <FileText /> : file.status === "failed" || file.status === "dead" ? <FileX /> : <FileDown />}</span>
         <div className="v3-folder-entry-copy"><strong title={file.label || file.name}>{file.label || file.name}</strong>
           <span title={file.path ? `sources/${file.path}` : file.url}>{file.path ? `sources/${file.path}` : file.url}</span></div>
       </div> },

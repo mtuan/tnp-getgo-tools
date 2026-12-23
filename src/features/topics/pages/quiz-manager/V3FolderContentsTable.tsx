@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Folder, FolderOpen, Undo2 } from "lucide-react";
+import { Folder, FolderOpen, Pencil, Undo2 } from "lucide-react";
 import type { AppSettings, ContentV2QuizSummary, QuizSummary, RepositoryViewData } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
 import { TopicQuizIcon } from "../../components/TopicQuizTreeIdentity";
@@ -48,7 +48,7 @@ function useDirectTopicQuizzes(enabled: boolean, snapshot: RepositoryViewData | 
  * One level of the Content V3 folder tree. The Quizzes page and the Firebase Dev and Prod pages show the same
  * table; Dev and Prod add their deploy columns with `extraColumns`.
  */
-export function V3FolderContentsTable({ locale, snapshot, currentPath, query, recentActivity, rootRoute, onRouteChange, openQuiz, setPage, extraColumns = [], hiddenColumns = [], rowFilter, emptyText, onOpenQuizRow }: {
+export function V3FolderContentsTable({ locale, snapshot, currentPath, query, recentActivity, rootRoute, onRouteChange, openQuiz, setPage, extraColumns = [], hiddenColumns = [], rowFilter, emptyText, onOpenQuizRow, onEditQuiz }: {
   locale: AppSettings["locale"];
   /** Null while the folder loads: the table then shows its columns with skeleton rows. */
   snapshot: RepositoryViewData | null;
@@ -64,6 +64,8 @@ export function V3FolderContentsTable({ locale, snapshot, currentPath, query, re
   hiddenColumns?: string[];
   /** Opens a quiz row instead of `openQuiz` (the Dev and Prod pages open their Firebase preview). */
   onOpenQuizRow?(row: V3FolderRow): void;
+  /** Opens a quiz's edit drawer (the one its quiz page has) from its row, over the list. */
+  onEditQuiz?(quiz: QuizSummary): void;
   /** Narrows the rows further (the Dev and Prod pages' sync filter). */
   rowFilter?(row: V3FolderRow): boolean;
   /** Shown when the folder has rows but none pass the query or filter. */
@@ -136,7 +138,14 @@ export function V3FolderContentsTable({ locale, snapshot, currentPath, query, re
           ? <span className="manager-list-icon manager-list-icon-default" aria-hidden="true"><Folder /></span>
           : <TopicQuizIcon topicId={row.topic?.id ?? row.quiz?.contest ?? row.contentQuiz?.topicId ?? ""} reference={row.topic?.icon ?? row.quiz?.icon ?? row.contentQuiz?.icon}
               label={row.title} kind={row.kind} />}
-        <div className="v3-folder-entry-copy"><strong>{row.title}</strong><span>{row.description}</span></div>
+        <div className="v3-folder-entry-copy">
+          {/* Right after the name on its line, as the page header's pencil sits after its title; its own click (the row's opens the quiz). */}
+          {onEditQuiz && row.kind === "quiz" && row.quiz
+            ? <div className="v3-folder-entry-name"><strong>{row.title}</strong>
+              <button type="button" className="v3-folder-entry-edit" aria-label={copy.editInfo} title={copy.editInfo}
+                onClick={event => { event.stopPropagation(); onEditQuiz(row.quiz!); }}><Pencil aria-hidden="true" /></button></div>
+            : <strong>{row.title}</strong>}
+          <span>{row.description}</span></div>
         {/* Marked on the Contests pages as a copy of a better quiz: still listed, and the mark can be removed here. */}
         {(() => {
           const mark = markOf(row);

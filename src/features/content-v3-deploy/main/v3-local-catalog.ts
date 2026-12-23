@@ -166,11 +166,12 @@ function fullyReviewed(question: JsonRecord) {
 export async function buildQuizContent(directory: string, quizId: string): Promise<BuiltQuiz> {
   const questionDirectory = path.join(directory, "questions");
   const files = (await fs.readdir(questionDirectory).catch(() => [])).filter((file) => file.endsWith(".json"));
-  const read = await Promise.all(files.map(async (file) => {
+  const stored = await Promise.all(files.map(async (file) => {
     const question = await readJson(path.join(questionDirectory, file));
     return { file, order: Number(question.order ?? 0), raw: question };
   }));
-  read.sort(compareQuestionFiles);
+  // Questions marked "Ignore when syncing" stay local; the others keep their own order and number.
+  const read = stored.filter((item) => item.raw.syncIgnored !== true).sort(compareQuestionFiles);
   // Context questions are not player questions: each question that uses one carries a copy (see shared-context.ts).
   const published = withPublishedContexts(read.map((item) => ({ ...item.raw, id: String(item.raw.id), order: item.order }) as JsonRecord & {
     id: string; order: number; kind?: string; contextRef?: string;

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isInMonth, isPastRound, nextRound, roundEnd, scheduleMonths, scheduleRows, vietnamToday, type ContestSchedule, type ScheduleRound } from "../src/features/topics/domain/contest-schedule.js";
+import { isInMonth, isPastRound, nextRound, roundEnd, roundSortValue, scheduleMonths, scheduleRows, vietnamToday, type ContestSchedule, type ScheduleRound } from "../src/features/topics/domain/contest-schedule.js";
 import { contestSchedules } from "../src/features/topics/domain/contest-schedule-data.js";
 import { assertAllowedExternalUrl } from "../src/features/topics/main/external-url-policy.js";
+import { compareSortValues } from "../src/shared/ui/data-table-sort.js";
 import { contestsTab } from "../src/features/topics/domain/contest-routes.js";
 
 const round = (id: string, from?: string, to?: string): ScheduleRound =>
@@ -56,4 +57,13 @@ test("the schedule is a tab of the contests list only", () => {
   assert.equal(contestsTab("/v2/topics/contests?tab=schedule"), "schedule");
   assert.equal(contestsTab("/v2/topics/contests"), "contests");
   assert.equal(contestsTab("/v2/topics/contests/IKMC?tab=schedule"), "contests");
+});
+
+test("sorting by the next round puts the soonest first, and contests without a date last in both directions", () => {
+  const rounds: Record<string, ScheduleRound | undefined> = {
+    none: undefined, march: round("a", "2027-03-21"), month: round("b", "2027-03"), april: round("c", "2027-04-01"), undated: round("d") };
+  const sorted = (direction: "asc" | "desc") => Object.keys(rounds).sort((left, right) =>
+    compareSortValues(roundSortValue(rounds[left]), roundSortValue(rounds[right]), direction, new Intl.Collator("vi")));
+  assert.deepEqual(sorted("asc"), ["march", "month", "april", "none", "undated"]);
+  assert.deepEqual(sorted("desc"), ["april", "month", "march", "none", "undated"]);
 });

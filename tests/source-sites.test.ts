@@ -9,6 +9,7 @@ import {
 } from "../src/features/source-sites/domain/source-sites.js";
 import {
   createSourceSite, deleteSourceSite, readArchiveIndex, readScanResult, readSourceSites, updateSourceSite, writeArchiveIndex,
+  setDeadLink,
 } from "../src/features/source-sites/main/source-sites-repository.js";
 import { downloadSourceSiteFiles, rescanSourceSites, scanStartPages } from "../src/features/source-sites/main/source-site-scan.js";
 import { dispositionName, rawHeaders, type DownloadResponse } from "../src/features/source-sites/main/download-response.js";
@@ -238,8 +239,14 @@ test("a site with no files on its start page has its own pages scanned, and its 
     return body === undefined ? new Response("missing", { status: 404 }) : new Response(body, { headers: { "content-type": "text/html" } });
   };
   const progress = { checkpoint: async () => {}, setTotal: async () => {}, report: async () => {}, advance: async () => {}, warn: async () => {} };
+  // What the site page would list each time the scan starts another level of pages.
+  const listedDuring: number[] = [];
+  progress.report = async (label?: string) => {
+    if (label?.includes("from the start page")) listedDuring.push((await readScanResult(root, site.id))?.files.length ?? 0);
+  };
   try {
     assert.deepEqual(await rescanSourceSites(root, [site.id], progress), { found: 2, notDownloaded: 2 }, "two clicks deep, not three");
+    assert.deepEqual(listedDuring, [0, 1], "files found so far are listed while the scan runs");
     const [file, second] = (await readScanResult(root, site.id))!.files;
     assert.deepEqual([file.url, file.year, file.level], ["https://codemath.vn/files/toan-5-2023.pdf", 2023, undefined]);
     assert.deepEqual([second.url, second.label], ["https://cdn.codemath.vn/itmc-khoi-2.pdf", "itmc-khoi-2.pdf"]);
@@ -478,6 +485,58 @@ test("a Drive file named in Vietnamese downloads under that name, and a header p
   assert.ok(warnings.some(text => text.includes(urls[1]) && /ByteString/.test(text)), "the failed file is logged and the job moves on");
 });
 
+test("downloads three files at a time, and one at a time once the site refuses one", async () => {
+  const run = async (refuse: boolean) => {
+    const root = await tempRepository();
+    const site = await createSourceSite(root, { name: "many.org", url: "https://many.org/", fileTypes: ["pdf"], folder: "many", classification: "generic" });
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async () => new Response(Array.from({ length: 9 }, (_, n) => `<a href="/p-${n}.pdf">Paper ${n}</a>`).join("\n"), { headers: { "content-type": "text/html" } });
+    const progress = { checkpoint: async () => {}, setTotal: async () => {}, report: async () => {}, advance: async () => {}, warn: async () => {} };
+    try { await rescanSourceSites(root, [site.id], progress); } finally { globalThis.fetch = realFetch; }
+    const urls = (await readScanResult(root, site.id))!.files.map(found => found.url);
+    let running = 0, asked = 0;
+    const atOnce: number[] = [];
+    const totals = await downloadSourceSiteFiles(root, site.id, urls, progress, async (url) => {
+      asked += 1; running += 1; atOnce.push(running);
+      const first = asked === 1;
+      await new Promise(resolve => setTimeout(resolve, 20));
+      running -= 1;
+      if (refuse && first) throw new Error(`${url}: HTTP 429`);
+      return new Response(Buffer.from(`%PDF-1.7 ${url} ${"x".repeat(300)}`), { headers: { "content-type": "application/pdf" } });
+    }, { parallel: 3, delayMs: 0, backoffMs: 0, maxRefusals: 3 });
+    assert.deepEqual(totals, { downloaded: 9, duplicates: 0, failed: 0 });
+    assert.equal((await readArchiveIndex(root, "many")).length, 9, "every file is in the index");
+    return atOnce;
+  };
+  assert.equal(Math.max(...await run(false)), 3);
+  assert.deepEqual((await run(true)).slice(-4), [1, 1, 1, 1]);
+});
+
+test("a file whose link is gone (404) is left out of later downloads and counts; other failures are tried again", async () => {
+  const root = await tempRepository();
+  const site = await createSourceSite(root, { name: "gone.org", url: "https://gone.org/", fileTypes: ["pdf"], folder: "gone", classification: "generic" });
+  const progress = { checkpoint: async () => {}, setTotal: async () => {}, report: async () => {}, advance: async () => {}, warn: async () => {} };
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(`<a href="/dead.pdf">A</a><a href="/busy.pdf">B</a>`, { headers: { "content-type": "text/html" } });
+  const urls = ["https://gone.org/dead.pdf", "https://gone.org/busy.pdf"];
+  const asked: string[] = [];
+  const download = () => downloadSourceSiteFiles(root, site.id, urls, progress, async (url) => {
+    asked.push(url);
+    throw new Error(`${url}: HTTP ${url === urls[0] ? 404 : 500}`);
+  }, { delayMs: 0, backoffMs: 0, maxRefusals: 3 });
+  try {
+    await rescanSourceSites(root, [site.id], progress);
+    await download();
+    assert.equal((await readSourceSites(root)).find(item => item.id === site.id)?.lastScan?.notDownloaded, 1);
+    await download();
+    assert.deepEqual([...asked].sort(), [urls[1], urls[1], urls[0]], "only the server error is tried again");
+    assert.deepEqual(await rescanSourceSites(root, [site.id], progress), { found: 2, notDownloaded: 1 }, "a new scan keeps the mark");
+    await setDeadLink(root, urls[0]);
+    await download();
+    assert.equal(asked.filter(url => url === urls[0]).length, 2, "a retry by hand asks again");
+  } finally { globalThis.fetch = realFetch; }
+});
+
 test("searches every site's files: one row per URL, case and accents ignored, every word must match", async () => {
   const { buildSourceFileSearchIndex, searchSourceFiles, foldSearchText } = await import("../src/features/source-sites/domain/source-file-search.js");
   const { downloadFailures } = await import("../src/features/source-sites/main/source-file-search-index.js");
@@ -560,4 +619,39 @@ test("SEAMO papers named by their letter alone, or with the year run into it, ge
   assert.deepEqual(sourceFileFacts(["Seamo_UM_2.pdf"]), { contest: "SEAMO" });
   assert.deepEqual(sourceFileFacts(["Grade-7_ITMC2019.pdf"]), { contest: "ITMC", year: 2019, level: "grade-7" }, "a year run into the contest name");
   assert.deepEqual(sourceFileFacts(["AMO_2020_MOCK_TEST_2_-_GRADE_4.pdf"]), { contest: "AMO", year: 2020, level: "grade-4" });
+});
+
+test("a scan opens no sign-in, sign-up or download links as pages, and lists the file a download link holds", () => {
+  const home = "https://mathx.vn/";
+  const file = "https://mathx.vn/uploads/tai-lieu/2026/12/de-kangaroo-lop-5-6-nam-2024-v3-c5a00.pdf";
+  const links = extractLinks(`<a href="/dang-nhap.html?return=/tai-lieu.html">Đăng nhập</a><a href="/dang-ky.html">Đăng ký</a>
+    <a href="/dang-ky-nhan-tu-van.html?return=/a.html">Tư vấn</a><a href="/download.html?id=10061&amp;url=${file}">Tài liệu</a>
+    <a href="/tin-tuc/dang-ky-thi-ikmc.html">Đăng ký thi IKMC</a>`, home);
+  assert.deepEqual(sameSitePages(links, home).map(page => page.url), ["https://mathx.vn/tin-tuc/dang-ky-thi-ikmc.html"]);
+  assert.deepEqual(findSiteFiles(links, home, { fileTypes: ["pdf"], classification: "generic" }).map(found => found.url), [file]);
+});
+
+test("a scan has no page limit, but leaves endless filter combinations that lead to nothing new", async () => {
+  const root = await tempRepository();
+  const site = await createSourceSite(root, { url: "https://endless.vn/", crawlDepth: 10, classification: "generic" });
+  const realFetch = globalThis.fetch;
+  let filters = 0, articles = 0;
+  globalThis.fetch = async (input: string | URL | Request) => {
+    const url = new URL(String(input));
+    let body = "";
+    if (url.pathname === "/") body = Array.from({ length: 5200 }, (_, n) => `<a href="/bai/${n}">Bài ${n}</a>`).join("") + `<a href="/list?a=0&b=0">Lọc</a>`;
+    else if (url.pathname === "/list") { filters += 1; body = Array.from({ length: 40 }, (_, n) => `<a href="/list?a=${filters}&b=${n}">Lọc</a>`).join(""); }
+    else { articles += 1; if (url.pathname === "/bai/5199") body = `<a href="/files/last.pdf">Đề cuối</a>`; }
+    return new Response(body || "<p></p>", { headers: { "content-type": "text/html" } });
+  };
+  const progress = { checkpoint: async () => {}, setTotal: async () => {}, report: async () => {}, advance: async () => {}, warn: async () => {} };
+  try { assert.equal((await rescanSourceSites(root, [site.id], progress)).found, 1); }
+  finally { globalThis.fetch = realFetch; }
+  assert.equal(articles, 5200, "every article is read");
+  assert.ok(filters <= 202, `${filters} filter pages were read`);
+});
+
+test("a page that only differs in where it returns to is one page", () => {
+  assert.deepEqual(sameSitePages([{ href: "https://a.vn/tt.html?return=/x.html", text: "" }, { href: "https://a.vn/tt.html?return=/y.html", text: "" }, { href: "https://a.vn/list?next=2", text: "" }], "https://a.vn/").map(page => page.url),
+    ["https://a.vn/tt.html", "https://a.vn/list?next=2"]);
 });

@@ -1,3 +1,4 @@
+import { checkAnswer } from "@tnp/getgo-logics/domain";
 import { imagesOutsideText, inlineImageSizing } from "@tnp/getgo-logics/runtime";
 import { inlineImageAssetReferences } from "../domain/inline-image-asset";
 import { normalizeChoiceMarkdown } from "../domain/choice-markdown";
@@ -8,7 +9,7 @@ import {
   formatAuthoringChoice,
   type RuntimeQuestion,
 } from "../../features/quiz-editor/components/question-service";
-import { mathTextSourceRanges } from "@tnp/getgo-logics/quiz-builder";
+import { mathTextSourceRanges, QuizValueSerializer } from "@tnp/getgo-logics/quiz-builder";
 import { choiceDisplayValue, displayQuestionValue } from "../../features/quiz-editor/domain/question-value-display";
 import { MathText } from "./MathText";
 import { InlineMarkdownTable } from "./InlineMarkdownTable";
@@ -18,6 +19,7 @@ import { localizedPreviewText } from "./question-preview-language";
 import type { GenerationPerformance } from "../../features/quiz-editor/domain/generation-performance";
 import { imageAssetLabel, imageAssetPath, parseImageAssetReference } from "../domain/image-asset-reference";
 import { Button } from "./Button";
+import { InlineAnswerText } from "./InlineAnswerText";
 import { AccordionSection } from "./Accordion";
 import { ActionMenu } from "./ActionMenu";
 import { imageAnswerPreviewValue } from "../../features/quiz-editor/domain/question-image-answer";
@@ -53,6 +55,8 @@ export type QuestionPreviewEditor = {
   onExplanationChange(language: "en" | "vi", value: string): void;
   onChoiceChange(label: string, value: string): void;
   onSetCorrectChoice(label: string): void;
+  /** Edits a typed answer; `partIndex` is set for one part of a multiple-input answer. Read-only when missing. */
+  onCorrectAnswerChange?(value: string | string[], partIndex?: number): void;
   onSetOtherChoice(label: string | undefined): void;
   onChooseChoiceImage(label: string): void;
   onChooseQuestionImage(index: number): void;
@@ -556,7 +560,7 @@ export function PreviewAsset({
   );
 }
 
-function PreviewValue({
+export function PreviewValue({
   manifestPath,
   value,
   alt,
@@ -670,12 +674,23 @@ function EditableImageGallery({ items, editor, manifestPath, altPrefix, onImageC
   </div>;
 }
 
-function CorrectAnswerPreview({ value, unit, answerType, manifestPath, label }: {
+/** A list of accepted answers is shown, and edited in place, as one line of text. */
+const answerListSeparator = (separator: unknown) => typeof separator === "string" && separator
+  ? /^[,;]$/.test(separator) ? `${separator} ` : ` ${separator} `
+  : "; ";
+function splitAnswerList(text: string, separator: unknown): string[] {
+  const mark = answerListSeparator(separator).trim();
+  return text.split(mark || /\s+/u).map(item => item.trim()).filter(Boolean);
+}
+
+function CorrectAnswerPreview({ value, unit, answerType, manifestPath, label, onChange }: {
   value: unknown;
   unit?: unknown;
   answerType?: unknown;
   manifestPath: string;
   label: string;
+  /** Makes the value editable in place, without changing how it looks. */
+  onChange?(value: string): void;
 }) {
   const imageValue = imageAnswerPreviewValue(answerType, value);
   return (
@@ -684,7 +699,10 @@ function CorrectAnswerPreview({ value, unit, answerType, manifestPath, label }: 
         <span>{label}:</span>
         {imageValue
           ? <PreviewValue manifestPath={manifestPath} value={imageValue} alt={label} />
-          : <strong>{questionText(value)}{unit ? ` ${String(unit)}` : ""}</strong>}
+          : <strong>
+              {onChange ? <InlineAnswerText value={questionText(value)} label={label} onChange={onChange} /> : questionText(value)}
+              {unit ? ` ${String(unit)}` : ""}
+            </strong>}
       </div>
       <Check size={16} strokeWidth={2.5} aria-hidden="true" />
     </div>
@@ -711,6 +729,8 @@ type QuestionPreviewProps = {
   hideAnswer?: boolean;
   /** No explanation: the question as players first see it. */
   hideExplanation?: boolean;
+  /** Replaces the answer area, such as with answer boxes when testing the question. */
+  answerSlot?: ReactNode;
 };
 
 class QuestionPreviewErrorBoundary extends Component<{
@@ -763,6 +783,7 @@ function QuestionPreviewContent({
   languageColumns = false,
   hideAnswer = false,
   hideExplanation = false,
+  answerSlot,
 }: QuestionPreviewProps) {
   const columns = (content: ReactNode) => languageColumns ? <div className="question-preview-language-columns">{content}</div> : content;
   const questionCaret = useRef<QuestionTextCaret | null>(null);
@@ -812,6 +833,11 @@ function QuestionPreviewContent({
     ? question.answer.correct.map(String)
     : [String(question.answer?.correct ?? "")];
   const isMultipleAnswer = question.answer?.type === "multiple_answer";
+  const verify = isMultipleAnswer ? QuizValueSerializer.serialize(question.answer?.verify) : undefined;
+  // With a verifier the stored answer is only a sample, so the preview confirms that the verifier accepts it.
+  const sampleCheck = QuizValueSerializer.isFunctionJson(verify)
+    ? checkAnswer({ verify, inputType: question.answer?.inputType === "text" ? "text" : "number" }, JSON.stringify(correct))
+    : undefined;
   const showEnglish = supportedLanguages.includes("en");
   const showVietnamese = supportedLanguages.includes("vi");
   const englishExplanation = questionText(question.explanation?.en);
@@ -897,7 +923,10 @@ function QuestionPreviewContent({
   const answerArea = <>
         {inputParts.length ? (
           <div className="question-preview-multiple-inputs">
-            {inputParts.map((part, index) => (
+            {inputParts.map((part, index) => {
+              const partCorrect = part.correct ?? correct[index] ?? "";
+              const partList = part.type === "multiple_answer" || Array.isArray(partCorrect);
+              return (
               <section className="question-preview-input-part" key={index}>
                 <LocalizedPreviewText
                   manifestPath={manifestPath}
@@ -906,25 +935,30 @@ function QuestionPreviewContent({
                   supportedLanguages={supportedLanguages}
                 />
                 <CorrectAnswerPreview
-                  value={Array.isArray(part.correct)
-                    ? part.correct.map(String).join(typeof part.separator === "string" ? ` ${part.separator} ` : "; ")
-                    : part.correct ?? correct[index] ?? ""}
+                  value={Array.isArray(partCorrect)
+                    ? partCorrect.map(String).join(answerListSeparator(part.separator))
+                    : partCorrect}
                   unit={part.unit}
                   manifestPath={manifestPath}
-                  label={part.type === "multiple_answer" || Array.isArray(part.correct)
-                    ? previewCopy.acceptedAnswers
-                    : previewCopy.correctAnswer}
+                  label={partList ? previewCopy.acceptedAnswers : previewCopy.correctAnswer}
+                  onChange={editor?.onCorrectAnswerChange && (value => editor.onCorrectAnswerChange?.(partList ? splitAnswerList(value, part.separator) : value, index))}
                 />
               </section>
-            ))}
+              );
+            })}
           </div>
-        ) : isMultipleAnswer ? (
-          <CorrectAnswerPreview manifestPath={manifestPath} label={previewCopy.acceptedAnswers} value={correct.join(
-            typeof question.answer.separator === "string" && question.answer.separator
-              ? ` ${question.answer.separator} `
-              : "; ",
-          )} />
-        ) : choices.length ? (
+        ) : isMultipleAnswer ? <>
+          <CorrectAnswerPreview manifestPath={manifestPath} label={sampleCheck ? previewCopy.sampleAnswer : previewCopy.acceptedAnswers} value={correct.join(answerListSeparator(question.answer.separator))}
+            onChange={editor?.onCorrectAnswerChange && (value => editor.onCorrectAnswerChange?.(splitAnswerList(value, question.answer.separator)))} />
+          {sampleCheck && <div className="question-preview-solution-status">
+            <span>{previewCopy.answerCheck}</span>
+            <strong className={sampleCheck.correct ? undefined : "v2-inline-error"}>
+              {sampleCheck.error
+                ? `${previewCopy.verifierFailed} ${sampleCheck.error}`
+                : sampleCheck.correct ? previewCopy.verifierUsed : previewCopy.verifierRejectsSample}
+            </strong>
+          </div>}
+        </> : choices.length ? (
           <div className="question-preview-choices">
             {choices.map(([label, value]) => {
               const otherChoice = label === question.answer.otherChoiceKey;
@@ -984,6 +1018,7 @@ function QuestionPreviewContent({
             answerType={question.answer?.type}
             manifestPath={manifestPath}
             label={previewCopy.correctAnswer}
+            onChange={editor?.onCorrectAnswerChange && (value => editor.onCorrectAnswerChange?.(value))}
           />
         )}
         {question.answer?.solutionRequired === true && (
@@ -1031,7 +1066,7 @@ function QuestionPreviewContent({
           onQuestionCaret={editor?.labels.insertInlineImage ? rememberQuestionCaret : undefined}
         />)}
         {!threeColumns && (Boolean(questionImages.length) || editor) && questionGallery}
-        {!threeColumns && !hideAnswer && answerArea}
+        {!threeColumns && !hideAnswer && (answerSlot ?? answerArea)}
         {threeColumns && <table className="question-preview-table">
           <thead><tr><th /><th>English</th><th>Tiếng Việt</th><th>{previewCopy.answerColumn}</th></tr></thead>
           <tbody>

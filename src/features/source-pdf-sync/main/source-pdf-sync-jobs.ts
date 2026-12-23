@@ -16,9 +16,11 @@ import { createJobTask, finishJobTask, resetInterruptedJobTasks, startJobTask } 
 type SourcePdfSyncJob = BackgroundJob & { kind: "source-pdf-sync"; scanSiteIds?: string[]; download?: { siteId: string; urls: string[] }; read?: { siteIds: string[]; contest?: string } };
 export type SourceSiteJobRequest = { scan: { siteIds: string[]; label: string } } | { download: { siteId: string; urls: string[]; label: string } }
   | { read: { siteIds: string[]; contest?: string; label: string } };
-interface Runtime { paused: boolean; cancelled: boolean; resume?: () => void }
+/** `waiting` holds every paused part of the job: a scan or download works on several pages or files at once. */
+interface Runtime { paused: boolean; cancelled: boolean; waiting: Array<() => void> }
+const wakeAll = (runtime: Runtime) => { for (const wake of runtime.waiting.splice(0)) wake(); };
 const activeStatuses = ["queued", "running", "paused"];
-/** Scans of different sites share no files, so a few run side by side; downloads and the PDF sync run one at a time. */
+/** Scans of different sites share no files, so a few run side by side; download jobs and the PDF sync run one at a time. */
 const maxParallelScans = 3;
 
 /**
@@ -162,11 +164,10 @@ export class SourcePdfSyncJobManager {
     }
   }
   private async run(job: SourcePdfSyncJob) {
-    const runtime: Runtime = { paused: false, cancelled: false };
+    const runtime: Runtime = { paused: false, cancelled: false, waiting: [] };
     this.runtimes.set(job.id, runtime);
     const checkpoint = async () => {
-      if (runtime.paused) await new Promise<void>((resolve) => { runtime.resume = resolve; });
-      runtime.resume = undefined;
+      if (runtime.paused) await new Promise<void>((resolve) => { runtime.waiting.push(resolve); });
       if (runtime.cancelled) throw new Error("Source PDF sync was cancelled.");
     };
     job.status = "running"; job.startedAt ??= new Date().toISOString(); job.progressLabel = "Starting";
@@ -242,12 +243,12 @@ export class SourcePdfSyncJobManager {
   async resume(id: string) {
     await this.ensureLoaded(); const job = this.find(id); if (!job || job.status !== "paused") return;
     const runtime = this.runtimes.get(id);
-    if (runtime) { runtime.paused = false; job.status = "running"; runtime.resume?.(); } else job.status = "queued";
+    if (runtime) { runtime.paused = false; job.status = "running"; wakeAll(runtime); } else job.status = "queued";
     job.progressLabel = "Resuming"; this.log(job, "system", "Source PDF sync resumed."); await this.persist(); this.pump();
   }
   async cancel(id: string) {
     await this.ensureLoaded(); const job = this.find(id); if (!job || !activeStatuses.includes(job.status)) return;
-    const runtime = this.runtimes.get(id); if (runtime) { runtime.cancelled = true; runtime.paused = false; runtime.resume?.(); }
+    const runtime = this.runtimes.get(id); if (runtime) { runtime.cancelled = true; runtime.paused = false; wakeAll(runtime); }
     job.status = "cancelled"; job.cancellable = false; job.retryable = true; job.progressLabel = "Cancelled"; job.finishedAt = new Date().toISOString();
     this.log(job, "system", "Source PDF sync cancelled."); await this.persist(); this.pump();
   }

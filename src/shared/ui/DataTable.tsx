@@ -5,6 +5,7 @@ import { EmptyState } from "./EmptyState";
 import { Skeleton } from "./Skeleton";
 import { DataTableGroupRow, groupDataRows, type DataRowGroup } from "./DataTableGroups";
 import { DataTableFilterRow, filterDataRows, type DataColumnFilter, type DataTableFilterValues } from "./DataTableFilters";
+import { compareSortValues } from "./data-table-sort";
 
 export interface DataColumn<T> {
   key: string;
@@ -14,7 +15,8 @@ export interface DataColumn<T> {
   className?: string;
   role?: "actions";
   render(row: T, index: number): ReactNode;
-  sortValue?(row: T): string | number;
+  /** What the column sorts by. A row with `undefined` (nothing to sort by) stays last in both directions. */
+  sortValue?(row: T): string | number | undefined;
   /** Gives the column a control in the table's filter row (shown when any column has one). */
   filter?: DataColumnFilter<T>;
   /**
@@ -213,11 +215,8 @@ export function DataTable<T>({
       .sort((left, right) => {
         const leftValue = column.sortValue!(left.row);
         const rightValue = column.sortValue!(right.row);
-        const comparison =
-          typeof leftValue === "number" && typeof rightValue === "number"
-            ? leftValue - rightValue
-            : collator.compare(String(leftValue), String(rightValue));
-        return (comparison || left.index - right.index) * (sort.direction === "asc" ? 1 : -1);
+        return compareSortValues(leftValue, rightValue, sort.direction, collator)
+          || (left.index - right.index) * (sort.direction === "asc" || leftValue === undefined ? 1 : -1);
       })
       .map((item) => item.row);
   }, [columnsKey, onRowMove, filteredRows, sort, sortLocale]);

@@ -650,3 +650,16 @@ test("records the last successful published hash in the local quiz manifest", as
     publishedAt: "2026-08-04T01:00:00.000Z",
   });
 });
+
+test("publishes a multiple-answer verifier and rejects a malformed one", () => {
+  const publish = (verify: unknown, type = "multiple_answer") => sanitizePublishedQuestion({
+    question_no: 1,
+    text_en: "Two numbers that add up to 6",
+    answer: { type, correct: type === "multiple_answer" ? ["1", "5"] : "1", verify },
+  });
+  const verify = { $type: "function", source: "([a, b]) => a + b === 6" };
+  assert.deepEqual(publish(verify).answer.verify, verify);
+  assert.equal(publish(undefined).answer.verify, undefined);
+  assert.throws(() => publish({ $type: "function", source: "" }), /answer\.verify is invalid/);
+  assert.throws(() => publish(verify, "input"), /answer\.verify is invalid/);
+});

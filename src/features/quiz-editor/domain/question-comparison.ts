@@ -21,6 +21,7 @@ export interface ComparableQuestion {
     separator?: string;
     unit?: string;
     inputs?: unknown;
+    verify?: unknown;
   };
 }
 
@@ -108,6 +109,7 @@ function comparableAnswer(
     ...(answer.unit && !Object.keys(choices ?? {}).length ? { unit: normalizeText(answer.unit) } : {}),
     ...(answer.solutionRequired === true ? { solutionRequired: true } : {}),
     ...(answer.inputs ? { inputs: normalizedValue(answer.inputs, normalizeText) } : {}),
+    ...(answer.verify ? { verify: answer.verify } : {}),
   };
 }
 

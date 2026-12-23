@@ -35,6 +35,7 @@ export interface PublishedContestQuestion {
     otherChoiceKey?: string;
     fixed?: boolean;
     format?: { $type: "function"; source: string };
+    verify?: { $type: "function"; source: string };
   };
   dynamic?: {
     paramsGeneratorTs: string;
@@ -255,6 +256,12 @@ export function sanitizePublishedQuestion(
         ...(part.solutionRequired === true ? { solutionRequired: true } : {}),
       };
     });
+  }
+  if (answer.verify !== undefined) {
+    const verify = plainRecord(answer.verify, `Question ${questionNo} answer.verify`);
+    if (answer.type !== "multiple_answer" || verify.$type !== "function" || typeof verify.source !== "string" || !verify.source.trim())
+      throw new Error(`Question ${questionNo} answer.verify is invalid.`);
+    result.answer.verify = { $type: "function", source: verify.source };
   }
   if (typeof answer.unit === "string") result.answer.unit = answer.unit;
   if (typeof answer.otherChoiceKey === "string")

@@ -200,11 +200,23 @@ export interface ExistingV3Quiz { topicId: string; quizId: string; title: string
  * contest's single topic. Without a year (an undated paper) it gets no year. `generic`: a file of a generic (non-contest) site. An undated or
  * generic paper takes its quiz id from its file name and its title from its link text.
  */
-export interface ArchivePaper { contest?: string; year?: number; level?: string; site: SourcePdfSite; file: string; sha256: string; title?: string; label?: string; generic?: boolean }
+export interface ArchivePaper { contest?: string; year?: number; level?: string;
+  /** The contest's round the paper is for, as contest-rounds keys it ("SEAMO X", "Final"); absent for the main round. */
+  round?: string; site: SourcePdfSite; file: string; sha256: string; title?: string; label?: string; generic?: boolean }
 
-/** The V3 topic a contest level goes to: "ikmc-main-benjamin", "iksc-main-cadet", or "hippo-main" without a level. */
-export function archiveTopicId(contest: string | undefined, level: string | undefined) {
-  return `${contest || "ikmc"}-main${level ? `-${level}` : ""}`;
+/** A level with its round, for ids and titles: Paper B of "SEAMO X" → "x-paper-b"; Grade 4 of "Final" → "final-grade-4". */
+export function archiveRoundLevel(contest: string | undefined, level: string | undefined, round: string | undefined) {
+  const slug = (round ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(new RegExp(`^${(contest || "ikmc").toLowerCase()}-`), "").replace(/^-+|-+$/g, "");
+  return [slug, level].filter(Boolean).join("-") || undefined;
+}
+
+/**
+ * The V3 topic a contest level goes to: "ikmc-main-benjamin", "iksc-main-cadet", or "hippo-main" without a level. A round
+ * other than the main one has topics of its own: "seamo-main-x-paper-b".
+ */
+export function archiveTopicId(contest: string | undefined, level: string | undefined, round?: string) {
+  const own = archiveRoundLevel(contest, level, round);
+  return `${contest || "ikmc"}-main${own ? `-${own}` : ""}`;
 }
 
 /** The content-v3 folder that holds a contest's topics: IKMC, IKSC, … */
@@ -257,7 +269,8 @@ export type ArchiveImportPlan = { import: { topicId: string; quizId: string; tit
  */
 export function planArchiveImport(paper: ArchivePaper, existing: ExistingV3Quiz[], takenIds: Set<string>): ArchiveImportPlan {
   const contest = paper.contest || "ikmc";
-  const topicId = archiveTopicId(contest, paper.level);
+  const level = archiveRoundLevel(contest, paper.level, paper.round);
+  const topicId = archiveTopicId(contest, paper.level, paper.round);
   const sameFile = existing.find((quiz) => quiz.sourceSha256 === paper.sha256);
   if (sameFile) return { skip: `already in V3 as ${sameFile.topicId}/${sameFile.quizId} (same PDF)`, matches: [sameFile] };
   const euro = paper.site === "matematica-pt";
@@ -270,10 +283,10 @@ export function planArchiveImport(paper: ArchivePaper, existing: ExistingV3Quiz[
     .filter((quiz) => euro ? quizEdition(quiz.title) === "euro" : !otherEditions.has(quizEdition(quiz.title).split(" ")[0] ?? ""));
   if (sameSlot.length) return { skip: `V3 already has ${sameSlot.map((quiz) => `"${quiz.title}"`).join(", ")} for this level and year`, matches: sameSlot };
   // IKMC quizzes keep their established "Benjamin 2020" titles; other contests name the contest too.
-  const name = [contest === "ikmc" ? "" : contest.toUpperCase(), paper.level ? archiveLevelTitle(paper.level) : ""].filter(Boolean).join(" ");
+  const name = [contest === "ikmc" ? "" : contest.toUpperCase(), level ? archiveLevelTitle(level) : ""].filter(Boolean).join(" ");
   const stem = undatedStem(paper.file, contest);
   const title = paper.title?.trim() || (slotted ? `${name} ${paper.year}${euro ? " Euro" : ""}` : undatedTitle(paper.label) ?? `${name} ${stemTitle(stem)}`).trim();
-  const base = [contest, paper.level, slotted ? String(paper.year) : stem].filter(Boolean).join("-") + (euro ? "-euro" : "");
+  const base = [contest, level, slotted ? String(paper.year) : stem].filter(Boolean).join("-") + (euro ? "-euro" : "");
   let quizId = base;
   for (let suffix = 2; takenIds.has(`${topicId}/${quizId}`); suffix += 1) quizId = `${base}-${suffix}`;
   takenIds.add(`${topicId}/${quizId}`);

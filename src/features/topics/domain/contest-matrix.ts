@@ -1,5 +1,5 @@
 import { pairKey, type ContestCoverage, type CoverageCell, type CoverageQuiz, type DistinctPair, type PlacedQuiz } from "./contest-coverage.js";
-import { levelSlug, plainText, type CatalogFile } from "./contest-source-candidates.js";
+import { isCutOf, levelSlug, plainText, type CatalogFile } from "./contest-source-candidates.js";
 import { levelRank } from "./contest-grid.js";
 import { sortRounds } from "./contest-rounds.js";
 
@@ -44,6 +44,8 @@ export interface MatrixCell {
   extras: PlacedQuiz[];
   /** A paper with several copies, or a slot with more quizzes than papers: one to choose or merge. */
   duplicate: boolean;
+  /** The two items of each pair still to decide on (copies, or quizzes of one paper): why the cell is \`duplicate\`. */
+  undecided: Array<[string, string]>;
   /** The folder's own slots behind the cell (a region each), for marking it held or not. */
   slots: CoverageCell[];
   /** Quizzes and copies marked as duplicates of another: shown, not counted. */
@@ -79,10 +81,19 @@ function examNumber(heading: string | undefined): number | undefined {
   return match ? Number(match[1]) : undefined;
 }
 
+/**
+ * A file's exam number. An exam cut out of a PDF into its own file ("… (site/all.pdf, pages 33–37)", the label
+ * contest-source-import gives it) is that exam of the cell's files and has its number.
+ */
+function numberIn(file: CatalogFile, files: CatalogFile[]): number | undefined {
+  const cutOf = files.find(exam => isCutOf(file, exam));
+  return examNumber(file.heading) ?? examNumber(cutOf?.heading);
+}
+
 /** A paper of a cell: its region, its own round's name when shown inside another (Pre-NE) and, for one exam of a compilation, its number there. */
-function paperOf(file: CatalogFile): { key: string; name: string; region?: string } {
+function paperOf(file: CatalogFile, files: CatalogFile[]): { key: string; name: string; region?: string } {
   const region = file.facts.region || undefined;
-  const number = examNumber(file.heading);
+  const number = numberIn(file, files);
   const name = [region, file.facts.paperRound, number !== undefined ? `#${number}` : ""].filter(Boolean).join(" · ");
   return { key: [region ?? "", number ?? "", ...file.facts.paperRound ? [file.facts.paperRound] : []].join("|"), name, ...(region ? { region } : {}) };
 }
@@ -95,7 +106,8 @@ function matchQuizzes(papers: MatrixPaper[], quizzes: PlacedQuiz[]): void {
     if (index >= 0) paper.quizzes.push(...left.splice(index, 1));
   };
   for (const paper of papers) {
-    const hashes = new Set(paper.copies.map(copy => copy.sha256).filter(Boolean));
+    // An exam's cut-out, set beside it as a twin, has a hash of its own.
+    const hashes = new Set([...paper.copies, ...Object.values(paper.twins).flat()].map(copy => copy.sha256).filter(Boolean));
     for (let index = left.length - 1; index >= 0; index -= 1) if (left[index].sourceSha256 && hashes.has(left[index].sourceSha256)) paper.quizzes.push(...left.splice(index, 1));
   }
   for (const paper of papers) if (!paper.quizzes.length && paper.region) take(paper, quiz => quiz.region === paper.region);
@@ -112,10 +124,16 @@ export function contestMatrix(folder: string, coverage: ContestCoverage): Contes
   const slugTopic = new Map([...topicSlug].map(([topic, slug]) => [slug, topic]));
   const order = new Map(coverage.levels.map(level => [levelSlug(level.topicId, folder), level.order]));
   const keepOf = new Map((coverage.duplicates ?? []).map(entry => [entry.item, entry.keep]));
+  // An exam marked as a duplicate takes the file cut out of it along, unless that file is the one kept.
+  for (const file of placed) {
+    const exam = keepOf.has(fileItemKey(file)) ? undefined : placed.find(other => isCutOf(file, other));
+    const keep = exam && keepOf.get(fileItemKey(exam));
+    if (keep && keep !== fileItemKey(file)) keepOf.set(fileItemKey(file), keep);
+  }
   const distinct = new Set((coverage.distinct ?? []).map(pair => pairKey(...pair)));
   const apart = (a: string, b: string) => distinct.has(pairKey(a, b));
   // Some two of these not yet checked: a copy or quiz still to decide on.
-  const undecided = (keys: string[]) => keys.some((a, index) => keys.slice(index + 1).some(b => !apart(a, b)));
+  const undecided = (keys: string[]) => keys.flatMap((a, index) => keys.slice(index + 1).filter(b => !apart(a, b)).map(b => [a, b] as [string, string]));
   const held = (cell: CoverageCell) => cell.status !== "not-expected" || cell.quizzes.length + cell.extras.length > 0;
 
   // Columns: each round's grades, from the folder's slots and the source papers.
@@ -140,10 +158,12 @@ export function contestMatrix(folder: string, coverage: ContestCoverage): Contes
     const files = all.filter(file => !keepOf.has(fileItemKey(file)));
     const byPaper = new Map<string, MatrixPaper>();
     for (const file of files) {
-      const paper = paperOf(file);
+      const paper = paperOf(file, files);
       const entry = byPaper.get(paper.key) ?? { ...paper, copies: [], twins: {}, quizzes: [] };
       // The same bytes (and pages) on another site are one copy, not a second one to choose between.
-      const same = file.sha256 ? entry.copies.find(copy => copy.sha256 === file.sha256 && String(copy.pages) === String(file.pages)) : undefined;
+      // Neither is an exam and the file cut out of it.
+      const same = entry.copies.find(copy => (file.sha256 && copy.sha256 === file.sha256 && String(copy.pages) === String(file.pages))
+        || isCutOf(file, copy) || isCutOf(copy, file));
       if (same) (entry.twins[fileItemKey(same)] ??= []).push(file);
       else entry.copies.push(file);
       // Identical copies the catalog already set aside (on other sites) are listed with the copy they repeat.
@@ -175,13 +195,15 @@ export function contestMatrix(folder: string, coverage: ContestCoverage): Contes
       : "none";
     // A paper held twice, or more quizzes than papers: what is left once the marked copies are set aside.
     // Pairs checked to be different papers no longer count; a new copy or quiz brings the warning back for itself.
-    const duplicate = found.some(paper => undecided(paper.copies.map(fileItemKey)) || undecided(paper.quizzes.map(quizItemKey)))
-      || (quizzes.length > Math.max(1, found.length) && undecided(quizzes.map(quizItemKey)));
+    const open = [...found.flatMap(paper => [...undecided(paper.copies.map(fileItemKey)), ...undecided(paper.quizzes.map(quizItemKey))]),
+      ...quizzes.length > Math.max(1, found.length) ? undecided(quizzes.map(quizItemKey)) : []];
+    const undecidedPairs = [...new Map(open.map(pair => [pairKey(...pair), pair])).values()];
+    const duplicate = undecidedPairs.length > 0;
     const inCell = new Set([...all.map(fileItemKey), ...allQuizzes.map(quizItemKey)]);
     const pairs = (coverage.distinct ?? []).filter(([a, b]) => inCell.has(a) && inCell.has(b));
     if (status === "none" && !extras.length && !marked.length && !pairs.length) continue;
     const key = matrixCellKey(column.round, column.grade, year);
-    cells[key] = { key, round: column.round, grade: column.grade, year, status, papers: found, quizzes, extras, duplicate, slots, marked, distinct: pairs };
+    cells[key] = { key, round: column.round, grade: column.grade, year, status, papers: found, quizzes, extras, duplicate, undecided: undecidedPairs, slots, marked, distinct: pairs };
   }
   return {
     columns: columns.filter(column => years.some(year => cells[matrixCellKey(column.round, column.grade, year)])),
@@ -202,7 +224,13 @@ export function scopeMatrix(matrix: ContestMatrix, keep: (column: MatrixColumn) 
 }
 
 /** One paper of a cell as its badge: converted (a quiz, opened in the panel) or not yet (a copy's PDF). */
-export interface MatrixBadge { item: string; converted: boolean; region?: string; exam?: string; title: string; questions?: number }
+export interface MatrixBadge {
+  item: string; converted: boolean; region?: string; exam?: string; title: string; questions?: number;
+  /** A converted quiz's questions reviewed, of how many: every one reviewed is done (green), else blue. */
+  review?: { reviewed: number; total: number };
+}
+/** A converted quiz with a question not reviewed yet. */
+export const badgeUnreviewed = (badge: MatrixBadge) => badge.converted && Boolean(badge.review) && badge.review!.reviewed < badge.review!.total;
 
 /**
  * A cell's papers as badges: each quiz made from a paper (green), each paper not converted yet (one badge for its
@@ -216,9 +244,14 @@ export function matrixBadges(cell: MatrixCell): MatrixBadge[] {
   const fileName = (file: CatalogFile) => (file.path ?? file.url).split("/").pop() ?? file.url;
   return [
     ...cell.papers.flatMap(paper => paper.quizzes.length
-      ? paper.quizzes.map(quiz => ({ item: quizItemKey(quiz), converted: true, region: paper.region || quiz.region || undefined, exam: exam(paper), title: titled(paper, quiz.title), questions: quiz.questionCount }))
+      ? paper.quizzes.map(quiz => ({ item: quizItemKey(quiz), converted: true, region: paper.region || quiz.region || undefined, exam: exam(paper), title: titled(paper, quiz.title), questions: quiz.questionCount, review: quiz.review }))
       : [{ item: fileItemKey(paper.copies[0]), converted: false, region: paper.region, exam: exam(paper), title: titled(paper, paper.copies.map(fileName).join(", ")) }]),
-    ...cell.quizzes.filter(quiz => !matched.has(quiz)).map(quiz => ({ item: quizItemKey(quiz), converted: true, region: quiz.region || undefined, title: quiz.title, questions: quiz.questionCount })),
+    ...cell.quizzes.filter(quiz => !matched.has(quiz)).map(quiz => ({ item: quizItemKey(quiz), converted: true, region: quiz.region || undefined, title: quiz.title, questions: quiz.questionCount, review: quiz.review })),
+    // A further copy still to decide on gets a badge of its own (the first is the paper's badge), so an orange cell
+    // always shows what keeps it orange.
+    ...cell.papers.flatMap(paper => paper.copies.filter((file, index) => index > 0
+      && (cell.undecided ?? []).some(pair => pair.includes(fileItemKey(file))))
+      .map(file => ({ item: fileItemKey(file), converted: false, region: paper.region, exam: exam(paper), title: titled(paper, fileName(file)) }))),
   ].map(badge => Object.fromEntries(Object.entries(badge).filter(([, value]) => value !== undefined)) as unknown as MatrixBadge);
 }
 

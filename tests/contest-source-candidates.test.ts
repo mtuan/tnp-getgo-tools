@@ -99,3 +99,25 @@ test("a backup's copy has no site page: the identical copy on a source site is k
   assert.equal(onSitePage(backup)?.siteId, undefined);
   assert.equal(onSitePage(backup, [site])?.siteId, "monsu-vn");
 });
+
+test("files cut out of one PDF share its link: the same pages are one paper, different pages are two", () => {
+  const coverage = buildContestCoverage([], [], null);
+  const cut = (name: string, year: number, pages: string, sha256: string) => ({ ...file("seamo", name, { year, level: "paper-a", contest: "SEAMO", sha256 }),
+    url: "https://example.org/all.pdf", label: `all.pdf (codemath-vn/undated/all.pdf, pages ${pages})` });
+  const first = cut("a-2019.pdf", 2019, "33–37", "a"), again = cut("a-2019-2.pdf", 2019, "33–37", "b"), second = cut("a-2020.pdf", 2020, "38–43", "c");
+  const { catalog } = matchSourceCandidates("SEAMO", coverage, [first, again, second]);
+  assert.deepEqual(catalog.map(item => [item.path, item.twins?.map(twin => twin.path)]), [[first.path, [again.path]], [second.path, undefined]]);
+});
+
+test("identical PDFs share one read, so their exams are listed once; a copy with facts set by hand is the one kept", async () => {
+  const { sharedReads } = await import("../src/features/topics/repository/contest-source-candidates-repository.js");
+  const first = file("codemath-vn", "all.pdf", { sha256: "same" }), again = file("toanolympic-vn", "all.pdf", { sha256: "same" });
+  const old = { pageCount: 9, pages: [], upgraded: true as const }, fresh = { pageCount: 9, pages: [] }, title = { pageCount: 9, pages: [], partial: true };
+  assert.equal(sharedReads([first, again], new Map([[first.path!, old], [again.path!, fresh]])).get("same"), fresh);
+  assert.equal(sharedReads([first, again], new Map([[first.path!, title], [again.path!, old]])).get("same"), old);
+  assert.equal(sharedReads([first, again], new Map([[again.path!, fresh]])).get("same"), fresh);
+  const facts = { label: "Grade-5_ITMC2019.pdf", year: 2019, sha256: "same" };
+  const { catalog } = matchSourceCandidates("ITMC", buildContestCoverage([], [], null),
+    [file("gmaths-edu-vn", "a.pdf", facts), { ...file("monsu-vn", "b.pdf", facts), manual: { level: "grade-6" } }]);
+  assert.deepEqual(catalog.map(item => [item.siteId, item.facts.level]), [["monsu-vn", "grade-6"]]);
+});

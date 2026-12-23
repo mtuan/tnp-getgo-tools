@@ -1,7 +1,7 @@
 import { contestFromText } from "./source-file-facts.js";
 import type { ManualFactsParts, ManualFileFacts } from "../../topics/domain/contest-source-candidates.js";
 import type { SourceFileVocabulary } from "./source-file-vocabulary.js";
-import { extractLinks, levelFromLabel, safeDecode, yearFromLabel, type HtmlLink, type SourcePaperKind } from "../../source-pdf-sync/domain/source-pdf-sync.js";
+import { extractLinks, levelFromLabel, safeDecode, viewedFile, yearFromLabel, type HtmlLink, type SourcePaperKind } from "../../source-pdf-sync/domain/source-pdf-sync.js";
 
 /**
  * How a site's links become archive files. "kangaroo" files are named and classified by Kangaroo level
@@ -89,6 +89,8 @@ export const sourceSiteFileTypes = ["pdf", "docx", "doc", "zip"] as const;
 export interface SourceArchiveIndexEntry {
   year?: number; level?: string; site: string; url: string; file: string; bytes: number;
   sha256?: string; label?: string; downloadedAt?: string;
+  /** The contest's round, for a paper put in the contest's archive for a round other than the main one ("Final"). */
+  round?: string;
   /** Other URLs that served the same bytes; they are never downloaded again. */
   aliases?: string[];
   /** Other sites (index `site` values) that serve this same file. */
@@ -129,18 +131,24 @@ export function siteDefaultsFromUrl(url: string): { name: string; folder: string
   return { name: host, folder: slugify(host) || "site" };
 }
 
-/** Pages a scan opens before it stops following a site's own links, so a large site is not crawled whole. */
-export const maxSameSitePages = 5000;
+/**
+ * How many "?…" variations of one address in a row (combined filters, sorting, calendars) may lead to no new file or
+ * page before a scan opens no more of them. Only variations with two or more settings count: one is often a page's id.
+ * Each set of settings is counted on its own ("grade & contest" apart from "grade & price"), as one may list files another does not. A scan has no page limit, so this and the crawl depth are what end it.
+ */
+export const maxFruitlessVariations = 200;
 /** Clicks from the start page a scan follows a site's own links when the site does not set its own depth. */
 export const defaultCrawlDepth = 4;
 export const maxCrawlDepth = 10;
 
 const trackingParameters = /^(utm_[a-z]+|fbclid|gclid|ref|share)$/i;
-/** A page's address without its #anchor and tracking parameters, so one page is read only once per scan. */
+/** Parameters that only say which page to go back to; they make a copy of one page for every page that links to it. */
+const returnParameters = /^(return|return_?(url|to)|next|redirect|redirect_?(url|to))$/i;
+/** A page's address without its #anchor, tracking and "return to" parameters, so one page is read only once per scan. */
 export function normalizePageUrl(href: string): string {
   const url = new URL(href);
   url.hash = "";
-  for (const key of [...url.searchParams.keys()]) if (trackingParameters.test(key)) url.searchParams.delete(key);
+  for (const key of [...url.searchParams.keys()]) if (trackingParameters.test(key) || (returnParameters.test(key) && /^(\/|https?:)/i.test(url.searchParams.get(key) ?? ""))) url.searchParams.delete(key);
   return url.href;
 }
 
@@ -163,12 +171,15 @@ export function sameSitePages(links: Array<{ href: string; text: string }>, page
     const extension = fileExtension(url.href);
     if (extension && !/^(html?|php|aspx?|jsp)$/.test(extension)) continue;
     if (/\/(login|logout|sign-?in|sign-?up|register|cart|checkout|account|wp-admin|feed)\b/i.test(url.pathname)) continue;
+    // Vietnamese sign-in and sign-up pages (one per page that links to them, through ?return=), and links that only
+    // download a file already listed from the page: neither may use up the pages a scan opens.
+    if (/\/(dang-nhap|dang-xuat|dang-ky|dang-ky-nhan-tu-van|quen-mat-khau)(\.html?)?\/?$/i.test(url.pathname) || viewedFile(url.href)) continue;
     if (!pages.has(url.href)) pages.set(url.href, yearFromLabel(link.text) ?? undefined);
   }
   const texts = new Map<string, string>();
   for (const link of links) try { texts.set(normalizePageUrl(link.href), link.text); } catch { /* not an address */ }
   const rank = (url: string) => (new URL(url).pathname.startsWith(folder) ? 0 : 2) + (paperWords.test(`${safeDecode(url)} ${texts.get(url) ?? ""}`) ? 0 : 1);
-  return [...pages].map(([url, year]) => ({ url, year })).sort((a, b) => rank(a.url) - rank(b.url)).slice(0, maxSameSitePages);
+  return [...pages].map(([url, year]) => ({ url, year })).sort((a, b) => rank(a.url) - rank(b.url));
 }
 
 /** A link read from a page rendered in a browser, with the text of the card and the section around it. */
@@ -363,7 +374,7 @@ export function parseSourceSiteInput(value: unknown): SourceSiteInput {
  * ready: Convert would create `target`. covered: V3 already has a quiz for this paper's level and year.
  * not-convertible: not a Kangaroo question paper in PDF (answer keys, other documents, DOCX, generic sites).
  */
-export type SourceFileStatus = "found" | "converted" | "converting" | "failed" | "ready" | "covered" | "not-convertible";
+export type SourceFileStatus = "found" | "dead-link" | "converted" | "converting" | "failed" | "ready" | "covered" | "not-convertible";
 
 export interface SourceSiteFile {
   /** Downloaded files: the path relative to sources/, as the archive import takes it. Found files: the URL. */

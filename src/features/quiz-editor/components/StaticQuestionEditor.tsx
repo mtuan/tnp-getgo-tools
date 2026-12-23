@@ -210,11 +210,13 @@ export function StaticQuestionEditor({
                     ? answer.choices
                     : {},
                 inputs: undefined,
+                verify: undefined,
               }
             : value === "multiple_input"
               ? {
                   ...answer,
                   type: "multiple_input",
+                  verify: undefined,
                   correct: Array.isArray(answer.correct) && answer.correct.length >= 2 ? answer.correct : ["", ""],
                   choices: undefined,
                   inputs: answer.inputs && answer.inputs.length >= 2
@@ -240,6 +242,7 @@ export function StaticQuestionEditor({
                 correct: firstCorrect,
                 choices: undefined,
                 inputs: undefined,
+                verify: undefined,
                 inputType:
                   answer.inputType ??
                   "number",

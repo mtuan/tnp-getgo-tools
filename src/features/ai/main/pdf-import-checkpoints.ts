@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import { cachedSourceExtraction } from "../../topics/main/source-pdf-extract-cache.js";
+import { cachedSourceExtraction, hasUnreadablePages } from "../../topics/main/source-pdf-extract-cache.js";
 
 export type PdfImportStage = "extract" | "assemble" | "assemble-verified-artwork" | "assemble-complete-artwork" | "verify-bilingual" | "enrich-bilingual";
 
@@ -44,7 +44,7 @@ export async function copyVerifiedSourceExtraction(sourcePdf: string, target: st
   const documentFile = path.join(source, "document.json");
   const document = await fs.readFile(documentFile, "utf8").then(JSON.parse).catch(() => null);
   const bytes = await fs.readFile(sourcePdf);
-  if (document?.source?.sha256 && document.source.sha256 === createHash("sha256").update(bytes).digest("hex")) {
+  if (document?.source?.sha256 && document.source.sha256 === createHash("sha256").update(bytes).digest("hex") && !hasUnreadablePages(document)) {
     await fs.cp(source, target, { recursive: true, errorOnExist: true, force: false });
     return true;
   }

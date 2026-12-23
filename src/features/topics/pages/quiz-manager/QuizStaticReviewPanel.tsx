@@ -11,6 +11,7 @@ import { useQuizNormalizationTarget, type QuizNormalizationTargets } from "./Qui
 import { useSearchHighlights, type QuestionSearchPreview } from "./QuizSearchReplace";
 import { applyAiAnswer } from "../../../quiz-editor/domain/apply-ai-answer";
 import { QuizReviewToggle } from "./QuizReviewToggle";
+import { QuestionTestButton } from "../../../quiz-editor/components/QuestionTestButton";
 import { QuestionInlinePreviewEditor, type InlineImageChooser, type InlineQuestionEditorCopy } from "./QuestionInlinePreviewEditor";
 import { StaticQuestionAiTurns } from "./QuestionAiConversation";
 import en from "../../../../shared/localization/en.json";
@@ -83,6 +84,7 @@ export function QuizStaticReviewPanel({
   draftHeadingBadge,
   label,
   settingsAction,
+  syncAction,
   heading,
   textOnly = false,
 }: {
@@ -116,6 +118,8 @@ export function QuizStaticReviewPanel({
   label?: string;
   /** The header's question settings action (the gear), shown while not editing inline. */
   settingsAction?: import("react").ReactNode;
+  /** The header's "ignore when syncing" action, after the review tick; shown while not editing inline. */
+  syncAction?: import("react").ReactNode;
   /** Replaces the "Question N" heading (a context question is "Context A"). */
   heading?: import("react").ReactNode;
   /** Text and images only: no answer area and no AI actions (a context question). */
@@ -325,6 +329,8 @@ export function QuizStaticReviewPanel({
         <h2>{heading ?? (listMode ? questionHeading : copy.staticQuestion)}{(answering || conversationJobs.some(job => ["queued", "running"].includes(job.status))) && <span className="question-ai-heading-progress" role="status" aria-label={(locale === "vi" ? vi : en).quizCompare.aiConversationWorking}><span className="mini-spinner" aria-hidden="true" /></span>}</h2>
         <span className="question-preview-actions">
           {noteAction}
+          {!textOnly && <QuestionTestButton locale={locale} supportedLanguages={supportedLanguages} record={draft ?? record} manifestPath={manifestPath}
+            question={draft ? questionService.loadStatic(draft).question : shownPreview.question} />}
           {draft ? (
             <>
               <InlineInsertHeaderAction locale={locale} chooseImage={chooseInlineImage} />
@@ -350,7 +356,8 @@ export function QuizStaticReviewPanel({
                 icon={<History size={16} />}
                 onClick={() => setReviewHistoryOpen(true)}
               />}
-              {onToggleReviewed && <QuizReviewToggle reviewed={Boolean(record.reviewStages?.static)} pending={reviewPending} disabled={reviewDisabled} reviewedLabel={copy.markStaticReviewed} pendingLabel={copy.markStaticPending} onToggle={onToggleReviewed} />}
+              {onToggleReviewed && <QuizReviewToggle reviewed={Boolean(record.reviewStages?.static)} ignoredLabel={record.syncIgnored ? conversationCopy.syncIgnored : undefined} pending={reviewPending} disabled={reviewDisabled} reviewedLabel={copy.markStaticReviewed} pendingLabel={copy.markStaticPending} onToggle={onToggleReviewed} />}
+              {syncAction}
               <ui.Button variant="icon" color="primary" title={copy.editQuestion} aria-label={copy.editQuestion} icon={<Pencil size={16} />} onClick={() => setDraft(structuredClone(record))} />
             </>
           )}

@@ -154,8 +154,8 @@ export function adaptContentV2Snapshot(snapshot: RepositoryViewData): Repository
     publishedAt: quiz.publishedAt,
     marketplace: quiz.marketplace,
     localContentHash: quiz.localHash,
-    questionCount: questions.length,
-    reviewedQuestionCount: questions.filter((question) => question.status === "reviewed").length,
+    questionCount: questions.filter((question) => !question.syncIgnored).length,
+    reviewedQuestionCount: questions.filter((question) => question.status === "reviewed" && !question.syncIgnored).length,
     dynamic: quiz.dynamic,
     deprecated: quiz.deprecated,
     migrationErrorCount: 0,
@@ -209,6 +209,7 @@ export function toManagerQuestion(question: ContentV2Question): QuizQuestionReco
     ...(question.kind ? { kind: question.kind, contextId: question.id } : {}),
     ...(question.transcript ? { contextTranscript: question.transcript } : {}),
     ...(question.contextRef ? { contextRef: question.contextRef } : {}),
+    ...(question.syncIgnored ? { syncIgnored: true as const } : {}),
     ...(question.authoringMode === "reference" && question.reference
       ? { authoringMode: "reference", reference: question.reference }
       : question.dynamic
@@ -275,6 +276,10 @@ export function fromManagerQuestion(
     contextRef: "contextRef" in question
       ? (question as ContestQuizQuestionRecord).contextRef || undefined
       : stored.contextRef,
+    // Same rule as contextRef: only a record that has the field changes it.
+    syncIgnored: "syncIgnored" in question
+      ? (question as ContestQuizQuestionRecord).syncIgnored || undefined
+      : stored.syncIgnored,
     dynamic: question.authoringMode !== "reference" && dynamic
       ? {
           paramsGeneratorTs: isAiCliModel(question.aiResponse?.model) && !dynamic.paramsGeneratorTs.includes(codexQuestionGeneratorMarker)

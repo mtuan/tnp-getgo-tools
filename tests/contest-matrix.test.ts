@@ -95,3 +95,48 @@ test("two quizzes of a cell checked to be different papers stop the warning", ()
   const distinct = withDistinct([], "quiz:ikmc-pre-ecolier/2024-euro", "quiz:ikmc-pre-ecolier/2024-main", true);
   assert.equal(contestMatrix("IKMC", { ...coverage, distinct }).cells[key].duplicate, false);
 });
+
+test("an exam cut out of a compilation is that exam: its quiz converts it", () => {
+  const level = { topicId: "seamo-main-paper-a", title: "PAPER A", order: 1 };
+  const quiz = { topicId: level.topicId, quizId: "a-2019", title: "PAPER A 2019", year: 2019, sourceSha256: "cut" };
+  const coverage = buildContestCoverage([level], [quiz], { from: 2019, to: 2019 });
+  const facts = { contest: "SEAMO", kind: "paper", level: "paper-a", year: 2019 } as const;
+  const exam = (number: number, pages: [number, number]) => file("all.pdf", facts, { pages, heading: `ĐỀ SỐ ${number}`, sha256: "all" });
+  const cut = file("paper-a-3.pdf", facts, { path: "seamo/2019/paper-a-3.pdf", sha256: "cut", label: "all.pdf (codemath-vn/all.pdf, pages 33–37)" });
+  const cellOf = (catalog: CatalogFile[]) => contestMatrix("SEAMO", { ...coverage, sources: { catalog, cells: {}, scanned: { files: catalog.length, papers: catalog.length } } })
+    .cells[matrixCellKey("", "paper-a", 2019)];
+  const cell = cellOf([cut, exam(6, [33, 37])]);
+  assert.equal(cell.status, "done");
+  assert.deepEqual(cell.papers.map(paper => [paper.name, paper.copies.length, paper.quizzes.map(item => item.quizId)]), [["#6", 1, ["a-2019"]]]);
+  // One paper, not two copies to choose between, whichever is listed first.
+  assert.equal(cell.duplicate, false);
+  assert.equal(cellOf([exam(6, [33, 37]), cut]).duplicate, false);
+  assert.equal(Object.values(cell.papers[0].twins).flat().length, 1);
+  assert.equal(cellOf([exam(6, [33, 37]), cut, file("other.pdf", facts, { heading: "ĐỀ SỐ 6" })]).duplicate, true);
+  // Beside another exam it still joins only its own.
+  const both = cellOf([exam(5, [27, 32]), exam(6, [33, 37]), cut]);
+  assert.deepEqual(both.papers.map(paper => [paper.name, paper.copies.length]), [["#5", 1], ["#6", 1]]);
+  assert.deepEqual(both.papers[1].quizzes.map(item => item.quizId), ["a-2019"]);
+});
+
+test("two exams with different numbers are two papers, and a file that is no cut-out of one stays apart", () => {
+  const coverage = buildContestCoverage([], [], null);
+  const facts = { contest: "SEAMO", kind: "paper", level: "paper-a", year: 2019 } as const;
+  const exam = (number: number, pages: [number, number]) => file("all.pdf", facts, { pages, heading: `ĐỀ SỐ ${number}` });
+  const papersOf = (catalog: CatalogFile[]) => contestMatrix("SEAMO", { ...coverage, sources: { catalog, cells: {}, scanned: { files: catalog.length, papers: catalog.length } } })
+    .cells[matrixCellKey("", "paper-a", 2019)].papers.map(paper => [paper.name, paper.copies.length]);
+  assert.deepEqual(papersOf([exam(5, [27, 32]), exam(6, [33, 37])]), [["#5", 1], ["#6", 1]]);
+  assert.deepEqual(papersOf([exam(6, [33, 37]), file("plain.pdf", facts)]), [["", 1], ["#6", 1]]);
+});
+
+test("an exam marked as a duplicate takes its cut-out along, unless the cut-out is the one kept", () => {
+  const coverage = buildContestCoverage([], [], null);
+  const facts = { contest: "SEAMO", kind: "paper", level: "paper-a", year: 2020 } as const;
+  const exam = file("all.pdf", facts, { pages: [38, 43], heading: "ĐỀ SỐ 7" });
+  const cut = file("paper-a-3.pdf", facts, { path: "seamo/2020/paper-a-3.pdf", label: "all.pdf (codemath-vn/all.pdf, pages 38–43)" });
+  const own = file("own.pdf", facts);
+  const copiesOf = (keep: CatalogFile) => contestMatrix("SEAMO", { ...coverage, duplicates: withDuplicate([], fileItemKey(exam), fileItemKey(keep)),
+    sources: { catalog: [exam, cut, own], cells: {}, scanned: { files: 3, papers: 3 } } }).cells[matrixCellKey("", "paper-a", 2020)].papers.flatMap(paper => paper.copies.map(copy => copy.path));
+  assert.deepEqual(copiesOf(own), [own.path]);
+  assert.deepEqual(copiesOf(cut), [cut.path, own.path]);
+});

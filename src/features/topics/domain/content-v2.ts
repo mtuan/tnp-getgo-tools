@@ -518,6 +518,8 @@ export const competitionQuestionV2Schema = z.object({
   contextRef: z.string().trim().min(1).optional(),
   /** The words printed in a context's picture, for the AI and translation; players see the picture (see shared-context.ts). */
   transcript: z.object({ en: z.string(), vi: z.string().optional() }).optional(),
+  /** Stays in the quiz in Tools; the Content V3 sync leaves it out and does not wait for its review. */
+  syncIgnored: z.literal(true).optional(),
 });
 export type CompetitionQuestionV2 = z.infer<typeof competitionQuestionV2Schema>;
 
@@ -736,11 +738,13 @@ export function sanitizeContentV2Question(
     dynamicValidation: _dynamicValidation,
     sourceContent: _sourceContent,
     transcript: _transcript,
+    syncIgnored: _syncIgnored,
     ...runtime
   } = contentV2QuestionSchema.parse(record) as ContentV2Question & {
     aiInstruction?: unknown;
     dynamicValidation?: unknown;
     transcript?: unknown;
+    syncIgnored?: unknown;
     feedback?: unknown;
     reviewStages?: unknown;
     staticReviewHistory?: unknown;

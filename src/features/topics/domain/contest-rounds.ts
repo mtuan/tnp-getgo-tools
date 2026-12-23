@@ -102,3 +102,9 @@ export const standardRoundTitles = (contest: string | undefined): Record<string,
 export function standardRoundName(contest: string | undefined, round: string, locale: "en" | "vi"): string | undefined {
   return standardRoundTitles(contest)[round]?.[locale] ?? (round || undefined);
 }
+
+/** The round a content folder holds, by its name: "National Round" and "Round 1" are the main round "". */
+export function roundOfFolder(name: string): string {
+  if (/\b(?:national|main|chinh)\b|\b(?:round|vong) ?1\b/i.test(name)) return "";
+  return detectRound(name) ?? name;
+}

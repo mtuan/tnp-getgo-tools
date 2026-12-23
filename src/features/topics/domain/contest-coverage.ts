@@ -32,6 +32,8 @@ export interface CoverageQuiz {
   hasSourcePdf?: true;
   /** The quiz's page in Tools. */
   route?: string;
+  /** How many of its questions are reviewed (Static and Dynamic), of how many: all reviewed is done. */
+  review?: { reviewed: number; total: number };
   /** Its questions, not counting shared contexts. */
   questionCount?: number;
   /** The quiz's manifest.json (or legacy quiz.json), for reading its source PDF. */

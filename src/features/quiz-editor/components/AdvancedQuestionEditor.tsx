@@ -43,6 +43,7 @@ import vi from "../../../shared/localization/vi.json";
 import { editorModelUri } from "../domain/editor-model-uri";
 import { questionContentMatchResult, questionContentDifferences } from "../domain/question-comparison";
 import { applyDynamicInlineEdits } from "../domain/dynamic-inline-edit";
+import { QuestionTestButton } from "./QuestionTestButton";
 import { QuestionMatchIndicator } from "./QuestionMatchIndicator";
 import { QuestionMatchDetailsDialog } from "./QuestionMatchDetailsDialog";
 import { QuizStaticReviewPanel } from "../../topics/pages/quiz-manager/QuizStaticReviewPanel";
@@ -181,6 +182,7 @@ export function AdvancedQuestionEditor({
   aiLeadingActions,
   aiTrailingActions,
   dynamicHeaderActions,
+  staticSyncAction,
   previewBadge,
   aiRoute,
   onAiDraftJobChange,
@@ -211,6 +213,8 @@ export function AdvancedQuestionEditor({
   aiLeadingActions?: ReactNode;
   aiTrailingActions?: ReactNode;
   dynamicHeaderActions?: ReactNode;
+  /** The Static card's "ignore when syncing" action. */
+  staticSyncAction?: ReactNode;
   /** Shown above the dynamic preview, such as the chip of the shared context the question uses. */
   previewBadge?: ReactNode;
   aiRoute?: string;
@@ -736,6 +740,10 @@ export function AdvancedQuestionEditor({
             meta={
               <span className="question-preview-actions">
                 {dynamicHeaderActions}
+                {layout === "comparison" && <QuestionTestButton locale={locale} supportedLanguages={supportedLanguages} record={record} manifestPath={manifestPath}
+                  question={preview.question}
+                  onNewVersion={record.advancedDynamic ? async () =>
+                    (await questionService.generateDynamic(latestRecordRef.current, false, quizSharedCode)).question : undefined} />}
                 {onSavePanelNote && <QuestionPanelNote locale={locale} value={record.aiInstruction?.panelNotes?.dynamic}
                   onSave={note => onSavePanelNote("dynamic", note)} />}
                 {onFeedbackSave ? (
@@ -805,6 +813,7 @@ export function AdvancedQuestionEditor({
                 copy={compareCopy} reviewPending={staticReviewPending} reviewDisabled={staticReviewPending}
                 onToggleReviewed={onToggleStaticReviewed}
                 headingBadge={previewBadge}
+                syncAction={staticSyncAction}
                 noteAction={<>
                   {onResetStatic && <ResetStaticQuestionAction locale={locale} disabled={staticReviewPending} onReset={onResetStatic} />}
                   {onSavePanelNote && <QuestionPanelNote locale={locale}

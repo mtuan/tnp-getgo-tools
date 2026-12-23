@@ -72,6 +72,23 @@ test("the local scan reads folders, metadata and quiz content", async () => {
   assert.match(large.assets["fig.png"].path, /^getgo-content-v3\/quizzes\/ikmc-cadet-2005\/assets\/fig-[0-9a-f]{8}\.png$/);
 });
 
+test("a question ignored when syncing is left out, and does not hold the quiz back", async () => {
+  const quiz = path.join(await mkdtemp(path.join(os.tmpdir(), "content-v3-ignored-")), "quiz");
+  await mkdir(path.join(quiz, "questions"), { recursive: true });
+  const save = (number: number, extra: object) => writeFile(path.join(quiz, "questions", `q${number}.json`), JSON.stringify({
+    id: `q${number}`, order: number - 1, type: "competition-question", text: { en: "Hi" }, answer: {}, ...extra }));
+  await save(1, { status: "reviewed" });
+  await save(2, { status: "draft", assets: ["asset:none.png"] });
+  await save(3, { status: "reviewed" });
+  const before = await buildQuizContent(quiz, "quiz");
+  assert.deepEqual([before.questionCount, before.reviewedCount, before.missingAssets], [3, 2, ["none.png"]]);
+  await save(2, { status: "draft", assets: ["asset:none.png"], syncIgnored: true });
+  const built = await buildQuizContent(quiz, "quiz");
+  assert.deepEqual([built.questionCount, built.reviewedCount, built.missingAssets], [2, 2, []]);
+  // The others keep their own order, so question 3 is still question 3.
+  assert.deepEqual(JSON.parse(built.content.toString("utf8")).questions.map((question: { id: string; order: number }) => [question.id, question.order]), [["q1", 0], ["q3", 2]]);
+});
+
 test("deploy state is tracked in git, one file per top-level folder, newest entry winning", async () => {
   const { execFileSync } = await import("node:child_process");
   const { readFile } = await import("node:fs/promises");

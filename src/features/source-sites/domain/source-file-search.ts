@@ -6,8 +6,8 @@ import type { FoundSourceFile, SourceArchiveIndexEntry, SourceSite } from "./sou
  * each file stored in an archive index, one row per URL.
  */
 
-/** downloaded: stored under sources/ (`path`). found: listed by a scan, not stored. failed: its latest download failed. */
-export type SourceFileSearchStatus = "downloaded" | "found" | "failed";
+/** downloaded: stored under sources/ (`path`). found: listed by a scan, not stored. failed: its latest download failed. dead: its link no longer works. */
+export type SourceFileSearchStatus = "downloaded" | "found" | "failed" | "dead";
 
 export interface SourceFileSearchSite { id: string; name: string }
 
@@ -73,13 +73,15 @@ export interface SourceFileSearchInput {
   stored: Array<{ folder: string; entry: SourceArchiveIndexEntry; path: string | null }>;
   /** Per URL, why its latest download failed (absent when it did not fail). */
   failures?: Map<string, string>;
+  /** Per URL, the answer of a site that no longer has the file. */
+  dead?: Record<string, { error: string }>;
 }
 
 /**
  * Every file of every site, one per URL: a stored file (with its aliases) and the scans that list it become one row
  * with its saved path; scanned files not stored are "found", or "failed" when their latest download failed.
  */
-export function buildSourceFileSearchIndex({ sites, scans, stored, failures = new Map() }: SourceFileSearchInput): SourceFileSearchItem[] {
+export function buildSourceFileSearchIndex({ sites, scans, stored, failures = new Map(), dead = {} }: SourceFileSearchInput): SourceFileSearchItem[] {
   const byIndexSite = new Map(sites.map(site => [site.indexSite, { id: site.id, name: site.name }]));
   const byId = new Map(sites.map(site => [site.id, { id: site.id, name: site.name }]));
   // A local folder source owns every file in its folder, whoever added it (as on its own page).
@@ -116,11 +118,11 @@ export function buildSourceFileSearchIndex({ sites, scans, stored, failures = ne
         existing.contest ??= file.contest;
         continue;
       }
-      const error = failures.get(file.url);
+      const error = dead[file.url]?.error ?? failures.get(file.url);
       const item: SourceFileSearchItem = {
         key: file.url, url: file.url, label: file.label, name: urlName(file.url), path: "", sites: [byId.get(site.id)!],
         year: file.year, level: file.answersFor ? `${file.answersFor} answers` : file.level, contest: file.contest,
-        extension: file.extension || extensionOf(urlName(file.url)), status: error === undefined ? "found" : "failed", ...(error !== undefined ? { error } : {}),
+        extension: file.extension || extensionOf(urlName(file.url)), status: dead[file.url] ? "dead" : error === undefined ? "found" : "failed", ...(error !== undefined ? { error } : {}),
       };
       items.set(item.key, item);
       byUrl.set(file.url, item);

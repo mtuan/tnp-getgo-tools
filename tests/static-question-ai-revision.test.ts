@@ -286,3 +286,25 @@ test("/latex formats Static text while preserving grading data and artwork", asy
   edits.length = 0;
   assert.deepEqual((await solveStaticQuestion(provider, input)).latexRevision, []);
 });
+
+test("a proposal missing one explanation language is requested again instead of being dropped", async () => {
+  const question = { question_no: 6, text_en: "", answer: { type: "input", correct: "" } };
+  const revision = { bodyImages: null, textEn: "How many?", textVi: "Bao nhiêu?", unit: "", choices: [] };
+  const output = (en: string, vi: string) => ({ aiResponse: "Proposed.", revision, correctChoice: "", correctValue: "3", explanation: { en, vi } });
+  const instructions: string[] = [];
+  let outputs = [output("- Step.", ""), output("- Step.", "- Bước.")];
+  const provider = { generate: async request => {
+    instructions.push(String(request.payload.administratorInstructions));
+    return { model: "test", output: outputs.shift() };
+  } } as CliAiProvider;
+  const input = { question, revisionInstruction: "/fix-static" };
+  const result = await solveStaticQuestion(provider, input);
+  assert.equal(result.correctValue, "3");
+  assert.equal(result.explanation.vi, "- Bước.");
+  assert.equal(result.answerOnly, undefined);
+  assert.match(instructions[1]!, /^\/fix-static\n\nYour previous proposal was discarded/);
+  outputs = [output("- Step.", ""), output("- Step.", "")];
+  await assert.rejects(solveStaticQuestion(provider, input), /only one of the English and Vietnamese/);
+  outputs = [output("", "")];
+  assert.equal((await solveStaticQuestion(provider, input)).verdict, "needs_review");
+});

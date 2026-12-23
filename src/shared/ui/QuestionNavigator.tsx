@@ -10,6 +10,8 @@ export interface QuestionNavigationItem {
   label: string
   description?: string
   reviewed?: boolean
+  /** Shown instead of the review state, for a question that is neither reviewed nor waiting for review. */
+  ignoredLabel?: string
 }
 
 export function QuestionNavigator({ value, items, disabled = false, keyboardNavigation = false, onValueChange }: {
@@ -52,7 +54,7 @@ export function QuestionNavigator({ value, items, disabled = false, keyboardNavi
     })
     return () => window.cancelAnimationFrame(frame)
   }, [dropdown.open, dropdown.menuRef, value])
-  const reviewStatus = (item: QuestionNavigationItem) => <span className={`ui-question-navigator-review ${item.reviewed ? "reviewed" : "pending"}`}>{item.reviewed ? "Reviewed" : "Pending"}</span>
+  const reviewStatus = (item: QuestionNavigationItem) => item.ignoredLabel ? <span className="ui-question-navigator-review ignored">{item.ignoredLabel}</span> : <span className={`ui-question-navigator-review ${item.reviewed ? "reviewed" : "pending"}`}>{item.reviewed ? "Reviewed" : "Pending"}</span>
   const optionLabel = (item: QuestionNavigationItem) => <span className="ui-question-navigator-option"><span><strong>{item.label}</strong>{item.description && <small>{item.description}</small>}</span>{reviewStatus(item)}</span>
   return <div className={`ui-question-navigator ${dropdown.open ? "open" : ""}`} aria-label="Question navigation" ref={dropdown.ref}>
     <Button className="ui-question-navigator-step" variant="icon" icon={<ChevronLeft />} disabled={disabled || index <= 0} aria-label="Previous question" title="Previous question" onClick={(event) => navigate(-1, event.metaKey)} />

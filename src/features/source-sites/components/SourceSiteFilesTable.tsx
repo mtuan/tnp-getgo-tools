@@ -1,6 +1,6 @@
 import { pendingKey, type PendingFacts } from "./useFactSaves";
 import { useCallback, useMemo, useState } from "react";
-import { ExternalLink, FileInput, FileText, Link2 } from "lucide-react";
+import { Download, ExternalLink, FileInput, FileText, Link2 } from "lucide-react";
 import type { ManualFact, SourceFileKind } from "../../topics/domain/contest-source-candidates";
 import { emptyVocabulary, factChoices, type SourceFileVocabulary } from "../domain/source-file-vocabulary";
 import { standardRoundName } from "../../topics/domain/contest-rounds";
@@ -15,13 +15,13 @@ import vi from "../../../shared/localization/vi.json";
 const kindTones: Record<SourceSiteFileKind, ui.StatusBadgeTone> = { quiz: "success", quizzes: "primary", answers: "info", practice: "warning", other: "neutral" };
 /** The catalog's kind for each type the table shows. */
 const siteKinds: Record<SourceSiteFileKind, SourceFileKind> = { quiz: "paper", quizzes: "compilation", answers: "answers", practice: "practice", other: "other" };
-export const sourceFileStatuses: SourceFileStatus[] = ["found", "converted", "converting", "failed", "ready", "covered", "not-convertible"];
+export const sourceFileStatuses: SourceFileStatus[] = ["found", "dead-link", "converted", "converting", "failed", "ready", "covered", "not-convertible"];
 /** Found files can be chosen for download; downloaded files that are not converted, for conversion. */
 export const downloadable = (file: SourceSiteFile) => file.status === "found";
 export const convertible = (file: SourceSiteFile) => file.status === "ready" || file.status === "failed";
 
 /** A site's found and downloaded files: what each is (contest, year, level, round, region, type), editable in place, and its actions. */
-export function SourceSiteFilesTable({ locale, files, loading = false, compact = false, converting, selectedKey, onSelectFile, onOpenFile, onConvertFile, onSetFact, pendingFacts, vocabulary, indexSite, onNavigate }: {
+export function SourceSiteFilesTable({ locale, files, loading = false, compact = false, converting, selectedKey, onSelectFile, onOpenFile, onConvertFile, onRetryFile, onSetFact, pendingFacts, vocabulary, indexSite, onNavigate }: {
   locale: AppSettings["locale"];
   files: SourceSiteFile[];
   /** While the site loads: the table's columns with skeleton rows. */
@@ -37,6 +37,8 @@ export function SourceSiteFilesTable({ locale, files, loading = false, compact =
   onOpenFile(file: SourceSiteFile): void;
   /** Converts this one file into its V3 target. */
   onConvertFile?(file: SourceSiteFile): void;
+  /** Downloads one file whose link no longer worked once more. */
+  onRetryFile?(file: SourceSiteFile): void;
   /** Sets one fact (contest, year, grade, round, region, type) by hand; "" takes it back to what is read. */
   onSetFact?(file: SourceSiteFile, fact: ManualFact, value: string | null, custom: boolean): void;
   /** Values picked and still being saved: shown in place of the row's. */
@@ -104,6 +106,7 @@ export function SourceSiteFilesTable({ locale, files, loading = false, compact =
           ? <div className="v3-folder-entry"><div className="v3-folder-entry-copy"><strong title={file.heading}>{file.heading ?? file.name}</strong>
             <span>{fill(copy.pages, { from: file.pages[0], to: file.pages[1] })}</span></div></div>
           : <div className="v3-folder-entry"><div className="v3-folder-entry-copy"><strong title={file.path || file.url}>{displayName(file)}</strong>
+            {file.status === "dead-link" && <ui.StatusBadge tone="neutral" title={file.reason}>{copy["status_dead-link"]}</ui.StatusBadge>}
             {subtitle(file) && <span title={subtitle(file)}>{subtitle(file)}</span>}</div></div> },
         { key: "kind", title: copy.fileType, width: compact ? 120 : 136, filter: { type: "multi-select", value: file => file.customType ?? file.kind,
           options: [...kindOptions, ...listed(choices.types)] }, sortValue: file => file.customType ?? file.kind ?? "",
@@ -120,18 +123,19 @@ export function SourceSiteFilesTable({ locale, files, loading = false, compact =
         { key: "region", title: copy.region, width: compact ? 100 : 116, filter: { type: "multi-select", value: file => file.region }, sortValue: file => file.region ?? "",
           render: file => cell(file, "region", file.region ?? "", listed(choices.regions(file.contest)), { allowCustom: anyText }) },
         ...(compact ? [] : [{ key: "actions", title: "", role: "actions" as const, width: 212, align: "right" as const, render: (file: SourceSiteFile) =>
-          <SourceFileActions locale={locale} file={file} converting={converting} onOpenFile={onOpenFile} onConvertFile={onConvertFile} onNavigate={onNavigate} /> }]),
+          <SourceFileActions locale={locale} file={file} converting={converting} onOpenFile={onOpenFile} onConvertFile={onConvertFile} onRetryFile={onRetryFile} onNavigate={onNavigate} /> }]),
       ]} />
   </div>;
 }
 
 /** A file's actions: convert it, open its link, its PDF or its quizzes. */
-export function SourceFileActions({ locale, file, converting, onOpenFile, onConvertFile, onNavigate }: {
+export function SourceFileActions({ locale, file, converting, onOpenFile, onConvertFile, onRetryFile, onNavigate }: {
   locale: AppSettings["locale"];
   file: SourceSiteFile;
   converting?: ReadonlySet<string>;
   onOpenFile(file: SourceSiteFile): void;
   onConvertFile?(file: SourceSiteFile): void;
+  onRetryFile?(file: SourceSiteFile): void;
   onNavigate(route: string): void;
 }) {
   const copy = (locale === "vi" ? vi : en).sourceSites;
@@ -139,6 +143,8 @@ export function SourceFileActions({ locale, file, converting, onOpenFile, onConv
     {onConvertFile && convertible(file) && !file.pages && <ui.TableActionButton variant="outline" icon={<FileInput />} loading={converting?.has(file.key)}
       disabled={converting?.has(file.key)} aria-label={copy.convertFile}
       title={file.target?.folder ? copy.convertFileHelp.replace("{folder}", file.target.folder) : copy.convertFile} onClick={() => onConvertFile(file)} />}
+    {onRetryFile && file.status === "dead-link" && <ui.TableActionButton variant="outline" icon={<Download />} aria-label={copy.retryDeadLink} title={copy.retryDeadLink}
+      onClick={() => onRetryFile(file)} />}
     {file.url && <ui.TableActionButton variant="outline" icon={<Link2 />} aria-label={copy.openSourceLink} title={`${copy.openSourceLink}: ${file.url}`}
       onClick={() => void window.getgo.openSourceSiteUrl(file.url).catch(() => undefined)} />}
     {file.path && file.extension === "pdf" && <ui.TableActionButton variant="outline" icon={<FileText />} aria-label={copy.openPdf} title={copy.openPdf}

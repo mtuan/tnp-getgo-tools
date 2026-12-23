@@ -41,11 +41,11 @@ export function registerContestCoverageIpc(ipcMain: IpcMain, { repositoryRoot }:
     loadContestCoverage(await repositoryRoot(), folderPath(relativePathValue)));
   ipcMain.handle("content-v3:coverage:save", async (_event, relativePathValue: unknown, config: unknown) =>
     saveContestCoverageConfig(await repositoryRoot(), folderPath(relativePathValue), config));
-  // A source paper for a missing slot goes into the contest's own archive with that slot's level and year; the
+  // A source paper for a missing slot goes into the contest's own archive with that slot's level, round and year; the
   // renderer then converts the returned file with the archive import.
   ipcMain.handle("content-v3:coverage:place-source", async (_event, relativePathValue: unknown, sourcePath: unknown, slot: unknown, pages: unknown) => {
     const contest = contestOfFolder(folderPath(relativePathValue));
-    const { level, year } = (slot ?? {}) as { level?: unknown; year?: unknown };
-    return placeInContestArchive(await repositoryRoot(), contest, sourcePath, { level, year }, pages);
+    const { level, year, round } = (slot ?? {}) as { level?: unknown; year?: unknown; round?: unknown };
+    return placeInContestArchive(await repositoryRoot(), contest, sourcePath, { level, year, round }, pages);
   });
 }

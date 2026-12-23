@@ -52,3 +52,11 @@ test("a job route on the jobs pages is replaced by the page of what it touched",
   assert.equal(jobResultRoute(base("deploy", { component: "mobile-ios", target: "staging" })), "/v2/ios");
   assert.equal(jobResultRoute(base("deploy", { component: "release", target: "production" })), "/v2/environments/production");
 });
+
+test("a source site job links to its site's page; several sites keep the list of sites", () => {
+  const scan = (scanSiteIds: string[]) => jobResultRoute({ ...base("source-pdf-sync", { route: "/v2/topics/source-sites" }), scanSiteIds });
+  assert.equal(scan(["mathx-vn"]), "/v2/topics/source-sites/mathx-vn");
+  assert.equal(scan(["mathx-vn", "toanolympic-vn"]), "/v2/topics/source-sites");
+  assert.equal(jobResultRoute({ ...base("source-pdf-sync", { route: "/v2/topics/source-sites/toanolympic-vn" }), download: { siteId: "toanolympic-vn" } }),
+    "/v2/topics/source-sites/toanolympic-vn");
+});

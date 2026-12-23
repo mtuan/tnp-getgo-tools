@@ -44,25 +44,27 @@ export function SourceSiteDetailView({ locale, siteId, selectedKey, onNavigate }
   const convertingFiles = Boolean(detail?.files.some(file => file.status === "converting"));
   const busy = Boolean(detail?.activity || convertingFiles);
   // While a scan, download or conversion runs, watch the (cheap) jobs list and reload the site, which scans its
-  // folder, only when a job moves on (progress, status), not on a timer.
+  // folder, only when a job moves on (progress, status), not on a timer. A scan saves the files found so far with
+  // each progress message, so its message counts too.
+  const scanning = detail?.activity === "scanning";
   useEffect(() => {
     if (!busy) return;
     let last = "";
     const timer = window.setInterval(() => void window.getgo.getBackgroundJobs().then(snapshot => {
       const progress = snapshot.jobs.filter(job => ["queued", "running", "paused"].includes(job.status) || job.finishedAt && Date.now() - Date.parse(job.finishedAt) < 10_000)
-        .map(job => `${job.id}:${job.status}:${job.completed ?? 0}`).join("|");
+        .map(job => `${job.id}:${job.status}:${job.completed ?? 0}:${scanning && job.kind === "source-pdf-sync" ? job.progressLabel ?? "" : ""}`).join("|");
       if (progress !== last) { last = progress; void load(); }
     }, () => undefined), 2000);
     return () => window.clearInterval(timer);
-  }, [busy, load]);
+  }, [busy, scanning, load]);
 
   // Download takes every found file not downloaded yet; Convert every downloaded file not converted yet.
   const toDownload = (detail?.files ?? []).filter(downloadable);
   const toConvert = (detail?.files ?? []).filter(convertible);
-  const download = async () => {
+  const download = async (urls = toDownload.map(file => file.url)) => {
     setStarting("download");
     try {
-      await window.getgo.downloadSourceSiteFiles(siteId, toDownload.map(file => file.url));
+      await window.getgo.downloadSourceSiteFiles(siteId, urls);
       setDetail(current => current && { ...current, activity: current.activity ?? "downloading" });
       toast.show({ title: copy.downloadQueued, description: copy.downloadQueuedDescription, job: true });
     } catch (cause) { toast.show({ title: copy.downloadFailed, description: errorMessage(cause), variant: "error" }); }
@@ -145,12 +147,12 @@ export function SourceSiteDetailView({ locale, siteId, selectedKey, onNavigate }
       style={selected ? { "--source-file-panel-width": `${panelWidth}px` } as CSSProperties : undefined}>
       {error ? <ui.ErrorFrame message={error} />
         : <SourceSiteFilesTable locale={locale} files={detail?.files ?? []} loading={!detail} compact={Boolean(selected)} converting={convertingRows}
-          selectedKey={selected?.key} onSelectFile={file => setSelectedKey(file.key)} onOpenFile={openFile} onConvertFile={file => void convertFile(file)}
+          selectedKey={selected?.key} onSelectFile={file => setSelectedKey(file.key)} onOpenFile={openFile} onConvertFile={file => void convertFile(file)} onRetryFile={file => void download([file.url])}
           vocabulary={detail?.vocabulary} indexSite={detail?.site.indexSite} onSetFact={factSaves.setFact} pendingFacts={factSaves.pending} onNavigate={onNavigate} />}
       {selected && <ui.ResizeHandle ariaLabel={copy.resizePreview} value={panelWidth} min={panelMinWidth}
       max={(layout.current?.clientWidth ?? 1200) - tableMinWidth} onChange={setPanelWidth} onCommit={width => writePreference(panelWidthKey, width)} />}
     {selected && <SourceFilePanel locale={locale} file={selected} onClose={() => setSelectedKey(null)}
-      actions={<SourceFileActions locale={locale} file={selected} converting={convertingRows} onOpenFile={openFile} onConvertFile={file => void convertFile(file)} onNavigate={onNavigate} />} />}
+      actions={<SourceFileActions locale={locale} file={selected} converting={convertingRows} onOpenFile={openFile} onConvertFile={file => void convertFile(file)} onRetryFile={file => void download([file.url])} onNavigate={onNavigate} />} />}
     </div>
     {editing && site && <SourceSiteEditor locale={locale} site={site} onClose={() => setEditing(false)}
       onSaved={saved => { setDetail(current => current && { ...current, site: saved }); setEditing(false); }}

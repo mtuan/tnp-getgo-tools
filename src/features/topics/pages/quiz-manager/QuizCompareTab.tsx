@@ -6,6 +6,7 @@ import { questionContentMatchResult } from "../../../quiz-editor/domain/question
 import { QuizStaticReviewPanel } from "./QuizStaticReviewPanel";
 import type { QuizNormalizationTargets } from "./QuizNormalizeQuestions";
 import type { QuestionSearchPreview } from "./QuizSearchReplace";
+import { QuestionSyncButton } from "./QuestionSyncButton";
 import { QuizDynamicReviewPanel } from "./QuizDynamicReviewPanel";
 import { ContextPassagePreview, ContextQuestionHeading, ContextTranscriptChip, contextPreviewText, QuestionContextChip, QuestionSettingsAction, questionContextCopy, type QuizContextOption } from "./QuestionSettingsAction";
 import { contextLetter, questionRecordLabel } from "../../domain/shared-context";
@@ -192,6 +193,7 @@ export function QuizCompareTab({
   sharedCode = "",
   copy,
   onToggleReviewed,
+  onSaveSyncIgnored,
   onSaveStaticQuestion,
   onSaveDynamicQuestion,
   onSaveReflectedQuestion,
@@ -215,6 +217,8 @@ export function QuizCompareTab({
   sharedCode?: string;
   copy: CompareCopy;
   onToggleReviewed: (record: ContestQuizQuestionRecord, stage: "static" | "dynamic", reviewed: boolean) => Promise<void>;
+  /** Saves a question marked, or no longer marked, "ignore when syncing"; its review stays as it is. */
+  onSaveSyncIgnored?: (record: ContestQuizQuestionRecord) => Promise<void>;
   onSaveStaticQuestion: (record: ContestQuizQuestionRecord) => Promise<void>;
   onSaveDynamicQuestion: (record: ContestQuizQuestionRecord, original: GeneratedQuestion, edited: ContestQuizQuestionRecord) => Promise<void>;
   onSaveReflectedQuestion: (record: ContestQuizQuestionRecord) => Promise<void>;
@@ -278,6 +282,9 @@ export function QuizCompareTab({
       headingBadge: <QuestionContextChip contextRef={record.contextRef} contexts={contextOptions} locale={locale} onOpen={openContextQuestion}
         renderContext={context => <ContextPassagePreview manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale}
           record={questions.find(item => item.kind === "context" && String(item.question_no) === String(context.questionNo))} />} />,
+      syncAction: onSaveSyncIgnored && <QuestionSyncButton locale={locale} ignored={record.syncIgnored === true}
+        disabled={savingSettings || pendingReview !== null}
+        onToggle={ignored => onSaveSyncIgnored({ ...record, syncIgnored: ignored || undefined })} />,
       settingsAction: <QuestionSettingsAction
         record={record}
         contexts={contextOptions}

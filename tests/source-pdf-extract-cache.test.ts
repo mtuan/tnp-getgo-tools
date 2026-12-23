@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { copyVerifiedSourceExtraction } from "../src/features/ai/main/pdf-import-checkpoints.js";
-import { cachedSourceExtraction, sourceExtractCacheFolder } from "../src/features/topics/main/source-pdf-extract-cache.js";
+import { cachedSourceExtraction, hasUnreadablePages, sourceExtractCacheFolder } from "../src/features/topics/main/source-pdf-extract-cache.js";
 
 test("an import reuses the extraction the Read source PDFs job saved for the same PDF", async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "extract-cache-"));
@@ -27,4 +27,11 @@ test("an import reuses the extraction the Read source PDFs job saved for the sam
   } finally {
     await fs.rm(root, { recursive: true, force: true });
   }
+});
+
+test("a saved extraction with unread pages of a PDF without text is not reused", () => {
+  const letters = Array.from({ length: 30 }, () => ({ type: "drawing" })), scan = { type: "image", role: "scanned-page" };
+  assert.equal(hasUnreadablePages({ pages: [{ elements: [...letters, scan] }, { elements: letters }] }), true);
+  assert.equal(hasUnreadablePages({ pages: [{ elements: [...letters, scan] }, { elements: [letters[0]] }] }), false);
+  assert.equal(hasUnreadablePages({ pages: [{ elements: [{ type: "text", text: "1. Add" }] }, { elements: letters }] }), false);
 });

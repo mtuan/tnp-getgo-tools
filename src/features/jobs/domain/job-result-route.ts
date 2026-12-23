@@ -2,7 +2,16 @@ import type { BackgroundJob, BackgroundJobKind } from "../../../shared/domain/mo
 
 type RouteFields = Pick<BackgroundJob, "kind" | "route" | "component" | "operation" | "target" | "aiOperation"> & {
   report?: { steps: ReadonlyArray<{ resultRoute?: string }> };
+  /** Source site jobs: the sites they scan, read or download from. */
+  scanSiteIds?: readonly string[]; read?: { siteIds: readonly string[] }; download?: { siteId: string };
 };
+
+/** A source site job that covers one site links to that site's page; several sites keep the list of all sites. */
+function sourceSiteRoute(job: RouteFields): string | undefined {
+  if (job.kind !== "source-pdf-sync") return undefined;
+  const sites = [...new Set([...(job.scanSiteIds ?? []), ...(job.read?.siteIds ?? []), ...(job.download ? [job.download.siteId] : [])])];
+  return sites.length === 1 ? `/v2/topics/source-sites/${encodeURIComponent(sites[0])}` : undefined;
+}
 
 /** A route on the jobs pages is not a result: the job page itself is where the user already is. */
 const isJobsRoute = (route: string) => /^\/(v2\/)?jobs(\/|\?|$)/.test(route);
@@ -56,6 +65,8 @@ function defaultResultRoute(job: RouteFields): string {
  * links to their shared page; otherwise the kind's default page.
  */
 export function jobResultRoute(job: RouteFields): string {
+  const site = sourceSiteRoute(job);
+  if (site && (!job.route || isJobsRoute(job.route) || job.route.split("?")[0] === "/v2/topics/source-sites")) return site;
   if (job.route && !isJobsRoute(job.route)) return job.route;
   const taskRoutes = (job.report?.steps ?? []).flatMap(step => step.resultRoute ? [step.resultRoute] : []);
   return commonTaskRoute(taskRoutes) ?? defaultResultRoute(job);

@@ -36,6 +36,7 @@ import {
 import { extractContentV2InlineImageAssets } from "./content-v2-inline-assets.js";
 import { appendStaticReviewHistory } from "../domain/static-review-history.js";
 import { hasCurrentCodexSkillMarker } from "../../ai/domain/bulk-question-generation.js";
+import { questionReviewCounts } from "../domain/content-v2-review-summary.js";
 import { contextQuestionKind, contextUsage, formatQuestionRange, isContextQuestion } from "../domain/shared-context.js";
 
 const topicIdPattern = /^[a-z][a-z0-9_-]*$/;
@@ -335,6 +336,7 @@ export async function loadContentV2WorkspaceFromFiles(
                     hasImages: question.assets.length > 0,
                     dynamic: Boolean(question.dynamic),
                     aiGenerated: hasCurrentCodexSkillMarker(question.dynamic?.paramsGeneratorTs),
+                    ...(question.syncIgnored ? { syncIgnored: true as const } : {}),
                   }
                 : {}),
             },
@@ -422,6 +424,8 @@ export async function loadContentV2WorkspaceFromFiles(
             resources,
             assets: assetHashes,
           });
+      // Questions the sync leaves out are not counted, reviewed or not.
+      const countedQuestions = quizQuestions.filter(({ record }) => questionReviewCounts(record).total > 0);
       const summary: ContentV2QuizSummary = {
         key: `${topic.id}/${quiz.id}`,
         topicId: topic.id,
@@ -451,17 +455,15 @@ export async function loadContentV2WorkspaceFromFiles(
         ),
         publishStateDirty: targetPublishState?.dirty === true,
         marketplace: quiz.marketplace,
-        questionCount: quizQuestions.length,
-        reviewedQuestionCount: quizQuestions.filter(
+        questionCount: countedQuestions.length,
+        reviewedQuestionCount: countedQuestions.filter(
           (item) => item.record.status === "reviewed",
         ).length,
         ...(quiz.type === "competition-paper" ? {
           staticReviewedQuestionCount: quizQuestions.filter(({ record }) =>
-            record.type === "competition-question" && (record.reviewStages?.static ?? record.status === "reviewed")).length,
+            record.type === "competition-question" && questionReviewCounts(record).static > 0).length,
           dynamicReviewedQuestionCount: quizQuestions.filter(({ record }) =>
-            // A shared context passage has no dynamic version, so it counts as reviewed for Dynamic.
-            record.type === "competition-question" && (isContextQuestion(record)
-              || (record.reviewStages?.dynamic ?? record.status === "reviewed"))).length,
+            record.type === "competition-question" && questionReviewCounts(record).dynamic > 0).length,
         } : {}),
         dynamic: quizQuestions.some((item) =>
           item.record.type === "competition-question"

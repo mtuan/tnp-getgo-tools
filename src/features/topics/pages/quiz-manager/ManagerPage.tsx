@@ -373,7 +373,8 @@ export function renderManagerPage(context: ManagerPageContext) {
       {isV3
         ? <V3FolderView route={context.initialRoute} locale={locale} snapshot={snapshot} currentPath={currentV3Path}
             query={isContest ? context.quizSearchQuery : context.topicSearchQuery} recentActivity={context.recentActivity} rootRoute={rootRoute}
-            onRouteChange={onRouteChange} openQuiz={openQuiz} setPage={setPage} />
+            onRouteChange={onRouteChange} openQuiz={openQuiz} setPage={setPage}
+            onEditQuiz={isContest && selectedContest ? quiz => setQuizDialog(quiz) : undefined} />
         : renderManagerList({ ...context, isContest, topicMode } as any)}
       {isV3 && moveTopicDialogOpen && currentV3Path && <V3TopicMoveDialog
         locale={locale}
@@ -483,6 +484,20 @@ export function renderManagerPage(context: ManagerPageContext) {
               : undefined
           }
         />
+      )}
+      {/* A quiz's edit drawer, opened from its row: the list stays as it is behind it, and its row shows the change. */}
+      {isV3 && isContest && selectedContest && quizDialog && typeof quizDialog === "object" && quizDialog.contest === selectedContest.id && (
+        <QuizCrudDialog quiz={quizDialog} contest={selectedContest} onClose={() => setQuizDialog(null)}
+          onDeleted={async () => {
+            await window.getgo.deleteContentV2Quiz(quizDialog.contest, quizDialog.id, "v3");
+            onSnapshotChange(await managerApi.loadTopicsOverview());
+            setQuizDialog(null);
+          }}
+          onSaved={async (input: QuizCrudInput) => {
+            onSnapshotChange(await managerApi.updateQuiz(quizDialog.manifestPath, input));
+            setQuizDialog(null);
+            toast.show({ title: folderCopy.infoSaved, description: folderCopy.infoSavedDescription });
+          }} />
       )}
       {quizDialog === "create" && isContest && selectedContest && (
         <QuizCrudDialog

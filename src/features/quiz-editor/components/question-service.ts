@@ -44,6 +44,7 @@ export interface RuntimeQuestion extends Record<string, unknown> {
     otherChoiceKey?: string;
     fixed?: boolean;
     format?: unknown;
+    verify?: unknown;
   };
 }
 

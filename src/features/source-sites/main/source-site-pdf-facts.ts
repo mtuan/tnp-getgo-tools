@@ -21,7 +21,7 @@ export function describe(site: Pick<SourceSite, "id" | "name" | "folder">, row: 
   const candidate: SourceCandidateFile = {
     siteId: site.id, siteName: site.name, url: row.url, folder: row.path ? row.path.split("/")[0] : site.folder,
     ...(row.path ? { path: row.path } : {}), ...(row.label ? { label: row.label } : {}), ...(row.year ? { year: row.year } : {}),
-    ...(row.level ? { level: row.level } : {}), ...(row.contest ? { contest: row.contest } : {}),
+    ...(row.level ? { level: row.level } : {}), ...(row.round ? { round: row.round } : {}), ...(row.contest ? { contest: row.contest } : {}),
   };
   const outline = read && pdfOutline(read);
   const base = { ...candidate, ...(outline?.title ? { documentTitle: outline.title } : {}), ...(read?.partial ? { partlyRead: true } : {}) };

@@ -93,6 +93,22 @@ export function pdfTranscriptionPages(pages: Array<{ number: number; text?: stri
   });
 }
 
+/**
+ * What the import may have left out: numbers skipped between question 1 and the last one, and pages that hold
+ * artwork but no readable text, scan or question. Empty when nothing looks missing.
+ */
+export function pdfImportGapWarning(questionIds: string[],
+  pages: Array<{ number: number; elements: Array<{ id: string; type: string; role?: string; text?: string }> }>, mappedElementIds: ReadonlySet<string>) {
+  const numbers = new Set(questionIds.flatMap(id => /^q(\d+)(?:-duplicate-\d+)?$/.exec(id)?.[1] ?? []).map(Number));
+  const missing = Array.from({ length: Math.max(0, ...numbers) }, (_, index) => index + 1).filter(number => !numbers.has(number));
+  const unread = pages.filter(page => page.elements.length
+    && !page.elements.some(element => element.text?.trim() || element.role === "scanned-page" || mappedElementIds.has(element.id)));
+  return [
+    ...(missing.length ? [`Missing questions: ${missing.map(number => `Q${number}`).join(", ")}.`] : []),
+    ...(unread.length ? [`No text could be read on PDF page(s) ${unread.map(page => page.number).join(", ")}.`] : []),
+  ].join(" ");
+}
+
 export function addImportWarning<T extends object>(warnings: WeakMap<T, string[]>, row: T, message: string) {
   warnings.set(row, [...(warnings.get(row) ?? []), message]);
 }

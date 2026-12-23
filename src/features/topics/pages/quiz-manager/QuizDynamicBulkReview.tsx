@@ -92,7 +92,7 @@ async function planBulkReview(questions: ContestQuizQuestionRecord[], sharedCode
   const text = copy.dynamicBulkReview;
   const labels = copy.quizSearchReplace.fields;
   const plan: Plan = { reviewed: [], skipped: [], staticCount: 0, dynamicCount: 0 };
-  await Promise.all(questions.map(async record => {
+  await Promise.all(questions.filter(record => !record.syncIgnored).map(async record => {
     const staticReviewed = questionReviewStageIsVerified(record, "static");
     const dynamicReviewed = questionReviewStageIsVerified(record, "dynamic");
     const context = isContextQuestion(record);
@@ -259,7 +259,7 @@ export function QuizDynamicBulkReview({ locale, questions, sharedCode, staticLan
     // A question reviewed on both tabs since the run no longer needs attention.
     isResolved: row => {
       const record = row.questionNo === undefined ? undefined : byNumber.get(row.questionNo);
-      return !record || (isContextQuestion(record) && !missingStaticReviewFields(record, staticLanguages).length)
+      return !record || record.syncIgnored === true || (isContextQuestion(record) && !missingStaticReviewFields(record, staticLanguages).length)
         || (questionReviewStageIsVerified(record, "static")
         && (staticOnly || questionReviewStageIsVerified(record, "dynamic")));
     } });

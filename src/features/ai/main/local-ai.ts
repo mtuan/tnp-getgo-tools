@@ -399,7 +399,7 @@ function storedStaticAnswer(question: QuizQuestionRecord) {
   return { correctChoice: answer.choices && typeof answer.choices === "object" ? correct : "", correctValue: correct }
 }
 
-type StaticAnswerInput = { question: QuizQuestionRecord; context?: Record<string, unknown>; imagePaths?: string[]; revisionInstruction?: string; comment?: string; imageAction?: ConversationImageAction; formatTable?: boolean; formatLatex?: boolean }
+type StaticAnswerInput = { question: QuizQuestionRecord; context?: Record<string, unknown>; imagePaths?: string[]; revisionInstruction?: string; comment?: string; imageAction?: ConversationImageAction; formatTable?: boolean; formatLatex?: boolean; completing?: boolean }
 
 export async function solveStaticQuestion(codex: CliAiProvider, input: StaticAnswerInput): Promise<StaticQuestionAnswerResult> {
     if (input.formatLatex) return formatStaticQuestionLatex(codex, input.question, input.comment ?? "");
@@ -476,9 +476,19 @@ export async function solveStaticQuestion(codex: CliAiProvider, input: StaticAns
     // The AI could not solve or fix the question (the picture lacks a fact, say) and said why instead of writing
     // explanations. Show its reply and keep the question as it is, rather than failing the job.
     if (reply && (!explanation || typeof explanation.en !== "string" || typeof explanation.vi !== "string"
-      || !explanation.en.trim() || !explanation.vi.trim()))
+      || !explanation.en.trim() || !explanation.vi.trim())) {
+      // A half-written explanation is an unfinished proposal, not "could not solve": ask once for the complete one.
+      if ([explanation?.en, explanation?.vi].some(text => typeof text === "string" && text.trim())) {
+        if (input.completing) throw new Error("AI returned only one of the English and Vietnamese explanations twice. Run the command again.")
+        const feedback = "Your previous proposal was discarded because the English or Vietnamese explanation was empty. Solve the question again from its images and return the complete proposal: the answer and both full explanations, all agreeing with each other. Only if the question truly cannot be solved, leave both explanations empty and say why in aiResponse."
+        return solveStaticQuestion(codex, { ...input, completing: true,
+          ...(input.revisionInstruction !== undefined
+            ? { revisionInstruction: `${input.revisionInstruction}\n\n${feedback}` }
+            : { comment: [input.comment, feedback].filter(Boolean).join("\n\n") }) })
+      }
       return { verdict: "needs_review", aiResponse: reply, answerOnly: true, ...storedStaticAnswer(input.question),
         explanation: { en: "", vi: "" }, model: response.model }
+    }
     if (typeof value.correctChoice !== "string" || typeof value.correctValue !== "string"
       || !explanation || typeof explanation.en !== "string" || typeof explanation.vi !== "string"
       || !explanation.en.trim() || !explanation.vi.trim())

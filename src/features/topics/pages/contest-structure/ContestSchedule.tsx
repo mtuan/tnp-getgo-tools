@@ -4,14 +4,10 @@ import type { AppSettings } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
-import { isInMonth, isPastRound, nextRound, scheduleMonths, scheduleRows, vietnamToday, type ContestSchedule as Schedule, type ScheduleRound } from "../../domain/contest-schedule";
+import { formatScheduleDate as formatDate, isInMonth, isPastRound, nextRound, scheduleMonths, scheduleRows, vietnamToday, type ContestSchedule as Schedule, type ScheduleRound } from "../../domain/contest-schedule";
 import { contestScheduleCheckedOn } from "../../domain/contest-schedule-data";
 import { roundKey, type ContestScheduleSnapshot, type ScheduleChange } from "../../domain/contest-schedule-updates";
 import { errorText, fill } from "../quiz-manager/contest-coverage-copy";
-
-/** A day ("2027-03-21") or month ("2027-04") in the interface language, as a calendar date with no time zone shift. */
-const formatDate = (value: string, language: string, options: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat(language, { ...options, timeZone: "UTC" }).format(new Date(value.length === 7 ? `${value}-01` : value));
 
 type Dated = Pick<ScheduleRound, "from" | "to">;
 
