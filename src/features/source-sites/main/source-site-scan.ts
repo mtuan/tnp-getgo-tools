@@ -5,10 +5,11 @@ import type { HtmlLink } from "../../source-pdf-sync/domain/source-pdf-sync.js";
 import type { SourcePdfSyncProgress } from "../../source-pdf-sync/main/source-pdf-sync-service.js";
 import { openPageFetcher, type PageFetcher } from "./page-cache.js";
 import {
-  archiveFileName, archiveFolderFor, fileExtension, findRenderedSiteFiles, defaultCrawlDepth, findSiteFiles, followLinks, looksLikeKangaroo, maxSameSitePages, normalizePageUrl, sameSitePages, type FoundSourceFile, type SourceArchiveIndexEntry, type SourceSite, type SourceSiteScanSummary,
+  archiveFileName, archiveFolderFor, fileExtension, googleDriveFileId, findRenderedSiteFiles, defaultCrawlDepth, findSiteFiles, followLinks, looksLikeKangaroo, maxSameSitePages, normalizePageUrl, sameSitePages, type FoundSourceFile, type SourceArchiveIndexEntry, type SourceSite, type SourceSiteScanSummary,
 } from "../domain/source-sites.js";
 import { fileSha256 } from "./file-hash.js";
 import type { DownloadFetch, RenderPageLinks } from "./browser-page-links.js";
+import { dispositionName, type DownloadResponse } from "./download-response.js";
 import {
   indexedFile, readArchiveIndex, readScanResult, readSourceSites, recordSourceSiteScan, resolveSourceSiteClassification, serialized, writeArchiveIndex, writeScanResult,
 } from "./source-sites-repository.js";
@@ -20,14 +21,6 @@ const message = (cause: unknown) => cause instanceof Error ? cause.message : Str
 const sha256 = (data: Uint8Array) => createHash("sha256").update(data).digest("hex");
 
 /** Rejects HTML error and login pages saved under a file URL. */
-/** The file name a server gives a download in Content-Disposition, if any. */
-function dispositionName(header: string | null): string | undefined {
-  if (!header) return undefined;
-  const encoded = /filename\*\s*=\s*(?:UTF-8'')?([^;]+)/i.exec(header)?.[1];
-  if (encoded) try { return decodeURIComponent(encoded.trim().replace(/^"|"$/g, "")); } catch { /* fall back to filename= */ }
-  return /filename\s*=\s*"?([^";]+)"?/i.exec(header)?.[1]?.trim();
-}
-
 /**
  * The type of a downloaded file, from its bytes first, then its name or link, then the server's content type.
  * Downloads are stored whatever they are; only conversion needs a PDF.
@@ -98,15 +91,15 @@ async function crawlSameSite(site: SourceSite, startLinks: Array<{ href: string;
 const unique = (files: FoundSourceFile[]) => [...new Map(files.map(file => [file.url, file])).values()];
 
 /**
- * Every file the start page links to, plus those on the pages below it. A site with a follow pattern opens the
- * pages it matches, one level down; one without follows its own same-site links (up to two clicks from the start
- * page) when the start page lists no files. Unless the
- * site is set to HTML only, a start page that lists no files (or cannot be read as HTML) is opened in a browser too.
+ * Every file one start page links to, plus those on the pages below it. A site with a follow pattern opens the
+ * pages it matches, one level down; one without follows its own same-site links (up to the crawl depth) when the
+ * start page lists no files. Unless the site is set to HTML only, a start page that lists no files (or cannot be
+ * read as HTML) is opened in a browser too. `site.url` is the start page; `read` is shared by all start pages.
  */
-async function findFiles(site: SourceSite, fetcher: PageFetcher, progress: SourcePdfSyncProgress, renderPage?: RenderPageLinks): Promise<FoundSourceFile[]> {
+async function findFilesFrom(site: SourceSite, read: Set<string>, fetcher: PageFetcher, progress: SourcePdfSyncProgress, renderPage?: RenderPageLinks): Promise<FoundSourceFile[]> {
   await progress.report(`${site.name}: reading ${site.url}`);
   let files: FoundSourceFile[] = [];
-  const read = new Set([normalizePageUrl(site.url)]);
+  read.add(normalizePageUrl(site.url));
   const follow = async (pages: Array<{ url: string; year?: number }>) => {
     const fresh = pages.filter(page => !read.has(page.url));
     for (const page of fresh) read.add(page.url);
@@ -137,9 +130,41 @@ async function findFiles(site: SourceSite, fetcher: PageFetcher, progress: Sourc
       if (!files.length && !site.followPattern) files.push(...await crawlSameSite(site, links, read, fetcher, progress));
     }
   }
-  files = unique(files);
-  await progress.report(`${site.name}: ${read.size - 1} linked pages read (${fetcher.stats.reused} reused from the last scan), ${files.length} files listed`);
   return files;
+}
+
+/**
+ * The pages a scan starts from: the site's start page and, when that is a page inside the site, the site's home
+ * page too (e.g. https://monsu.vn/chuyen-muc/tai-lieu/thi-itmc/ and https://monsu.vn/).
+ */
+export function scanStartPages(url: string): string[] {
+  const start = normalizePageUrl(url);
+  const home = normalizePageUrl(new URL("/", start).href);
+  return home === start ? [url] : [url, home];
+}
+
+/**
+ * Every file found from each start page (see `scanStartPages`), without duplicates. The start pages share one
+ * set of pages read, so no page is read twice. A start page that fails is warned about while another one works.
+ */
+async function findFiles(site: SourceSite, fetcher: PageFetcher, progress: SourcePdfSyncProgress, renderPage?: RenderPageLinks): Promise<FoundSourceFile[]> {
+  const starts = scanStartPages(site.url);
+  const read = new Set<string>();
+  const files: FoundSourceFile[] = [];
+  const failures: unknown[] = [];
+  for (const url of starts) {
+    if (read.has(normalizePageUrl(url))) continue;
+    try { files.push(...await findFilesFrom({ ...site, url }, read, fetcher, progress, renderPage)); }
+    catch (cause) {
+      if (/cancelled/.test(message(cause))) throw cause;
+      failures.push(cause);
+      if (starts.length > 1) await progress.warn(`${site.name}: ${url} could not be scanned: ${message(cause)}`);
+    }
+  }
+  if (failures.length === starts.length) throw failures[0];
+  const found = unique(files);
+  await progress.report(`${site.name}: ${Math.max(0, read.size - starts.length)} linked pages read (${fetcher.stats.reused} reused from the last scan), ${found.length} files listed`);
+  return found;
 }
 
 /** The SHA-256 of every indexed file, computing and storing the ones the index does not have yet. */
@@ -197,7 +222,7 @@ async function scanSite(root: string, site: SourceSite, progress: SourcePdfSyncP
 const formatSize = (bytes: number) => bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
 /** Reads a response body, reporting the bytes received (and the size the server announced) at most every 300 ms. */
-async function readWithProgress(response: Response, report: (received: number, size?: number) => Promise<void> | undefined): Promise<Uint8Array> {
+async function readWithProgress(response: DownloadResponse, report: (received: number, size?: number) => Promise<void> | undefined): Promise<Uint8Array> {
   const size = Number(response.headers.get("content-length")) || undefined;
   if (!response.body) return new Uint8Array(await response.arrayBuffer());
   const chunks: Uint8Array[] = [];
@@ -292,6 +317,9 @@ export async function downloadSourceSiteFiles(root: string, siteId: string, urls
       if (!data.byteLength) throw new Error("the site sent an empty file");
       const contentType = response.headers.get("content-type") ?? "";
       const extension = downloadedFileType(data, file.extension || fileExtension(`file:///${downloadName ?? ""}`), contentType);
+      // Google Drive answers a private file with its sign-in page, and a very large one with a "can't scan for viruses" page.
+      if (extension === "html" && googleDriveFileId(file.url))
+        throw new Error("Google Drive sent a web page instead of the file: it is not shared with anyone who has the link, or it is too large to download directly");
       if (extension !== (file.extension || extension))
         await progress.warn(`${file.url} was saved as .${extension}: the site sent ${contentType || "a file"} rather than .${file.extension}.`);
       const result = await serialized(() => storeFile(root, site, { ...file, extension }, data, downloadName));

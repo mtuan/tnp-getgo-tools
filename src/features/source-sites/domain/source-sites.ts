@@ -1,3 +1,6 @@
+import { contestFromText } from "./source-file-facts.js";
+import type { ManualFactsParts, ManualFileFacts } from "../../topics/domain/contest-source-candidates.js";
+import type { SourceFileVocabulary } from "./source-file-vocabulary.js";
 import { extractLinks, levelFromLabel, safeDecode, yearFromLabel, type HtmlLink, type SourcePaperKind } from "../../source-pdf-sync/domain/source-pdf-sync.js";
 
 /**
@@ -54,6 +57,8 @@ export interface SourceSite {
   indexSite: string;
   notes?: string;
   lastScan?: SourceSiteScanSummary;
+  /** When the site was added or last edited (absent for sites saved before this was recorded). */
+  editedAt?: string;
 }
 
 export type SourceSiteInput = Pick<SourceSite, "kind" | "name" | "url" | "followPattern" | "render" | "revealClick" | "downloadPattern" | "downloadDelaySeconds" | "crawlDepth" | "fileTypes" | "folder" | "classification" | "notes">;
@@ -189,8 +194,43 @@ function downloadExtension(href: string, site: ScanRule): string | null {
   return null;
 }
 
-/** Link text that says nothing about the file ("Download", "Tải về (mở tab mới)", "PDF"); the file name is used instead. */
-const genericLinkText = /^\s*(?:download|t[ảa]i(?:\s*v[ềe])?|t[ảa]i xu[ốo]ng|xem|view|open|pdf|here|click here|link)?\s*(?:\([^)]*\))?\s*$/i;
+/**
+ * The id of a Google Drive file a link points to ("drive.google.com/file/d/<id>/view", ".../preview", "open?id=<id>",
+ * "uc?id=<id>"), or undefined. Many sites share their papers this way instead of uploading them; folders are not files.
+ */
+export function googleDriveFileId(href: string): string | undefined {
+  let url: URL;
+  try { url = new URL(href); } catch { return undefined; }
+  if (!/^(drive|docs)\.google\.com$|^drive\.usercontent\.google\.com$/i.test(url.hostname)) return undefined;
+  const id = /^\/file\/d\/([-\w]{10,})(?:\/|$)/.exec(url.pathname)?.[1]
+    ?? (/^\/(open|uc|download)\/?$/.test(url.pathname) ? url.searchParams.get("id") ?? undefined : undefined);
+  return id && /^[-\w]{10,}$/.test(id) ? id : undefined;
+}
+
+/** Where a Google Drive file is downloaded from; the server names the file. */
+export const googleDriveDownloadUrl = (id: string) => `https://drive.google.com/uc?export=download&id=${id}`;
+
+/**
+ * A link to a file to download: its download address, its extension ("" when the server names the file) and its
+ * file name, or null when the link is no file. A Google Drive file is listed under its download address.
+ */
+function fileLink(href: string, site: ScanRule): { url: string; extension: string; fileName: string; driveId?: string } | null {
+  const driveId = googleDriveFileId(href);
+  if (driveId) return { url: googleDriveDownloadUrl(driveId), extension: "", fileName: "", driveId };
+  const extension = downloadExtension(href, site);
+  if (extension === null) return null;
+  return { url: href, extension, fileName: safeDecode(new URL(href).pathname.split("/").pop() ?? "") };
+}
+
+/**
+ * Link text that says nothing about the file ("Download", "Tải về (mở tab mới)", "PDF", "Tại đây", "Click vào đây");
+ * the file name is used instead.
+ */
+const genericLinkText = /^\s*\(?\s*(?:download|t[ảa]i(?:\s*v[ềe])?|t[ảa]i xu[ốo]ng|xem|view|open|pdf|here|click here|link|(?:xem\s+)?t[ạa]i\s+đ[âa]y|click(?:\s+v[àa]o)?\s+đ[âa]y|view here)?\s*\)?\s*(?:\([^)]*\))?\s*$/i;
+
+/** A file's label: the link text unless it says nothing (or is the address itself), else its file name. */
+const fileLabel = (text: string, fileName: string, driveId?: string) =>
+  (!genericLinkText.test(text) && !/^https?:\/\//i.test(text.trim()) ? text : "") || fileName || (driveId ? `Google Drive file ${driveId}` : text);
 
 /** A page's links: its HTML, or the links already read from it (a saved page). */
 const pageLinks = (page: string | HtmlLink[], pageUrl: string) => typeof page === "string" ? extractLinks(page, pageUrl) : page;
@@ -198,19 +238,18 @@ const pageLinks = (page: string | HtmlLink[], pageUrl: string) => typeof page ==
 export function findSiteFiles(page: string | HtmlLink[], pageUrl: string, site: ScanRule, defaultYear?: number): FoundSourceFile[] {
   const found: FoundSourceFile[] = [];
   for (const link of pageLinks(page, pageUrl)) {
-    const extension = downloadExtension(link.href, site);
-    if (extension === null) continue;
-    const fileName = safeDecode(new URL(link.href).pathname.split("/").pop() ?? "");
+    const file = fileLink(link.href, site);
+    if (!file) continue;
+    const { extension, fileName } = file;
     const year = yearFromLabel(link.text) ?? defaultYear ?? yearFromLabel(fileName) ?? undefined;
     const level: SourcePaperKind | undefined = site.classification === "kangaroo"
       ? levelFromLabel(link.text) ?? levelFromLabel(fileName) ?? (/answer|solution|key/i.test(`${link.text} ${fileName}`) ? "answers" : "other")
       : undefined;
-    found.push({ url: link.href, label: genericLinkText.test(link.text) ? fileName : link.text || fileName, extension, year, level });
+    found.push({ url: file.url, label: fileLabel(link.text, fileName, file.driveId), extension, year, level });
   }
   return [...new Map(found.map(file => [file.url, file])).values()];
 }
 
-const contestPattern = /\b(IKMC|IKSC|IKLC|Hippo|TeenEagle\s+(?:English|Maths?))\b/i;
 const answerPattern = /answer|solution|\bkey\b/i;
 
 /**
@@ -220,19 +259,19 @@ const answerPattern = /answer|solution|\bkey\b/i;
 export function findRenderedSiteFiles(links: RenderedLink[], site: ScanRule): FoundSourceFile[] {
   const found = new Map<string, FoundSourceFile>();
   for (const link of links) {
-    let extension: string | null;
-    try { extension = downloadExtension(link.href, site); } catch { continue; }
-    if (extension === null || found.has(link.href)) continue;
-    const fileName = safeDecode(new URL(link.href).pathname.split("/").pop() ?? "");
+    let file: ReturnType<typeof fileLink>;
+    try { file = fileLink(link.href, site); } catch { continue; }
+    if (!file || found.has(file.url)) continue;
+    const { extension, fileName } = file;
     const year = yearFromLabel(link.text) ?? yearFromLabel(link.context) ?? yearFromLabel(link.section) ?? undefined;
-    const contest = contestPattern.exec(link.context)?.[1].replace(/\s+/g, " ") ?? contestPattern.exec(link.text)?.[1];
+    const contest = contestFromText(link.context) ?? contestFromText(link.text);
     const answers = answerPattern.test(link.text);
     const cardLevel = site.classification === "kangaroo" ? levelFromLabel(link.context.replace(/answer|solution|\bkey\b/gi, " ")) ?? undefined : undefined;
     const level: SourcePaperKind | undefined = site.classification !== "kangaroo" ? undefined
       : answers ? "answers" : levelFromLabel(link.text) ?? cardLevel ?? levelFromLabel(fileName) ?? "other";
     const card = link.context.replace(/\s+/g, " ").trim().slice(0, 80);
-    found.set(link.href, {
-      url: link.href, label: [card || link.text, link.text && card.includes(link.text) ? "" : link.text].filter(Boolean).join(" · "),
+    found.set(file.url, {
+      url: file.url, label: [card || link.text, link.text && card.includes(link.text) ? "" : link.text].filter(Boolean).join(" · ") || fileLabel(link.text, fileName, file.driveId),
       extension, year, level, ...(answers && cardLevel ? { answersFor: cardLevel } : {}), ...(contest ? { contest } : {}),
     });
   }
@@ -260,11 +299,13 @@ export function followLinks(page: string | HtmlLink[], pageUrl: string, pattern:
   return [...pages].map(([url, year]) => ({ url, year }));
 }
 
-const safeName = (value: string) => value.replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^_+|_+$/g, "") || "file";
+/** A file name kept to ASCII: Vietnamese and other accents are dropped ("Đề thi" → "De_thi"), anything else becomes "_". */
+const safeName = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^_+|_+$/g, "") || "file";
 
 /** Where a found file is stored, relative to sources/<folder>. */
 export function archiveFileName(file: FoundSourceFile, site: Pick<SourceSite, "classification" | "indexSite">, downloadName?: string): string {
-  const original = safeName(downloadName ?? safeDecode(new URL(file.url).pathname.split("/").pop() ?? `file.${file.extension}`));
+  const driveId = googleDriveFileId(file.url);
+  const original = safeName(downloadName ?? (driveId ? `drive-${driveId}${file.extension ? `.${file.extension}` : ""}` : safeDecode(new URL(file.url).pathname.split("/").pop() ?? `file.${file.extension}`)));
   const year = file.year ? String(file.year) : "undated";
   if (site.classification !== "kangaroo" || !file.level || file.level === "other") return `${year}/other-${site.indexSite}-${original}`;
   const kind = file.level === "answers" && file.answersFor ? `${file.answersFor}-answers` : file.level;
@@ -347,16 +388,48 @@ export interface SourceSiteFile {
   /** V3 quizzes made from this file or already covering its level and year, each with its Tools route. */
   quizzes?: SourceSiteQuizLink[];
   reason?: string;
+  /** Read from its name and, once read, the PDF itself: the round ("Pre-NE", "Final"; none for the main round) and region. */
+  round?: string;
+  region?: string;
+  /** One quiz of a PDF that holds several: its first and last page, and its heading. */
+  pages?: [number, number];
+  heading?: string;
+  /** What the file is: a quiz, several quizzes (a compilation not split yet), answers, practice or other. */
+  kind?: SourceSiteFileKind;
+  /** A type named by hand ("Đề minh họa"); `kind` is then "other". */
+  customType?: string;
+  /** What someone set by hand (kept in sources/source-file-facts.json); it wins over what was read. */
+  manual?: ManualFileFacts;
+  /** One quiz of a PDF that holds several: its manual facts set for the whole PDF and for this quiz alone. */
+  manualParts?: ManualFactsParts;
+  /** Whether the PDF itself was read: in whole, or only its first pages. */
+  pdfRead?: "whole" | "partial";
 }
+
+export type SourceSiteFileKind = "quiz" | "quizzes" | "answers" | "practice" | "other";
 
 export interface SourceSiteQuizLink { topicId: string; quizId: string; title: string; route: string }
 
-export interface SourceSiteOverview { site: SourceSite; found: number; files: number; converted: number; ready: number }
+/** `lastActivityAt`: the site's latest scan, download, import of its files, or edit; absent when there was none. */
+export interface SourceSiteOverview { site: SourceSite; found: number; files: number; converted: number; ready: number; lastActivityAt?: string }
+
+/** The latest of the given ISO times, or undefined when there are none. */
+export const latestTime = (...times: Array<string | undefined>) => times.reduce<string | undefined>((latest, time) => time && (!latest || time > latest) ? time : latest, undefined);
+
+/** The sites list order: the most recent activity first, sites with none last, then by name. */
+export const bySiteActivity = (a: SourceSiteOverview, b: SourceSiteOverview) =>
+  (b.lastActivityAt ?? "").localeCompare(a.lastActivityAt ?? "") || a.site.name.localeCompare(b.site.name, undefined, { numeric: true });
 /** What a queued, running or paused job is doing for a site. Conversions show on the files ("converting"). */
-export type SourceSiteActivity = "scanning" | "downloading";
+export type SourceSiteActivity = "scanning" | "downloading" | "reading";
 /** `activity`: per site id, the scan or download a job is doing for it now. */
 export interface SourceSiteList { sites: SourceSiteOverview[]; activity: Record<string, SourceSiteActivity> }
-export interface SourceSiteDetail { site: SourceSite; files: SourceSiteFile[]; activity?: SourceSiteActivity }
+export interface SourceSiteDetail {
+  site: SourceSite;
+  files: SourceSiteFile[];
+  activity?: SourceSiteActivity;
+  /** Values added by hand for the files' facts, offered in every site's dropdowns. */
+  vocabulary?: SourceFileVocabulary;
+}
 
 /** A local folder source: no address, scan or download. */
 export const isFolderSite = (site: Pick<SourceSite, "kind">) => site.kind === "folder";

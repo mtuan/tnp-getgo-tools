@@ -378,13 +378,16 @@ export function useSearchHighlights(container: RefObject<HTMLElement | null>, te
   }, [container, terms]);
 }
 
-function QuestionSearchReplaceForm({ text, record, options, update, scope, setScope, saveMany, notify, onPreview, close }: {
+function QuestionSearchReplaceForm({ text, record, options, update, scope, setScope, dirty, dirtyConfirm, saveMany, notify,
+  onPreview, close }: {
   text: Text;
   record: ContestQuizQuestionRecord;
   options: Options;
   update(patch: Partial<Options>): void;
   scope: Record<Stage, boolean>;
   setScope(scope: Record<Stage, boolean>): void;
+  dirty?: boolean;
+  dirtyConfirm?: string;
   saveMany(records: ContestQuizQuestionRecord[]): Promise<ContestQuizQuestionRecord[]>;
   notify(title: string, description: string, error?: boolean): void;
   onPreview(preview: QuestionSearchPreview | null): void;
@@ -407,6 +410,7 @@ function QuestionSearchReplaceForm({ text, record, options, update, scope, setSc
   const apply = async () => {
     const records = replacedRecords(search.rows, options);
     if (!records.length || busy) return;
+    if (dirty && dirtyConfirm && !window.confirm(dirtyConfirm)) return;
     setBusy(true);
     setError(null);
     try {
@@ -462,11 +466,13 @@ function QuestionSearchReplaceForm({ text, record, options, update, scope, setSc
 // Keep the popover off the question panel so its in-place preview stays visible.
 const avoidQuestionPanel = (trigger: HTMLElement) => trigger.closest(".quiz-review-panel");
 
-/** Static question panel header action: find and replace in this one question, previewed in place in the panel. */
-export function QuestionSearchReplace({ locale, record, disabled, saveMany, notify, onPreview }: {
+/** Static question panel and Dynamic tab header action: find and replace in this one question only. */
+export function QuestionSearchReplace({ locale, record, disabled, dirty, dirtyConfirm, saveMany, notify, onPreview }: {
   locale: AppSettings["locale"];
   record: ContestQuizQuestionRecord;
   disabled?: boolean;
+  dirty?: boolean;
+  dirtyConfirm?: string;
   saveMany(records: ContestQuizQuestionRecord[]): Promise<ContestQuizQuestionRecord[]>;
   notify(title: string, description: string, error?: boolean): void;
   onPreview(preview: QuestionSearchPreview | null): void;
@@ -481,5 +487,5 @@ export function QuestionSearchReplace({ locale, record, disabled, saveMany, noti
       aria-label={text.buttonQuestion} disabled={disabled} />
   }>{({ close }) => <QuestionSearchReplaceForm text={text} record={record} options={options}
     update={patch => setOptions(current => ({ ...current, ...patch }))} scope={scope} setScope={setScope}
-    saveMany={saveMany} notify={notify} onPreview={onPreview} close={() => close(true)} />}</ui.Popover>;
+    dirty={dirty} dirtyConfirm={dirtyConfirm} saveMany={saveMany} notify={notify} onPreview={onPreview} close={() => close(true)} />}</ui.Popover>;
 }

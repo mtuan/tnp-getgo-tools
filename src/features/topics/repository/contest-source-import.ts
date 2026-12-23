@@ -1,0 +1,67 @@
+import { promises as fs } from "node:fs";
+import path from "node:path";
+import { normalizeSourceRelativePath } from "../../source-pdf-sync/domain/source-pdf-browser.js";
+import { createPdfPageSubset } from "../../ai/main/pdf-page-subset.js";
+import { fileSha256 } from "../../source-sites/main/file-hash.js";
+import { archiveFolders, readArchiveIndex, serialized, writeArchiveIndex } from "../../source-sites/main/source-sites-repository.js";
+import { levelSlug } from "../domain/contest-source-candidates.js";
+
+/**
+ * Puts a source file into the contest's own archive (sources/itmc/2019/grade-2-1.pdf) with the slot's level and
+ * year, so the archive import converts it into that slot's topic. A file stored by a general site (gmaths.edu.vn)
+ * is copied; a file already in the contest's archive is used as it is. Returns the path to import, relative to sources/.
+ */
+export async function placeInContestArchive(root: string, contestFolder: string, sourcePath: unknown, slot: { level: unknown; year: unknown }, pagesValue?: unknown): Promise<string> {
+  const pages = pageRange(pagesValue);
+  const relative = normalizeSourceRelativePath(sourcePath);
+  const year = Number(slot.year);
+  if (!relative.toLowerCase().endsWith(".pdf")) throw new Error("Only a PDF paper can be converted.");
+  if (!Number.isInteger(year) || year < 1950 || year > 2100 || typeof slot.level !== "string") throw new Error("Invalid slot.");
+  const folder = contestFolder.toLowerCase();
+  if (!(await archiveFolders(root)).includes(folder)) throw new Error(`sources/${folder} has no archive index.`);
+  const level = levelSlug(slot.level, contestFolder);
+  if (!/^[a-z0-9-]+$/.test(level)) throw new Error("Invalid level.");
+  const source = path.join(root, "sources", ...relative.split("/"));
+  if (!(await fs.stat(source)).isFile()) throw new Error(`${relative} is not a file.`);
+  if (relative.startsWith(`${folder}/`) && !pages) return relative;
+  // One exam of a compilation: its pages become a PDF of their own first.
+  const staged = pages ? path.join(root, "sources", folder, `.exam-${process.pid}-${Date.now()}.pdf`) : null;
+  if (staged && pages) await createPdfPageSubset(source, staged, Array.from({ length: pages[1] - pages[0] + 1 }, (_, index) => pages[0] + index));
+  try { return await placeFile(root, folder, contestFolder, relative, staged ?? source, year, level, pages); }
+  finally { if (staged) await fs.rm(staged, { force: true }); }
+}
+
+function pageRange(value: unknown): [number, number] | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!Array.isArray(value) || value.length !== 2 || !value.every(page => Number.isInteger(page) && page >= 1) || value[0] > value[1])
+    throw new Error("Invalid page range.");
+  return [value[0], value[1]];
+}
+
+async function placeFile(root: string, folder: string, contestFolder: string, relative: string, source: string, year: number, level: string, pages?: [number, number]): Promise<string> {
+  const sha256 = await fileSha256(source);
+  return serialized(async () => {
+    const index = await readArchiveIndex(root, folder);
+    const same = index.find(entry => entry.sha256 === sha256);
+    if (same) return `${folder}/${same.file}`;
+    let file = "";
+    for (let copy = 1; !file || index.some(entry => entry.file === file); copy += 1) file = `${year}/${level}-${copy}.pdf`;
+    const target = path.join(root, "sources", folder, ...file.split("/"));
+    await fs.mkdir(path.dirname(target), { recursive: true });
+    await fs.copyFile(source, target);
+    const origin = await originOf(root, relative);
+    index.push({
+      year, level, site: origin.site, url: origin.url, file, bytes: (await fs.stat(target)).size, sha256,
+      label: `${origin.label ?? path.basename(relative)} (${relative}${pages ? `, pages ${pages[0]}–${pages[1]}` : ""})`, contest: contestFolder.toUpperCase(), downloadedAt: new Date().toISOString(),
+    });
+    await writeArchiveIndex(root, folder, index);
+    return `${folder}/${file}`;
+  });
+}
+
+/** The site, link and label the source file was stored with, from its own archive's index. */
+async function originOf(root: string, relative: string): Promise<{ site: string; url: string; label?: string }> {
+  const [folder, ...rest] = relative.split("/");
+  const entry = (await readArchiveIndex(root, folder)).find(item => item.file.replace(/^sources\//, "").replace(new RegExp(`^${folder}/`), "") === rest.join("/"));
+  return { site: entry?.site ?? folder, url: entry?.url ?? "", ...(entry?.label ? { label: entry.label } : {}) };
+}

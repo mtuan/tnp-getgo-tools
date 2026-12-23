@@ -22,7 +22,7 @@ import { marketplaceTopicState } from "../../../../features/topics/domain/market
 import { TopicReviewsManager } from "../../components/TopicReviewsManager";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
-import { V3FolderContentsTable } from "./V3FolderContentsTable";
+import { V3FolderView } from "./V3FolderView";
 import { v3FolderRows } from "../../domain/v3-folder-rows";
 import { localizedText } from "../../../../shared/domain/localized-text";
 import { ActionMenu } from "../../../../shared/ui/ActionMenu";
@@ -366,7 +366,7 @@ export function renderManagerPage(context: ManagerPageContext) {
           <TopicAssetsEditor topicId={selectedTopic.id} />
         )}
       {isV3
-        ? <V3FolderContentsTable locale={locale} snapshot={snapshot} currentPath={currentV3Path}
+        ? <V3FolderView route={context.initialRoute} locale={locale} snapshot={snapshot} currentPath={currentV3Path}
             query={isContest ? context.quizSearchQuery : context.topicSearchQuery} recentActivity={context.recentActivity} rootRoute={rootRoute}
             onRouteChange={onRouteChange} openQuiz={openQuiz} setPage={setPage} />
         : renderManagerList({ ...context, isContest, topicMode } as any)}

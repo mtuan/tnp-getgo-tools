@@ -1,3 +1,8 @@
+import { contestSchedules } from "../domain/contest-schedule-data.js";
+
+/** The sites the contest schedule's dates come from, so a round's source can be opened. */
+const scheduleHosts = contestSchedules.flatMap(schedule => schedule.rounds.map(round => new URL(round.source.url).hostname));
+
 function isPrivateIpv4(hostname: string): boolean {
   const octets = hostname.split(".").map(Number);
   if (octets.length !== 4 || octets.some(octet => !Number.isInteger(octet) || octet < 0 || octet > 255)) return false;
@@ -9,7 +14,7 @@ function isPrivateIpv4(hostname: string): boolean {
 export function assertAllowedExternalUrl(requestedUrl: unknown): URL {
   if (typeof requestedUrl !== "string") throw new Error("Invalid URL");
   const url = new URL(requestedUrl);
-  const hosts = new Set(["tnp-getgo-dev.web.app", "tnp-getgo-stg.web.app", "tnp-getgo.web.app", "platform.openai.com", "artofproblemsolving.com", "youtube.com", "www.youtube.com", "youtu.be"]);
+  const hosts = new Set(["tnp-getgo-dev.web.app", "tnp-getgo-stg.web.app", "tnp-getgo.web.app", "platform.openai.com", "artofproblemsolving.com", "youtube.com", "www.youtube.com", "youtu.be", ...scheduleHosts]);
   const firebasePaths = ["/project/tnp-getgo-dev/", "/project/tnp-getgo-stg/", "/project/tnp-getgo/"];
   const firebase = url.hostname === "console.firebase.google.com" && firebasePaths.some((prefix) => url.pathname.startsWith(prefix));
   const local = ["http:", "https:"].includes(url.protocol)

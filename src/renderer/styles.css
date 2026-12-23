@@ -1037,6 +1037,7 @@ main {
   color: #94a3b8;
 }
 .ui-segmented-control {
+  position: relative;
   width: 100%;
   display: flex;
   gap: 3px;
@@ -1057,14 +1058,38 @@ main {
   font-size: calc(12px + var(--interface-font-size-increase));
   font-weight: 700;
 }
-.ui-segmented-control button:hover:not(:disabled) {
+.ui-segmented-control button {
+  position: relative;
+  z-index: 1;
+  transition: color 160ms ease, background-color 160ms ease;
+}
+/* Hovering an option the user can pick; the chosen one keeps its look. */
+.ui-segmented-control button:hover:not(:disabled):not(.selected) {
   color: var(--accent-700);
   background: #ffffffa8;
 }
-.ui-segmented-control button.selected {
+.ui-segmented-control button.selected,
+.ui-segmented-control-thumb {
   color: var(--accent-700);
   background: white;
   box-shadow: 0 1px 3px #0f172a1a;
+}
+/* The thumb slides under the chosen option; the option itself stays clear so the thumb shows through. */
+.ui-segmented-control-thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  border-radius: 7px;
+  pointer-events: none;
+  transition: transform 220ms cubic-bezier(0.2, 0, 0, 1), width 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+.ui-segmented-control.has-thumb button.selected {
+  background: transparent;
+  box-shadow: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-segmented-control-thumb { transition: none; }
 }
 .ui-segmented-control button:focus-visible {
   outline: 2px solid var(--accent-400);
@@ -2423,6 +2448,9 @@ main {
 
 /* The quiz Fix menu shows long labels and help text: widen it and wrap instead of cutting text off. */
 .ui-action-menu.quiz-fix-menu { width: min(360px, calc(100vw - 16px)); }
+/* A source site's actions: room for the counts and the one-line help under each. */
+.ui-action-menu.source-site-actions-menu { width: min(400px, calc(100vw - 16px)); }
+.source-site-actions-menu .ui-action-menu-item-text > small { overflow: visible; white-space: normal; text-overflow: clip; }
 .quiz-fix-menu .ui-action-menu-item-text > span,
 .quiz-fix-menu .ui-action-menu-item-text > small { overflow: visible; white-space: normal; text-overflow: clip; }
 .quiz-fix-menu > button { align-items: flex-start; }
@@ -4494,14 +4522,18 @@ tbody tr:hover {
   .ui-segmented-control button {
     color: #94a3b8;
   }
-  .ui-segmented-control button:hover:not(:disabled) {
+  .ui-segmented-control button:hover:not(:disabled):not(.selected) {
     color: var(--accent-200);
     background: #ffffff0d;
   }
-  .ui-segmented-control button.selected {
+  .ui-segmented-control button.selected,
+  .ui-segmented-control-thumb {
     color: var(--accent-100);
     background: var(--accent-900);
     box-shadow: none;
+  }
+  .ui-segmented-control.has-thumb button.selected {
+    background: transparent;
   }
   .ui-tabs button:hover {
     color: var(--accent-200);
@@ -7977,6 +8009,9 @@ tbody tr:hover {
   position: fixed;
   z-index: 100;
   right: auto;
+  /* At least the trigger's width (set inline), wider when its options need it. */
+  width: max-content;
+  max-width: min(480px, calc(100vw - 16px));
 }
 .schema-select.open-up .schema-select-menu {
   top: auto;
@@ -8813,6 +8848,144 @@ button.danger svg {
 .ui-data-table td {
   height: 54px;
   padding: 8px 11px;
+}
+/* The filter row under the header (DataColumn.filter): one compact control per filterable column. */
+.ui-data-table thead tr.ui-data-table-filters th {
+  height: auto;
+  padding: 6px 8px;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: normal;
+}
+.ui-data-table-filters .ui-input > input,
+.ui-data-table-filters .schema-select > button {
+  width: 100%;
+  min-height: 32px;
+}
+/* Text boxes and dropdowns share one height; narrow columns (a year) still fit "All" beside the chevron. */
+.ui-data-table thead tr.ui-data-table-filters th {
+  vertical-align: middle;
+}
+.ui-data-table-filters .ui-input > input,
+.ui-data-table-filters .schema-select > button {
+  height: 36px;
+  min-height: 36px;
+  padding-block: 0;
+  font-size: calc(12px + var(--interface-font-size-increase));
+}
+.ui-data-table-filters .schema-select > button {
+  gap: 4px;
+  padding-inline: 8px;
+}
+/* The shared dropdown's top margin (for form labels) would push it below the text box. */
+.ui-data-table-filters .schema-select {
+  margin-top: 0;
+}
+.ui-data-table-filter-text {
+  position: relative;
+}
+.ui-data-table-filter-text .ui-input > input {
+  padding-right: 28px;
+}
+.ui-data-table-filter-clear {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  color: var(--muted);
+  background: transparent;
+  transform: translateY(-50%);
+}
+.ui-data-table-filter-clear svg {
+  width: 14px;
+  height: 14px;
+}
+.ui-data-table-filter-empty {
+  color: var(--muted);
+  text-align: center;
+}
+/* A read-only dropdown (Select/ComboSelect readOnly): it opens to show the values, which can't be chosen. */
+.schema-select-menu.is-readonly [role="option"]:not(.selected) {
+  cursor: default;
+  opacity: 0.6;
+}
+.schema-select-menu.is-readonly [role="option"]:not(.selected):hover {
+  background: transparent;
+}
+
+/* Grouped rows (DataTable rowGroup): a header row across the table that folds its rows, which sit indented under it. */
+.ui-data-table tbody tr.ui-data-table-group-row {
+  cursor: pointer;
+  background: var(--soft);
+}
+.ui-data-table tbody tr.ui-data-table-group-row > td {
+  height: 44px;
+  padding-block: 6px;
+}
+.ui-data-table-group-row-content {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+.ui-data-table-group-toggle {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+}
+.ui-data-table-group-toggle:hover { background: rgb(var(--accent-500-rgb) / 10%); }
+.ui-data-table-group-toggle svg {
+  width: 16px;
+  height: 16px;
+  transition: transform 0.15s;
+}
+.ui-data-table-group-row.is-expanded .ui-data-table-group-toggle svg { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .ui-data-table-group-toggle svg { transition: none; } }
+.ui-data-table tbody tr.is-grouped > td:first-child {
+  padding-left: 43px;
+  box-shadow: inset 3px 0 0 rgb(var(--accent-500-rgb) / 35%);
+}
+@media (prefers-color-scheme: dark) {
+  .ui-data-table tbody tr.ui-data-table-group-row { background: #0f172a; }
+}
+/* Source sites: a PDF's row over its quizzes: its name, how many quizzes, the site's link text. */
+.source-site-file-group {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+.source-site-file-group > strong,
+.source-site-file-group > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.source-site-file-group > span { color: var(--muted); }
+
+/* A grouped header (DataColumn.groups): the group's name centred over its columns, ruled off from the row below. */
+.ui-data-table th.ui-data-table-group {
+  height: 32px;
+  text-align: center;
+  border-bottom: 1px solid var(--line);
+  border-inline: 1px solid var(--line);
+}
+.ui-data-table thead th[rowspan] {
+  vertical-align: middle;
 }
 /* Long cell text never spills into the next column; use ui.CellText to cap it at a few lines. */
 .ui-data-table td {
@@ -14622,16 +14795,6 @@ body {
   display: grid;
   gap: 12px;
 }
-.source-site-files-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 12px;
-}
-.source-site-files-toolbar > :first-child {
-  flex: 1 1 480px;
-  min-width: 0;
-}
 .source-site-target {
   display: grid;
   min-width: 0;
@@ -14646,6 +14809,178 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* Source sites list: the search across every site's files, its count and the sites each result links to. */
+.source-file-search-toolbar {
+  align-items: center;
+  margin-bottom: 12px;
+}
+.source-file-search-count {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.source-file-search-sites {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  min-width: 0;
+}
+
+/* Source sites: a row's facts edited in place, with the same dropdown as the filter row above. */
+.source-fact-cell {
+  min-width: 0;
+  /* Cells are padded 11px, filter cells 8px: line the edges up with the dropdowns above. */
+  margin-inline: -3px;
+}
+.source-fact-cell .schema-select {
+  margin-top: 0;
+}
+.source-fact-cell .schema-select > button,
+.source-fact-cell .schema-select > button > span:first-child {
+  font-size: calc(12px + var(--interface-font-size-increase));
+}
+.source-fact-cell .schema-select > button {
+  height: 36px;
+  min-height: 36px;
+  gap: 4px;
+  padding-block: 0;
+  padding-inline: 8px;
+}
+.source-fact-cell .schema-select > button > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Set by hand: the value is marked with the accent color. */
+.source-fact-cell.is-manual .schema-select > button > span:first-child {
+  color: var(--accent-600);
+  font-weight: 600;
+}
+.ui-combo-select-custom-input {
+  margin: 4px -1px 0;
+  padding: 4px 0 0;
+  border-top: 1px solid var(--line);
+}
+.ui-combo-select-custom-input .ui-input > input {
+  min-height: 34px;
+  padding-block: 0;
+}
+.schema-select-menu > .ui-combo-select-custom {
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 8px 8px;
+  color: var(--accent-600);
+}
+@media (prefers-color-scheme: dark) {
+  .source-fact-cell.is-manual .schema-select > button > span:first-child,
+  .schema-select-menu > .ui-combo-select-custom {
+    color: var(--accent-300);
+  }
+}
+
+/* Source sites: the files table with the selected file's preview panel on its right. */
+.source-site-files-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+}
+.source-site-files-layout.has-panel {
+  grid-template-columns: minmax(0, 1fr) auto clamp(320px, var(--source-file-panel-width, 460px), calc(100% - 640px));
+  gap: 0;
+}
+.source-site-files-layout > .ui-resize-handle {
+  align-self: stretch;
+  margin-inline: 2px;
+}
+.ui-resize-handle {
+  position: relative;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.ui-resize-handle::after {
+  position: absolute;
+  inset: 0 3px;
+  border-radius: 2px;
+  background: transparent;
+  content: "";
+  transition: background-color 0.15s;
+}
+.ui-resize-handle:hover::after,
+.ui-resize-handle:focus-visible::after,
+.ui-resize-handle:active::after {
+  background: var(--accent-500, #6366f1);
+}
+.ui-resize-handle:focus-visible {
+  outline: none;
+}
+.source-file-panel {
+  position: sticky;
+  top: 0;
+  display: flex;
+  height: calc(100dvh - var(--routebar-height) - var(--topbar-height) - var(--sticky-content-gap) - var(--page-content-edge-spacing));
+  min-height: 420px;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  color: var(--text);
+  background: white;
+}
+.source-file-panel > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 10px 6px 14px;
+}
+.source-file-panel-title {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 160px;
+  gap: 2px;
+}
+.source-file-panel-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+/* The whole name, wrapped, so the file is known for sure. */
+.source-file-panel-title > strong,
+.source-file-panel-title > span {
+  overflow-wrap: anywhere;
+}
+.source-file-panel-title > span {
+  color: var(--muted);
+  font-size: calc(12px + var(--interface-font-size-increase));
+}
+.source-file-panel-pdf {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  background: var(--soft);
+}
+.source-file-panel-pdf > iframe {
+  width: 100%;
+  min-height: 0;
+  flex: 1;
+  border: 0;
+}
+@media (prefers-color-scheme: dark) {
+  .source-file-panel {
+    color: #f8fafc;
+    border-color: #ffffff1a;
+    background: #0f172a66;
+  }
+  .source-file-panel-title > span {
+    color: #94a3b8;
+  }
+  .source-file-panel-pdf {
+    background: #020617;
+  }
 }
 
 /* Firebase status and deploy columns the Dev and Prod pages add to the Content V3 folder table. */
@@ -15116,3 +15451,319 @@ body {
   border: 1px solid var(--line);
   border-radius: 8px;
 }
+
+/* Contests page: one table per contest (years × levels × rounds and regions); its dialogs reuse the contest-coverage styles. */
+.contest-structure-page {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+}
+.contest-structure-section {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+/* A contest's table with a cell open beside it (the source sites' table-and-panel layout). */
+.contest-cell-table { min-width: 0; }
+.contest-coverage-slot.is-selected {
+  outline: 2px solid var(--accent-500, #6366f1);
+  outline-offset: 1px;
+}
+.contest-cell-panel > header .schema-select {
+  flex: 1 1 100%;
+  margin-top: 0;
+}
+.contest-cell-panel .source-file-panel-title > span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.contest-cell-source {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.contest-cell-source.is-detail {
+  align-items: center;
+  font-size: calc(12px + var(--interface-font-size-increase));
+}
+.contest-cell-source .v3-folder-entry-copy {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.contest-cell-quiz-preview {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  align-content: start;
+  gap: 12px;
+  overflow: auto;
+  padding: 12px;
+}
+/* A quiz preview beside the table: each choice as wide as its value (at most 220px), side by side, wrapping when the row is full. */
+.contest-cell-question .question-preview.is-choice-layout-horizontal .question-preview-choices {
+  display: flex;
+  flex-wrap: wrap;
+}
+.contest-cell-question .question-preview.is-choice-layout-horizontal .question-preview-choices > div {
+  grid-template-columns: auto auto;
+  max-width: 220px;
+}
+.contest-cell-question {
+  padding-bottom: 12px;
+  border-bottom: 1px solid #e2e8f0;
+}
+@media (prefers-color-scheme: dark) {
+  .contest-cell-question { border-color: #ffffff1a; }
+}
+
+/* Two things of a contest cell side by side: two quizzes question by question, or a quiz or copy beside a PDF. */
+.contest-compare-host:empty { display: none; }
+.contest-structure-section:has(> .contest-compare-host:not(:empty)) > .source-site-files-layout { display: none; }
+.crud-dialog.presentation-embedded.contest-compare-dialog {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - var(--routebar-height) - 160px);
+  min-height: 480px;
+}
+.contest-compare-dialog form { display: flex; min-height: 0; flex: 1; flex-direction: column; }
+.contest-compare-dialog .crud-body { display: flex; min-height: 0; flex: 1; flex-direction: column; gap: 10px; overflow: hidden; }
+.contest-compare-heads,
+.contest-compare-panes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.contest-compare-side { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.contest-compare-side > :first-child { flex: 1; min-width: 0; }
+.contest-compare-panes { min-height: 0; flex: 1; }
+.contest-compare-panes > .source-file-panel-pdf { overflow: auto; border-radius: 10px; }
+.contest-compare-pairs { display: grid; min-height: 0; flex: 1; align-content: start; gap: 10px; overflow: auto; }
+/* A pair of questions starts at the same height on both sides. */
+.contest-compare-row {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 4px 12px;
+  padding: 8px;
+  border-radius: 10px;
+  background: var(--soft);
+}
+.contest-compare-row .contest-cell-question { padding-bottom: 0; border-bottom: 0; }
+.contest-cell-marked { display: grid; gap: 4px; font-size: calc(12px + var(--interface-font-size-increase)); }
+
+/* A contest's papers whose year or grade is not known, under its table; a cell's quizzes with no source paper. */
+.contest-structure-unplaced {
+  display: grid;
+  gap: 8px;
+  margin-top: 20px;
+}
+.contest-structure-unplaced > h2,
+.contest-cell-quizzes > h3 {
+  margin: 0;
+  font-size: calc(14px + var(--interface-font-size-increase));
+}
+.contest-cell-quizzes {
+  display: grid;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.contest-structure-summary {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-inline-end: auto;
+}
+.contest-structure-summary.is-end {
+  justify-content: flex-end;
+  margin-inline-end: 0;
+}
+.contest-coverage-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  color: var(--muted);
+  font-size: calc(13px + var(--interface-font-size-increase));
+}
+.contest-coverage-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.contest-coverage-grid {
+  min-width: 0;
+}
+.contest-coverage-grid .ui-data-table-horizontal table {
+  width: max(100%, var(--contest-grid-width, 0px));
+  min-width: 0;
+}
+.contest-coverage-grid th.contest-coverage-year,
+.contest-coverage-grid td.contest-coverage-year {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  min-width: 72px;
+  background: white;
+  box-shadow: 1px 0 var(--line);
+}
+.contest-coverage-grid th {
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
+  text-align: center;
+}
+@media (prefers-color-scheme: dark) {
+  .contest-coverage-grid th.contest-coverage-year,
+  .contest-coverage-grid td.contest-coverage-year {
+    background: #0f172a;
+  }
+}
+.contest-coverage-cell {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  justify-content: center;
+}
+.contest-coverage-slot.ui-status-badge {
+  display: inline-flex;
+  min-width: 38px;
+  justify-content: center;
+  gap: 3px;
+  padding-inline: 7px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.contest-coverage-slot.is-empty {
+  display: inline-block;
+  min-width: 38px;
+}
+.contest-coverage-slot.is-empty.is-sample {
+  height: 22px;
+  border: 1px dashed var(--line);
+  border-radius: 999px;
+}
+.contest-coverage-region {
+  opacity: 0.75;
+  font-size: 0.85em;
+}
+.contest-coverage-settings-heading {
+  margin: 0;
+  font-size: 1em;
+}
+.contest-coverage-settings-heading {
+  margin-top: 16px;
+}
+.contest-coverage-hint {
+  margin: 0;
+  color: var(--muted);
+}
+.v3-folder-entry-copy.contest-coverage-file .contest-coverage-file-part {
+  white-space: normal;
+}
+.v3-folder-entry-copy.contest-coverage-file strong {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.crud-dialog.contest-coverage-missing.presentation-modal {
+  width: min(1400px, 96vw);
+  max-width: none;
+}
+.crud-dialog.contest-coverage-compare.presentation-modal {
+  width: 96vw;
+  max-width: none;
+  height: 92vh;
+  max-height: none;
+}
+.contest-coverage-compare .crud-body {
+  height: 100%;
+  min-height: 0;
+}
+.contest-coverage-compare-grid {
+  display: grid;
+  gap: 12px;
+  height: 100%;
+  min-height: 70vh;
+  overflow-x: auto;
+}
+.contest-coverage-compare-pane {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+}
+.contest-coverage-compare-pane > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.contest-coverage-compare-pane iframe {
+  width: 100%;
+  height: 100%;
+  min-height: 60vh;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+/* Kept for the Source sites search toolbar (SourceSitesPage), which still uses it. */
+.source-site-files-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+.source-site-files-toolbar > :first-child {
+  flex: 1 1 480px;
+  min-width: 0;
+}
+
+/* A table's selected row stays plainly selected under the pointer: hover tints other rows, and the selected row
+   only takes a stronger shade of its own colour. */
+.ui-data-table tbody tr.is-selected { background: rgb(var(--accent-500-rgb) / 12%); }
+.ui-data-table tbody tr.is-selected:hover { background: rgb(var(--accent-500-rgb) / 18%); }
+@media (prefers-color-scheme: dark) {
+  .ui-data-table tbody tr.is-selected { background: rgb(var(--accent-500-rgb) / 24%); }
+  .ui-data-table tbody tr.is-selected:hover { background: rgb(var(--accent-500-rgb) / 32%); }
+}
+
+/* Quiz lists: a quiz marked as a duplicate on the Contests pages, and the line that can hide them. */
+.v3-folder-entry-mark { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; flex-shrink: 0; }
+.v3-folder-marks { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-bottom: 8px; color: var(--muted); font-size: 0.9em; }
+
+/* A content folder's tabs (Contents, Coverage) and the coverage filter beside them. */
+.v3-folder-tabs { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+
+/* Contests page, Schedule tab: a row per contest, a column per month, a mark per round. */
+.contest-schedule { display: grid; min-width: 0; gap: 12px; }
+.contest-schedule-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.contest-schedule-bar > .ui-segmented-control { flex: 0 0 auto; width: max-content; }
+.contest-schedule .contest-schedule-name { position: sticky; left: 0; z-index: 1; background: var(--getgo-panel); box-shadow: 1px 0 0 var(--line); }
+.contest-schedule-contest { display: grid; justify-items: start; gap: 2px; }
+.contest-schedule-contest > .ui-button { padding: 0; min-height: 0; font-weight: 600; }
+.contest-schedule-contest > strong, .contest-schedule-contest > .ui-button { color: var(--text); }
+.contest-schedule-contest > span { color: var(--muted); font-size: 0.88em; white-space: normal; }
+.contest-schedule td { vertical-align: top; }
+.contest-schedule th.contest-schedule-now { color: var(--accent-600); }
+.contest-schedule-cell { display: grid; gap: 4px; }
+.contest-schedule .contest-schedule-round { width: 100%; height: auto; min-height: 0; padding: 4px 8px; justify-content: flex-start; border-left: 3px solid var(--line); text-align: left; white-space: normal; }
+.contest-schedule-round .ui-button-content { display: grid; min-width: 0; font-weight: 400; line-height: 1.3; overflow-wrap: anywhere; }
+.contest-schedule .contest-schedule-round.is-announced { border-left-color: #16a34a; }
+.contest-schedule .contest-schedule-round.is-expected { border-left: 3px dashed #d97706; }
+.contest-schedule .contest-schedule-round.is-past { opacity: 0.65; }
+.contest-schedule-key { width: 0; height: 14px; border-left: 3px solid var(--line); }
+.contest-schedule-key.is-announced { border-left-color: #16a34a; }
+.contest-schedule-key.is-expected { border-left: 3px dashed #d97706; }
+.contest-schedule-details { display: grid; justify-items: start; gap: 10px; padding: 14px; }
+.contest-schedule-details > header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.contest-schedule-details > dl { display: grid; gap: 6px; margin: 0; }
+.contest-schedule-details > dl > div { display: grid; grid-template-columns: 100px 1fr; gap: 8px; }
+.contest-schedule-details dt { color: var(--muted); }
+.contest-schedule-details dd { margin: 0; }
+.contest-schedule-details > p { margin: 0; color: var(--muted); }

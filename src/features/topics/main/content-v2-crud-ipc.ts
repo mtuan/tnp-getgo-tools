@@ -31,6 +31,7 @@ import { contentV3FolderKind } from "../repository/content-v3-folder-kind.js";
 import { listContentV3FolderChildren } from "../repository/content-v3-folder-children.js";
 import { moveContentV3Quiz } from "../repository/content-v3-quiz-move.js";
 import { contentV3FolderManifestSchema } from "../domain/content-v3-folder-manifest.js";
+import { isContentV3FolderName } from "../domain/content-v3-folders.js";
 
 interface Dependencies { repositoryRoot(): Promise<string> }
 const idPattern = /^[a-z][a-z0-9_-]*$/;
@@ -38,7 +39,7 @@ const idPattern = /^[a-z][a-z0-9_-]*$/;
 function contentV3RelativePath(value: unknown, label: string): string {
   if (typeof value !== "string") throw new Error(`Invalid ${label}.`);
   const segments = value.split("/").filter(Boolean);
-  if (!segments.every(segment => /^[A-Za-z0-9_-]+$/.test(segment))) throw new Error(`Invalid ${label}.`);
+  if (!segments.every(isContentV3FolderName)) throw new Error(`Invalid ${label}.`);
   return segments.join(path.sep);
 }
 
@@ -87,7 +88,7 @@ export function registerContentV2CrudIpc(ipcMain: IpcMain, { repositoryRoot }: D
   ipcMain.handle("content-v3:folder:show", async (_event, relativePathValue: unknown) => {
     if (typeof relativePathValue !== "string") throw new Error("Invalid folder path.");
     const segments = relativePathValue.split("/").filter(Boolean);
-    if (!segments.every(segment => /^[A-Za-z0-9_-]+$/.test(segment))) throw new Error("Invalid folder path.");
+    if (!segments.every(isContentV3FolderName)) throw new Error("Invalid folder path.");
     const root = path.join(await repositoryRoot(), "content-v3");
     const directory = path.resolve(root, ...segments);
     const relative = path.relative(root, directory);
@@ -374,13 +375,17 @@ export function registerContentV2CrudIpc(ipcMain: IpcMain, { repositoryRoot }: D
     const sha256 = createHash("sha256").update(bytes).digest("hex");
     const filename = `copied-${sha256.slice(0, 20)}${extension}`;
     const displaySize = await pickerAssetDisplaySize(path.dirname(source), name, bytes, sha256);
-    const target = path.join(path.dirname(destination), "assets");
-    await fs.mkdir(target, { recursive: true });
-    await fs.writeFile(path.join(target, filename), bytes);
+    // An image of this quiz is used as it is. Only one from another quiz is copied in, because a quiz
+    // reads and publishes only its own assets folder.
+    if (path.resolve(source) !== path.resolve(destination)) {
+      const target = path.join(path.dirname(destination), "assets");
+      await fs.mkdir(target, { recursive: true });
+      await fs.writeFile(path.join(target, filename), bytes);
+    }
     const sized = (assetPath: string) => displaySize
       ? formatImageAssetReference({ path: assetPath, ...displaySize, customSize: true })
       : `asset:${assetPath}`;
-    return { reference: sized(source === destination ? name : filename), preview: `data:${mime[extension]};base64,${bytes.toString("base64")}` };
+    return { reference: sized(path.resolve(source) === path.resolve(destination) ? name : filename), preview: `data:${mime[extension]};base64,${bytes.toString("base64")}` };
   });
 
   ipcMain.handle("content-v2:quiz:source-extract:image:read", async (_event, manifestPathValue: unknown, assetValue: unknown) =>

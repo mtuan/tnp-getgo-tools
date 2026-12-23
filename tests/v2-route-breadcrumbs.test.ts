@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { crumbKey, v2RouteTrail } from "../src/shared/domain/v2-route-breadcrumbs";
 
-const labels = { development: "Development", content: "Content", firebase: "Firebase", system: "System", topics: "Topics", quizzes: "Quizzes", sourcePdfs: "Source PDFs", sourceSites: "Source sites", jobs: "Jobs", configurations: "Configurations", environments: { development: "Dev", staging: "Staging", production: "Prod" } };
+const labels = { development: "Development", content: "Content", firebase: "Firebase", system: "System", topics: "Topics", quizzes: "Quizzes", sourcePdfs: "Source PDFs", sourceSites: "Source sites", contests: "Contests", jobs: "Jobs", configurations: "Configurations", environments: { development: "Dev", staging: "Staging", production: "Prod" } };
 const names = (route: string, title = "Title") => v2RouteTrail(route, title, labels).map(item => item.label);
 const routes = (route: string) => v2RouteTrail(route, "Title", labels).map(item => item.route);
 
@@ -12,6 +12,9 @@ test("sidebar pages sit under their section and keep their sidebar label", () =>
   assert.deepEqual(names("/v2/ios", "iOS"), ["Development", "iOS"]);
   assert.deepEqual(names("/v2/topics/content-v3"), ["Content", "Quizzes"]);
   assert.deepEqual(names("/v2/topics/source-sites"), ["Content", "Source sites"]);
+  assert.deepEqual(names("/v2/topics/contests"), ["Content", "Contests"]);
+  assert.deepEqual(names("/v2/topics/contests/IKMC"), ["Content", "Contests", "IKMC"]);
+  assert.deepEqual(routes("/v2/topics/contests/IKMC"), [undefined, "/v2/topics/contests", "/v2/topics/contests/IKMC"]);
   assert.deepEqual(names("/v2/environments/production?tab=configurations"), ["Firebase", "Prod"]);
   assert.deepEqual(names("/v2/jobs"), ["System", "Jobs"]);
   assert.deepEqual(names("/v2/configs"), ["System", "Configurations"]);

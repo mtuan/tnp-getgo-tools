@@ -14,6 +14,13 @@ ipcRenderer.on("app:open-route", (_event, route: string) => {
 
 const api: DesktopApi = {
   listContentV3FolderChildren: (relativePath) => ipcRenderer.invoke("content-v3:folder:children", relativePath),
+  loadContestCoverage: (relativePath) => ipcRenderer.invoke("content-v3:coverage", relativePath),
+  loadAllContestCoverage: () => ipcRenderer.invoke("content-v3:contests"),
+  saveContestCoverageConfig: (relativePath, config) => ipcRenderer.invoke("content-v3:coverage:save", relativePath, config),
+  readContestDuplicates: () => ipcRenderer.invoke("content-v3:contest-duplicates"),
+  saveContestDuplicate: (contest, item, keep) => ipcRenderer.invoke("content-v3:contest-duplicate:save", contest, item, keep),
+  saveContestDistinct: (contest, a, b, distinct) => ipcRenderer.invoke("content-v3:contest-distinct:save", contest, a, b, distinct),
+  placeContestSourceFile: (relativePath, sourcePath, slot, pages) => ipcRenderer.invoke("content-v3:coverage:place-source", relativePath, sourcePath, slot, pages),
   createContentV3Folder: (parentPath, name) => ipcRenderer.invoke("content-v3:folder:create", parentPath, name),
   createContentV3Topic: (parentPath, topic) => ipcRenderer.invoke("content-v3:topic:create", parentPath, topic),
   saveContentV3FolderInfo: (relativePath, info) => ipcRenderer.invoke("content-v3:folder-info:save", relativePath, info),
@@ -279,6 +286,7 @@ const api: DesktopApi = {
       manifestPath,
       source,
     ) as Promise<void>,
+  readSavedQuizQuestions: (manifestPath) => ipcRenderer.invoke("content-v3:quiz-questions:read", manifestPath),
   loadQuizQuestions: (manifestPath) =>
     ipcRenderer.invoke("quiz-questions:load", manifestPath),
   loadAlphabetDictionary: (manifestPath) =>
@@ -431,13 +439,18 @@ const api: DesktopApi = {
   listSourcePdfFolder: (folder: string) => ipcRenderer.invoke("source-pdfs:list", folder),
   listArchiveImportPapers: () => ipcRenderer.invoke("source-pdfs:import-papers"),
   openSourcePdf: (file: string) => ipcRenderer.invoke("source-pdfs:open", file) as Promise<void>,
+  readSourcePdf: (file: string) => ipcRenderer.invoke("source-pdfs:read", file) as Promise<Uint8Array>,
   listSourceSites: () => ipcRenderer.invoke("source-sites:list"),
   getSourceSite: (id: string) => ipcRenderer.invoke("source-sites:get", id),
+  listAllSourceSiteFiles: () => ipcRenderer.invoke("source-sites:all-files"),
   createSourceSite: (input: unknown) => ipcRenderer.invoke("source-sites:create", input),
   updateSourceSite: (id: string, input: unknown) => ipcRenderer.invoke("source-sites:update", id, input),
   deleteSourceSite: (id: string) => ipcRenderer.invoke("source-sites:delete", id),
   rescanSourceSites: (ids: string[]) => ipcRenderer.invoke("source-sites:rescan", ids) as Promise<void>,
   downloadSourceSiteFiles: (id: string, urls: string[]) => ipcRenderer.invoke("source-sites:download", id, urls) as Promise<void>,
+  readSourceSitePdfs: (ids?: string[], contest?: string) => ipcRenderer.invoke("source-sites:read-pdfs", ids ?? [], contest) as Promise<void>,
+  saveSourceFileFacts: (key: string, facts: unknown) => ipcRenderer.invoke("source-sites:file-facts:save", key, facts),
+  addSourceFileValue: (fact, contest, value) => ipcRenderer.invoke("source-sites:vocabulary:add", fact, contest, value),
   openSourceSiteUrl: (url: string) => ipcRenderer.invoke("source-sites:open-url", url) as Promise<void>,
   setAiMigrationConcurrency: (concurrency) =>
     ipcRenderer.invoke("ai-migration:concurrency", concurrency),

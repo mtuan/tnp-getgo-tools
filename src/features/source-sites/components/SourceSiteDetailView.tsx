@@ -1,26 +1,37 @@
-import { useCallback, useEffect, useState } from "react";
-import { Download, FileInput, Pencil, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { Download, FileInput, Pencil, RefreshCw, ScanText, Sparkles } from "lucide-react";
 import type { AppSettings } from "../../../shared/domain/models";
 import { isFolderSite, type SourceSiteDetail, type SourceSiteFile } from "../domain/source-sites";
 import { SourceSiteEditor } from "./SourceSiteEditor";
-import { convertible, downloadable, SourceSiteFilesTable } from "./SourceSiteFilesTable";
+import { SourceFilePanel } from "./SourceFilePanel";
+import { useFactSaves } from "./useFactSaves";
+import { convertible, downloadable, SourceFileActions, SourceSiteFilesTable } from "./SourceSiteFilesTable";
 import { errorMessage } from "./error-message";
+import { sourceSiteRoute, sourceSitesRoute } from "../domain/source-site-routes";
 import * as ui from "../../../shared/ui";
+import { readPreference, writePreference } from "../../../shared/ui/preferences";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
 
-const sourceSitesRoute = "/v2/topics/source-sites";
+/** The preview panel's width is kept between visits; the table beside it keeps room for its file names. */
+const panelWidthKey = "source-file-panel-width";
+const panelMinWidth = 320;
+const tableMinWidth = 640;
 
 /** One source site: its files, their conversion into V3, rescan and edit. */
-export function SourceSiteDetailView({ locale, siteId, onNavigate }: { locale: AppSettings["locale"]; siteId: string; onNavigate(route: string): void }) {
+export function SourceSiteDetailView({ locale, siteId, selectedKey, onNavigate }: {
+  locale: AppSettings["locale"]; siteId: string; selectedKey: string | null; onNavigate(route: string): void;
+}) {
   const copy = (locale === "vi" ? vi : en).sourceSites;
   const toast = ui.useToast();
   const [detail, setDetail] = useState<SourceSiteDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  // The row shown in the preview panel is the route's ?file=, so a link opens it again.
+  const setSelectedKey = (key: string | null) => onNavigate(sourceSiteRoute(siteId, key));
+  const [panelWidth, setPanelWidth] = useState(() => readPreference(panelWidthKey, 460));
+  const layout = useRef<HTMLDivElement>(null);
   const [starting, setStarting] = useState<"download" | "convert" | null>(null);
-  // Static only unless asked: bulk reparses want the Static questions first, Dynamic can follow per quiz.
-  const [dynamic, setDynamic] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -57,14 +68,16 @@ export function SourceSiteDetailView({ locale, siteId, onNavigate }: { locale: A
     } catch (cause) { toast.show({ title: copy.downloadFailed, description: errorMessage(cause), variant: "error" }); }
     finally { setStarting(null); }
   };
-  const startConvert = async (files: SourceSiteFile[]) => {
-    await window.getgo.startArchiveV3Import({ includeFiles: files.map(file => file.path), aiProvider: "auto", dynamic });
+  // Static only parses the PDF; with Dynamic it also generates and checks Dynamic versions (about three times as long).
+  const startConvert = async (files: SourceSiteFile[], dynamic: boolean) => {
+    // A PDF with several quizzes has a row per quiz; the import takes the file once.
+    await window.getgo.startArchiveV3Import({ includeFiles: [...new Set(files.map(file => file.path))], aiProvider: "auto", dynamic });
     toast.show({ title: copy.convertStarted, description: copy.convertStartedDescription, job: true });
     await load();
   };
-  const convert = async () => {
+  const convert = async (dynamic: boolean) => {
     setStarting("convert");
-    try { await startConvert(toConvert); }
+    try { await startConvert(toConvert, dynamic); }
     catch (cause) { toast.show({ title: copy.convertFailed, description: errorMessage(cause), variant: "error" }); }
     finally { setStarting(null); }
   };
@@ -72,7 +85,7 @@ export function SourceSiteDetailView({ locale, siteId, onNavigate }: { locale: A
   const [convertingRows, setConvertingRows] = useState<ReadonlySet<string>>(new Set());
   const convertFile = async (file: SourceSiteFile) => {
     setConvertingRows(current => new Set(current).add(file.key));
-    try { await startConvert([file]); }
+    try { await startConvert([file], false); }
     catch (cause) { toast.show({ title: copy.convertFailed, description: errorMessage(cause), variant: "error" }); }
     finally { setConvertingRows(current => { const next = new Set(current); next.delete(file.key); return next; }); }
   };
@@ -86,6 +99,21 @@ export function SourceSiteDetailView({ locale, siteId, onNavigate }: { locale: A
       toast.show({ title: copy.rescanQueued, description: copy.rescanQueuedDescription, job: true });
     } catch (cause) { toast.show({ title: copy.rescanFailed, description: errorMessage(cause), variant: "error" }); }
   };
+  const [reading, setReading] = useState(false);
+  const readPdfs = async () => {
+    setReading(true);
+    try {
+      await window.getgo.readSourceSitePdfs([siteId]);
+      setDetail(current => current && { ...current, activity: current.activity ?? "reading" });
+      toast.show({ title: copy.readPdfsQueued, description: copy.readPdfsQueuedDescription, job: true });
+    } catch (cause) { toast.show({ title: copy.readPdfsFailed, description: errorMessage(cause), variant: "error" }); }
+    finally { setReading(false); }
+  };
+  // A fact picked in the table shows at once and is saved in the background (see useFactSaves). A typed-in contest,
+  // grade, round or region is also kept for every file's dropdown, a grade, round or region under its contest.
+  const factSaveFailed = useCallback((cause: unknown) =>
+    toast.show({ title: copy.factsSaveFailed, description: errorMessage(cause), variant: "error" }), [toast, copy.factsSaveFailed]);
+  const factSaves = useFactSaves({ files: detail?.files ?? [], addValue: window.getgo.addSourceFileValue, reload: load, onFailed: factSaveFailed });
   const openFile = (file: SourceSiteFile) => {
     if (!file.path) return;
     if (file.extension !== "pdf") return void window.getgo.openSourceSiteUrl(file.url).catch(() => undefined);
@@ -93,26 +121,37 @@ export function SourceSiteDetailView({ locale, siteId, onNavigate }: { locale: A
   };
 
   const site = detail?.site;
+  // While a job runs for this site, the actions button says which.
+  const running = detail?.activity === "scanning" ? copy.scanning : detail?.activity === "downloading" || starting === "download" ? copy.downloading
+    : detail?.activity === "reading" || reading ? copy.readingPdfs : convertingFiles || starting === "convert" ? copy.convertingNow : undefined;
+  const selected = selectedKey ? detail?.files.find(file => file.key === selectedKey) : undefined;
   return <section className="v2-job-page source-sites-page">
     <ui.PageHeader title={site?.name ?? copy.title}
-      actions={<>
-        <ui.Button icon={<Pencil />} disabled={!site} onClick={() => setEditing(true)}>{copy.edit}</ui.Button>
-        <ui.Button icon={<RefreshCw />} loading={detail?.activity === "scanning"} disabled={!site} onClick={() => void rescan()}>
-          {detail?.activity === "scanning" ? copy.scanning : folder ? copy.refreshFolder : copy.rescan}</ui.Button>
-        {!folder && <ui.Button icon={<Download />} loading={detail?.activity === "downloading" || starting === "download"}
-          disabled={!toDownload.length || Boolean(starting)} title={copy.downloadAllHelp} onClick={() => void download()}>
-          {detail?.activity === "downloading" ? copy.downloading : copy.downloadSelected.replace("{count}", String(toDownload.length))}
-        </ui.Button>}
-        <span title={copy.dynamicHelp}><ui.SegmentedControl ariaLabel={copy.dynamicCode} value={dynamic ? "on" : "off"} disabled={Boolean(starting)}
-          options={[{ value: "off", label: copy.dynamicOff }, { value: "on", label: copy.dynamicOn }]} onValueChange={value => setDynamic(value === "on")} /></span>
-        <ui.Button variant="solid" icon={<FileInput />} loading={convertingFiles || starting === "convert"}
-          disabled={!toConvert.length || Boolean(starting)} title={copy.convertAllHelp} onClick={() => void convert()}>
-          {convertingFiles ? copy.convertingNow : copy.convertSelected.replace("{count}", String(toConvert.length))}
-        </ui.Button>
-      </>} />
-    {error ? <ui.ErrorFrame message={error} />
-      : <SourceSiteFilesTable locale={locale} files={detail?.files ?? []} loading={!detail} converting={convertingRows}
-        onOpenFile={openFile} onConvertFile={file => void convertFile(file)} onNavigate={onNavigate} />}
+      titleAction={<ui.Button className="ui-page-header-folder" variant="icon" icon={<Pencil />} disabled={!site} aria-label={copy.editSite} title={copy.editSite}
+        onClick={() => setEditing(true)} />}
+      actions={<ui.ActionMenu label={running ?? copy.siteActions} triggerIcon={running ? <span className="ui-button-spinner" aria-hidden="true" /> : undefined}
+        menuClassName="source-site-actions-menu" disabled={!site} items={[
+          { id: "scan", label: folder ? copy.refreshFolder : copy.rescan, icon: RefreshCw, disabled: detail?.activity === "scanning", onSelect: () => void rescan() },
+          ...(folder ? [] : [{ id: "download", label: copy.downloadSelected.replace("{count}", String(toDownload.length)), description: copy.downloadAllHelp, icon: Download,
+            disabled: !toDownload.length || Boolean(starting) || detail?.activity === "downloading", onSelect: () => void download() }]),
+          { id: "parse", label: copy.readPdfs, description: copy.readPdfsHelp, icon: ScanText, disabled: reading || detail?.activity === "reading", onSelect: () => void readPdfs() },
+          { id: "separator", type: "separator" as const },
+          { id: "convert-static", label: copy.convertStatic.replace("{count}", String(toConvert.length)), description: copy.convertStaticHelp, icon: FileInput,
+            disabled: !toConvert.length || Boolean(starting) || convertingFiles, onSelect: () => void convert(false) },
+          { id: "convert-dynamic", label: copy.convertDynamic.replace("{count}", String(toConvert.length)), description: copy.convertDynamicHelp, icon: Sparkles,
+            disabled: !toConvert.length || Boolean(starting) || convertingFiles, onSelect: () => void convert(true) },
+        ]} />} />
+    <div ref={layout} className={`source-site-files-layout${selected ? " has-panel" : ""}`}
+      style={selected ? { "--source-file-panel-width": `${panelWidth}px` } as CSSProperties : undefined}>
+      {error ? <ui.ErrorFrame message={error} />
+        : <SourceSiteFilesTable locale={locale} files={detail?.files ?? []} loading={!detail} compact={Boolean(selected)} converting={convertingRows}
+          selectedKey={selected?.key} onSelectFile={file => setSelectedKey(file.key)} onOpenFile={openFile} onConvertFile={file => void convertFile(file)}
+          vocabulary={detail?.vocabulary} indexSite={detail?.site.indexSite} onSetFact={factSaves.setFact} pendingFacts={factSaves.pending} onNavigate={onNavigate} />}
+      {selected && <ui.ResizeHandle ariaLabel={copy.resizePreview} value={panelWidth} min={panelMinWidth}
+      max={(layout.current?.clientWidth ?? 1200) - tableMinWidth} onChange={setPanelWidth} onCommit={width => writePreference(panelWidthKey, width)} />}
+    {selected && <SourceFilePanel locale={locale} file={selected} onClose={() => setSelectedKey(null)}
+      actions={<SourceFileActions locale={locale} file={selected} converting={convertingRows} onOpenFile={openFile} onConvertFile={file => void convertFile(file)} onNavigate={onNavigate} />} />}
+    </div>
     {editing && site && <SourceSiteEditor locale={locale} site={site} onClose={() => setEditing(false)}
       onSaved={saved => { setDetail(current => current && { ...current, site: saved }); setEditing(false); }}
       onDeleted={() => { setEditing(false); onNavigate(sourceSitesRoute); }} />}

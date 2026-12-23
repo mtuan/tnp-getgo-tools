@@ -37,7 +37,7 @@ import { QuizNormalizationScope, QuizNormalizeQuestions } from "./QuizNormalizeQ
 import { convertLatexAvailable } from "./V3ConvertLatex";
 import { convertDynamicAvailable } from "./V3ConvertDynamic";
 import { isAiCliProviderPreference } from "../../../../shared/domain/ai-cli-provider";
-import { QuestionSearchReplace, QuizSearchReplace } from "./QuizSearchReplace";
+import { QuestionSearchReplace } from "./QuizSearchReplace";
 
 /**
  * Deprecated quiz tabs switch. The Mismatches and Code tabs are hidden (see `deprecatedQuizTabs` in
@@ -362,17 +362,16 @@ export function renderQuizOverview(context: QuizOverviewContext) {
                   const index = questions.findIndex(question => String(question.number) === String(record.question_no));
                   if (index >= 0) setCompareQuestionIndex(index);
                 }}
-                notify={notify} />}{quizTab === "dynamic" && <QuizSearchReplace locale={locale}
-                questions={questionRecords as ContestQuizQuestionRecord[]}
-                disabled={dynamicReviewBusy || sourceLoading}
-                dirty={dynamicReviewDirty}
-                dirtyConfirm={compareCopy.dynamicNavigateUnsaved}
-                saveMany={saveQuestionRecords}
-                onOpenQuestion={record => {
-                  const index = questions.findIndex(question => String(question.number) === String(record.question_no));
-                  if (index >= 0) selectReviewQuestion(index);
-                }}
-                notify={notify} />}<QuizAiJobs locale={locale} topicId={quiz.contest}
+                notify={notify} />}{quizTab === "dynamic" && questions[compareQuestionIndex] && !isContextAt(compareQuestionIndex)
+                // The Dynamic tab shows one question at a time, so find/replace only touches that question.
+                && <QuestionSearchReplace locale={locale}
+                  record={questions[compareQuestionIndex].record as ContestQuizQuestionRecord}
+                  disabled={dynamicReviewBusy || sourceLoading}
+                  dirty={dynamicReviewDirty}
+                  dirtyConfirm={compareCopy.dynamicNavigateUnsaved}
+                  saveMany={saveQuestionRecords}
+                  notify={notify}
+                  onPreview={() => undefined} />}<QuizAiJobs locale={locale} topicId={quiz.contest}
               stage={isV3 ? quizTab === "dynamic" ? "dynamic" : "static" : undefined}
               route={quizReviewRoute}
               canRefresh={() => !sourceLoading && !dynamicReviewDirty && !dynamicReviewBusy && !buttonAction

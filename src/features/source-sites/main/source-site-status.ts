@@ -4,14 +4,20 @@ import type { DynamicQuestionAiJob } from "../../../shared/domain/models.js";
 import { groupedContentV3Folders, groupedQuizQuestionsRoute, withGroupedContentV3 } from "../../topics/repository/content-source.js";
 import { archiveContestFolder, isAnswerKeyFile, planArchiveImport, type ExistingV3Quiz } from "../../source-pdf-sync/domain/source-pdf-sync.js";
 import {
-  fileExtension, isFolderSite, kangarooArchiveFolder, type SourceArchiveIndexEntry, type SourceSite, type SourceSiteDetail, type SourceSiteFile, type SourceSiteOverview, type SourceSiteQuizLink,
+  bySiteActivity, fileExtension, isFolderSite, kangarooArchiveFolder, latestTime, type SourceArchiveIndexEntry, type SourceSite, type SourceSiteDetail, type SourceSiteFile, type SourceSiteOverview, type SourceSiteQuizLink,
 } from "../domain/source-sites.js";
+import { fillSourceFileFacts } from "../domain/source-file-facts.js";
 import { fileSha256, saveFileHashCache, useFileHashCache } from "./file-hash.js";
 import { archiveFolders, entryOfSite, indexedFile, readArchiveIndex, readScanResult, readSourceSites } from "./source-sites-repository.js";
+import { withPdfFacts } from "./source-site-pdf-facts.js";
+import { readSourceFileVocabulary } from "./source-file-facts-repository.js";
 import { isBackupFolder } from "../../content-v3-deploy/main/v3-local-catalog.js";
 
 interface V3Quiz extends ExistingV3Quiz { route: string; canonicalSource?: string }
 const quizLink = (quiz: V3Quiz): SourceSiteQuizLink => ({ topicId: quiz.topicId, quizId: quiz.quizId, title: quiz.title, route: quiz.route });
+
+/** The last part of a URL's path, decoded where it can be. */
+const fileName = (url: string) => { try { return decodeURIComponent(new URL(url).pathname.split("/").pop() ?? ""); } catch { return url; } };
 
 const exists = (file: string) => fs.access(file).then(() => true, () => false);
 
@@ -56,6 +62,17 @@ function importTasks(jobs: DynamicQuestionAiJob[]) {
   return tasks;
 }
 
+/** When each source file (repository-relative path) was last imported: its newest archive import job's time. */
+function importTimes(jobs: DynamicQuestionAiJob[]) {
+  const times = new Map<string, string>();
+  for (const job of jobs) {
+    if (job.operation !== "archive-v3-import") continue;
+    const at = job.finishedAt ?? job.startedAt ?? job.createdAt;
+    for (const step of job.steps ?? []) times.set(step.id, latestTime(times.get(step.id), at)!);
+  }
+  return times;
+}
+
 type Indexes = Map<string, SourceArchiveIndexEntry[]>;
 
 async function readIndexes(root: string): Promise<Indexes> {
@@ -78,10 +95,10 @@ async function siteFiles(root: string, site: SourceSite, indexes: Indexes, quizz
   const scan = await readScanResult(root, site.id);
   for (const found of scan?.files ?? []) {
     if (stored.has(found.url)) continue;
-    files.push({
+    files.push(fillSourceFileFacts({
       key: found.url, path: "", name: found.label || found.url, url: found.url, label: found.label, year: found.year,
       level: found.answersFor ? `${found.answersFor} answers` : found.level, contest: found.contest, bytes: 0, extension: found.extension, status: "found",
-    });
+    }, [found.label, fileName(found.url)], [site.name, site.folder]));
   }
   return files.sort((a, b) => (b.year ?? 0) - (a.year ?? 0) || (a.path || a.url).localeCompare(b.path || b.url, undefined, { numeric: true }));
 }
@@ -102,7 +119,7 @@ async function downloadedFiles(root: string, site: SourceSite, folder: string, i
       key: file.replace(/^sources\//, ""), path: file.replace(/^sources\//, ""), contest: entry.contest, name: file.split("/").pop() ?? file, url: entry.url, label: entry.label,
       year: entry.year, level: entry.level, bytes: entry.bytes, extension, downloadedAt: entry.downloadedAt, status: "not-convertible",
     };
-    files.push(row);
+    files.push(fillSourceFileFacts(row, [row.label, row.name, row.url && fileName(row.url), row.path], [site.name, site.folder, folder]));
     const sha256 = entry.sha256 ?? await fileSha256(path.join(root, file));
     const quiz = byCanonical.get(file) ?? bySha.get(sha256);
     if (quiz) { Object.assign(row, { status: "converted", target: { topicId: quiz.topicId, quizId: quiz.quizId, title: quiz.title }, route: quiz.route, quizzes: [quizLink(quiz)] }); continue; }
@@ -151,19 +168,23 @@ async function readOverviews(root: string, jobs: DynamicQuestionAiJob[]): Promis
   const sites = await readSourceSites(root);
   const quizzes = await v3Quizzes(root);
   const indexes = await readIndexes(root);
+  const imported = importTimes(jobs);
   const overviews: SourceSiteOverview[] = [];
   for (const site of sites) {
     const files = await siteFiles(root, site, indexes, quizzes, jobs);
     const found = files.filter(file => file.status === "found").length;
-    overviews.push({ site, found, files: files.length - found, converted: files.filter(file => file.status === "converted").length, ready: files.filter(file => file.status === "ready").length });
+    const lastActivityAt = latestTime(site.lastScan?.at, site.editedAt,
+      ...files.flatMap(file => [file.downloadedAt, file.path ? imported.get(`sources/${file.path}`) : undefined]));
+    overviews.push({ site, found, files: files.length - found, converted: files.filter(file => file.status === "converted").length, ready: files.filter(file => file.status === "ready").length, ...(lastActivityAt ? { lastActivityAt } : {}) });
   }
-  return overviews;
+  return overviews.sort(bySiteActivity);
 }
 
 export function sourceSiteDetail(root: string, id: unknown, jobs: DynamicQuestionAiJob[]): Promise<SourceSiteDetail> {
   return withHashCache(root, async () => {
     const site = (await readSourceSites(root)).find(item => item.id === id);
     if (!site) throw new Error("This site no longer exists.");
-    return { site, files: await siteFiles(root, site, await readIndexes(root), await v3Quizzes(root), jobs, await v3TopicFolders(root)) };
+    const files = await siteFiles(root, site, await readIndexes(root), await v3Quizzes(root), jobs, await v3TopicFolders(root));
+    return { site, files: await withPdfFacts(root, site, files), vocabulary: await readSourceFileVocabulary(root) };
   });
 }

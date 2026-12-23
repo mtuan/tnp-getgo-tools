@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { v3FolderRows, v3QuizReviewSummary } from "../src/features/topics/domain/v3-folder-rows.js";
+import { gradesLabel, v3FolderRows, v3RowGrades, v3QuizReviewSummary } from "../src/features/topics/domain/v3-folder-rows.js";
 
 const snapshot = {
   contentV2: {
@@ -134,4 +134,27 @@ test("quiz review summary counts a quiz as reviewed only when every question is 
   assert.deepEqual(v3QuizReviewSummary([quiz(30, 30, 30), quiz(30, 30, 12), quiz(0, 0, 0)]), {
     questionCount: 60, staticReviewedQuestionCount: 60, dynamicReviewedQuestionCount: 42, quizCount: 3, reviewedQuizCount: 1,
   });
+});
+
+test("shows the grades a topic, its quizzes and a folder of topics are for", () => {
+  assert.equal(gradesLabel([4, 3]), "3–4");
+  assert.equal(gradesLabel([1, 2, 5]), "1–2, 5");
+  assert.equal(gradesLabel([]), "");
+  const topics = [
+    { id: "paper-b", grades: [3, 4], filePath: "/repo/content-v3/SEAMO/SEAMO X/paper-b/topic.json" },
+    { id: "paper-c", grades: [5, 6], filePath: "/repo/content-v3/SEAMO/SEAMO X/paper-c/topic.json" },
+  ] as never[];
+  assert.deepEqual(v3RowGrades({ kind: "quiz", path: "q", title: "", description: "", contentQuiz: { topicId: "paper-b" } } as never, topics), [3, 4]);
+  assert.equal(gradesLabel(v3RowGrades({ kind: "folder", path: "SEAMO/SEAMO X", title: "", description: "" }, topics)), "3–6");
+});
+
+test("shows a folder with its own information as a folder named by it, not as a topic", () => {
+  const topic = (id: string, file: string, quizCount: number, title = id) => ({ id, title, description: "", grades: [], quizCount, filePath: `/repo/content-v3/${file}` });
+  const seamo = { contentV2: { topics: [
+    topic("seamo-x", "SEAMO/SEAMO X/manifest.json", 0, "International Round"),
+    topic("seamo-main-x-paper-b", "SEAMO/SEAMO X/seamo-main-x-paper-b/topic.json", 3),
+    topic("seamo-main-paper-a", "SEAMO/National Round/seamo-main-paper-a/topic.json", 8),
+  ], quizzes: [] }, quizzes: [] } as never;
+  const rows = v3FolderRows(seamo, "SEAMO");
+  assert.deepEqual(rows.map(row => [row.kind, row.title, row.folderTotals?.quizCount]), [["folder", "International Round", 3], ["folder", "National Round", 8]]);
 });

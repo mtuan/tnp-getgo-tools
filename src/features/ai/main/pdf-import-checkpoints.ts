@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { cachedSourceExtraction } from "../../topics/main/source-pdf-extract-cache.js";
 
 export type PdfImportStage = "extract" | "assemble" | "assemble-verified-artwork" | "assemble-complete-artwork" | "verify-bilingual" | "enrich-bilingual";
 
@@ -34,12 +35,21 @@ export async function checkpointSourceMatches(sourcePdf: string, stagedPdf: stri
   return Boolean(source && staged && source.equals(staged));
 }
 
-export async function copyVerifiedSourceExtraction(sourcePdf: string, target: string) {
+/**
+ * Copies a finished extraction of this PDF into `target`: the one beside it (source-extract/), or with `root`, the
+ * one the "Read source PDFs" job saved for the same bytes. Returns false when there is none.
+ */
+export async function copyVerifiedSourceExtraction(sourcePdf: string, target: string, root?: string) {
   const source = path.join(path.dirname(sourcePdf), "source-extract");
   const documentFile = path.join(source, "document.json");
   const document = await fs.readFile(documentFile, "utf8").then(JSON.parse).catch(() => null);
   const bytes = await fs.readFile(sourcePdf);
-  if (!document?.source?.sha256 || document.source.sha256 !== createHash("sha256").update(bytes).digest("hex")) return false;
-  await fs.cp(source, target, { recursive: true, errorOnExist: true, force: false });
+  if (document?.source?.sha256 && document.source.sha256 === createHash("sha256").update(bytes).digest("hex")) {
+    await fs.cp(source, target, { recursive: true, errorOnExist: true, force: false });
+    return true;
+  }
+  const cached = root ? await cachedSourceExtraction(root, sourcePdf) : null;
+  if (!cached) return false;
+  await fs.cp(cached, target, { recursive: true, errorOnExist: true, force: false });
   return true;
 }

@@ -5,12 +5,13 @@ import path from "node:path";
 import test from "node:test";
 import { extractLinks } from "../src/features/source-pdf-sync/domain/source-pdf-sync.js";
 import {
-  archiveFileName, archiveFolderFor, findRenderedSiteFiles, findSiteFiles, followLinks, looksLikeKangaroo, parseSourceSiteInput, sameSitePages, seededSourceSites,
+  archiveFileName, archiveFolderFor, bySiteActivity, findRenderedSiteFiles, findSiteFiles, followLinks, googleDriveFileId, looksLikeKangaroo, parseSourceSiteInput, sameSitePages, seededSourceSites, type FoundSourceFile,
 } from "../src/features/source-sites/domain/source-sites.js";
 import {
   createSourceSite, deleteSourceSite, readArchiveIndex, readScanResult, readSourceSites, updateSourceSite, writeArchiveIndex,
 } from "../src/features/source-sites/main/source-sites-repository.js";
-import { downloadSourceSiteFiles, rescanSourceSites } from "../src/features/source-sites/main/source-site-scan.js";
+import { downloadSourceSiteFiles, rescanSourceSites, scanStartPages } from "../src/features/source-sites/main/source-site-scan.js";
+import { dispositionName, rawHeaders, type DownloadResponse } from "../src/features/source-sites/main/download-response.js";
 
 const pakistan = seededSourceSites[0];
 
@@ -90,7 +91,7 @@ test("a scan only lists files; a download fetches the chosen ones and records sa
   };
   try {
     assert.deepEqual(await rescanSourceSites(root, [site.id], progress), { found: 3, notDownloaded: 2 });
-    assert.deepEqual(requested, ["https://demo.org/papers"]);
+    assert.deepEqual(requested, ["https://demo.org/papers", "https://demo.org/"], "the start page, then the home page");
     assert.deepEqual((await readScanResult(root, site.id))?.files.map(file => file.url).length, 3);
     assert.deepEqual(await downloadSourceSiteFiles(root, site.id, ["https://demo.org/copy-2020.pdf", "https://demo.org/new-2021.pdf", "https://demo.org/old-2020.pdf"], progress, fetchResponse, { delayMs: 0, backoffMs: 0, maxRefusals: 3 }),
       { downloaded: 1, duplicates: 1, failed: 0 });
@@ -173,7 +174,7 @@ test("every site downloads through the browser session, including sites with leg
   const realFetch = globalThis.fetch;
   const plainRequests: string[] = [], browserRequests: string[] = [];
   const fetchResponse = async (url: string) => {
-    if (url.endsWith("/papers")) return new Response(`<a href="/p-2020.pdf">2020 paper</a>`, { headers: { "content-type": "text/html" } });
+    if (!url.endsWith(".pdf")) return new Response(`<a href="/p-2020.pdf">2020 paper</a>`, { headers: { "content-type": "text/html" } });
     plainRequests.push(url); return pdf();
   };
   globalThis.fetch = fetchResponse;
@@ -266,7 +267,7 @@ test("a page whose links are built with JavaScript is opened in a browser when i
   };
   try {
     assert.deepEqual(await rescanSourceSites(root, [site.id], progress, renderPage), { found: 1, notDownloaded: 1 });
-    assert.deepEqual(rendered, ["https://kangaroo.example/papers"]);
+    assert.deepEqual(rendered, ["https://kangaroo.example/papers", "https://kangaroo.example/"]);
     const saved = (await readSourceSites(root)).find(item => item.id === site.id)!;
     assert.deepEqual([saved.classification, saved.folder], ["kangaroo", "ikmc"]);
     assert.equal((await readScanResult(root, site.id))!.files[0].level, "cadet");
@@ -316,4 +317,247 @@ test("pages saved as HTML by an earlier version are removed", async () => {
   const fetcher = await openPageFetcher(root, "old", { fetchPage: async () => `<a href="/x.pdf">X</a>` });
   await fetcher.save();
   assert.deepEqual(await fs.readdir(folder), ["pages.json"]);
+});
+
+test("a nested start page is scanned together with the site's home page, each page read once", async () => {
+  assert.deepEqual(scanStartPages("https://monsu.vn/chuyen-muc/tai-lieu/thi-itmc/"), ["https://monsu.vn/chuyen-muc/tai-lieu/thi-itmc/", "https://monsu.vn/"]);
+  assert.deepEqual(scanStartPages("https://monsu.vn/"), ["https://monsu.vn/"]);
+  assert.deepEqual(scanStartPages("https://monsu.vn/#top"), ["https://monsu.vn/#top"]);
+  const root = await tempRepository();
+  const site = await createSourceSite(root, { name: "monsu.vn", url: "https://monsu.vn/chuyen-muc/tai-lieu/thi-itmc/", fileTypes: ["pdf"], folder: "monsu", classification: "generic" });
+  const pages: Record<string, string> = {
+    "https://monsu.vn/chuyen-muc/tai-lieu/thi-itmc/": `<a href="/files/itmc-2023.pdf">ITMC 2023</a><a href="/files/shared-2022.pdf">Shared 2022</a>`,
+    "https://monsu.vn/": `<a href="/de-thi">Đề thi</a><a href="/chuyen-muc/tai-lieu/thi-itmc/">ITMC</a>`,
+    "https://monsu.vn/de-thi": `<a href="/files/seamo-2024.pdf">SEAMO 2024</a><a href="/files/shared-2022.pdf">Shared again</a>`,
+  };
+  const realFetch = globalThis.fetch;
+  const requested: string[] = [];
+  globalThis.fetch = async (url: string | URL | Request) => {
+    requested.push(String(url));
+    const body = pages[String(url)];
+    return body === undefined ? new Response("missing", { status: 404 }) : new Response(body, { headers: { "content-type": "text/html" } });
+  };
+  const warnings: string[] = [];
+  const progress = { checkpoint: async () => {}, setTotal: async () => {}, report: async () => {}, advance: async () => {}, warn: async (text: string) => { warnings.push(text); } };
+  try {
+    assert.deepEqual(await rescanSourceSites(root, [site.id], progress), { found: 3, notDownloaded: 3 });
+    assert.deepEqual((await readScanResult(root, site.id))!.files.map(file => file.url),
+      ["https://monsu.vn/files/itmc-2023.pdf", "https://monsu.vn/files/shared-2022.pdf", "https://monsu.vn/files/seamo-2024.pdf"]);
+    assert.deepEqual(requested, ["https://monsu.vn/chuyen-muc/tai-lieu/thi-itmc/", "https://monsu.vn/", "https://monsu.vn/de-thi"], "each page once");
+    assert.equal((await readSourceSites(root)).find(item => item.id === site.id)!.url, "https://monsu.vn/chuyen-muc/tai-lieu/thi-itmc/", "the saved address is unchanged");
+    // A home page that cannot be read is warned about; the nested page's files are still listed. (A second site, so
+    // no saved copy of the home page stands in for it.)
+    delete pages["https://monsu.vn/"];
+    const second = await createSourceSite(root, { name: "monsu.vn", url: site.url, fileTypes: ["pdf"], folder: "monsu", classification: "generic" });
+    assert.deepEqual(await rescanSourceSites(root, [second.id], progress), { found: 2, notDownloaded: 2 });
+    assert.ok(warnings.some(text => text.includes("https://monsu.vn/ could not be scanned")), warnings.join("\n"));
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test("the sites list shows the most recently used site first, sites never used last by name", () => {
+  const overview = (name: string, lastActivityAt?: string) => ({ site: { ...seededSourceSites[0], id: name, name }, found: 0, files: 0, converted: 0, ready: 0, ...(lastActivityAt ? { lastActivityAt } : {}) });
+  const sorted = [overview("b"), overview("old", "2026-12-01T00:00:00Z"), overview("a"), overview("new", "2026-12-20T00:00:00Z")].sort(bySiteActivity);
+  assert.deepEqual(sorted.map(item => item.site.name), ["new", "old", "a", "b"]);
+});
+
+test("files shown in an embedded PDF viewer are listed, and pages saved by the older link reader are read again", async () => {
+  // An exam page on monsu.vn: no <a> to the PDF, only a pdf.js viewer in an <iframe> (plus share buttons that wrap page addresses).
+  const page = `<a href="https://twitter.com/share?url=https%3A%2F%2Fmonsu.vn%2Fgrade-5-itmc-2019%2F">Tweet</a>
+    <iframe class="wonderplugin-pdf-iframe" src="https://monsu.vn/wp-content/plugins/wonderplugin-pdf-embed/pdfjslight/web/viewer.html?v=2&amp;externallinktarget=2&amp;file=https://monsu.vn/wp-content/uploads/2023/11/Grade-5_ITMC2019.pdf" width="100%"></iframe>
+    <embed src="/files/answers.pdf" title="Answer key"><object data="https://docs.google.com/viewer?url=https%3A%2F%2Fcdn.example.org%2Fpaper.pdf&embedded=true"></object>
+    <iframe src="https://www.youtube.com/embed/abc"></iframe>`;
+  assert.deepEqual(extractLinks(page, "https://monsu.vn/grade-5-itmc-2019/"), [
+    { href: "https://twitter.com/share?url=https%3A%2F%2Fmonsu.vn%2Fgrade-5-itmc-2019%2F", text: "Tweet" },
+    { href: "https://monsu.vn/wp-content/uploads/2023/11/Grade-5_ITMC2019.pdf", text: "" },
+    { href: "https://monsu.vn/files/answers.pdf", text: "Answer key" },
+    { href: "https://cdn.example.org/paper.pdf", text: "" },
+    { href: "https://www.youtube.com/embed/abc", text: "" },
+  ]);
+  const generic = { classification: "generic" as const, fileTypes: ["pdf"] };
+  assert.deepEqual(findSiteFiles(page, "https://monsu.vn/grade-5-itmc-2019/", generic).map(file => [file.url, file.label, file.year]), [
+    ["https://monsu.vn/wp-content/uploads/2023/11/Grade-5_ITMC2019.pdf", "Grade-5_ITMC2019.pdf", 2019],
+    ["https://monsu.vn/files/answers.pdf", "Answer key", undefined],
+    ["https://cdn.example.org/paper.pdf", "paper.pdf", undefined],
+  ]);
+  // A link whose own address wraps a file is listed by that file too.
+  assert.deepEqual(extractLinks(`<a href="/viewer.html?file=%2Fuploads%2Fp.pdf">Xem</a>`, "https://x.org/a/"),
+    [{ href: "https://x.org/viewer.html?file=%2Fuploads%2Fp.pdf", text: "Xem" }, { href: "https://x.org/uploads/p.pdf", text: "Xem" }]);
+
+  const { openPageFetcher, pageCacheFolder } = await import("../src/features/source-sites/main/page-cache.js");
+  const root = await tempRepository();
+  const folder = pageCacheFolder(root, "embeds");
+  await fs.mkdir(folder, { recursive: true });
+  const { gzipSync } = await import("node:zlib");
+  await fs.writeFile(path.join(folder, "old.json.gz"), gzipSync(JSON.stringify([])));
+  await fs.writeFile(path.join(folder, "pages.json"), JSON.stringify({ pages: { "https://monsu.vn/grade-5-itmc-2019/": { fetchedAt: new Date().toISOString(), file: "old.json.gz" } } }));
+  let fetched = 0;
+  const first = await openPageFetcher(root, "embeds", { fetchPage: async () => { fetched += 1; return page; } });
+  assert.equal((await first.read("https://monsu.vn/grade-5-itmc-2019/")).length, 5, "the page saved by the older reader is fetched again");
+  await first.save();
+  const second = await openPageFetcher(root, "embeds", { fetchPage: async () => { fetched += 1; return page; } });
+  assert.equal((await second.read("https://monsu.vn/grade-5-itmc-2019/")).length, 5);
+  assert.deepEqual([fetched, second.stats.reused], [1, 1], "and reused after that");
+});
+
+test("files shared as Google Drive links are listed under their download address and named by the download", async () => {
+  const generic = { classification: "generic" as const, fileTypes: ["pdf"], indexSite: "itmc-vn" };
+  const html = `
+    <p>Kết quả Xếp hạng Khối lớp 2 : <a href="https://drive.google.com/file/d/12S7xdA48c3WGgbNm-Kvj0S75WAYzgqte/view?usp=share_link">TẠI ĐÂY</a></p>
+    <a href="https://drive.google.com/file/d/12S7xdA48c3WGgbNm-Kvj0S75WAYzgqte/view?usp=sharing">(TẠI ĐÂY)</a>
+    <a href="https://drive.google.com/open?id=1Omr7rNzDF7V-sjSfLgpYZawaS4AsSp8a">Sổ tay hướng dẫn dự thi ITMC 2022</a>
+    <a href="https://drive.google.com/file/d/1EqHi28MhjiS8f-hyM71AXUlRmvkZXTh8/view">https://drive.google.com/file/d/1EqHi28MhjiS8f-hyM71AXUlRmvkZXTh8/view</a>
+    <iframe src="https://drive.google.com/file/d/1_SrGEWdgJ7uAdwaUlGR_nRBmwDMD5CVT/preview"></iframe>
+    <a href="https://drive.google.com/drive/folders/1pghhHVfo506RArg161sG29RKgtEUF0dZ?usp=sharing">Thư mục</a>
+    <a href="https://docs.google.com/forms/d/e/1FAIpQLSfQ0NKtCv4YQuI009TgrgFF09F/viewform">Đăng ký</a>`;
+  const files = findSiteFiles(html, "https://itmc.vn/2023/01/08/xep-hang/", generic);
+  assert.deepEqual(files.map(file => [file.url, file.label, file.extension]), [
+    ["https://drive.google.com/uc?export=download&id=12S7xdA48c3WGgbNm-Kvj0S75WAYzgqte", "Google Drive file 12S7xdA48c3WGgbNm-Kvj0S75WAYzgqte", ""],
+    ["https://drive.google.com/uc?export=download&id=1Omr7rNzDF7V-sjSfLgpYZawaS4AsSp8a", "Sổ tay hướng dẫn dự thi ITMC 2022", ""],
+    ["https://drive.google.com/uc?export=download&id=1EqHi28MhjiS8f-hyM71AXUlRmvkZXTh8", "Google Drive file 1EqHi28MhjiS8f-hyM71AXUlRmvkZXTh8", ""],
+    ["https://drive.google.com/uc?export=download&id=1_SrGEWdgJ7uAdwaUlGR_nRBmwDMD5CVT", "Google Drive file 1_SrGEWdgJ7uAdwaUlGR_nRBmwDMD5CVT", ""],
+  ], "one entry per Drive file, whatever link form; folders and forms are no files");
+  assert.equal(files[1].year, 2022);
+  assert.equal(googleDriveFileId("https://drive.google.com/uc?export=download&id=1Omr7rNzDF7V-sjSfLgpYZawaS4AsSp8a"), "1Omr7rNzDF7V-sjSfLgpYZawaS4AsSp8a");
+  assert.equal(googleDriveFileId("https://drive.google.com/drive/folders/1pghhHVfo506RArg161sG29RKgtEUF0dZ"), undefined);
+  assert.equal(googleDriveFileId("https://example.com/file/d/1pghhHVfo506RArg161sG29RKgtEUF0dZ/view"), undefined);
+  assert.equal(archiveFileName(files[0], generic), "undated/other-itmc-vn-drive-12S7xdA48c3WGgbNm-Kvj0S75WAYzgqte");
+  assert.equal(archiveFileName({ ...files[0], extension: "pdf" }, generic, "Xep hang khoi 2.pdf"), "undated/other-itmc-vn-Xep_hang_khoi_2.pdf");
+
+  // A Drive file downloads under the name Drive gives it; a sign-in page in its place is refused, not stored.
+  const root = await tempRepository();
+  const site = await createSourceSite(root, { name: "itmc.vn", url: "https://itmc.vn/a/", fileTypes: ["pdf"], folder: "itmc-vn", classification: "generic" });
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(html, { headers: { "content-type": "text/html" } });
+  const warnings: string[] = [];
+  const progress = { checkpoint: async () => {}, setTotal: async () => {}, report: async () => {}, advance: async () => {}, warn: async (text: string) => { warnings.push(text); } };
+  try { await rescanSourceSites(root, [site.id], progress); } finally { globalThis.fetch = realFetch; }
+  const [shared, privateFile] = [files[0].url, files[1].url];
+  const totals = await downloadSourceSiteFiles(root, site.id, [shared, privateFile], progress, async (url) => url === shared
+    ? new Response(new Uint8Array(Buffer.from("%PDF-1.7 " + "x".repeat(300))), { headers: { "content-type": "application/pdf", "content-disposition": `attachment; filename="Xep hang khoi 2.pdf"` } })
+    : new Response("<!DOCTYPE html><title>Sign in</title>", { headers: { "content-type": "text/html" } }), { delayMs: 0, backoffMs: 0, maxRefusals: 3 });
+  assert.deepEqual(totals, { downloaded: 1, duplicates: 0, failed: 1 });
+  assert.deepEqual((await readArchiveIndex(root, "itmc-vn")).map(entry => entry.file), ["undated/other-itmc-vn-Xep_hang_khoi_2.pdf"]);
+  assert.ok(warnings.some(text => /Google Drive sent a web page/.test(text)));
+});
+
+test("a Drive file named in Vietnamese downloads under that name, and a header problem fails only that file", async () => {
+  // Raw UTF-8, as Drive sends it (Electron's fetch threw on this one), percent-encoded RFC 5987, and UTF-8 read as Latin-1.
+  assert.equal(dispositionName(`attachment; filename="Đề thi ITMC khối 2.pdf"; filename*=UTF-8''%C4%90%E1%BB%81%20thi%20ITMC%20kh%E1%BB%91i%202.pdf`), "Đề thi ITMC khối 2.pdf");
+  assert.equal(dispositionName(`attachment; filename="Tổng hợp đề.pdf"`), "Tổng hợp đề.pdf");
+  assert.equal(dispositionName(`attachment; filename="${Buffer.from("Tổng hợp đề.pdf", "utf8").toString("latin1")}"`), "Tổng hợp đề.pdf");
+  assert.equal(dispositionName(`attachment; filename*=iso-8859-1'en'r%E9sum%E9.pdf`), "résumé.pdf");
+  assert.equal(dispositionName(`inline`), undefined);
+  const generic = { classification: "generic" as const, indexSite: "itmc-vn" };
+  const file = { url: "https://drive.google.com/uc?export=download&id=1djnYg2uVW-6JsBbSuJDEG_53OswMtEVn", label: "x", extension: "pdf" } as FoundSourceFile;
+  assert.equal(archiveFileName(file, generic, "Tổng hợp đề ITMC khối 2.pdf"), "undated/other-itmc-vn-Tong_hop_de_ITMC_khoi_2.pdf");
+
+  const html = ["1djnYg2uVW-6JsBbSuJDEG_53OswMtEVn", "1o-Vklq_KYNI37w8XRma30JovZ1vkz3-u", "1EUtjw6E4512182D1ovqcugEOQyM7ECtn"]
+    .map(id => `<a href="https://drive.google.com/file/d/${id}/view">TẠI ĐÂY</a>`).join("\n");
+  const root = await tempRepository();
+  const site = await createSourceSite(root, { name: "itmc.vn", url: "https://itmc.vn/a/", fileTypes: ["pdf"], folder: "itmc-vn", classification: "generic" });
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(html, { headers: { "content-type": "text/html" } });
+  const warnings: string[] = [];
+  const progress = { checkpoint: async () => {}, setTotal: async () => {}, report: async () => {}, advance: async () => {}, warn: async (text: string) => { warnings.push(text); } };
+  try { await rescanSourceSites(root, [site.id], progress); } finally { globalThis.fetch = realFetch; }
+  const urls = (await readScanResult(root, site.id))!.files.map(found => found.url);
+  assert.equal(urls.length, 3);
+  // A fetch Response cannot even hold these headers; the download's own response keeps them as plain strings.
+  const pdf = (name: string, disposition: string): DownloadResponse => {
+    const body = new Response(new Uint8Array(Buffer.from(`%PDF-1.7 ${name} ` + "x".repeat(300))));
+    return { status: 200, ok: true, headers: rawHeaders({ "Content-Type": "application/pdf", "Content-Disposition": disposition }), body: body.body, arrayBuffer: () => body.arrayBuffer() };
+  };
+  const totals = await downloadSourceSiteFiles(root, site.id, urls, progress, async (url) => {
+    if (url === urls[0]) return pdf("a", `attachment; filename="Tổng hợp đề ITMC khối 2.pdf"`);
+    if (url === urls[1]) throw new Error(`${url}: Cannot convert argument to a ByteString because the character at index 23 has a value of 7893 which is greater than 255.`);
+    return pdf("c", `attachment; filename="De 3.pdf"; filename*=UTF-8''%C4%90%E1%BB%81%203.pdf`);
+  }, { delayMs: 0, backoffMs: 0, maxRefusals: 3 });
+  assert.deepEqual(totals, { downloaded: 2, duplicates: 0, failed: 1 });
+  assert.deepEqual((await readArchiveIndex(root, "itmc-vn")).map(entry => entry.file).sort(),
+    ["undated/other-itmc-vn-De_3.pdf", "undated/other-itmc-vn-Tong_hop_de_ITMC_khoi_2.pdf"]);
+  assert.ok(warnings.some(text => text.includes(urls[1]) && /ByteString/.test(text)), "the failed file is logged and the job moves on");
+});
+
+test("searches every site's files: one row per URL, case and accents ignored, every word must match", async () => {
+  const { buildSourceFileSearchIndex, searchSourceFiles, foldSearchText } = await import("../src/features/source-sites/domain/source-file-search.js");
+  const { downloadFailures } = await import("../src/features/source-sites/main/source-file-search-index.js");
+  assert.equal(foldSearchText("Đề thi SEAMO Toán"), "de thi seamo toan");
+  const sites = [
+    { id: "seamo-vn", name: "SEAMO Việt Nam", indexSite: "seamo-vn" },
+    { id: "toan-tieu-hoc", name: "Toán tiểu học", indexSite: "toan-tieu-hoc" },
+    { id: "seamo-papers", name: "SEAMO papers", indexSite: "seamo-papers", kind: "folder" as const, folder: "seamo-local" },
+  ];
+  const scans = new Map<string, FoundSourceFile[]>([
+    ["seamo-vn", [
+      { url: "https://seamo.vn/files/SEAMO_2023_Paper_A.pdf", label: "Đề thi SEAMO 2023 Paper A", extension: "pdf", year: 2023 },
+      { url: "https://seamo.vn/files/de-thi-seamo-2022-B.pdf", label: "Đề thi SEAMO 2022 – Bảng B", extension: "pdf", year: 2022 },
+      { url: "https://seamo.vn/files/broken.pdf", label: "SEAMO lỗi", extension: "pdf" },
+    ]],
+    // Another site lists the stored file under an alias: it joins the stored row.
+    ["toan-tieu-hoc", [{ url: "https://mirror.org/seamo-a-2023.pdf", label: "SEAMO A", extension: "pdf" }, { url: "https://x.org/Kangaroo.pdf", label: "Kangaroo 2020", extension: "pdf" }]],
+  ]);
+  const stored = [{
+    folder: "seamo", path: "sources/seamo/2023/other-seamo-vn-SEAMO_2023_Paper_A.pdf",
+    entry: { site: "seamo-vn", url: "https://seamo.vn/files/SEAMO_2023_Paper_A.pdf", aliases: ["https://mirror.org/seamo-a-2023.pdf"], file: "2023/other-seamo-vn-SEAMO_2023_Paper_A.pdf", bytes: 10, year: 2023 },
+  }, { folder: "seamo", path: null, entry: { site: "seamo-vn", url: "https://seamo.vn/gone.pdf", file: "gone.pdf", bytes: 1 } },
+  // A local folder's PDF has no URL and an index site of its own: it belongs to the folder source.
+  { folder: "seamo-local", path: "sources/seamo-local/2024/paper-a-1.pdf", entry: { site: "getgo-v3-backup", url: "", file: "2024/paper-a-1.pdf", bytes: 5, year: 2024, label: "PAPER A 2024" } }];
+  const failures = downloadFailures([
+    { createdAt: "2026-12-01T00:00:00Z", download: { siteId: "seamo-vn", urls: [] }, report: { steps: [{ id: "https://seamo.vn/files/broken.pdf", status: "failed", details: ["HTTP 404"] }] } },
+    { createdAt: "2026-12-02T00:00:00Z", download: { siteId: "seamo-vn", urls: [] }, report: { steps: [{ id: "https://seamo.vn/files/de-thi-seamo-2022-B.pdf", status: "completed", details: [] }] } },
+    { createdAt: "2026-11-01T00:00:00Z", download: { siteId: "seamo-vn", urls: [] }, report: { steps: [{ id: "https://seamo.vn/files/de-thi-seamo-2022-B.pdf", status: "failed", details: ["old"] }] } },
+  ] as never);
+  const index = buildSourceFileSearchIndex({ sites, scans, stored, failures });
+  const local = index.find(item => !item.url)!;
+  assert.deepEqual([local.key, local.status, local.sites.map(site => site.id)], ["sources/seamo-local/2024/paper-a-1.pdf", "downloaded", ["seamo-papers"]]);
+  assert.equal(index.length, 5, "the stored file, its alias and its scan entry are one row; a file missing on disk is left out");
+  const stored2023 = index.find(item => item.url === "https://seamo.vn/files/SEAMO_2023_Paper_A.pdf")!;
+  assert.deepEqual([stored2023.status, stored2023.path, stored2023.label, stored2023.sites.map(site => site.id)],
+    ["downloaded", "seamo/2023/other-seamo-vn-SEAMO_2023_Paper_A.pdf", "Đề thi SEAMO 2023 Paper A", ["seamo-vn", "toan-tieu-hoc"]]);
+  assert.deepEqual(Object.fromEntries(index.filter(item => item.url).map(item => [item.url, item.status])), {
+    "https://seamo.vn/files/SEAMO_2023_Paper_A.pdf": "downloaded", "https://seamo.vn/files/de-thi-seamo-2022-B.pdf": "found",
+    "https://seamo.vn/files/broken.pdf": "failed", "https://x.org/Kangaroo.pdf": "found",
+  });
+  const urls = (query: string) => searchSourceFiles(index, query).map(item => item.url);
+  assert.equal(urls("seamo").length, 4);
+  assert.deepEqual(urls("SEAMO"), urls("seamo"));
+  assert.deepEqual(urls("de thi bang b"), ["https://seamo.vn/files/de-thi-seamo-2022-B.pdf"], "accents and đ are ignored");
+  assert.deepEqual(urls("Đề   2023"), ["https://seamo.vn/files/SEAMO_2023_Paper_A.pdf"], "every word must match");
+  assert.deepEqual(urls("toan tieu hoc kangaroo"), ["https://x.org/Kangaroo.pdf"], "site names are searched too");
+  assert.deepEqual(urls("other-seamo-vn"), ["https://seamo.vn/files/SEAMO_2023_Paper_A.pdf"], "the saved path is searched");
+  assert.deepEqual(urls("   "), []);
+});
+
+test("reads contest, year and level from a file's name, label, URL and path, for every site", async () => {
+  const { sourceFileFacts, fillSourceFileFacts } = await import("../src/features/source-sites/domain/source-file-facts.js");
+  assert.deepEqual(sourceFileFacts(["Seamo_X_2023_Paper_B.pdf"]), { contest: "SEAMO", year: 2023, level: "paper-b" });
+  assert.deepEqual(sourceFileFacts(["SEAMO_PAPER_B_2023watermarked_(3).pdf", "codemath-vn/2023/other-codemath-vn-2-SEAMO_PAPER_B_2023watermarked_(3).pdf"]),
+    { contest: "SEAMO", year: 2023, level: "paper-b" });
+  assert.deepEqual(sourceFileFacts(["Đề thi ITMC lớp 5 2019"]), { contest: "ITMC", year: 2019, level: "grade-5" });
+  assert.deepEqual(sourceFileFacts(["Đề-ôn-luyện-HKIMO-Vòng-CKQG-Khối-5.pdf"]), { contest: "HKIMO", level: "grade-5" });
+  assert.deepEqual(sourceFileFacts(["Luyện tập ôn thi ITMC khối 3-4 đề 1-2"]), { contest: "ITMC", level: "grade-3-4" });
+  assert.deepEqual(sourceFileFacts(["Đề thi SEAMO 2022 – Bảng B"]), { contest: "SEAMO", year: 2022, level: "paper-b" });
+  assert.deepEqual(sourceFileFacts(["Kangaroo 2019 Benjamin.pdf"]), { contest: "IKMC", year: 2019, level: "benjamin" });
+  assert.deepEqual(sourceFileFacts(["IKMC Class 3-4 2021"]), { contest: "IKMC", year: 2021, level: "ecolier" }, "Kangaroo levels for Kangaroo contests");
+  assert.deepEqual(sourceFileFacts(["BENJAMIN IKSC Class 5-6 PAPER"]), { contest: "IKSC", level: "benjamin" });
+  assert.deepEqual(sourceFileFacts(["2025_Känguru_Kadett.pdf"]), { contest: "IKMC", year: 2025, level: "cadet" });
+  assert.deepEqual(sourceFileFacts(["SASMO 2018 Secondary 1"]), { contest: "SASMO", year: 2018, level: "grade-7" });
+  assert.deepEqual(sourceFileFacts(["AMC 8 2020 Problems"]), { contest: "AMC 8", year: 2020 });
+  assert.deepEqual(sourceFileFacts(["TIMO Level 3 heat round"]), { contest: "TIMO", level: "level-3" });
+  assert.deepEqual(sourceFileFacts(["Tính nhanh phân số", "https://mathx.vn/uploads/files/1.pdf"]), {}, "a file that names nothing");
+  assert.deepEqual(sourceFileFacts(["2._So_tay_thi_2022.pdf"], ["itmc.vn", "itmc-vn"]), { contest: "ITMC", year: 2022 }, "a site given to one contest");
+  assert.deepEqual(sourceFileFacts(["SASMO 2019 Grade 4"], ["itmc.vn"]), { contest: "SASMO", year: 2019, level: "grade-4" }, "the file wins over the site");
+  const item = { contest: "SEAMO", year: 2016, level: "paper-c", label: "Paper B 2023 SASMO" };
+  assert.deepEqual(fillSourceFileFacts(item, [item.label]), { contest: "SEAMO", year: 2016, level: "paper-c", label: "Paper B 2023 SASMO" }, "values already set are kept");
+  assert.deepEqual(fillSourceFileFacts({ contest: "IKSC" } as { contest?: string; year?: number; level?: string }, ["Class 5-6 2022"]), { contest: "IKSC", year: 2022, level: "benjamin" });
+});
+
+test("SEAMO papers named by their letter alone, or with the year run into it, get their paper level", async () => {
+  const { sourceFileFacts } = await import("../src/features/source-sites/domain/source-file-facts.js");
+  assert.deepEqual(sourceFileFacts(["Đề_SEAMO_A_2023.pdf"]), { contest: "SEAMO", year: 2023, level: "paper-a" });
+  assert.deepEqual(sourceFileFacts(["SEAMO_X_PAPER_A2020.pdf"]), { contest: "SEAMO", year: 2020, level: "paper-a" });
+  assert.deepEqual(sourceFileFacts(["Tong-hop-de-thi-Seamo-B.pdf"]), { contest: "SEAMO", level: "paper-b" });
+  assert.deepEqual(sourceFileFacts(["Seamo_UM_2.pdf"]), { contest: "SEAMO" });
+  assert.deepEqual(sourceFileFacts(["Grade-7_ITMC2019.pdf"]), { contest: "ITMC", year: 2019, level: "grade-7" }, "a year run into the contest name");
+  assert.deepEqual(sourceFileFacts(["AMO_2020_MOCK_TEST_2_-_GRADE_4.pdf"]), { contest: "AMO", year: 2020, level: "grade-4" });
 });
