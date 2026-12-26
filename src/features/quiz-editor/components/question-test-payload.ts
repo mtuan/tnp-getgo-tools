@@ -38,5 +38,5 @@ export function isAnswerComplete(answer: string, parts = 0): boolean {
   if (!answer.trim()) return false;
   if (!answer.trim().startsWith("[")) return true;
   const values = answerValues(answer);
-  return values.length >= Math.max(1, parts) && values.every(value => value.trim() && value !== "[]");
+  return values.length >= Math.max(1, parts) && values.every(value => isAnswerComplete(value));
 }

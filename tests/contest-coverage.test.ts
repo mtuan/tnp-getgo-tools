@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildContestCoverage, coverageCellKey, setSlotNotHeld, type CoverageQuiz } from "../src/features/topics/domain/contest-coverage.js";
+import { buildContestCoverage, coverageCellKey, quizSlot, setSlotNotHeld, type CoverageQuiz } from "../src/features/topics/domain/contest-coverage.js";
 
 const levels = [
   { topicId: "ikmc-main-ecolier", title: "Ecolier", order: 1 },
@@ -12,7 +12,7 @@ const cell = (coverage: ReturnType<typeof buildContestCoverage>, level: string, 
 
 test("places quizzes by level, year and region and finds gaps and duplicates", () => {
   const coverage = buildContestCoverage(levels, [
-    quiz("ikmc-main-ecolier", "ikmc-ecolier-2020", "Ecolier 2020", { storedYear: "2025" }),
+    quiz("ikmc-main-ecolier", "ikmc-ecolier-1", "Ecolier (codemath-vn/2025/ecolier.pdf)", { storedYear: "2020" }),
     quiz("ikmc-main-ecolier", "ikmc-ecolier-2022", "Ecolier 2022"),
     quiz("ikmc-main-ecolier", "ikmc-ecolier-2022-17000", "Ecolier 2022"),
     quiz("ikmc-main-ecolier", "ikmc-ecolier-2022-mock", "Ecolier 2022 - Mock 04"),
@@ -22,7 +22,7 @@ test("places quizzes by level, year and region and finds gaps and duplicates", (
   ], null);
   assert.deepEqual(coverage.regions, ["Inter", "Euro"]);
   assert.deepEqual(coverage.years, [2020, 2021, 2022]);
-  // The title's year wins over a stored year that defaulted to the import year.
+  // The stored year wins over one in the title, which can be the folder its PDF was found in; the title is read without one.
   assert.equal(cell(coverage, "ikmc-main-ecolier", 2020, "Inter").status, "have");
   assert.equal(cell(coverage, "ikmc-main-ecolier", 2021, "Inter").status, "missing");
   const duplicate = cell(coverage, "ikmc-main-ecolier", 2022, "Inter");
@@ -36,6 +36,14 @@ test("places quizzes by level, year and region and finds gaps and duplicates", (
   assert.equal(cell(coverage, "ikmc-main-cadet", 2021, "Euro").status, "missing");
   assert.deepEqual(coverage.unplaced.map(item => item.quizId), ["ikmc-cadet-x"]);
   assert.deepEqual(coverage.totals, { have: 3, missing: 3, duplicate: 1, expected: 7 });
+});
+
+test("a quiz's stored year comes first, its title's or ID's only without one", () => {
+  const title = "TIMO1_QT_22_23.pdf (codemath-vn/2025/other-TIMO1_QT_22_23.pdf)";
+  assert.equal(quizSlot(quiz("timo-main-final-grade-1", "timo-final-grade-1", title, { storedYear: "2022" })).year, 2022);
+  assert.equal(quizSlot(quiz("timo-main-final-grade-1", "timo-final-grade-1", title)).year, 2025);
+  assert.equal(quizSlot(quiz("ikmc-main-cadet", "ikmc-cadet-2021", "Cadet", { storedYear: "" })).year, 2021);
+  assert.equal(quizSlot(quiz("ikmc-main-cadet", "ikmc-cadet-x", "Cadet")).year, undefined);
 });
 
 test("coverage.json sets the years, removes regions and marks years not held", () => {

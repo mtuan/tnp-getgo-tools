@@ -1,4 +1,5 @@
 import type { AiMigrationJob, ContestQuizQuestionRecord } from "../../../shared/domain/models.js"
+import { withJobPanelNote } from "./question-panel-note.js"
 import { loadAiSharedContext } from "./question-shared-context.js"
 import { currentQuizBuilderApiVersion } from "../../../shared/domain/models.js"
 import { isAiCliProviderPreference, type AiCliProviderPreference } from "../../../shared/domain/ai-cli-provider.js"
@@ -218,16 +219,8 @@ async function matchesStatic(validatePreview: DynamicPreviewValidator, record: C
 }
 
 /** Writes or clears this job's note in the question's Dynamic panel, leaving a person's own note in place. */
-export function withConversionNote(question: CompetitionQuestionV2, note: string | undefined): Pick<CompetitionQuestionV2, "aiInstruction"> {
-  const current = question.aiInstruction?.panelNotes?.dynamic?.trim() ?? ""
-  const personal = current.split("\n").filter(line => line.trim() && !line.startsWith(notePrefix)).join("\n")
-  const dynamic = [personal, note ? `${notePrefix} ${note}` : ""].filter(Boolean).join("\n")
-  if (dynamic === current) return { aiInstruction: question.aiInstruction }
-  const panelNotes = { ...question.aiInstruction?.panelNotes, dynamic: dynamic || undefined }
-  const next = { ...question.aiInstruction, panelNotes, updatedAt: new Date().toISOString() }
-  const empty = !next.text && !next.ignoreImage && !next.fixTranslation && !next.useLatex && !panelNotes.static?.trim() && !panelNotes.dynamic
-  return { aiInstruction: empty ? undefined : next as CompetitionQuestionV2["aiInstruction"] }
-}
+export const withConversionNote = (question: CompetitionQuestionV2, note: string | undefined) =>
+  withJobPanelNote(question, "dynamic", notePrefix, note)
 
 function shortReason(text: string | undefined, fallback: string) {
   const reason = (text ?? "").replace(/\s+/g, " ").replace(/^No changes (?:were|have been) (?:applied|made)\.\s*/i, "").trim()

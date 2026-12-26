@@ -25,6 +25,7 @@ export function PageHeaderView({ eyebrow, title, breadcrumbs, crumbLabels: _crum
         <div className="ui-page-header-title">{breadcrumbs?.length ? <><Breadcrumbs items={[...breadcrumbs, { label: title }]} /><h1 className="visually-hidden">{title}</h1></> : <h1>{title}</h1>}{titleAction}</div>
       </div>
     </div>
-    {(navigation || actions) && <div className="ui-page-header-controls">{actions && <div className="ui-page-header-actions">{actions}</div>}{navigation && <div className="ui-page-header-navigation">{navigation}</div>}</div>}
+    {/* The actions slot is always there (hidden while empty): a page's own parts can put actions in it with a portal. */}
+    <div className="ui-page-header-controls"><div className="ui-page-header-actions">{actions}</div>{navigation && <div className="ui-page-header-navigation">{navigation}</div>}</div>
   </header>
 }

@@ -25,8 +25,8 @@ const singleRound: StandardRound[] = [{ key: "", aliases: ["Main Round", "Round 
  * KẾT QUỐC GIA"), then international ("FINAL ROUND"). File names shorten them to VL, VQG or CKQG, and QT.
  */
 const qualifyingNationalInternational: StandardRound[] = [
-  { key: "Pre-NE", name: { en: "Qualifying Round", vi: "Vòng loại" }, aliases: ["Preliminary", "Preliminary Round", "Qualifying", "Vòng loại quốc gia", "Vòng sơ loại"],
-    pattern: /\bpre ?ne\b|\bpreliminary\b|\bqualifying\b|\bvong (?:so )?loai\b|\bso khao\b|\bvl\b/ },
+  { key: "Pre-NE", name: { en: "Qualifying Round", vi: "Vòng loại" }, aliases: ["Preliminary", "Preliminary Round", "Qualifying", "Qualifier Round", "Vòng loại quốc gia", "Vòng sơ loại"],
+    pattern: /\bpre ?ne\b|\bpreliminary\b|\bqualif(?:ying|ier)\b|\bvong (?:so )?loai\b|\bso khao\b|\bvl\b/ },
   { key: "Heat", name: { en: "National Round", vi: "Vòng quốc gia" }, aliases: ["Heat Round", "National", "National Final", "Vòng chung kết quốc gia"],
     pattern: /\bheat\b|\bnational (?:round|final)\b|\bvong quoc gia\b|\bchung ket quoc gia\b|\bvqg\b|\bckqg\b|\bvck qg\b/ },
   { key: "Final", name: { en: "International Round", vi: "Vòng quốc tế" }, aliases: ["Final Round", "International", "Global Round", "Vòng chung kết", "Vòng chung kết quốc tế"],
@@ -53,7 +53,8 @@ const standardRounds: Record<string, StandardRound[]> = {
     { key: "", name: { en: "Round 1", vi: "Vòng 1" }, aliases: ["Main Round", "First Round"] },
     { key: "Round 2", name: { en: "Round 2", vi: "Vòng 2" }, aliases: ["Second Round"], pattern: /\b(?:round|vong) ?2(?!\d)|\bsecond round\b/ },
   ],
-  TIMO: qualifyingNationalInternational,
+  // MathX heads its papers of TIMO's national round "Đề thi vòng 2"; only when nothing else in the name says the round.
+  TIMO: qualifyingNationalInternational.map(item => item.key === "Heat" ? { ...item, aliases: [...item.aliases ?? [], "Round 2", "Vòng 2"] } : item),
   HKIMO: qualifyingNationalInternational,
   FMO: qualifyingNationalInternational,
   "BIG BAY BEI": qualifyingNationalInternational,
@@ -64,6 +65,15 @@ const contestKey = (contest: string | undefined) => (contest ?? "").trim().toUpp
 
 /** The contest's standard rounds in order; none for a contest that has no list. */
 export const contestRounds = (contest: string | undefined): StandardRound[] => standardRounds[contestKey(contest)] ?? [];
+
+/**
+ * Whether a paper that names no round is of the contest's main round. Not where every round has a name (TIMO's
+ * qualifying, national and international): there, which round such a paper is for is not known.
+ */
+export const hasMainRound = (contest: string | undefined): boolean => {
+  const rounds = contestRounds(contest);
+  return !rounds.length || rounds.some(item => item.key === "");
+};
 
 /** The contest's key for a round under any of its names ("Global Round" of SEAMO → "SEAMO X"); another name is kept. */
 export function normalizeRound(contest: string | undefined, round: string): string {
@@ -80,7 +90,11 @@ export const includedRound = (contest: string | undefined, round: string): strin
 /** The round a title, file name or heading of the contest names, before `normalizeRound`; undefined when it names none. */
 export function readRound(contest: string | undefined, value: string): string | undefined {
   const text = plain(value);
-  return contestRounds(contest).find(item => item.pattern?.test(text))?.key ?? detectRound(value);
+  const named = contestRounds(contest).find(item => item.pattern?.test(text))?.key;
+  if (named !== undefined) return named;
+  const detected = detectRound(value);
+  // "Vòng 2" is TIMO's national round, but stays "Round 2" for a contest that has no such name.
+  return detected === "Round 2" ? normalizeRound(contest, detected) : detected;
 }
 
 /** A round's place among the contest's rounds: its standard rounds in order, the main round first if not listed, then others. */

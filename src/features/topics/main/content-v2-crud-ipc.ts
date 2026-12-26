@@ -22,6 +22,7 @@ import { applyMarketplaceAccessManagement, setContentV2MarketplaceState } from "
 import { contentTopicsRoot, withContentDataset } from "../repository/content-source.js";
 import { formatImageAssetReference, parseImageAssetReference, stripQuestionAssetDimensions } from "../../../shared/domain/image-asset-reference.js";
 import { addQuizAssetFromSourceExtract, ensureQuizSourceExtraction, readQuizSourceExtractImage, replaceQuizAssetFromSourceExtract, resolveQuizSourcePdfPath } from "./pdf-source-extraction.js";
+import { sourceImageDisplaySize } from "./source-image-size.js";
 import { ensurePdfSourceBundleTopic, loadPdfSourceBundle } from "./pdf-source-bundle.js";
 import { planQuizExamSplit, splitQuizByExam } from "./quiz-exam-split.js";
 import { migrateContentV3FolderStructure, planContentV3FolderMigration } from "./content-v3-folder-migration.js";
@@ -131,9 +132,11 @@ export function registerContentV2CrudIpc(ipcMain: IpcMain, { repositoryRoot }: D
   ipcMain.handle("content-v3:folder-info:save", async (_event, relativePathValue: unknown, infoValue: unknown) => {
     const relativePath = contentV3RelativePath(relativePathValue, "folder path");
     if (!relativePath) throw new Error("The V3 root cannot be edited.");
-    const info = infoValue as { name?: unknown; description?: unknown; subjects?: unknown; grades?: unknown; folder?: ContentV3FolderMetadataInput };
-    if (typeof info?.name !== "string" || !info.name.trim()) throw new Error("Enter a name.");
-    if (typeof info.description !== "string" || !Array.isArray(info.subjects) || !info.subjects.every(value => typeof value === "string")
+    const info = infoValue as { name?: { en?: unknown; vi?: unknown }; description?: { en?: unknown; vi?: unknown }; subjects?: unknown; grades?: unknown; folder?: ContentV3FolderMetadataInput };
+    const { en: nameEn, vi: nameVi } = info?.name ?? {};
+    const { en: descriptionEn, vi: descriptionVi } = info?.description ?? {};
+    if (typeof nameEn !== "string" || !nameEn.trim() || typeof nameVi !== "string" || !nameVi.trim()) throw new Error("Enter a name in both languages.");
+    if (typeof descriptionEn !== "string" || typeof descriptionVi !== "string" || !Array.isArray(info.subjects) || !info.subjects.every(value => typeof value === "string")
       || !Array.isArray(info.grades) || !info.grades.every(value => Number.isInteger(value))) throw new Error("Invalid folder information.");
     const root = path.join(await repositoryRoot(), "content-v3");
     const directory = path.resolve(root, relativePath);
@@ -152,8 +155,8 @@ export function registerContentV2CrudIpc(ipcMain: IpcMain, { repositoryRoot }: D
     };
     const topic = contentV2TopicSchema.parse({
       ...base,
-      title: { en: info.name.trim(), vi: info.name.trim() },
-      description: { en: info.description.trim(), vi: info.description.trim() },
+      title: { en: nameEn.trim(), vi: nameVi.trim() },
+      description: { en: descriptionEn.trim(), vi: descriptionVi.trim() },
       subjects: info.subjects,
       grades: info.grades,
       ...(base.type === "competition" ? { subject: info.subjects[0] ?? base.subject ?? "mathematics" } : {}),
@@ -374,7 +377,8 @@ export function registerContentV2CrudIpc(ipcMain: IpcMain, { repositoryRoot }: D
     const bytes = await fs.readFile(file);
     const sha256 = createHash("sha256").update(bytes).digest("hex");
     const filename = `copied-${sha256.slice(0, 20)}${extension}`;
-    const displaySize = await pickerAssetDisplaySize(path.dirname(source), name, bytes, sha256);
+    const displaySize = await sourceImageDisplaySize(root, source, `asset:${name}`, data => nativeImage.createFromBuffer(data).getSize())
+      ?? await pickerAssetDisplaySize(path.dirname(source), name, bytes, sha256);
     // An image of this quiz is used as it is. Only one from another quiz is copied in, because a quiz
     // reads and publishes only its own assets folder.
     if (path.resolve(source) !== path.resolve(destination)) {
@@ -387,6 +391,9 @@ export function registerContentV2CrudIpc(ipcMain: IpcMain, { repositoryRoot }: D
       : `asset:${assetPath}`;
     return { reference: sized(path.resolve(source) === path.resolve(destination) ? name : filename), preview: `data:${mime[extension]};base64,${bytes.toString("base64")}` };
   });
+
+  ipcMain.handle("content-v2:quiz:image-source-size", async (_event, manifestPath: unknown, reference: unknown) =>
+    sourceImageDisplaySize(await repositoryRoot(), manifestPath, reference, bytes => nativeImage.createFromBuffer(bytes).getSize()));
 
   ipcMain.handle("content-v2:quiz:source-extract:image:read", async (_event, manifestPathValue: unknown, assetValue: unknown) =>
     readQuizSourceExtractImage(await repositoryRoot(), manifestPathValue, assetValue));

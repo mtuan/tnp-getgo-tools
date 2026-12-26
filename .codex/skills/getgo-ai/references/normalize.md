@@ -18,8 +18,9 @@ GetGo Tools also has a rule-based Normalize (no AI, `src/features/quiz-editor/do
 
 ## Format math as LaTeX (/latex)
 
-- Convert existing mathematical notation that needs typesetting (core LaTeX rule) to `$...$` or `$$...$$`. Leave already renderable notation, plain arithmetic, prose and image-based notation alone.
-- Keep surrounding prose, line breaks, table structure, numbers and image references exactly. Return only changed fields, each complete.
+- Convert all existing math, simple arithmetic included, to `$...$` or `$$...$$`. Leave already renderable notation and prose alone.
+- Replace an image that shows only text or formulas with LaTeX in its place, in every language that shows it, also when it is a whole answer choice (same key). Transcribe the attached image completely, line by line (`aligned` or `\\` for several lines), with words in `\text{...}`. Keep an image that holds a figure, a diagram or anything unclear.
+- Keep surrounding prose, line breaks, table structure, numbers and all other image references exactly. Return only changed fields, each complete.
 - In a Dynamic generator, use `QB.latex` helpers and render at the text boundary; keep raw values in parameters and answers.
 
 ## Keep prompts and choices separate

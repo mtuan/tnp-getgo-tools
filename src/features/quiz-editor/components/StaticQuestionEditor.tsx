@@ -1,3 +1,4 @@
+import { answerText } from "@tnp/getgo-logics/domain";
 import { useEffect, useState } from "react";
 import { Plus, Zap } from "lucide-react";
 import { answerTypeDefinitions, staticAnswerType } from "../../../features/quiz-editor/domain/answer-types";
@@ -161,10 +162,13 @@ export function StaticQuestionEditor({
           ? copy.answerTypeNested
           : definition.id === "multiple_answer"
             ? copy.answerTypeMultiple
-            : copy.answerTypeChoice,
+            : definition.id === "image"
+              ? copy.answerTypeImage
+              : copy.answerTypeChoice,
     })),
   }];
-  const commonAnswerFields: FormSchema[] = [{
+  // An image answer is a drawing already, and is never marked.
+  const commonAnswerFields: FormSchema[] = answerType === "image" ? [] : [{
     name: "solution_required",
     label: copy.solutionField,
     helper: copy.solutionFieldDescription,
@@ -194,9 +198,15 @@ export function StaticQuestionEditor({
     }
     if (name === "answer_type") {
       if (value === answerType) return;
-      const firstCorrect = Array.isArray(answer.correct)
+      if (value === "image") {
+        const picture = Array.isArray(explanation.images) ? explanation.images[0] : undefined;
+        onChange({ ...record, answer: { type: "image", correct: typeof picture === "string" ? picture : "" } });
+        return;
+      }
+      const firstCorrect = answerType === "image" ? ""
+        : Array.isArray(answer.correct)
         ? (answer.correct[0] ?? "")
-        : (answer.correct ?? "");
+        : typeof answer.correct === "object" ? answerText(answer.correct) : (answer.correct ?? "");
       onChange({
         ...record,
         answer:
@@ -313,6 +323,8 @@ export function StaticQuestionEditor({
                 ? copy.answerNestedDescription
               : answerType === "multiple_answer"
                 ? copy.answerMultipleDescription
+              : answerType === "image"
+                ? copy.answerImageDescription
               : copy.answerChoiceDescription
           }
         >

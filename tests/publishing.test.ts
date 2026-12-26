@@ -663,3 +663,12 @@ test("publishes a multiple-answer verifier and rejects a malformed one", () => {
   assert.throws(() => publish({ $type: "function", source: "" }), /answer\.verify is invalid/);
   assert.throws(() => publish(verify, "input"), /answer\.verify is invalid/);
 });
+
+test("publishes an answer given by label and rejects one that is not", () => {
+  const publish = (correct: unknown, type = "input") => sanitizePublishedQuestion({ question_no: 11, text_en: "a) One? b) Two?", answer: { type, correct } });
+  assert.deepEqual(publish({ a: "11", b: 12 }).answer.correct, { a: "11", b: "12" });
+  assert.equal(publish("11, 12").answer.correct, "11, 12");
+  assert.throws(() => publish({ a: "11" }), /answer\.correct is invalid/);
+  assert.throws(() => publish({ a: "11", b: "" }), /answer\.correct is invalid/);
+  assert.throws(() => publish({ a: "11", b: "12" }, "text_choice"), /answer\.correct is invalid/);
+});

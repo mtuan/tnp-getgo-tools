@@ -31,6 +31,7 @@ export type V2RouteLabels = {
   sourcePdfs: string;
   sourceSites: string;
   contests: string;
+  market: string;
   jobs: string;
   configurations: string;
   /** Sidebar label of each environment page. */
@@ -42,6 +43,7 @@ const contentV2Root = "/v2/topics/content";
 const sourcesRoot = "/v2/topics/source-pdfs";
 const sitesRoot = "/v2/topics/source-sites";
 const contestsRoot = "/v2/topics/contests";
+const marketRoot = "/v2/topics/market";
 
 const parse = (route: string) => new URL(route, "app://getgo");
 const decode = (segment: string) => { try { return decodeURIComponent(segment); } catch { return segment; } };
@@ -100,6 +102,12 @@ export function v2RouteTrail(route: string, currentLabel: string, labels: V2Rout
     return [section(labels.content), sidebarPage(sitesRoot, labels.sourceSites), ...segmentCrumbs(sitesRoot, rest(sitesRoot))];
   if (under(contestsRoot))
     return [section(labels.content), sidebarPage(contestsRoot, labels.contests), ...segmentCrumbs(contestsRoot, rest(contestsRoot))];
+  if (under(marketRoot)) {
+    // /v2/topics/market/<contest>?grade=&round=[&quiz=]: the quiz opened there is a level below its contest.
+    const quiz = url.searchParams.get("quiz");
+    return [section(labels.content), sidebarPage(marketRoot, labels.market), ...segmentCrumbs(marketRoot, rest(marketRoot)),
+      ...(quiz ? [{ key: crumbKey(route), label: quiz, route, loading: true }] : [])];
+  }
   if (under(contentV2Root))
     return [section(labels.content), sidebarPage(contentV2Root, labels.topics), ...contentTrail(contentV2Root, rest(contentV2Root))];
   if (under("/v2/topics")) return [section(labels.content), ...current([])];
@@ -108,12 +116,13 @@ export function v2RouteTrail(route: string, currentLabel: string, labels: V2Rout
   const environmentTarget = environmentOfPath(pathname)?.target;
   if (environment) {
     // /v2/environments/<env>[/<content folders>]?tab=…[&quiz=<id>]. Tabs are the page itself. Below the Quizzes tab
-    // come its Content V3 folders, then a synced quiz's preview; below Configurations, a configuration's editor.
+    // come its Content V3 folders, then a synced quiz's preview; below Market, a contest, a grade and a
+    // published quiz's preview; below Configurations, a configuration's editor.
     const tab = url.searchParams.get("tab") ?? (rest(environment).length ? "quizzes" : "firebase");
     const page = { ...sidebarPage(environment, labels.environments[environmentTarget!]), route: `${environment}?tab=${tab}` };
     const below = segmentCrumbs(environment, rest(environment), `?tab=${tab}`);
     const quiz = url.searchParams.get("quiz");
-    const preview = quiz && tab === "quizzes"
+    const preview = quiz && (tab === "quizzes" || tab === "market")
       ? [{ key: crumbKey(`${environment}/${encodePath(rest(environment))}?quiz=${encodeURIComponent(quiz)}`), label: quiz, route, loading: true }]
       : [];
     return [section(labels.firebase), page, ...below, ...preview];

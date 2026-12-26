@@ -1,13 +1,18 @@
 import path from "node:path";
 import type { IpcMain } from "electron";
 import { contestOfFolder, loadAllContestCoverage, loadContestCoverage, saveContestCoverageConfig } from "../repository/contest-coverage-repository.js";
+import { keepQuizCountsIn } from "../repository/contest-quiz-counts.js";
 import { placeInContestArchive } from "../repository/contest-source-import.js";
 import { readContestDuplicates, saveContestDistinct, saveContestDuplicate } from "../repository/contest-duplicates-repository.js";
 import { saveContestQuizRegion } from "../repository/contest-quiz-region.js";
 import { isContentV3FolderName } from "../domain/content-v3-folders.js";
 import { readSavedQuizQuestions } from "../../quiz-editor/repository/quiz-questions-read.js";
 
-interface Dependencies { repositoryRoot(): Promise<string> }
+interface Dependencies {
+  repositoryRoot(): Promise<string>;
+  /** Where the quizzes' question counts are kept between runs. */
+  quizCountsFile: string;
+}
 
 function folderPath(value: unknown): string {
   if (typeof value !== "string") throw new Error("Invalid folder path.");
@@ -18,7 +23,8 @@ function folderPath(value: unknown): string {
 }
 
 /** The Coverage tab of a content-v3 contest folder: which levels, years and regions have quizzes. */
-export function registerContestCoverageIpc(ipcMain: IpcMain, { repositoryRoot }: Dependencies): void {
+export function registerContestCoverageIpc(ipcMain: IpcMain, { repositoryRoot, quizCountsFile }: Dependencies): void {
+  keepQuizCountsIn(quizCountsFile);
   ipcMain.handle("content-v3:contests", async () => loadAllContestCoverage(await repositoryRoot()));
   // A contest cell's quiz, previewed: its saved questions, read only. The manifest (or legacy quiz.json) must be in content-v3.
   ipcMain.handle("content-v3:quiz-questions:read", async (_event, manifestPath: unknown) => {

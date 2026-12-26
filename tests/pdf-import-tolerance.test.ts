@@ -257,3 +257,45 @@ test("an import reports skipped question numbers and pages it could not read", (
     "Missing questions: Q1, Q2, Q3, Q4, Q5, Q7. No text could be read on PDF page(s) 2.");
   assert.equal(pdfImportGapWarning(["q1"], [unread], new Set(["p2-drawing-1"])), "");
 });
+
+test("PDF import never ends an explanation on an answer its working does not reach", async t => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "getgo-pdf-conflict-"));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  await fs.mkdir(path.join(directory, "questions"));
+  const replies: Record<string, string[]> = { q1: ["39", "39"], q2: ["39", "40"], q3: ["39", "27"], q4: ["27 cm"] };
+  const ids = Object.keys(replies);
+  for (const id of ids) await fs.writeFile(path.join(directory, "questions", id + ".json"), JSON.stringify({
+    id, text: { en: "How many rectangles?", vi: "Có bao nhiêu hình chữ nhật?" }, answer: { type: "input", correct: "27" }, assets: [],
+  }));
+  const official: Record<string, unknown[]> = {};
+  const provider = { async generate(request: { payload: { context: { question: { id: string; officialAnswer?: string } } } }) {
+    const { id, officialAnswer } = request.payload.context.question;
+    const correct = replies[id][(official[id] ??= []).push(officialAnswer) - 1];
+    const value = correct.replace(" cm", "");
+    return { output: { correct, solvable: true, unresolvedReason: "", vi: "",
+      explanationEn: `- Altogether ${value}.\n\nThe answer is 27.`, explanationVi: `- Tổng cộng ${value}.\n\nĐáp án là 27.` } };
+  } };
+  await normalizePdfQuestions(directory, ids, provider as unknown as Parameters<typeof normalizePdfQuestions>[2], () => false,
+    { activity() {}, async update() {} } as unknown as Parameters<typeof normalizePdfQuestions>[4]);
+  const [q1, q2, q3, q4] = await Promise.all(ids.map(id =>
+    fs.readFile(path.join(directory, "questions", id + ".json"), "utf8").then(JSON.parse)));
+  // Two solutions agree against the source: their answer is saved and flagged. The second never saw the source answer.
+  assert.deepEqual(official.q1, ["27", undefined]);
+  assert.equal(q1.answer.correct, "39");
+  assert.equal(q1.explanation.vi, "- Tổng cộng 39.\n\nĐáp án là 39.");
+  assert.deepEqual(q1.feedback.issues, ["wrong-answer"]);
+  assert.match(q1.feedback.note, /source gives 27.*gave 39/);
+  // Two different solutions: the source answer stays, without an explanation that contradicts it.
+  assert.equal(q2.answer.correct, "27");
+  assert.equal(q2.explanation, undefined);
+  assert.deepEqual(q2.feedback.issues, ["wrong-answer"]);
+  assert.match(q2.feedback.note, /39, then 40/);
+  // The second solution confirms the source.
+  assert.equal(q3.answer.correct, "27");
+  assert.equal(q3.explanation.en, "- Altogether 27.\n\nThe answer is 27.");
+  assert.deepEqual(q3.feedback.issues, ["wrong-answer"]);
+  // A unit is not a disagreement.
+  assert.equal(official.q4.length, 1);
+  assert.equal(q4.answer.correct, "27");
+  assert.equal(q4.feedback, undefined);
+});

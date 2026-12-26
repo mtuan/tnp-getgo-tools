@@ -5,8 +5,8 @@ import * as ui from "../../../shared/ui";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
 
-export type V3FolderInfoInput = { name: string; description: string; subjects: string[]; grades: number[]; folder?: ContentV3FolderMetadataInput };
-const subjectValues = ["mathematics", "english", "vietnamese", "physics", "chemistry", "biology", "history", "geography"];
+export type V3FolderInfoInput = { name: { en: string; vi: string }; description: { en: string; vi: string }; subjects: string[]; grades: number[]; folder?: ContentV3FolderMetadataInput };
+const subjectValues = ["mathematics", "english", "vietnamese", "science", "physics", "chemistry", "biology", "history", "geography"];
 
 export function V3FolderInfoDialog({ locale, folderPath, initial, onClose, onSave, onDelete }: {
   locale: AppSettings["locale"];
@@ -18,7 +18,8 @@ export function V3FolderInfoDialog({ locale, folderPath, initial, onClose, onSav
   onDelete(): Promise<void>;
 }) {
   const copy = (locale === "vi" ? vi : en).contentV3Folders;
-  const [values, setValues] = useState<ui.FormValues>({ ...initial, grades: initial.grades.map(String) });
+  const [values, setValues] = useState<ui.FormValues>({ nameEn: initial.name.en, nameVi: initial.name.vi,
+    descriptionEn: initial.description.en, descriptionVi: initial.description.vi, subjects: initial.subjects, grades: initial.grades.map(String) });
   const [errors, setErrors] = useState<ui.FormErrors>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -38,8 +39,10 @@ export function V3FolderInfoDialog({ locale, folderPath, initial, onClose, onSav
   const contest = values.kind === "contest";
   const fields = useMemo<ui.FormSchema[]>(() => [
     { type: "select", name: "kind", label: copy.folderKind, options: [{ value: "folder", label: copy.folderKindFolder }, { value: "contest", label: copy.folderKindContest }] },
-    { type: "text", name: "name", label: copy.topicName, required: true, requiredMessage: copy.topicNameRequired },
-    { type: "textarea", name: "description", label: copy.topicDescription, rows: 3 },
+    { type: "text", name: "nameVi", label: copy.topicNameVi, required: true, requiredMessage: copy.topicNameRequired },
+    { type: "text", name: "nameEn", label: copy.topicNameEn, required: true, requiredMessage: copy.topicNameRequired },
+    { type: "textarea", name: "descriptionVi", label: copy.topicDescriptionVi, rows: 3 },
+    { type: "textarea", name: "descriptionEn", label: copy.topicDescriptionEn, rows: 3 },
     { type: "multi-select", name: "subjects", label: copy.topicSubjects,
       options: subjectValues.map(value => ({ value, label: copy.subjectOptions[value as keyof typeof copy.subjectOptions] })) },
     { type: "multi-select", name: "grades", label: copy.topicGrades,
@@ -59,7 +62,8 @@ export function V3FolderInfoDialog({ locale, folderPath, initial, onClose, onSav
     setError(null);
     try {
       await onSave({
-        name: String(values.name).trim(), description: String(values.description ?? "").trim(),
+        name: { en: String(values.nameEn).trim(), vi: String(values.nameVi).trim() },
+        description: { en: String(values.descriptionEn ?? "").trim(), vi: String(values.descriptionVi ?? "").trim() },
         subjects: Array.isArray(values.subjects) ? values.subjects.map(String) : [],
         grades: Array.isArray(values.grades) ? values.grades.map(Number).filter(Number.isInteger) : [],
         // The logo is sent only when it changed: a new data URI, or null when it was cleared or the folder is no longer a contest.

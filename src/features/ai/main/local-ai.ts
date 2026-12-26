@@ -1,3 +1,4 @@
+import { answerText } from "@tnp/getgo-logics/domain"
 import { z } from "zod";
 import { aiSkillModulesFor, aiSkillText } from "./ai-skill.js"
 import { repairLatexEscapes, repairProposalLatexEscapes } from "../domain/latex-escape-repair.js"
@@ -15,6 +16,10 @@ import { sanitizeQuestionForAi } from "../../../features/ai/domain/ai-question-s
 import { CliAiProviderRouter, type CliAiProvider, type CliAiProviderEvent, type CliAiProviderOptions } from "./cli-ai-provider.js"
 import type { ConversationImageAction } from "../domain/conversation-commands.js"
 import { conversationImageSchema, parseConversationImageRevision } from "./conversation-image-revision.js"
+import { answerContradiction } from "../domain/answer-contradiction.js"
+import { explanationMissesAnswer } from "../domain/answer-agreement.js"
+import { keepPatchedQuestionText, keepQuestionText, questionTextKeptNote, questionTextRule } from "../domain/keep-question-text.js"
+import { keepLatexPatches, keepLatexRevision, latexQuestionTextRule, requestsLatex } from "../domain/latex-question-text.js"
 import { verifyStaticAnswer } from "./static-answer-verification.js"
 import { formatStaticQuestionLatex } from "./conversation-latex-revision.js"
 import { formatStaticQuestionTable } from "./conversation-table-revision.js"
@@ -281,7 +286,7 @@ export class LocalAiService {
       });
       const response = await this.cliProvider.generate({
         promptCacheKey: "getgo-qb-chat-v1",
-        systemPrompt: "Respond naturally to the latest user message. Apply context.dynamicConversationInstruction as a mandatory command contract when it is present. Questions asking why, how, or for explanations require an answer with empty changes and staticQuestionChanges arrays. Propose changes only if the latest message explicitly requests an update, fix, or generation, or invokes an edit command. Suggestions in your own answer are not authorization to edit. Treat ordinary intent-level requests such as 'fix the static question', 'fix the static question with the correct answer', or 'make the static answer correct' as complete edit instructions: independently solve the supplied question, inspect its choices and current dynamic code as supporting evidence, determine the correct stored answer representation, and return the necessary staticQuestionChanges without asking the user for a field path, choice label, or value. A request naming only the static question authorizes static changes only; keep already-correct dynamic generator code unchanged. Use changes only for explicitly requested dynamic generator edits. Each static path is an RFC 6901 JSON pointer. Put the JSON-encoded replacement value in valueJson for set operations and use null for remove operations. Whenever wording, images, choices, answer values, answer type, unit, or correct key changes, return the complete final answer object as one /answer set patch and return non-empty /explanation/en and /explanation/vi set patches for every supported locale. Re-solve the revised question, re-evaluate every choice, and update every dependent value even when the correct letter remains unchanged. Return complete wording-locale patches whenever wording changes. Explanation-only edits may leave the question and answer unchanged. Never patch advancedDynamic, aiResponse, aiFixHistory, or authoringMode. You may return static and dynamic changes together when both are requested. For requested generator edits, follow the GetGo AI rules for Dynamic questions, repository conventions, examples, and QuizBuilder APIs. Explain every applied change in reply. Never claim that anything was updated, fixed, corrected, changed, or applied unless at least one corresponding structured edit is present. When both edit arrays are empty, explicitly say that no changes were applied. Never edit files directly.",
+        systemPrompt: "Respond naturally to the latest user message. Apply context.dynamicConversationInstruction as a mandatory command contract when it is present. Questions asking why, how, or for explanations require an answer with empty changes and staticQuestionChanges arrays. Propose changes only if the latest message explicitly requests an update, fix, or generation, or invokes an edit command. Suggestions in your own answer are not authorization to edit. Treat ordinary intent-level requests such as 'fix the static question', 'fix the static question with the correct answer', or 'make the static answer correct' as complete edit instructions: independently solve the supplied question, inspect its choices and current dynamic code as supporting evidence, determine the correct stored answer representation, and return the necessary staticQuestionChanges without asking the user for a field path, choice label, or value. A request naming only the static question authorizes static changes only; keep already-correct dynamic generator code unchanged. Use changes only for explicitly requested dynamic generator edits. Each static path is an RFC 6901 JSON pointer. Put the JSON-encoded replacement value in valueJson for set operations and use null for remove operations. Whenever wording, images, choices, answer values, answer type, unit, or correct key changes, return the complete final answer object as one /answer set patch and return non-empty /explanation/en and /explanation/vi set patches for every supported locale. Re-solve the revised question, re-evaluate every choice, and update every dependent value even when the correct letter remains unchanged. Return complete wording-locale patches whenever wording changes. Explanation-only edits may leave the question and answer unchanged. Never patch advancedDynamic, aiResponse, aiFixHistory, or authoringMode. You may return static and dynamic changes together when both are requested. For requested generator edits, follow the GetGo AI rules for Dynamic questions, repository conventions, examples, and QuizBuilder APIs. Explain every applied change in reply. Never claim that anything was updated, fixed, corrected, changed, or applied unless at least one corresponding structured edit is present. When both edit arrays are empty, explicitly say that no changes were applied. Never edit files directly." + " " + (requestsLatex(input.instructions) ? latexQuestionTextRule : questionTextRule),
         payload: { task: "Respond to the Dynamic conversation.", currentDate: new Date().toISOString().slice(0, 10),
           administratorInstructions: input.instructions, currentCode: input.currentCode,
           question: sanitizeQuestionForAi(input.originalQuestion, true), context: input.context },
@@ -302,13 +307,15 @@ export class LocalAiService {
       assertConversationResultMatchesReply(result);
       if (new Set(result.changes.map(change => change.field)).size !== result.changes.length)
         throw new Error("AI returned duplicate code fields.");
-      const staticQuestionChanges = requestsStaticQuestionEdit(input.instructions)
-        ? result.staticQuestionChanges : [];
-      return { changes: result.changes.map(change => ({ ...change, source: repairLatexEscapes(change.source) })), staticQuestionChanges: staticQuestionChanges.map(change => ({
+      const patches = (requestsStaticQuestionEdit(input.instructions) ? result.staticQuestionChanges : []).map(change => ({
         path: change.path, operation: change.operation, reason: change.reason,
         ...(change.operation === "set" ? { value: JSON.parse(change.valueJson) } : {}),
-      })),
-        explanation: result.reply, summary: input.currentSummary,
+      }));
+      const strict = requestsLatex(input.instructions) ? undefined : keepPatchedQuestionText(input.originalQuestion, patches);
+      const text = strict ? { changes: strict.changes, notes: strict.kept ? [questionTextKeptNote(input.context.locale)] : [] }
+        : keepLatexPatches(input.originalQuestion, patches, input.context.locale);
+      return { changes: result.changes.map(change => ({ ...change, source: repairLatexEscapes(change.source) })), staticQuestionChanges: text.changes,
+        explanation: [result.reply, ...text.notes].join("\n\n"), summary: input.currentSummary,
         warnings: [], model: response.model, request: { administratorInstructions: input.instructions },
         usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, cachedInputTokens: 0, cacheWriteTokens: 0, ...response.usage } };
     }
@@ -334,6 +341,8 @@ export class LocalAiService {
     ].join("\n")
     const retry = await solveStaticQuestion(this.cliProvider, {
       ...input,
+      // The feedback mentions LaTeX, which must not loosen the check of an edit that never asked for it.
+      latexEdit: asksForLatex(input),
       ...(input.revisionInstruction !== undefined ? { revisionInstruction: `${input.revisionInstruction}\n\n${feedback}` } : {}),
       ...(input.revisionInstruction === undefined ? { comment: [input.comment, feedback].filter(Boolean).join("\n\n") } : {}),
     })
@@ -395,14 +404,32 @@ function staticAnswerLatexErrors(value: QuizQuestionRecord | StaticQuestionAnswe
 function storedStaticAnswer(question: QuizQuestionRecord) {
   const answer = question.answer && typeof question.answer === "object" && !Array.isArray(question.answer)
     ? question.answer as Record<string, unknown> : {}
-  const correct = answer.correct === undefined || answer.correct === null ? "" : String(answer.correct)
+  const correct = answer.correct === undefined || answer.correct === null ? "" : answerText(answer.correct)
   return { correctChoice: answer.choices && typeof answer.choices === "object" ? correct : "", correctValue: correct }
 }
 
-type StaticAnswerInput = { question: QuizQuestionRecord; context?: Record<string, unknown>; imagePaths?: string[]; revisionInstruction?: string; comment?: string; imageAction?: ConversationImageAction; formatTable?: boolean; formatLatex?: boolean; completing?: boolean }
+type StaticAnswerInput = { question: QuizQuestionRecord; context?: Record<string, unknown>; imagePaths?: string[]; revisionInstruction?: string; comment?: string; imageAction?: ConversationImageAction; formatTable?: boolean; formatLatex?: boolean; latexEdit?: boolean; completing?: boolean }
+
+/** Judged from the administrator's own message, not from the instructions built around it. */
+const asksForLatex = (input: StaticAnswerInput) => input.latexEdit ?? requestsLatex(input.comment ?? input.revisionInstruction)
+
+const answerDoubtRule = "Report any doubt about the answer in doubt, not only in aiResponse; leave it empty only when you are certain."
+
+/** The AI writes the fields in this order, so the answer is the one its explanation reaches. */
+const answerCheckFields = {
+  explanation: {
+    type: "object", additionalProperties: false, required: ["en", "vi"], description: "The explanation for pupils.",
+    properties: { en: { type: "string" }, vi: { type: "string" } },
+  },
+  correctValue: { type: "string", description: "The answer the explanation reaches, as plain text." },
+  correctChoice: { type: "string", description: "The existing choice key whose value is correctValue, or an empty string for a non-choice answer." },
+  doubt: { type: "string", description: "What could make the answer different, with the other possible answer; an empty string only when you are certain." },
+  aiResponse: { type: "string", description: "A concise note for the administrator about the result. Keep this separate from the learner-facing solution." },
+}
+const answerCheckSchema = { type: "object", additionalProperties: false, required: Object.keys(answerCheckFields), properties: answerCheckFields }
 
 export async function solveStaticQuestion(codex: CliAiProvider, input: StaticAnswerInput): Promise<StaticQuestionAnswerResult> {
-    if (input.formatLatex) return formatStaticQuestionLatex(codex, input.question, input.comment ?? "");
+    if (input.formatLatex) return formatStaticQuestionLatex(codex, input.question, input.comment ?? "", input.imagePaths, input.context?.locale);
     if (input.formatTable) return formatStaticQuestionTable(codex, input.question, input.comment ?? "");
     // /verify-answer returns a verdict and sees the whole stored question, including both explanations.
     if (input.context?.questionDataOnly === true && !input.imageAction && input.revisionInstruction === undefined)
@@ -423,22 +450,26 @@ export async function solveStaticQuestion(codex: CliAiProvider, input: StaticAns
       return parseConversationImageRevision(input.question, input.imageAction, response.output, response.model);
     }
     const revise = input.revisionInstruction !== undefined
+    const latexEdit = revise && asksForLatex(input)
+    // An answer check replaces a reviewed answer only when the AI has no doubt, so it asks for one.
+    const { answerCheck, ...context } = input.context ?? {}
+    const askDoubt = answerCheck === true && !revise
     const response = await codex.generate({
-      promptCacheKey: revise ? "getgo-static-revision-v1" : "getgo-static-answer-v1",
+      promptCacheKey: revise ? "getgo-static-revision-v1" : askDoubt ? "getgo-answer-check-v1" : "getgo-static-answer-v1",
       systemPrompt: revise
-        ? "Revise the static quiz question following the administrator instructions. Apply any command instruction included there as mandatory. Preserve the problem and all source values unless a correction is requested or needed to make the question accurate. Inspect attached images. Return complete English and Vietnamese wording with one blank line after a Markdown list when prose follows, and no other empty lines, the correct answer, and bilingual explanations. For a free-response question, return the answer value without its unit, and supply the unit separately (or empty if none). For choices, return only changed text or numeric choices as key/value pairs, with values represented as strings. Preserve existing choice keys, choice value types, image choices, and figure references. Before returning, solve the final revised question and verify that its wording, choices, correct key or value, unit, and both explanations are mutually consistent. Use the revised choices to determine the correct key. When one correction changes dependent fields, update all of them in the same result. Keep unaffected wording when a specific fix is requested."
-        : `Solve the supplied quiz question accurately. Inspect every attached image because it may contain essential question data. Return the correct existing choice key when the question has choices; otherwise return the exact answer value. Write self-contained English and Vietnamese explanations in the GetGo explanation style: one idea per short Markdown bullet, a blank line, then exactly \"The answer is X.\" or \"Đáp án là X.\". Do not change the wording or choices.`,
+        ? "Revise the static quiz question following the administrator instructions. Apply any command instruction included there as mandatory. Preserve the problem and all source values unless a correction is requested. Inspect attached images. Return the complete English and Vietnamese question text with one blank line after a Markdown list when prose follows, and no other empty lines, the correct answer, and bilingual explanations. For a free-response question, return the answer value without its unit, and supply the unit separately (or empty if none). For choices, return only changed text or numeric choices as key/value pairs, with values represented as strings. Preserve existing choice keys, choice value types, image choices, and figure references. Before returning, solve the final revised question and verify that its wording, choices, correct key or value, unit, and both explanations are mutually consistent. Use the revised choices to determine the correct key. When one correction changes dependent fields, update all of them in the same result. Keep unaffected wording when a specific fix is requested. " + (latexEdit ? latexQuestionTextRule : questionTextRule)
+        : `Solve the supplied quiz question accurately. Inspect every attached image because it may contain essential question data. Return the correct existing choice key when the question has choices; otherwise return the exact answer value. Write self-contained English and Vietnamese explanations in the GetGo explanation style: one idea per short Markdown bullet, a blank line, then exactly \"The answer is X.\" or \"Đáp án là X.\". Do not change the wording or choices.${askDoubt ? ` ${answerDoubtRule}` : ""}`,
       payload: {
         task: revise ? "revise-static-question" : "answer-static-question",
         currentDate: new Date().toISOString().slice(0, 10),
         administratorInstructions: input.revisionInstruction?.trim() || input.comment?.trim() || (revise
-          ? "Regenerate the wording and bilingual solution from the supplied question and images. Correct any errors."
+          ? "Regenerate the bilingual solution from the supplied question and images, and fix the format of the question text. Correct any errors."
           : "Solve the question and provide bilingual explanations."),
         question: { ...toAiQuestion(input.question), ...(revise ? { explanation: input.question.explanation } : {}) },
-        context: { ...(input.context ?? {}), imagePaths: input.imagePaths ?? [],
+        context: { ...context, imagePaths: input.imagePaths ?? [],
           inlineImageInstructions: "Choice values support Markdown inline images mixed with text: ![label](asset:filename.png). Never output placeholders, drawing IDs, or invented filenames. In conversation mode, extract and register requested source artwork using context.assetWorkflow before returning its real references. Explain actual changes in aiResponse. For a question or discussion, preserve existing content and answer directly." },
       },
-      outputSchema: {
+      outputSchema: askDoubt ? answerCheckSchema : {
         type: "object",
         additionalProperties: false,
         required: ["aiResponse", "correctChoice", "correctValue", "explanation", ...(revise ? ["revision"] : [])],
@@ -501,11 +532,28 @@ export async function solveStaticQuestion(codex: CliAiProvider, input: StaticAns
       || typeof revision.textVi !== "string" || !revision.textVi.trim() || typeof revision.unit !== "string" || !Array.isArray(revision.choices)
       || revision.choices.some(choice => !choice || typeof choice.key !== "string" || typeof choice.value !== "string" || !choice.value.trim())))
       throw new Error("AI returned an incomplete static question revision.")
+    const proposedAnswer = value.correctChoice.trim() || value.correctValue.trim()
+    // A check that still disagrees with itself is returned: the job keeps such a result without using it.
+    const contradictsItself = askDoubt && input.completing && answerContradiction((input.question.answer ?? {}) as Record<string, unknown>,
+      { correctChoice: value.correctChoice, correctValue: value.correctValue, explanation })
+    if (!contradictsItself && [explanation.en, explanation.vi].some(text => explanationMissesAnswer(text, proposedAnswer))) {
+      if (input.completing) throw new Error(`AI returned an explanation that does not reach its own answer ${proposedAnswer}. Run the command again.`)
+      const feedback = `Your previous proposal was discarded because its explanation does not reach its answer ${proposedAnswer}. Solve the question again and return the complete proposal: the answer and both full explanations that end on it.`
+      return solveStaticQuestion(codex, { ...input, completing: true,
+        ...(input.revisionInstruction !== undefined
+          ? { revisionInstruction: `${input.revisionInstruction}\n\n${feedback}` }
+          : { comment: [input.comment, feedback].filter(Boolean).join("\n\n") }) })
+    }
+    const strict = revise && revision && !latexEdit ? keepQuestionText(input.question, revision) : undefined
+    const latex = revise && revision && latexEdit ? keepLatexRevision(input.question, revision, input.context?.locale) : undefined
+    const text = strict ?? latex
     return {
-      ...(revise ? { revision } : {}),
-      aiResponse: typeof value.aiResponse === "string" ? value.aiResponse.trim() : undefined,
+      ...(text ? { revision: text.revision } : {}),
+      ...(latex?.latexImages ? { latexImages: latex.latexImages } : {}),
+      aiResponse: [reply, strict?.kept ? questionTextKeptNote(input.context?.locale) : "", ...(latex?.notes ?? [])].filter(Boolean).join("\n\n") || undefined,
       correctChoice: value.correctChoice.trim(),
       correctValue: value.correctValue.trim(),
+      ...(askDoubt && typeof value.doubt === "string" && value.doubt.trim() ? { doubt: value.doubt.trim() } : {}),
       explanation: { en: explanation.en.trim(), vi: explanation.vi.trim() },
       model: response.model,
     }

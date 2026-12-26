@@ -5,11 +5,14 @@
 @font-face { font-family: "Noto Sans Math"; src: url("./fonts/symbols/NotoSansMath-Regular.woff2") format("woff2"); font-display: swap; }
 @font-face { font-family: "GetGo Noto Sans Symbols"; src: url("./fonts/symbols/NotoSans-Regular.woff2") format("woff2"); font-display: swap; }
 
-:root {
+:root,
+.question-surface {
   --line: #e2e8f0;
   --muted: #64748b;
   --text: #1e293b;
   --soft: #f8fafc;
+}
+:root {
   --routebar-height: 48px;
   --topbar-height: 56px;
   --page-header-top-spacing: 16px;
@@ -3313,8 +3316,11 @@ tbody tr:hover {
   --getgo-accent-contrast: #ffffff;
   --getgo-accent-hover: var(--accent-500);
   --getgo-sidebar: #0f172a;
-  --getgo-border: #e2e8f0;
   --getgo-muted: #64748b;
+}
+:root,
+.question-surface {
+  --getgo-border: #e2e8f0;
   --getgo-panel: #ffffff;
 }
 body {
@@ -9953,9 +9959,10 @@ body:has(.question-detail-page .advanced-question-layout.is-comparison-layout) {
   gap: 8px;
   min-width: 0;
 }
-/* Testing a question as a student, after the GetGo app's practice window. */
-.crud-dialog.presentation-modal.question-test-dialog { width: min(760px, calc(100vw - 64px)); }
-.question-test-dialog .crud-body { gap: 12px; padding: 8px; }
+/* Testing a question as a student, after the GetGo app's practice window. The fixed height (less in a small window)
+   keeps it from jumping when the answer is checked. */
+.crud-dialog.presentation-modal.question-test-dialog { width: min(760px, calc(100vw - 64px)); height: 730px; }
+.question-test-dialog .crud-body { gap: 12px; padding: 8px; scrollbar-gutter: stable; }
 .question-test-dialog .question-preview { border: 0; background: transparent; }
 .question-test-correct { display: flex; align-items: center; gap: 6px; margin: 0; color: #059669; font-weight: 700; }
 .question-test-choices { display: grid; gap: 10px; }
@@ -9968,23 +9975,50 @@ body:has(.question-detail-page .advanced-question-layout.is-comparison-layout) {
 .question-test-choices img { max-height: 96px; }
 .question-test-choices > .is-right, .question-test-result > .is-right { border-color: #10b981; color: white; background: #10b981; }
 .question-test-choices > .is-wrong, .question-test-result > .is-wrong { border-color: #f43f5e; color: white; background: #f43f5e; }
-.question-test-result { display: grid; gap: 8px; }
-.question-test-result > p { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; padding: 12px; border-radius: 8px; font-weight: 600; }
+.question-test-result { display: grid; min-width: 0; flex: 1; gap: 8px; }
+.question-test-result > div { display: flex; min-height: 46px; box-sizing: border-box; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0; padding: 11px 12px; border-radius: 8px; font-size: 16px; font-weight: 600; line-height: 24px; }
+.question-test-result > div > span { min-width: 0; overflow-wrap: anywhere; }
+.question-test-result > div > svg { flex: 0 0 auto; align-self: center; }
 .question-test-parts { display: grid; gap: 16px; }
+.question-test-parts.is-labelled { grid-template-columns: repeat(auto-fit, minmax(min(140px, calc(50% - 8px)), 1fr)); }
+.question-test-parts.is-labelled > section { grid-template-columns: minmax(24px, auto) minmax(0, 1fr); align-items: baseline; }
+.question-test-parts.is-labelled > section > b { white-space: nowrap; }
 .question-test-parts > section { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 8px; }
 .question-test-parts > section > div { display: grid; gap: 8px; }
-.question-test-input { display: flex; align-items: center; gap: 8px; }
-.question-test-input > .ui-input { flex: 1; }
+.question-test-parts:not(.is-labelled) > section:not(:has(> b)) { grid-template-columns: minmax(0, 1fr); }
+/* The label is left of the input, which fills the rest; a label too long for a narrow window goes above it. */
+.question-test-field { display: flex; min-width: 0; align-items: baseline; flex-wrap: wrap; gap: 8px 12px; }
+.question-test-label { max-width: 100%; }
+.question-test-input { display: flex; min-width: 0; flex: 1 1 180px; align-items: baseline; gap: 8px; }
+.question-test-input > :is(.ui-input, .schema-select, .question-test-list) { min-width: 0; flex: 1; }
+.question-test-input > .question-test-parts { min-width: 0; flex: 1; }
+.question-test-input.is-group { flex-basis: 240px; }
+.question-test-input > .schema-select { margin: 0; }
+.crud-dialog.question-test-dialog .question-test-input > .schema-select > button { height: 46px; min-height: 46px; font-size: 16px; }
+.question-test-field > small { flex: 0 0 100%; color: var(--muted); }
+@media (min-width: 560px) {
+  .question-test-parts.is-label-column { grid-template-columns: fit-content(50%) minmax(0, 1fr); align-items: baseline; gap: 12px; }
+  .question-test-parts.is-label-column > section,
+  .question-test-parts.is-label-column > section > div,
+  .question-test-parts.is-label-column > section > div > .question-test-field { display: contents; }
+  .question-test-parts.is-label-column > section > div > .question-test-field > small { grid-column: 2; }
+}
 .crud-dialog.question-test-dialog .question-test-input input { margin: 0; min-height: 46px; font-size: 16px; }
-.crud-dialog.question-test-dialog .question-test-list { display: flex; margin: 0; min-height: 64px; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 12px; border: 1px solid var(--theme-border); border-radius: 12px; background: var(--theme-surface); cursor: text; }
+.crud-dialog.question-test-dialog .question-test-list { display: flex; margin: 0; min-height: 46px; box-sizing: border-box; align-items: center; flex-wrap: wrap; gap: 6px; padding: 5px 12px; border: 1px solid var(--theme-border); border-radius: 12px; background: var(--theme-surface); cursor: text; }
 .crud-dialog.question-test-dialog .question-test-list:focus-within { border-color: var(--accent-600); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-600) 30%, transparent); }
-.question-test-list > span { display: inline-flex; min-height: 44px; align-items: center; gap: 8px; padding: 0 14px; border: 1px solid color-mix(in srgb, var(--accent-600) 30%, transparent); border-radius: 12px; color: var(--accent-600); background: color-mix(in srgb, var(--accent-600) 8%, transparent); font-size: 16px; font-weight: 600; }
+.question-test-list > span { display: inline-flex; min-height: 34px; box-sizing: border-box; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--accent-600) 30%, transparent); border-radius: 8px; color: var(--accent-600); background: color-mix(in srgb, var(--accent-600) 8%, transparent); font-size: 16px; font-weight: 600; }
 .question-test-list > span > button { display: grid; padding: 0; border: 0; color: inherit; background: none; cursor: pointer; }
 .question-test-list > i { color: var(--muted); font-style: normal; font-weight: 600; }
-.crud-dialog.question-test-dialog .crud-body .question-test-list > input, .crud-dialog.question-test-dialog .crud-body .question-test-list > input:focus { min-width: 80px; height: 44px; flex: 1; margin: 0; padding: 0; border: 0; outline: 0; color: var(--text); background: transparent; font: inherit; font-size: 16px; box-shadow: none; }
+.crud-dialog.question-test-dialog .crud-body .question-test-list > input, .crud-dialog.question-test-dialog .crud-body .question-test-list > input:focus { height: 34px; min-height: 0; flex: 1; margin: 0; padding: 0; border: 0; outline: 0; color: var(--text); background: transparent; font: inherit; font-size: 16px; font-weight: 400; box-shadow: none; }
 .crud-dialog.question-test-dialog .question-test-list.is-wrong, .crud-dialog.question-test-dialog .question-test-input.is-wrong input { border-color: #f43f5e !important; }
 .question-test-list.is-wrong > span { border-color: #f43f5e; color: #e11d48; background: color-mix(in srgb, #f43f5e 10%, transparent); }
-.question-test-list + small { display: block; margin-top: 8px; color: var(--muted); }
+.question-test-picture { display: grid; gap: 10px; justify-items: start; }
+.question-test-picture > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.question-test-picture > img, .question-test-picture > canvas, .question-test-pictures img { max-width: 100%; max-height: 420px; border-radius: 8px; background: white; box-shadow: 0 0 0 1px var(--theme-border); }
+.question-test-picture > canvas { cursor: crosshair; }
+.question-test-pictures { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.question-test-pictures > figure { display: grid; align-content: start; gap: 6px; margin: 0; font-weight: 600; }
+.question-test-picture-note { margin: 0; color: var(--muted); }
 
 .crud-dialog.presentation-modal.question-match-dialog {
   width: min(920px, calc(100vw - 48px));
@@ -10018,7 +10052,8 @@ body:has(.question-detail-page .advanced-question-layout.is-comparison-layout) {
   border-radius: 3px;
 }
 .question-match-dialog,
-.origin-mismatch-tab {
+.origin-mismatch-tab,
+.question-surface {
   --question-diff-added: #15803d;
   --question-diff-updated: #a16207;
   --question-diff-deleted: #b91c1c;
@@ -12273,12 +12308,6 @@ body:has(.question-detail-page .advanced-question-layout.is-comparison-layout) {
 .question-preview-choices > .is-other-choice .question-preview-choice-value {
   color: #9a6700;
 }
-@media (prefers-color-scheme: dark) {
-  .question-preview-choices > .is-other-choice > b,
-  .question-preview-choices > .is-other-choice .question-preview-choice-value {
-    color: #fde68a;
-  }
-}
 .question-preview.is-editing .question-preview-choice-menu.ui-table-action-button {
   width: 24px;
   min-width: 24px;
@@ -12383,6 +12412,27 @@ body:has(.question-detail-page .advanced-question-layout.is-comparison-layout) {
   flex: 0 0 auto;
   margin-top: 1px;
 }
+/* The typed answer's edit button and its editor. */
+/* No taller than a line, so opening inline edit does not move or resize the answer. */
+.question-preview-correct-answer > .question-preview-edit-answer { width: 24px; min-width: 24px; height: 24px; min-height: 24px; flex-basis: 24px; margin: -2px 0 -2px auto; border-radius: 6px; }
+.question-preview-answer-item { display: inline-flex; max-width: 100%; align-items: baseline; flex-wrap: wrap; gap: 4px; margin-right: 6px; }
+.question-preview-answer-item > span:last-child:not(:only-child):not(.question-preview-answer-text) { margin-left: -4px; }
+.question-preview-answer-text { display: inline-block; max-width: 100%; vertical-align: baseline; }
+.question-preview-answer-text p { margin: 0; }
+.crud-dialog.presentation-modal.input-answer-dialog { width: min(760px, calc(100vw - 64px)); }
+.input-answer-editor { display: grid; gap: 14px; }
+.input-answer-editor > .ui-button { justify-self: start; }
+.input-answer-insert { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--muted); }
+.input-answer-section-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.input-answer-section-title > .ui-button { margin-left: auto; }
+.input-answer-section-title p { margin: 0; }
+.input-answer-image { display: grid; gap: 10px; justify-items: start; }
+.input-answer-dialog .crud-body .edit-table input.input-answer-option-radio { min-height: 0; padding: 0; width: 16px; height: 16px; margin: 0; accent-color: var(--accent-600); }
+.input-answer-editor .schema-field > :is(.inline-markdown-field, .input-answer-image, .edit-table) { margin-top: 7px; }
+.inline-markdown-field { min-width: 0; padding: 8px 12px; border: 1px solid var(--theme-border); border-radius: 10px; background: var(--theme-surface); }
+.inline-markdown-field:focus-within { border-color: var(--accent-600); }
+.inline-markdown-field .question-preview-inline-editable, .inline-markdown-field .question-preview-inline-editable:focus { min-height: 1.6em; background: transparent; box-shadow: none; }
+.inline-markdown-field .question-preview-inline-editable:empty::before { content: ""; }
 .question-preview-solution-status {
   display: flex;
   align-items: center;
@@ -13115,14 +13165,6 @@ body:has(.question-detail-page .advanced-question-layout.is-comparison-layout) {
     border-color: #ffffff12;
     background: #1e293b;
   }
-  .question-preview-panel > .question-preview {
-    background: #0f172a99;
-    box-shadow: inset 0 1px #ffffff08;
-  }
-  .static-question-preview-accordion .ui-accordion-content > .question-preview {
-    background: #0f172a99;
-    box-shadow: inset 0 1px #ffffff08;
-  }
   .ai-generator-panel > .panel-heading {
     border-color: #ffffff12;
     background: #1e293b;
@@ -13158,39 +13200,6 @@ body:has(.question-detail-page .advanced-question-layout.is-comparison-layout) {
   .ai-response-code-viewer .monaco-editor-background,
   .ai-response-code-viewer .monaco-editor .margin {
     background-color: #0f172a !important;
-  }
-  .question-preview-choices > div,
-  .question-preview-answer,
-  .question-preview-params,
-  .question-preview-performance {
-    border-color: #ffffff12;
-    background: #1e293b;
-  }
-  .question-preview-performance .is-fast {
-    color: #6ee7b7;
-    background: #064e3b;
-  }
-  .question-preview-performance .is-normal {
-    color: #fde68a;
-    background: #713f12;
-  }
-  .question-preview-performance .is-slow {
-    color: #fecaca;
-    background: #7f1d1d;
-  }
-  .question-preview-explanation {
-    border-color: #ffffff12;
-  }
-  .question-preview-explanation > strong {
-    color: #e2e8f0;
-  }
-  .question-preview-choices > .is-correct {
-    color: #a7f3d0;
-    border-color: #10b98155;
-    background: #064e3b99;
-  }
-  .question-preview.is-density-compact .question-preview-choices > .is-correct {
-    background: #064e3b99;
   }
   .ui-row-actions button:hover {
     color: var(--accent-200);
@@ -13967,6 +13976,14 @@ body:has(.question-detail-page .advanced-question-layout.is-comparison-layout) {
   padding-block: 0.2em;
   vertical-align: middle;
 }
+/* A display formula too wide for its box (DisplayMath): the lines of an aligned block
+   become separate lines that wrap; what still doesn't fit scrolls sideways. */
+.getgo-math-whole, .getgo-math-lines > span { display: block; }
+.getgo-math-lines, .getgo-math-block.is-stacked > .getgo-math-whole { display: none; }
+.getgo-math-block.is-stacked > .getgo-math-lines { display: block; margin-block: 1em; }
+.getgo-math-lines .katex-display { margin-block: 0.3em; }
+.getgo-math-lines .katex-display, .getgo-math-lines .katex-display > .katex { text-align: left; }
+.getgo-math-block.is-overflowing { overflow-x: auto; overflow-y: hidden; }
 .getgo-math-wrap .katex-display > .katex,
 .getgo-math-wrap .katex-html { white-space: normal; }
 .getgo-math-wrap .katex-html > .base {
@@ -14044,7 +14061,8 @@ body:has(.question-detail-page .advanced-question-layout.is-comparison-layout) {
 /* Final theme boundary. Feature styles above predate the shared palette in a
    few places, so keep every elevated/native surface readable when the OS
    appearance changes without requiring page-specific theme state. */
-:root {
+:root,
+.question-surface {
   color-scheme: light;
   --theme-canvas: #f8fafc;
   --theme-surface: #ffffff;
@@ -14417,10 +14435,6 @@ body {
     background: var(--theme-surface);
   }
 
-  .question-preview-choices > div,
-  .question-preview-answer,
-  .question-preview-params,
-  .question-preview-performance,
   .alphabet-sample-image,
   .topic-dictionary-preview-image,
   .topic-dictionary-language-card {
@@ -14429,7 +14443,6 @@ body {
     background: var(--theme-surface);
   }
 
-  .question-preview-explanation > strong,
   .job-table-description > span,
   .job-table-progress strong,
   .quiz-migration-status > span:last-child,
@@ -15153,7 +15166,6 @@ body {
 /* Question table colours from the shared theme palette, so light mode reads like dark: content cells on the surface in
    the main text colour, header and row-label cells on the muted surface, choices outlined, the correct one in green. */
 .question-preview-table { --question-table-correct: #047857; }
-@media (prefers-color-scheme: dark) { .question-preview-table { --question-table-correct: #6ee7b7; } }
 .question-preview-table > tbody > tr > td { background: var(--theme-surface); color: var(--theme-text); border-color: var(--theme-border); }
 .question-preview-table > thead > tr > th, .question-preview-table > tbody > tr > th {
   background: var(--theme-surface-muted);
@@ -15296,6 +15308,9 @@ body {
 .ui-action-menu.route-settings-menu {
   z-index: 20000;
 }
+
+/* A borderless table with pictures is an equation or layout: its signs and numbers sit beside the middle of the pictures. */
+.getgo-markdown-table-scroll > table[data-table-border="none"] > tbody > tr:has(img) > td { vertical-align: middle; }
 
 .question-preview-inline-table {
   position: relative;
@@ -15862,6 +15877,220 @@ body {
 @media (prefers-color-scheme: dark) { .contest-coverage-grid td:has(.contest-coverage-badges.is-reviewing) { background: rgb(59 130 246 / 16%); } }
 .v3-folder-entry-name { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .v3-folder-entry-name > strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.v3-folder-entry-edit { flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--theme-text-muted); cursor: pointer; }
-.v3-folder-entry-edit:hover { background: var(--surface-hover, rgba(0,0,0,.06)); color: inherit; }
-.v3-folder-entry-edit svg { width: 13px; height: 13px; }
+.v3-folder-entry-name .v3-folder-entry-edit { flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--theme-text-muted); cursor: pointer; }
+.v3-folder-entry-name .v3-folder-entry-edit:hover { background: var(--surface-hover, rgba(0,0,0,.06)); color: inherit; }
+.v3-folder-entry-name .v3-folder-entry-edit svg { width: 13px; height: 13px; }
+/* Rows: header, facts, answer, one per explanation language, notes. The panels share them, so the same parts line up. */
+.answer-check-columns {
+  --answer-check-header: 52px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: var(--answer-check-header) auto auto auto auto 1fr;
+  column-gap: 16px;
+}
+.answer-check-panel {
+  display: grid;
+  grid-row: span 6;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+.answer-check-panel.is-question > :last-child {
+  grid-row: 2 / -1;
+}
+/* The page scrolls, not the question. */
+.answer-check-panel > .quiz-review-panel-content {
+  overflow: visible;
+  scrollbar-gutter: auto;
+  padding-inline: 4px;
+  background: transparent;
+  border-top: 1px solid var(--theme-border);
+}
+.answer-check-panel > .panel-heading {
+  box-sizing: border-box;
+  height: var(--answer-check-header);
+  gap: 8px;
+  padding: 0 12px 0 16px;
+}
+.answer-check-panel > .panel-heading > :first-child {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.answer-check-panel > .panel-heading h2 {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.answer-check-panel > .panel-heading h2:has(> .answer-check-picker) {
+  overflow: visible;
+}
+.answer-check-panel .panel-heading-meta {
+  flex: none;
+}
+.answer-check-panel .panel-heading-meta .ui-button {
+  height: 34px;
+  min-height: 0;
+  padding-block: 0;
+}
+.answer-check-picker.schema-select {
+  max-width: 240px;
+  margin: 0 0 0 -8px;
+}
+.answer-check-picker.schema-select > button {
+  height: 34px;
+  min-height: 0;
+  padding: 0 8px;
+}
+.answer-check-row.ui-panel-body {
+  padding: 6px 16px;
+  overflow-wrap: anywhere;
+}
+.answer-check-row.ui-panel-body:nth-child(2) {
+  padding-top: 10px;
+}
+.answer-check-row.ui-panel-body:last-child {
+  padding-bottom: 14px;
+}
+.answer-check-row.ui-panel-body:empty {
+  padding-block: 0;
+}
+.answer-check-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.answer-check-facts small,
+.answer-check-written,
+.answer-check-row h4 {
+  color: var(--theme-text-muted);
+  font-size: calc(12px + var(--interface-font-size-increase));
+  font-weight: 500;
+}
+.answer-check-row h4 {
+  margin: 0 0 4px;
+}
+.answer-check-row > :not(h4) + h4 {
+  margin-top: 12px;
+}
+/* Narrow windows: the question on top, the two versions side by side below it, then one column. */
+@media (max-width: 1180px) {
+  .answer-check-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: var(--answer-check-header) auto var(--answer-check-header) auto auto auto auto 1fr;
+  }
+  .answer-check-panel.is-question:first-child {
+    grid-column: 1 / -1;
+    grid-row: 1 / 3;
+    margin-bottom: 16px;
+  }
+}
+@media (max-width: 760px) {
+  .answer-check-columns {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    row-gap: 16px;
+  }
+  .answer-check-panel,
+  .answer-check-panel.is-question:first-child {
+    grid-row: auto;
+    grid-template-rows: none;
+    margin-bottom: 0;
+  }
+  .answer-check-panel.is-question > :last-child {
+    grid-row: auto;
+  }
+}
+.ui-page-header-actions:empty { display: none; }
+.ui-page-header-controls:not(:has(> :not(:empty))) { display: none; }
+
+/* Large cards to choose from (ui.ChoiceCard). */
+.ui-choice-card-grid { display: grid; gap: 12px; }
+.ui-choice-card {
+  display: flex;
+  min-width: 0;
+  min-height: 80px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  color: var(--muted);
+  background: var(--surface);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+.ui-choice-card strong { color: var(--text); overflow-wrap: anywhere; }
+.ui-choice-card-start { align-items: stretch; justify-content: space-between; text-align: left; }
+.ui-choice-card-logo { background: #fff; }
+.ui-choice-card:hover { border-color: var(--primary); }
+.ui-choice-card:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.ui-choice-card.selected { border-color: var(--primary); color: var(--primary); background: var(--primary-soft); }
+@media (prefers-reduced-motion: reduce) { .ui-choice-card { transition: none; } }
+
+/* Market preview of an environment (EnvironmentMarketTab). */
+.market-summary { margin: 0; color: var(--muted); }
+.market-contest-logo { width: 100%; height: 80px; object-fit: contain; }
+.market-round-top { display: flex; align-items: center; gap: 8px; }
+.market-round-top > strong { margin-left: auto; font-size: calc(22px + var(--interface-font-size-increase)); line-height: 1.1; }
+.market-round-name { font-weight: 700; }
+.market-topic { display: grid; gap: 12px; }
+.market-topic > h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: calc(16px + var(--interface-font-size-increase)); }
+.market-quiz-title { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.market-access { display: inline-flex; flex: none; color: var(--warning); }
+.market-access-paid { color: var(--primary); }
+.market-card-skeleton.ui-skeleton { height: 80px; border-radius: 14px; }
+
+/* Question content (text, pictures, formulas, tables, answers, explanation) always sits on white with the light theme's
+   colours: its pictures are drawn for white paper. The light palettes above list .question-surface next to :root; here
+   it gets its white background and undoes the dark rules that do not go through the palette. Light mode is unchanged. */
+@media (prefers-color-scheme: dark) {
+  .question-preview.question-surface,
+  .question-match-values.question-surface,
+  .question-preview-latex-modal-preview.question-surface,
+  .markdown-table-editor-grid.question-surface {
+    color: #0f172a;
+    background: #ffffff;
+  }
+  /* The white is softened as a whole, so pictures with their own white background still blend in. PDFs match it. */
+  .question-surface,
+  .quiz-compare-pdf-region > iframe,
+  .quiz-compare-pdf-region > webview,
+  .source-file-panel-pdf > iframe,
+  .contest-coverage-compare-pane iframe { filter: brightness(.85); }
+  .question-surface .question-surface { filter: none; }
+  /* A short question fills its card, so no dark band shows below the white. */
+  .quiz-review-panel-content:has(> .question-surface) { display: flex; flex-direction: column; }
+  .quiz-review-panel-content:has(> .question-surface) > * { flex-shrink: 0; }
+  .quiz-review-panel-content > .question-preview.question-surface { flex-grow: 1; }
+  .question-test-dialog .question-surface,
+  .origin-mismatch-question-preview > .question-surface { border-radius: 8px; }
+  /* No added weight, so the question table's and the table editor's own cell colours still win. */
+  :where(.question-surface) th { color: #64748b; background: #f8fafc; }
+  :where(.question-surface) td { border-color: #f1f5f9; }
+  .question-surface td strong { color: inherit; }
+  .question-surface .icon-button { color: #64748b; border-color: #e2e8f0; background: white; }
+  .question-surface .schema-select {
+    --select-text: #1e293b;
+    --select-bg: #fff;
+    --select-border: #dbe2ea;
+    --select-hover-border: var(--accent-200);
+    --select-focus-ring: rgb(var(--accent-500-rgb) / 12%);
+    --select-accent: var(--accent-600);
+  }
+  .crud-body .question-surface label { color: #334155; }
+  .crud-body .question-surface input:not([type="checkbox"]) { color: #1e293b; background: white; }
+  .crud-body .question-surface input:not(:focus) { border-color: #dbe2ea; }
+  .crud-body .question-surface input:read-only { color: #64748b; background: #f1f5f9; }
+  .question-surface .question-test-choices > button:disabled:not(.is-right, .is-wrong, .is-selected) { color: var(--text); }
+  .question-surface .ui-accordion-toggle, .question-surface .ui-accordion-toggle strong { color: #334155; }
+  /* The explanation's own accordion, when the question itself sits in an accordion panel. */
+  .ui-accordion-panel .question-preview.question-surface .ui-accordion-header { background: white; }
+  .ui-accordion-panel .question-preview.question-surface .ui-accordion-content { color: inherit; background: #f8fafc; }
+  .ui-accordion-panel .question-preview.question-surface .ui-accordion-toggle > svg { color: var(--accent-700); border-color: var(--accent-200); background: var(--accent-50); }
+}

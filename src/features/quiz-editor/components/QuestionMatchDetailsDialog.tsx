@@ -117,7 +117,7 @@ function DifferenceRow({ difference, copy, onFix, busy, pathLabel, actionIcon, n
     </h3> : <h3>{label}{onFix && <ui.Button variant="icon" color="primary"
       title={copy.comparisonFix} aria-label={copy.comparisonFix} icon={actionIcon ?? <Wrench size={16} />}
       disabled={busy} onClick={onFix} />}</h3>}
-    <div className={`question-match-values${staticFirst ? " is-static-first" : ""}`}>
+    <div className={`question-match-values question-surface${staticFirst ? " is-static-first" : ""}`}>
       {sides.map(side => <section key={side}>
         {showSideLabels && <h4>{side === "static" ? copy.comparisonStaticValue : copy.comparisonDynamicValue}</h4>}
         <DifferenceValue side={side} parts={parts}

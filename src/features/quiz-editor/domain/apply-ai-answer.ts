@@ -2,10 +2,16 @@ import { inlineImageAssetReferences } from "../../../shared/domain/inline-image-
 import { imageAssetPath } from "../../../shared/domain/image-asset-reference.js";
 import { normalizeQuestionText } from "@tnp/getgo-logics/quiz-builder";
 import type { ContestQuizQuestionRecord, StaticQuestionAnswerResult } from "../../../shared/domain/models.js";
-import { applyStaticLatexEdits } from "./static-latex-fields.js";
+import { applyStaticLatexEdits, withChoiceType } from "./static-latex-fields.js";
 import { isContextQuestion } from "../../topics/domain/shared-context.js";
 
 export function applyAiAnswer(record: ContestQuizQuestionRecord, result: StaticQuestionAnswerResult): ContestQuizQuestionRecord {
+  if (result.latexImages) {
+    const { latexImages, ...rest } = result;
+    const next = applyAiAnswer(record, rest);
+    return { ...next, ...(latexImages.body ? { image_datas: latexImages.body } : {}),
+      reviewStages: { static: false, dynamic: Boolean(next.reviewStages?.dynamic) } };
+  }
   if (result.latexRevision) return applyStaticLatexEdits(record, result.latexRevision);
   if (result.tableRevision) {
     const { en, vi } = result.tableRevision;
@@ -75,7 +81,7 @@ export function applyAiAnswer(record: ContestQuizQuestionRecord, result: StaticQ
       throw new Error(`AI returned an invalid edit for choice “${choice.key}”.`);
     }
   }
-  const revisedAnswer = { ...answer, ...(updatedChoices ? { choices: updatedChoices } : {}), correct };
+  const revisedAnswer = withChoiceType({ ...answer, ...(updatedChoices ? { choices: updatedChoices } : {}), correct });
   if (revision && !choices) {
     if (revision.unit.trim()) Object.assign(revisedAnswer, { unit: revision.unit.trim() });
     else Reflect.deleteProperty(revisedAnswer, "unit");

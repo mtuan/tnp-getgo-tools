@@ -1,13 +1,15 @@
+import type { IQuizInputPresentation, QuizInputType } from "@tnp/getgo-logics/domain"
+
 export interface EditableAnswer extends Record<string, unknown> {
   type: string
   correct: unknown
   choices?: Record<string, unknown>
-  inputs?: Array<{
-    question_en: string
+  inputs?: Array<IQuizInputPresentation & {
+    question_en?: string
     question_vn?: string
     type?: "input" | "multiple_answer"
     correct?: string | string[]
-    inputType?: "text" | "number" | "date"
+    inputType?: QuizInputType
     orderRequired?: boolean
     separator?: string
     unit?: string

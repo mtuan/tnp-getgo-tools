@@ -8,10 +8,11 @@ import { V2ActionList, V2ActionRow } from "../components/V2ActionList";
 import { ContentV3DeployPanel } from "../components/ContentV3DeployPanel";
 import { EnvironmentConfigurationsTab } from "../components/EnvironmentConfigurationsTab";
 import { EnvironmentConfigurationPage, environmentConfigurationIds, type EnvironmentConfigurationId } from "../components/EnvironmentConfigurationPage";
+import { EnvironmentMarketTab } from "../../market-preview/components/EnvironmentMarketTab";
 import { confirmDeploy, deployButtonColor } from "../domain/deploy-confirm";
 import { EnvironmentSignInBanner, NotSignedInStatus, useEnvironmentSignIn } from "../components/EnvironmentSignIn";
 
-type EnvironmentTab = "firebase" | "quizzes" | "quizzes-v2" | "configurations";
+type EnvironmentTab = "firebase" | "market" | "quizzes" | "quizzes-v2" | "configurations";
 /** Last backend status per environment, so coming back to the page shows it at once while it refreshes. */
 const backendCache = new Map<string, DeploymentStateSnapshot>();
 const emptyJobs: BackgroundJobsSnapshot = { aiConcurrency: 0, jobs: [] };
@@ -26,12 +27,12 @@ export function V2EnvironmentPage({ locale, target, route, onNavigate }: {
 }) {
   const copy = (locale === "vi" ? vi : en).v2Workflow;
   const root = `/v2/environments/${target}`;
-  // /v2/environments/<target>[/<content folder path>]?tab=firebase|quizzes|configurations. A folder path is the
+  // /v2/environments/<target>[/<content folder path>]?tab=firebase|market|quizzes|configurations. A folder path is the
   // Quizzes tab's folder, so without a tab param it opens that tab.
   const url = new URL(route, "app://getgo");
   const folders = url.pathname.slice(root.length).split("/").filter(Boolean).map(decodeURIComponent);
   const tabParam = url.searchParams.get("tab");
-  const tab: EnvironmentTab = tabParam === "firebase" || tabParam === "quizzes" || tabParam === "quizzes-v2" || tabParam === "configurations" ? tabParam : folders.length ? "quizzes" : "firebase";
+  const tab: EnvironmentTab = tabParam === "firebase" || tabParam === "market" || tabParam === "quizzes" || tabParam === "quizzes-v2" || tabParam === "configurations" ? tabParam : folders.length ? "quizzes" : "firebase";
   const [state, setState] = useState<DeploymentStateSnapshot | null>(() => backendCache.get(target) ?? null);
   const [jobs, setJobs] = useState<BackgroundJobsSnapshot | null>(null);
   useEffect(() => { if (state) backendCache.set(target, state); }, [state, target]);
@@ -85,6 +86,7 @@ export function V2EnvironmentPage({ locale, target, route, onNavigate }: {
   const tabs = <ui.Tabs<EnvironmentTab> variant="underline" ariaLabel={title} value={tab}
     onChange={(next) => onNavigate(`${root}?tab=${next}`)} items={[
       { id: "firebase", label: copy.environmentTabFirebase },
+      { id: "market", label: copy.environmentTabMarket },
       { id: "quizzes", label: copy.environmentTabQuizzes },
       { id: "quizzes-v2", label: copy.environmentTabQuizzesV2 },
       { id: "configurations", label: copy.environmentTabConfigurations },
@@ -96,6 +98,10 @@ export function V2EnvironmentPage({ locale, target, route, onNavigate }: {
     <ContentV3DeployPanel key={tab} format={tab === "quizzes-v2" ? "v2" : "v3"} locale={locale} target={target} jobs={jobs ?? emptyJobs}
       folderPath={folders.join("/")} quizId={url.searchParams.get("quiz")} rootRoute={root}
       onNavigate={onNavigate} title={title} tabs={tabs} />
+  </section>;
+  if (tab === "market") return <section className="v2-job-page">
+    <EnvironmentMarketTab locale={locale} target={target} projectId={state?.firebaseProject ?? null} route={route} root={root}
+      title={title} tabs={tabs} onNavigate={onNavigate} />
   </section>;
   // A configuration's editor is a page below the Configurations tab: /v2/environments/<env>/<id>?tab=configurations.
   const configId = tab === "configurations" && folders.length === 1 && (environmentConfigurationIds as readonly string[]).includes(folders[0])

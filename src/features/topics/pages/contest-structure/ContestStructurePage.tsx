@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Files, Folder, RefreshCw, ScanText, Settings2 } from "lucide-react";
+import { Files, Folder, RefreshCw, ScanText, Settings2, Store } from "lucide-react";
 import type { AppSettings } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
 import en from "../../../../shared/localization/en.json";
@@ -15,6 +15,7 @@ import { useContestSchedule } from "./useContestSchedule";
 import { useContestCoverage, type Contest } from "./useContestCoverage";
 
 import { contestRoute, contestsRoute, contestsTab } from "../../domain/contest-routes";
+import { marketRoute } from "../../../market-preview/domain/market-routes";
 
 export { contestsRoute };
 
@@ -31,13 +32,15 @@ const routeContest = (route: string) => {
   } catch { return ""; }
 };
 
+type PageProps = { locale: AppSettings["locale"]; route: string; onNavigate(route: string): void };
+
 /**
  * The contests, listed like a content folder with how complete each one is, round by round; a contest opens its own table: a row
  * per year, a column per level and round. Each mark says whether the paper is converted, missing (and whether the
  * source sites have it) or duplicated; a level only the source sites have shows its papers. Marks open the papers
  * to convert or the quizzes side by side.
  */
-export function ContestStructurePage({ locale, route, onNavigate }: { locale: AppSettings["locale"]; route: string; onNavigate(route: string): void }) {
+export function ContestStructurePage({ locale, route, onNavigate }: PageProps) {
   const copy = (locale === "vi" ? vi : en).contestStructure;
   const coverage = coverageCopy(locale);
   const toast = ui.useToast();
@@ -52,7 +55,10 @@ export function ContestStructurePage({ locale, route, onNavigate }: { locale: Ap
     } catch (cause) { toast.show({ title: coverage.readPdfsFailed, description: errorText(cause), variant: "error" }); }
   };
 
-  const selected = contests?.find(item => item.folder === routeContest(route));
+  const routed = routeContest(route);
+  const selected = contests?.find(item => item.folder === routed);
+  // While the contests load, a contest's route already shows its own name and tabs, not the list's.
+  const opened = selected?.folder ?? (contests ? "" : routed);
   const select = (folder: string) => onNavigate(contestRoute(folder));
   const tab = contestsTab(route);
   const [scheduleView, setScheduleView] = useState<ScheduleView>("upcoming");
@@ -106,7 +112,10 @@ export function ContestStructurePage({ locale, route, onNavigate }: { locale: Ap
   const dialogContest = dialog ? contestOf(dialog.folder) : undefined;
 
   return <section className="v2-job-page contest-structure-page">
-    {selected ? <ui.PageHeader title={selected.folder} actions={actions(selected)} />
+    {opened ? <ui.PageHeader title={opened} actions={<ui.ControlGroup>
+        <ui.Button icon={<Store size={16} />} onClick={() => onNavigate(marketRoute(opened))}>{(locale === "vi" ? vi : en).marketPreview.localTab}</ui.Button>
+        {selected && actions(selected)}
+      </ui.ControlGroup>} />
       : <><ui.PageHeader title={copy.title} actions={tab === "schedule" ? <ui.ControlGroup>
           <ui.SegmentedControl className="contest-schedule-view" ariaLabel={copy.schedule.showLabel} value={scheduleView} onValueChange={value => setScheduleView(value as ScheduleView)}
             options={[{ value: "upcoming", label: copy.schedule.upcoming }, { value: "season", label: copy.schedule.season }]} />

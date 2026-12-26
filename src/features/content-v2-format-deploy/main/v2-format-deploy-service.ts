@@ -244,14 +244,16 @@ export class V2FormatDeployService {
   /**
    * A synced quiz as V2 readers load it: its quiz document and question documents from the getgo-content-v2 catalog,
    * and its images from the quiz's (else the topic's) Storage assets folder, as data URIs. Same shape as the Bài thi
-   * V3 preview, so both tabs show it with one page. V2 has no hidden flag, so `hidden` is always false.
+   * V3 preview, so both tabs show it with one page. V2 has no hidden flag, so `hidden` is always false. With a
+   * `publishedTopicId` (the Market tab), the quiz needs no sync state here: content-v2 may have published it.
    */
-  async preview(target: V2FormatTarget, quizId: string): Promise<ContentV3QuizPreview> {
+  async preview(target: V2FormatTarget, quizId: string, publishedTopicId?: string): Promise<ContentV3QuizPreview> {
     const client = new FirebaseEnvironmentClient(this.dependencies.auth, target);
     const [{ projectId }, states] = await Promise.all([client.target(), this.readStates(target)]);
-    const file = [...states.values()].find((item) => quizId in item.quizzes);
-    if (!file) throw new Error(`“${quizId}” has not been synced to ${projectId} in the V2 format.`);
-    const quizPath = v2QuizPath(file.topicId, quizId);
+    const file = [...states.values()].find((item) => quizId in item.quizzes && (!publishedTopicId || item.topicId === publishedTopicId));
+    const topicId = publishedTopicId ?? file?.topicId;
+    if (!topicId) throw new Error(`“${quizId}” has not been synced to ${projectId} in the V2 format.`);
+    const quizPath = v2QuizPath(topicId, quizId);
     const response = await client.firestore(quizPath);
     if (response.status === 404) throw new Error(`“${quizId}” is not in the ${projectId} V2 catalog.`);
     if (!response.ok) throw new Error(`Reading the quiz document failed (HTTP ${response.status}).`);
@@ -268,7 +270,7 @@ export class V2FormatDeployService {
     } while (pageToken);
     const position = (question: Record<string, unknown>) => Number(question.order ?? question.question_no ?? Number.MAX_SAFE_INTEGER);
     questions.sort((a, b) => position(a) - position(b) || String(a.id).localeCompare(String(b.id), undefined, { numeric: true }));
-    const base = `getgo-content-v2/topics/${file.topicId}`;
+    const base = `getgo-content-v2/topics/${topicId}`;
     const images = Object.fromEntries((await Promise.all([...assetNames(questions)].map(async (name) => {
       const data = await client.download(`${base}/quizzes/${quizId}/assets/${name}`).catch(() => client.download(`${base}/assets/${name}`)).catch(() => null);
       return data ? [[name, `data:${imageTypes[name.split(".").pop()?.toLowerCase() ?? ""] ?? "application/octet-stream"};base64,${data.toString("base64")}`] as const] : [];
@@ -279,7 +281,7 @@ export class V2FormatDeployService {
       title: typeof title === "string" ? title : (title as { en?: string } | undefined)?.en ?? quizId,
       supportedLanguages: Array.isArray(quiz.supportedLanguages) ? quiz.supportedLanguages as Array<"en" | "vi"> : ["en", "vi"],
       hidden: false,
-      deployedAt: typeof quiz.publishedAt === "string" ? quiz.publishedAt : file.quizzes[quizId]?.state.publishedAt ?? null,
+      deployedAt: typeof quiz.publishedAt === "string" ? quiz.publishedAt : file?.quizzes[quizId]?.state.publishedAt ?? null,
     };
   }
 

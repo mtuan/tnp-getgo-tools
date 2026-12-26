@@ -1,3 +1,4 @@
+import { labelledAnswers, QUIZ_INPUT_TYPES, type IQuizInputOption, type IQuizInputPresentation, type QuizInputType } from "@tnp/getgo-logics/domain";
 import { createHash } from "node:crypto";
 import { QUIZ_ANSWER_TYPES, type IQuizAnswer } from "@tnp/getgo-logics";
 import type { QuizQuestionRecord } from "../../../shared/domain/models.js";
@@ -12,20 +13,20 @@ export interface PublishedContestQuestion {
   text_vn?: string | string[];
   image_datas?: string[];
   explanation?: { en: string; vi?: string };
-  answer: {
+  answer: IQuizInputPresentation & {
     type: IQuizAnswer["type"];
-    correct: string | number | string[];
-    inputType?: "text" | "number" | "date";
+    correct: string | number | string[] | Record<string, string>;
+    inputType?: QuizInputType;
     solutionRequired?: boolean;
     orderRequired?: boolean;
     separator?: string;
     choices?: Record<string, string | number | Record<string, unknown>>;
-    inputs?: Array<{
-      question_en: string;
+    inputs?: Array<IQuizInputPresentation & {
+      question_en?: string;
       question_vn?: string;
       type?: "input" | "multiple_answer";
       correct?: string | string[];
-      inputType?: "text" | "number" | "date";
+      inputType?: QuizInputType;
       orderRequired?: boolean;
       separator?: string;
       unit?: string;
@@ -97,6 +98,23 @@ function plainRecord(value: unknown, field: string): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
+/** The label, Vietnamese unit and dropdown options of one input. */
+function inputPresentation(input: Record<string, unknown>, correct: unknown, field: string): IQuizInputPresentation {
+  const result: IQuizInputPresentation = {};
+  for (const key of ["label_en", "label_vn", "unit_vn"] as const) {
+    const value = input[key];
+    if (value !== undefined && typeof value !== "string") throw new Error(`${field} ${key} is invalid.`);
+    if (value) result[key] = value;
+  }
+  if (input.inputType !== "dropdown") return result;
+  const options = input.options as IQuizInputOption[] | undefined;
+  if (!Array.isArray(options) || options.length < 2 || !options.every(option => option && typeof option.value === "string" && option.value.trim()))
+    throw new Error(`${field} dropdown requires at least two options.`);
+  if (!options.some(option => option.value === String(correct))) throw new Error(`${field} correct answer is not one of its dropdown options.`);
+  result.options = options.map(({ value, text_en, text_vn }) => ({ value, ...(text_en ? { text_en } : {}), ...(text_vn ? { text_vn } : {}) }));
+  return result;
+}
+
 export function sanitizePublishedQuestion(
   record: QuizQuestionRecord,
 ): PublishedQuestion {
@@ -129,8 +147,11 @@ export function sanitizePublishedQuestion(
     throw new Error(`Question ${questionNo} answer.type is required.`);
   if (!quizAnswerTypes.has(answer.type))
     throw new Error(`Question ${questionNo} answer.type ${answer.type} is not supported for publishing.`);
-  const correct = answer.correct;
-  if (!(
+  const labelled = answer.type === "input" && typeof answer.correct === "object" ? labelledAnswers(answer.correct) : undefined;
+  const correct = labelled
+    ? Object.fromEntries(labelled.map(({ label, value }) => [label, value]))
+    : answer.correct as string | number | string[];
+  if (!labelled && !(
     typeof correct === "string" ||
     typeof correct === "number" ||
     (Array.isArray(correct) &&
@@ -140,6 +161,8 @@ export function sanitizePublishedQuestion(
   }
   if (answer.type === "multiple_answer" && (!Array.isArray(correct) || correct.length === 0))
     throw new Error(`Question ${questionNo} multiple answers requires at least one correct value.`);
+  if (answer.type === "image" && !(typeof correct === "string" && correct.startsWith("asset:")))
+    throw new Error(`Question ${questionNo} image answer needs a picture.`);
   const result: PublishedQuestion = {
     question_no: questionNo,
     text_en: text(record.text_en, `Question ${questionNo} text_en`, true)!,
@@ -194,9 +217,9 @@ export function sanitizePublishedQuestion(
     };
   }
   if (answer.inputType !== undefined) {
-    if (!["text", "number", "date"].includes(String(answer.inputType)))
+    if (!QUIZ_INPUT_TYPES.includes(answer.inputType as QuizInputType))
       throw new Error(`Question ${questionNo} answer.inputType is invalid.`);
-    result.answer.inputType = answer.inputType as "text" | "number" | "date";
+    result.answer.inputType = answer.inputType as QuizInputType;
   }
   if (answer.solutionRequired !== undefined) {
     if (typeof answer.solutionRequired !== "boolean")
@@ -222,8 +245,9 @@ export function sanitizePublishedQuestion(
       throw new Error(`Question ${questionNo} multiple inputs and correct answers must have the same length of at least two.`);
     result.answer.inputs = answer.inputs.map((rawPart, index) => {
       const part = plainRecord(rawPart, `Question ${questionNo} answer.inputs[${index}]`);
-      if (typeof part.question_en !== "string" || !part.question_en.trim())
-        throw new Error(`Question ${questionNo} input part ${index + 1} requires question_en.`);
+      const labelled = [part.label_en, part.label_vn].some(label => typeof label === "string" && label.trim());
+      if (part.question_en === undefined ? !labelled : typeof part.question_en !== "string" || (!part.question_en.trim() && !labelled))
+        throw new Error(`Question ${questionNo} input part ${index + 1} requires question_en or a label.`);
       if (part.question_vn !== undefined && typeof part.question_vn !== "string")
         throw new Error(`Question ${questionNo} input part ${index + 1} question_vn is invalid.`);
       const partType = part.type === undefined ? "input" : String(part.type);
@@ -234,7 +258,7 @@ export function sanitizePublishedQuestion(
         throw new Error(`Question ${questionNo} input part ${index + 1} multiple answers require at least one correct value.`);
       if (partType === "input" && typeof partCorrect !== "string" && typeof partCorrect !== "number")
         throw new Error(`Question ${questionNo} input part ${index + 1} correct answer is invalid.`);
-      if (part.inputType !== undefined && !["text", "number", "date"].includes(String(part.inputType)))
+      if (part.inputType !== undefined && !QUIZ_INPUT_TYPES.includes(part.inputType as QuizInputType))
         throw new Error(`Question ${questionNo} input part ${index + 1} inputType is invalid.`);
       if (part.orderRequired !== undefined && (partType !== "multiple_answer" || typeof part.orderRequired !== "boolean"))
         throw new Error(`Question ${questionNo} input part ${index + 1} orderRequired is invalid.`);
@@ -245,14 +269,15 @@ export function sanitizePublishedQuestion(
       if (part.solutionRequired !== undefined && typeof part.solutionRequired !== "boolean")
         throw new Error(`Question ${questionNo} input part ${index + 1} solutionRequired is invalid.`);
       return {
-        question_en: part.question_en,
+        ...(typeof part.question_en === "string" ? { question_en: part.question_en } : {}),
         ...(typeof part.question_vn === "string" && part.question_vn ? { question_vn: part.question_vn } : {}),
         ...(partType === "multiple_answer" ? { type: "multiple_answer" as const } : {}),
         correct: Array.isArray(partCorrect) ? [...partCorrect] : String(partCorrect),
-        ...(typeof part.inputType === "string" ? { inputType: part.inputType as "text" | "number" | "date" } : {}),
+        ...(typeof part.inputType === "string" ? { inputType: part.inputType as QuizInputType } : {}),
         ...(partType === "multiple_answer" && part.orderRequired === true ? { orderRequired: true } : {}),
         ...(partType === "multiple_answer" && typeof part.separator === "string" && part.separator ? { separator: part.separator } : {}),
         ...(typeof part.unit === "string" && part.unit ? { unit: part.unit } : {}),
+        ...inputPresentation(part, partCorrect, `Question ${questionNo} input part ${index + 1}`),
         ...(part.solutionRequired === true ? { solutionRequired: true } : {}),
       };
     });
@@ -264,6 +289,7 @@ export function sanitizePublishedQuestion(
     result.answer.verify = { $type: "function", source: verify.source };
   }
   if (typeof answer.unit === "string") result.answer.unit = answer.unit;
+  Object.assign(result.answer, inputPresentation(answer, correct, `Question ${questionNo} answer`));
   if (typeof answer.otherChoiceKey === "string")
     result.answer.otherChoiceKey = answer.otherChoiceKey;
   if (typeof answer.fixed === "boolean") result.answer.fixed = answer.fixed;

@@ -7,7 +7,7 @@ Module of the `getgo-ai` skill: read it with `SKILL.md` (the core rules), which 
 - Read the shared context first when there is one, then the question, every attached image (body, inline and picture choices, each listed with its role) and every choice.
 - Solve it yourself. Check each choice against every condition, then double-check the result by a second route when one exists (substitute back, count again, check the other choices fail).
 - Return the existing choice key for a choice question, or the exact value (unit separate) for an input question.
-- An official or printed answer wins. If you are certain it is wrong, still return it and explain the conflict in the author-facing field, never in the explanation.
+- An official or printed answer is a check, not a command. If your own answer still differs after a second check, return your own answer and explain the conflict in the author-facing field, never in the explanation. Never attach an official answer to an explanation that reaches something else.
 - When a figure or wording the question needs is missing or unreadable, mark it unsolvable, leave the answer and explanations empty, and say exactly what is missing.
 - Write both explanations in the core style, for the resolved learners.
 
@@ -15,7 +15,7 @@ Module of the `getgo-ai` skill: read it with `SKILL.md` (the core rules), which 
 
 Verdicts:
 
-- **correct:** the stored answer is right and the explanations are right. Still return both explanations in the core style, keeping their reasoning.
+- **correct:** the stored answer is right and the explanations are right. Still return both explanations in the core style, keeping their method.
 - **fixed:** only when the stored answer (key, value or unit) is wrong or missing; an explanation is missing or empty; an explanation has a calculation or logic error, skips a step a learner needs, or reaches a different answer; or the English and Vietnamese explanations reason differently or reach different answers. Return the correct answer and complete English and Vietnamese explanations that both derive it, keeping the correct parts of the stored ones.
 - **needs_review:** you cannot decide with confidence (missing figure, ambiguous wording, conflicting source). Return no changes and give the reason.
 

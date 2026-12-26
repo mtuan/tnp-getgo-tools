@@ -46,6 +46,9 @@ import { registerAvatarSetIpc } from "../../features/avatar-sets/main/avatar-set
 import { ContentV3DeployService } from "../../features/content-v3-deploy/main/v3-deploy-service.js";
 import { registerContentV3DeployIpc } from "../../features/content-v3-deploy/main/v3-deploy-ipc.js";
 import { registerV2FormatDeployIpc } from "../../features/content-v2-format-deploy/main/v2-format-deploy-ipc.js";
+import { registerMarketPreviewIpc } from "../../features/market-preview/main/market-preview-ipc.js";
+import { LocalMarketService } from "../../features/market-preview/main/local-market-service.js";
+import { MarketPreviewService } from "../../features/market-preview/main/market-preview-service.js";
 import { V2FormatDeployService } from "../../features/content-v2-format-deploy/main/v2-format-deploy-service.js";
 import { registerScreenshotProjectIpc } from "../../features/screenshot-manager/main/screenshot-project-ipc.js";
 import { registerDesignProjectIpc } from "../../features/design-projects/main/design-project-ipc.js";
@@ -629,7 +632,7 @@ app.whenReady().then(async () => {
   });
   registerTopicResourcesIpc(ipcMain, { mainWindow: mainWindow!, repositoryRoot, publishing, publishJobs, backgroundJobsSnapshot, firebaseAuth });
   registerContentV2CrudIpc(ipcMain, { repositoryRoot });
-  registerContestCoverageIpc(ipcMain, { repositoryRoot });
+  registerContestCoverageIpc(ipcMain, { repositoryRoot, quizCountsFile: path.join(app.getPath("userData"), "contest-quiz-counts.json") });
   registerContentV2PublishingIpc(ipcMain, { repositoryRoot, publishing, publishJobs, firebaseAuth });
   registerQuestionFeedbackIpc(ipcMain, { repositoryRoot, sync: questionFeedbackSync });
   registerPaymentPackagesIpc(ipcMain, {
@@ -647,7 +650,9 @@ app.whenReady().then(async () => {
   registerAvatarSetIpc(ipcMain, { mainWindow: mainWindow!, appPath: app.getAppPath(), firebase: firebaseAuth });
   const contentV3Deploy = new ContentV3DeployService({ auth: firebaseAuth, jobs: publishJobs, repositoryRoot, toolsRoot: app.getAppPath(), userDataPath: app.getPath("userData") });
   registerContentV3DeployIpc(ipcMain, contentV3Deploy);
-  registerV2FormatDeployIpc(ipcMain, new V2FormatDeployService({ auth: firebaseAuth, publishing, jobs: publishJobs, repositoryRoot, toolsRoot: app.getAppPath(), catalog: () => contentV3Deploy.catalog() }));
+  const v2FormatDeploy = new V2FormatDeployService({ auth: firebaseAuth, publishing, jobs: publishJobs, repositoryRoot, toolsRoot: app.getAppPath(), catalog: () => contentV3Deploy.catalog() });
+  registerV2FormatDeployIpc(ipcMain, v2FormatDeploy);
+  registerMarketPreviewIpc(ipcMain, new MarketPreviewService(firebaseAuth), v2FormatDeploy, new LocalMarketService(() => contentV3Deploy.catalog()));
   registerScreenshotProjectIpc(ipcMain, app.getAppPath());
   registerDesignProjectIpc(ipcMain, app.getAppPath(), { apiKey: process.env.GETGO_AI_OPENAI_API_KEY ?? process.env.OPENAI_API_KEY, model: process.env.GETGO_AI_OPENAI_MODEL, imageModel: process.env.GETGO_AI_OPENAI_IMAGE_MODEL });
   setContentSafetyWarningHandler((warning) => mainWindow?.webContents.send("content-safety:warning", warning));

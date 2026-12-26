@@ -7,6 +7,7 @@ import { isContextQuestion } from "../../topics/domain/shared-context.js";
 import { groupedQuizQuestionsRoute } from "../../topics/repository/content-source.js";
 import { contentQuizDirectory, contentQuizManifestPath, contentTopicDirectory, loadContentV2Quiz, loadContentV2Topic, saveContentV2Question } from "../../topics/repository/content-v2-repository.js";
 import type { CliAiProvider } from "./cli-ai-provider.js";
+import { sameAnswer } from "../domain/answer-agreement.js";
 import { normalizePdfQuestions, stripAppendedChoices } from "./pdf-ai-generation.js";
 import type { trackPdfImport } from "./pdf-import-progress.js";
 import { needsPdfSourceReview, pdfSourceReviewPrefix, pdfTranscriptionMatches } from "./pdf-import-tolerance.js";
@@ -140,7 +141,9 @@ export async function backfillSavedPdfQuiz(
           next.feedback.note = next.feedback.note?.replace(/\bSource answer unavailable or uncertain\.\s*/gu, "").trim();
         }
       }
-      if (choicesComplete && correct && proposal.explanation) {
+      // An explanation that reaches another answer than the one kept here would contradict it.
+      const agrees = !question.answer.correct || sameAnswer(String(correct), String(question.answer.correct));
+      if (choicesComplete && correct && proposal.explanation && agrees) {
         for (const language of languages) {
           const explanation = proposal.explanation[language];
           if (hasText(question.explanation?.[language]) || !hasText(explanation)) continue;

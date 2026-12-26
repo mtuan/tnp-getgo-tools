@@ -19,7 +19,7 @@ export interface ContentV3FolderIndex {
   quizzes: Map<string, ContentV3FolderNode>;
 }
 
-const ignored = new Set(["assets", "questions", "resources", "source-extract", "icons", "node_modules"]);
+const ignored = new Set(["answer-checks", "assets", "questions", "resources", "source-extract", "icons", "node_modules"]);
 const read = async (file: string) => JSON.parse(await fs.readFile(file, "utf8"));
 const exists = (file: string) => fs.access(file).then(() => true, () => false);
 

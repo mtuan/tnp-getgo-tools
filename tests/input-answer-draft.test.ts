@@ -1,0 +1,142 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { isAnswerCorrect } from "@tnp/getgo-logics/domain";
+import { toRuntimeQuizQuestion } from "@tnp/getgo-logics/runtime";
+import { answerFromDraft, draftProblem, emptyInput, inputAnswerDraft, inputProblem, withAnswerMode, withInputType } from "../src/features/quiz-editor/domain/input-answer-draft";
+
+type Answer = Record<string, unknown>;
+const runtime = (answer: Answer) =>
+  toRuntimeQuizQuestion({ question_no: 1, text_en: "Q", answer } as unknown as Parameters<typeof toRuntimeQuizQuestion>[0]);
+
+test("applying without a change keeps the stored answer", () => {
+  const answers: Answer[] = [
+    { type: "input", correct: "24", inputType: "number", unit: "cm", solutionRequired: true },
+    { type: "input", correct: { a: "11", b: "12" } },
+    { type: "multiple_answer", correct: ["1", "2"], inputType: "number", orderRequired: true, separator: "+", verify: { $type: "function", source: "() => true" } },
+    { type: "multiple_input", correct: ["5", '["1","2"]'], inputs: [
+      { question_en: "a", question_vn: "b", correct: "5", inputType: "number", unit: "cm", solutionRequired: true },
+      { question_en: "c", type: "multiple_answer", correct: ["1", "2"], inputType: "number", separator: "," },
+    ] },
+  ];
+  for (const answer of answers) assert.deepEqual(answerFromDraft(inputAnswerDraft({ answer }), answer), answer);
+});
+
+test("a plain list shown as a) and b) opens as two labelled inputs", () => {
+  const question = { text_en: "a) How many? b) How many more?", answer: { type: "input", correct: "6, 26" } };
+  const draft = inputAnswerDraft(question);
+  assert.equal(draft.mode, "inputs");
+  assert.deepEqual(draft.inputs.map(input => [input.labelEn, input.correct]), [["a)", "6"], ["b)", "26"]]);
+  assert.deepEqual(answerFromDraft(draft, question.answer), { type: "input", correct: { a: "6", b: "26" } });
+  assert.deepEqual(question.answer, { type: "input", correct: "6, 26" });
+});
+
+test("a dropdown is marked by its option, also with a formula as its text", () => {
+  const original = { type: "input", correct: "Red" };
+  const draft = inputAnswerDraft({ answer: original });
+  const input = withInputType(draft.inputs[0]!, "dropdown");
+  assert.equal(draftProblem({ ...draft, inputs: [input] }), true);
+  const answer = answerFromDraft({ ...draft, inputs: [{ ...input, labelVn: "**Màu**", options: [{ textEn: "Red", textVn: "Đỏ" }, { textEn: "$x^2$", textVn: "" }], correctOption: 1 }] }, original);
+  assert.equal(answer.correct, "Option 2");
+  assert.equal(isAnswerCorrect(runtime(answer), "Option 2"), true);
+  assert.equal(isAnswerCorrect(runtime(answer), "Red"), false);
+  assert.deepEqual(answerFromDraft(inputAnswerDraft({ answer }), answer), answer);
+});
+
+test("switching kinds carries the values over", () => {
+  const list = { type: "multiple_answer", correct: ["3", "4"], inputType: "number" };
+  const inputs = withAnswerMode(inputAnswerDraft({ answer: list }), "inputs");
+  assert.deepEqual(inputs.inputs.map(input => input.correct), ["3", "4"]);
+  const labelled = { ...inputs, inputs: inputs.inputs.map((input, index) => ({ ...input, labelEn: ["Length", "Width"][index]!, unit: "cm" })) };
+  const answer = answerFromDraft(labelled, list);
+  assert.equal(answer.type, "multiple_input");
+  assert.equal(isAnswerCorrect(runtime(answer), '["3","4"]'), true);
+  assert.equal(isAnswerCorrect(runtime(answer), '["4","3"]'), false);
+  assert.equal(draftProblem({ ...labelled, inputs: [...labelled.inputs, emptyInput()] }), true);
+});
+
+test("an image answer starts from the explanation's picture and leaves nothing behind when it changes back", () => {
+  const typed = { type: "input", correct: "A big triangle", inputType: "text" };
+  const explanation = { images: ["asset:five-triangles.svg"] };
+  const image = answerFromDraft(withAnswerMode(inputAnswerDraft({ answer: typed, explanation }), "image"), typed);
+  assert.deepEqual(image, { type: "image", correct: "asset:five-triangles.svg" });
+  const draft = inputAnswerDraft({ answer: image });
+  assert.equal(draft.mode, "image");
+  assert.equal(draftProblem(draft), false);
+  assert.equal(draftProblem(withAnswerMode(draft, "single")), true);
+});
+
+const twoWays = (first: string, second: string, secondType: "text" | "number" = "number") => ({
+  ...inputAnswerDraft({ answer: { type: "input", correct: "x" } }), mode: "inputs" as const,
+  inputs: [{ ...emptyInput(), labelVn: "Cách 1", inputType: "text" as const, correct: first },
+    { ...emptyInput(), labelVn: "Cách 2", inputType: secondType, correct: second }],
+});
+
+test("several inputs that each take a list can be applied, are marked by position and reopen the same", () => {
+  const draft = twoWays("[10, 58, 32]", "[20, 36, 44]");
+  assert.equal(draftProblem(draft), false);
+  const answer = answerFromDraft(draft, { type: "input", correct: "10 + 58 + 32, 20 + 36 + 44" });
+  const right = (first: string[], second: string[]) => isAnswerCorrect(runtime(answer), JSON.stringify([JSON.stringify(first), JSON.stringify(second)]));
+  assert.equal(right(["10", "58", "32"], ["20", "36", "44"]), true);
+  assert.equal(right(["32", "10", "58"], ["44", "20", "36"]), true);
+  assert.equal(right(["10", "58", "32"], ["20", "36", "45"]), false);
+  assert.equal(right(["20", "36", "44"], ["10", "58", "32"]), false);
+  const reopened = inputAnswerDraft({ answer });
+  assert.deepEqual(reopened.inputs.map(input => [input.correct, input.inputType, input.labelVn]),
+    [["[10, 58, 32]", "text", "Cách 1"], ["[20, 36, 44]", "number", "Cách 2"]]);
+  assert.deepEqual(answerFromDraft(reopened, answer), answer);
+});
+
+test("a single input takes a list, with its label and unit", () => {
+  const original = { type: "input", correct: "5", solutionRequired: true };
+  const draft = inputAnswerDraft({ answer: original });
+  const input = { ...draft.inputs[0]!, correct: "[1, 5, 7]", labelEn: "x =", orderRequired: true };
+  const answer = answerFromDraft({ ...draft, inputs: [input] }, original);
+  assert.deepEqual(answer, { type: "multiple_answer", correct: ["1", "5", "7"], inputType: "number", label_en: "x =", orderRequired: true, solutionRequired: true });
+  assert.equal(isAnswerCorrect(runtime(answer), '["1","5","7"]'), true);
+  assert.equal(isAnswerCorrect(runtime(answer), '["7","5","1"]'), false);
+  const reopened = inputAnswerDraft({ answer });
+  assert.deepEqual([reopened.mode, reopened.inputs[0]!.correct], ["single", "[1, 5, 7]"]);
+  assert.deepEqual(answerFromDraft(reopened, answer), answer);
+});
+
+test("a list that students could not enter says why", () => {
+  const problem = (correct: string, inputType: "text" | "number" | "time" = "number") => inputProblem({ ...emptyInput(), correct, inputType });
+  assert.equal(problem("[1, x]"), "listNumber");
+  assert.equal(problem("[1, x]", "text"), undefined);
+  assert.equal(problem("[]"), "values");
+  assert.equal(problem("[5, 5]"), "duplicateValues");
+  assert.equal(problem("[1, 2]", "time"), "listType");
+});
+
+test("a list whose values carry labels opens as one input each, and keeps its verifier", () => {
+  const verify = { $type: "function", source: "([A, B]) => A + B === 5" };
+  const answer = { type: "multiple_answer", correct: ["A: 2", "B: 3"], inputType: "text", orderRequired: true, separator: ",", verify };
+  const draft = inputAnswerDraft({ answer });
+  assert.equal(draft.mode, "inputs");
+  assert.deepEqual(draft.inputs.map(input => [input.labelEn, input.correct]), [["A:", "2"], ["B:", "3"]]);
+  const saved = answerFromDraft(draft, answer);
+  assert.deepEqual(saved, { type: "input", correct: { A: "2", B: "3" }, verify });
+  assert.deepEqual(inputAnswerDraft({ answer: saved }).inputs.map(input => input.labelEn), ["A:", "B:"]);
+  // The verifier takes one value per input, so it goes when an input is added.
+  assert.equal(answerFromDraft({ ...draft, inputs: [...draft.inputs, { ...emptyInput(), labelEn: "C:", correct: "1" }] }, answer).verify, undefined);
+});
+
+test("values of variables open as one input each and are stored as written", () => {
+  const answer = { type: "input", correct: "a = 2430, b = 2431" };
+  const draft = inputAnswerDraft({ answer });
+  assert.deepEqual(draft.inputs.map(input => [input.labelEn, input.correct]), [["a =", "2430"], ["b =", "2431"]]);
+  assert.deepEqual(answerFromDraft(draft, answer), answer);
+  const equation = { ...draft, inputs: draft.inputs.map(input => ({ ...input, inputType: "text" as const, correct: "2x + 1" })) };
+  assert.equal(answerFromDraft(equation, answer).type, "multiple_input");
+});
+
+test("one of several number inputs takes labelled numbers, and keeps them when reopened", () => {
+  const answer = { type: "multiple_input", correct: ["x = 6, y = 5", "x = 3, y = 10"], inputs: [
+    { correct: "x = 6, y = 5", inputType: "number", label_vn: "Cặp 1" }, { correct: "x = 3, y = 10", inputType: "number", label_vn: "Cặp 2" },
+  ] };
+  const draft = inputAnswerDraft({ answer });
+  assert.equal(draftProblem(draft), false);
+  assert.deepEqual(answerFromDraft(draft, answer), answer);
+  for (const correct of ["x = 3, y = 2x", "x = 3 or 4", "x: hai, y: 3"])
+    assert.equal(draftProblem({ ...draft, inputs: [{ ...draft.inputs[0]!, correct }, draft.inputs[1]!] }), true, correct);
+});

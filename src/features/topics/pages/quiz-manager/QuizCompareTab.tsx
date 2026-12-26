@@ -126,6 +126,8 @@ export type CompareCopy = {
   editImageLabel: string;
   insertInlineImage: string;
   imageProperties: string;
+  resetImageSize: string;
+  resetImageSizeFailed: string;
   imageWidth: string;
   imageHeight: string;
   imageScale: string;

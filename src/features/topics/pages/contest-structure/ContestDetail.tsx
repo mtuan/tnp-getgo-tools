@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
+import { FileInput } from "lucide-react";
 import { useFillHeight } from "./useFillHeight";
 import * as ui from "../../../../shared/ui";
 import type { ContestCoverage, CoverageCell } from "../../domain/contest-coverage";
+import { hasMainRound } from "../../domain/contest-rounds";
 import { contestMatrix, scopeMatrix, type MatrixCell, type MatrixColumn } from "../../domain/contest-matrix";
-import { fill, type CoverageCopy } from "../quiz-manager/contest-coverage-copy";
+import { errorText, fill, type CoverageCopy } from "../quiz-manager/contest-coverage-copy";
 import { V3CoverageSourceFiles } from "../quiz-manager/V3CoverageSourceFiles";
 import { ContestCellPanel } from "./ContestCellPanel";
 import { ContestCompareView, type SetRegion } from "./ContestCompareView";
@@ -35,7 +38,7 @@ export function ContestDetail({ folder, route, coverage, started, titles, copy, 
   const matrix = useMemo(() => { const whole = contestMatrix(folder, coverage); return scope ? scopeMatrix(whole, scope) : whole; }, [folder, coverage, scope]);
   // Papers that name no round sit in the main round; where the contest's rounds are all named (TIMO's Pre-NE, Heat,
   // Final) and no folder says it has a main round, that column is the papers whose round is not known.
-  const unknownRound = !coverage.roundTitles?.[""] && !coverage.cells.some(cell => cell.round === "") && matrix.columns.some(item => item.round !== "");
+  const unknownRound = !hasMainRound(folder) || !coverage.roundTitles?.[""] && !coverage.cells.some(cell => cell.round === "") && matrix.columns.some(item => item.round !== "");
   const roundTitle = (round: string) => round === "" && unknownRound ? text.unknownRound : roundName(round);
   // The open cell and the item chosen in it are in the route (?year=&round=&grade=&item=), so it can be pasted and reopened.
   const selection = contestCellFromRoute(route);
@@ -83,6 +86,7 @@ export function ContestDetail({ folder, route, coverage, started, titles, copy, 
   const unplaced = scope ? [] : matrix.unplaced.files;
   const unplacedQuizzes = scope ? [] : matrix.unplaced.quizzes;
   return <section className="contest-structure-section">
+    {!selection?.compare && <ImportAllButton folder={folder} matrix={matrix} coverage={coverageCopy} onConverting={onConverting} />}
     {!started && <p className="contest-coverage-hint">{fill(copy.notStartedHint, { name: folder })}</p>}
     {/* The open cell's quizzes and copies side by side, in place of the table (?compare= in the route). */}
     {open && selection?.compare ? <ContestCompareView key={open.key} cell={open} slot={slot} topicId={column?.topicId} folder={folder} copy={copy}
@@ -117,4 +121,53 @@ export function ContestDetail({ folder, route, coverage, started, titles, copy, 
         onMark={onMark} onDistinct={onDistinct} onConverting={onConverting} />}
     </div>}
   </section>;
+}
+
+/**
+ * One button in the page header: every paper of the table not converted yet goes into its own cell (its level, year
+ * and round) and one import job converts them all, as each cell's own convert button does for one.
+ */
+function ImportAllButton({ folder, matrix, coverage, onConverting }: {
+  folder: string; matrix: ReturnType<typeof contestMatrix>; coverage: CoverageCopy; onConverting(jobIds: string[]): void;
+}) {
+  const toast = ui.useToast();
+  // The page header's actions (the shell draws the header after this mounts, so it is looked for until it is there).
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    let found: HTMLElement | null = null;
+    const look = () => {
+      if (found?.isConnected) return;
+      found = document.querySelector<HTMLElement>(".ui-page-header-actions");
+      setHost(found);
+    };
+    look();
+    const observer = new MutationObserver(look);
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, []);
+  const papers = useMemo(() => Object.values(matrix.cells).flatMap(cell => {
+    const column = matrix.columns.find(item => item.round === cell.round && item.grade === cell.grade);
+    return cell.papers.filter(paper => !paper.quizzes.length && paper.copies[0]?.path)
+      .map(paper => ({ file: paper.copies[0], slot: { level: column?.topicId ?? cell.grade, year: cell.year, round: cell.round } }));
+  }), [matrix]);
+  const run = async () => {
+    const placed: string[] = [];
+    const failed: string[] = [];
+    for (const { file, slot } of papers) {
+      try { placed.push(await window.getgo.placeContestSourceFile(folder, file.path!, slot, file.pages)); }
+      catch (cause) { failed.push(`${(file.path ?? file.url).split("/").pop()}: ${errorText(cause)}`); }
+    }
+    if (placed.length) {
+      const before = new Set((await window.getgo.getBackgroundJobs()).jobs.map(job => job.id));
+      const after = await window.getgo.startArchiveV3Import({ includeFiles: [...new Set(placed)], aiProvider: "auto", dynamic: false });
+      onConverting(after.jobs.map(job => job.id).filter(id => !before.has(id)));
+      toast.show({ title: coverage.convertStarted, description: fill(coverage.importAllStarted, { count: placed.length }), job: true });
+    }
+    if (failed.length) toast.show({ title: fill(coverage.importAllFailed, { count: failed.length }), description: failed.join("\n"), variant: "error" });
+  };
+  const button = <ui.ConfirmPopover label={coverage.importAll} description={fill(coverage.importAllConfirm, { count: papers.length })}
+    triggerLabel={papers.length ? fill(coverage.importAllCount, { count: papers.length }) : coverage.importAllNone}
+    confirmLabel={coverage.importAll} cancelLabel={coverage.cancel} disabled={!papers.length}
+    icon={<FileInput />} color="primary" triggerVariant="outline" onConfirm={run} />;
+  return host ? createPortal(button, host) : null;
 }

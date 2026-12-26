@@ -1,6 +1,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import type { GetGoStructuredAiRequest } from "@tnp/getgo-logics/authoring";
+import { findConversationCommand, fixStaticQuestionCommand, verifyStaticAnswerCommand } from "../domain/conversation-commands.js";
 import { aiSkillModulesFor, aiSkillText, withoutSkillReferences } from "./ai-skill.js";
 
 export const onDemandValidationPolicy = [
@@ -43,6 +44,21 @@ function inlinedConversionSkill(workspacePath: string): Promise<string> {
     inlinedSkills.set(directory, text)
   }
   return text
+}
+
+const chatSolveKeys = new Set(["getgo-static-revision-v1", "getgo-static-answer-v1", "getgo-static-answer-verify-v1"]);
+
+/**
+ * Requests that think longer than the person's own CLI default: answer checks, and requests from a question's chat that
+ * solve it or write its answer or explanation. Only a chat sends the turns so far, so unattended jobs keep their effort.
+ * Formatting and image commands have their own keys; in the Dynamic chat only the solving commands count.
+ */
+export function needsHighEffort(request: Pick<GetGoStructuredAiRequest, "promptCacheKey" | "payload">): boolean {
+  if (request.promptCacheKey.startsWith("getgo-answer-check")) return true;
+  const { context, administratorInstructions } = request.payload as { context?: Record<string, unknown>; administratorInstructions?: unknown };
+  if (Array.isArray(context?.conversation)) return chatSolveKeys.has(request.promptCacheKey);
+  const command = findConversationCommand(String(administratorInstructions ?? ""));
+  return Array.isArray(context?.recentConversation) && (command === fixStaticQuestionCommand || command === verifyStaticAnswerCommand);
 }
 
 export async function prepareCliAiPrompts(request: GetGoStructuredAiRequest, temporaryDirectory: string, workspacePath?: string): Promise<CliAiPrompts> {
@@ -109,7 +125,7 @@ export async function prepareCliAiPrompts(request: GetGoStructuredAiRequest, tem
   ].join("\n");
   // The GetGo AI rules (core + this task's module) go into every prompt when the workspace has them; otherwise the
   // older per-skill references below stay in effect.
-  const aiRules = await aiSkillText(workspacePath, aiSkillModulesFor(request.promptCacheKey, { questionDataOnly }));
+  const aiRules = await aiSkillText(workspacePath, aiSkillModulesFor(request.promptCacheKey, { questionDataOnly: questionDataOnly || sourceOnly }));
   const inlineSkill = !aiRules && conversationOnly && workspacePath
     && (payloadContext as Record<string, unknown> | undefined)?.inlineConversionSkill === true
     ? await inlinedConversionSkill(workspacePath).catch(() => "")

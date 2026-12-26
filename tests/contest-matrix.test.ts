@@ -140,3 +140,48 @@ test("an exam marked as a duplicate takes its cut-out along, unless the cut-out 
   assert.deepEqual(copiesOf(own), [own.path]);
   assert.deepEqual(copiesOf(cut), [cut.path, own.path]);
 });
+
+test("files whose names give different exam numbers are papers of their own; a file with no number stays a copy", () => {
+  const facts = { contest: "TIMO", kind: "paper", level: "grade-4", round: "Pre-NE" } as const;
+  const named = (name: string, year: number, extra: Partial<CatalogFile> = {}) => file(name, { ...facts, year }, { sha256: name, ...extra });
+  const matrix = contestMatrix("TIMO", { ...buildContestCoverage([], [], null), sources: { catalog: [
+    named("Toan_Timo_lop_4_de_1_.pdf", 2025), named("Toan_Timo_lop_4_de_2_.pdf", 2025), named("copy/Toan_Timo_lop_4_de_1_.pdf", 2025),
+    named("MATHX_TIMO_LOP_4_CA_1_DE_THI_VONG_LOAI_TIMO_NAM_2026.pdf", 2026), named("MATHX_TIMO_LOP_4_CA_2_DE_THI_VONG_LOAI_TIMO_NAM_2026.pdf", 2026),
+    named("all.pdf", 2026, { heading: "ĐỀ SỐ 2", pages: [5, 9] }),
+    named("LOP_4_DE_VONG_LOAI_SO_1_2024.pdf", 2024), named("LOP_4_DE_VONG_LOAI_SO_2_2024.pdf", 2024), named("LOP_4_2024.pdf", 2024),
+    named("LOP_4_DE_THI_VONG_LOAI_TIMO_DE_2_NAM_2023.pdf", 2023), named("LOP_4_DE_THI_VONG_LOAI_TIMO_NAM_2023.pdf", 2023),
+  ], cells: {}, scanned: { files: 0, papers: 0 } } });
+  const papers = (year: number) => matrix.cells[matrixCellKey("Pre-NE", "grade-4", year)].papers.map(paper => [paper.name, paper.copies.length]);
+  assert.deepEqual(papers(2025), [["#1", 2], ["#2", 1]]);
+  // The compilation's exam 2 is not the file named "CA 2".
+  assert.deepEqual(papers(2026), [["#1", 1], ["#2", 1], ["#2", 1]]);
+  assert.deepEqual(papers(2024), [["#1", 2], ["#2", 1]]);
+  assert.deepEqual(papers(2023), [["", 2]]);
+});
+
+test("a quiz checked to differ from a PDF settles it for the PDF the quiz was made from", () => {
+  const level = { topicId: "sasmo-grade-2", title: "Grade 2", order: 1 };
+  const facts = { contest: "SASMO", kind: "paper", level: "grade-2", year: 2019 } as const;
+  const a = file("a.pdf", facts, { sha256: "a" });
+  const b = file("b.pdf", facts, { sha256: "b" });
+  const c = file("c.pdf", facts, { sha256: "c" });
+  const key = "quiz:sasmo-grade-2/2019";
+  const cellOf = (catalog: CatalogFile[], marks: CatalogFile[], sourceSha256?: string) => {
+    const quiz = { topicId: level.topicId, quizId: "2019", title: "2019", year: 2019, ...sourceSha256 ? { sourceSha256 } : {} };
+    const distinct = marks.reduce<ReturnType<typeof withDistinct>>((list, item) => withDistinct(list, key, fileItemKey(item), true), []);
+    return contestMatrix("SASMO", { ...buildContestCoverage([level], [quiz], { from: 2019, to: 2019 }), distinct,
+      sources: { catalog, cells: {}, scanned: { files: catalog.length, papers: catalog.length } } }).cells[matrixCellKey("", "grade-2", 2019)];
+  };
+  const papers = (cell: ReturnType<typeof cellOf>) => cell.papers.map(paper => [paper.copies.map(copy => copy.sha256).join(), paper.quizzes.length]);
+  assert.equal(cellOf([a, b], [], "a").duplicate, true);
+  // Settled, whichever PDF is listed first and with or without the quiz's hash; the other PDF is still to convert.
+  for (const cell of [cellOf([a, b], [b], "a"), cellOf([b, a], [b], "a"), cellOf([a, b], [b])]) {
+    assert.equal(cell.duplicate, false);
+    assert.deepEqual(papers(cell), [["a", 1], ["b", 0]]);
+    assert.equal(cell.status, "available");
+  }
+  // A PDF not checked against the quiz still warns, and the quiz stays with its own PDF.
+  const open = cellOf([a, b, c], [b], "a");
+  assert.deepEqual(open.undecided, [[fileItemKey(a), fileItemKey(c)], [fileItemKey(b), fileItemKey(c)]]);
+  assert.deepEqual(papers(cellOf([a, b, c], [b, c], "a")), [["a", 1], ["b,c", 0]]);
+});

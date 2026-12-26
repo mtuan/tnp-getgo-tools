@@ -1,31 +1,29 @@
-import { cloneElement, createContext, Fragment, isValidElement, useContext, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
-import katex from "katex";
+import { cloneElement, createContext, Fragment, isValidElement, useContext, type CSSProperties, type ReactNode } from "react";
 import "katex/dist/katex.min.css";
 import "@tnp/getgo-logics/styles/question-markdown.css";
 import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { markdownTableBorders, formatMarkdownTables } from "./markdownTableBorders";
 import { parseMathText, sizeNestedDelimiters } from "@tnp/getgo-logics/quiz-builder";
-import { calculateMathFitScale, normalizeInlineFractionStyle } from "./mathFit";
+import { normalizeInlineFractionStyle } from "./mathFit";
 import { protectMarkdownMath, type ProtectedMarkdownMath } from "./markdownMath";
+import { DisplayMath } from "./DisplayMath";
 import { InlineMath } from "./InlineMath";
 
 export type MathTextProps = {
   value: unknown;
   markdown?: boolean;
   nowrap?: boolean;
-  autoSize?: boolean;
   spacedLines?: boolean;
   renderAssetImage?: (reference: string, alt: string) => ReactNode;
 };
 
-type MathPresentationProps = Pick<MathTextProps, "nowrap" | "autoSize">;
+type MathPresentationProps = Pick<MathTextProps, "nowrap">;
 
 function MarkdownChildren({
   children,
   protectedMath,
   nowrap,
-  autoSize,
   spacedLines,
 }: { children: ReactNode; protectedMath: ProtectedMarkdownMath; spacedLines?: boolean } & MathPresentationProps) {
   if (typeof children === "string") {
@@ -34,10 +32,10 @@ function MarkdownChildren({
       const formula = protectedMath.formulas.get(part);
       const value = formula ? `#math:${JSON.stringify(formula)}#` : part;
       if (formula || !spacedLines || !part.includes("\n"))
-        return <MathText autoSize={autoSize} key={index} markdown={false} nowrap={nowrap} value={value} />;
+        return <MathText key={index} markdown={false} nowrap={nowrap} value={value} />;
       const lines = part.split("\n");
       return <Fragment key={index}>{lines.map((line, lineIndex) => <Fragment key={lineIndex}>
-        {line && <MathText autoSize={autoSize} markdown={false} nowrap={nowrap} value={line} />}
+        {line && <MathText markdown={false} nowrap={nowrap} value={line} />}
         {lineIndex < lines.length - 1 && <><br /><span aria-hidden="true" className="getgo-line-gap" /></>}
       </Fragment>)}</Fragment>;
     })}</>;
@@ -49,7 +47,7 @@ function MarkdownChildren({
       const normalizedChild = followsMarkdownBreak && typeof child === "string"
         ? child.replace(/^\r?\n/, "")
         : child;
-      return <MarkdownChildren autoSize={autoSize} key={index} nowrap={nowrap} protectedMath={protectedMath} spacedLines={spacedLines}>{normalizedChild}</MarkdownChildren>;
+      return <MarkdownChildren key={index} nowrap={nowrap} protectedMath={protectedMath} spacedLines={spacedLines}>{normalizedChild}</MarkdownChildren>;
     })}</>;
   }
   if (isValidElement<{ children?: ReactNode }>(children)) {
@@ -59,7 +57,7 @@ function MarkdownChildren({
     if (typeof children.type !== "string") return children;
     if (children.type === "code" || children.type === "pre" || children.props.children === undefined) return children;
     return cloneElement(children, undefined,
-      <MarkdownChildren autoSize={autoSize} nowrap={nowrap} protectedMath={protectedMath} spacedLines={spacedLines}>
+      <MarkdownChildren nowrap={nowrap} protectedMath={protectedMath} spacedLines={spacedLines}>
         {children.props.children}
       </MarkdownChildren>);
   }
@@ -124,60 +122,10 @@ function MarkdownContent({ value, ...presentation }: { value: string } & Pick<Ma
   </div>;
 }
 
-function DisplayMath({ html, style, nowrap = false, autoSize = false }: {
-  html: string;
-  style: CSSProperties;
-} & MathPresentationProps) {
-  const ref = useRef<HTMLSpanElement>(null);
-
-  useLayoutEffect(() => {
-    const container = ref.current;
-    if (!container) return;
-    if (!autoSize) {
-      if (typeof style.fontSize === "number") container.style.fontSize = `${style.fontSize}px`;
-      else if (typeof style.fontSize === "string") container.style.fontSize = style.fontSize;
-      else container.style.removeProperty("font-size");
-      return;
-    }
-    const baseFontSize = Number.parseFloat(getComputedStyle(container).fontSize);
-    let lastAvailableWidth = -1;
-    let cancelled = false;
-    const fit = (force = false) => {
-      const availableWidth = container.clientWidth;
-      if (!force && availableWidth === lastAvailableWidth) return;
-      lastAvailableWidth = availableWidth;
-      container.style.fontSize = `${baseFontSize}px`;
-      const formula = container.querySelector<HTMLElement>(".katex-display > .katex");
-      if (!formula) return;
-      const contentWidth = Math.max(formula.scrollWidth, formula.getBoundingClientRect().width);
-      const scale = calculateMathFitScale(availableWidth, contentWidth);
-      container.style.fontSize = `${baseFontSize * scale}px`;
-    };
-    fit(true);
-    void document.fonts?.ready.then(() => {
-      if (!cancelled) fit(true);
-    });
-    const observer = new ResizeObserver(() => fit());
-    observer.observe(container.parentElement ?? container);
-    return () => {
-      cancelled = true;
-      observer.disconnect();
-    };
-  }, [autoSize, html, style.fontSize]);
-
-  return <span
-    ref={ref}
-    className={`getgo-math-block ${nowrap ? "getgo-math-nowrap" : "getgo-math-wrap"}`}
-    dangerouslySetInnerHTML={{ __html: html }}
-    style={style}
-  />;
-}
-
 export function MathText({
   value,
   markdown = false,
   nowrap = false,
-  autoSize = false,
   spacedLines = false,
   renderAssetImage,
 }: MathTextProps) {
@@ -187,16 +135,16 @@ export function MathText({
   // onto new lines. MarkdownChildren delegates each text node back here with
   // markdown disabled, where raw/canonical math is rendered inline.
   if (markdown && !source.includes("#md:"))
-    return <MarkdownContent renderAssetImage={renderAssetImage} autoSize={autoSize} nowrap={nowrap} spacedLines={spacedLines} value={source} />;
+    return <MarkdownContent renderAssetImage={renderAssetImage} nowrap={nowrap} spacedLines={spacedLines} value={source} />;
   const segments = parseMathText(value);
   logMathRender(source, markdown, segments.filter(segment => segment.type === "math").length);
   return <>{segments.map((segment, index) => {
     if (segment.type === "text") {
-      if (markdown) return <MarkdownContent renderAssetImage={renderAssetImage} autoSize={autoSize} key={`markdown-text-${index}`} nowrap={nowrap} spacedLines={spacedLines} value={segment.value} />;
+      if (markdown) return <MarkdownContent renderAssetImage={renderAssetImage} key={`markdown-text-${index}`} nowrap={nowrap} spacedLines={spacedLines} value={segment.value} />;
       return <span className="getgo-text-preserve-lines" key={`text-${index}`}>{segment.value}</span>;
     }
     if (segment.type === "markdown") {
-      return <MarkdownContent renderAssetImage={renderAssetImage} autoSize={autoSize} key={`markdown-${index}`} nowrap={nowrap} spacedLines={spacedLines} value={segment.value.markdown} />;
+      return <MarkdownContent renderAssetImage={renderAssetImage} key={`markdown-${index}`} nowrap={nowrap} spacedLines={spacedLines} value={segment.value.markdown} />;
     }
     const style: CSSProperties = {
       ...(segment.value.inline ? {} : { display: "block" }),
@@ -207,11 +155,6 @@ export function MathText({
     const renderedLatex = normalizeInlineFractionStyle(sizeNestedDelimiters(segment.value.latex), segment.value.inline);
     if (segment.value.inline)
       return <InlineMath key={`${segment.value.latex}-${index}`} latex={renderedLatex} nowrap={nowrap} style={style} />;
-    const html = katex.renderToString(renderedLatex, {
-      displayMode: true,
-      throwOnError: false,
-      strict: "warn",
-    });
-    return <DisplayMath autoSize={autoSize} html={html} key={`${segment.value.latex}-${index}`} nowrap={nowrap} style={style} />;
+    return <DisplayMath key={`${segment.value.latex}-${index}`} latex={renderedLatex} style={style} />;
   })}</>;
 }

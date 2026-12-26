@@ -20,7 +20,11 @@ export async function placeInContestArchive(root: string, contestFolder: string,
   if (!relative.toLowerCase().endsWith(".pdf")) throw new Error("Only a PDF paper can be converted.");
   if (!Number.isInteger(year) || year < 1950 || year > 2100 || typeof slot.level !== "string" || typeof slot.round !== "string") throw new Error("Invalid slot.");
   const folder = contestFolder.toLowerCase();
-  if (!(await archiveFolders(root)).includes(folder)) throw new Error(`sources/${folder} has no archive index.`);
+  // A contest only source sites have papers for so far (ASMO) gets its archive with its first paper.
+  if (!(await archiveFolders(root)).includes(folder)) {
+    if (!/^[a-z0-9-]+$/.test(folder)) throw new Error(`sources/${folder} has no archive index.`);
+    await serialized(async () => { if (!(await archiveFolders(root)).includes(folder)) await writeArchiveIndex(root, folder, []); });
+  }
   const named = normalizeRound(contestFolder, slot.round);
   // TIMO has no main round: a paper with none has a round not known yet, and nothing tells which folder it goes to.
   const rounds = contestRounds(contestFolder);

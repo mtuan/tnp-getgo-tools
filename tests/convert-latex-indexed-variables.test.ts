@@ -1,52 +1,29 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ContestQuizQuestionRecord } from "../src/shared/domain/models.js";
-import { hasUnformattedMath, meaningfulLatexEdits, mergeLatexSpans, needsFullLatex, subscriptIndexedVariables } from "../src/features/ai/main/convert-latex-jobs.js";
+import { hasPossibleFormulaPicture, hasUnformattedMath, meaningfulLatexEdits, mergeLatexSpans } from "../src/features/ai/main/convert-latex-jobs.js";
 
-const question = (text_en: string) => ({ text_en } as unknown as ContestQuizQuestionRecord);
+const question = (text_en: string, rest = {}) => ({ text_en, ...rest } as unknown as ContestQuizQuestionRecord);
 
-test("simple indexed lists get Unicode subscripts, not LaTeX", () => {
-  assert.equal(subscriptIndexedVariables("Let d1, d2, d3, . . ., d12 be the digits."), "Let d₁, d₂, d₃, …, d₁₂ be the digits.");
-  assert.equal(subscriptIndexedVariables("Let d1, d2, ..., d12 be the digits."), "Let d₁, d₂, …, d₁₂ be the digits.");
-  assert.equal(subscriptIndexedVariables("Find a1 + a2 + ... + a10."), "Find a₁ + a₂ + ⋯ + a₁₀.");
-  // Labels, ordinals, ellipses in prose and text already in LaTeX stay as they are.
-  assert.equal(subscriptIndexedVariables("Look at cells A1, B2 and C3."), "Look at cells A1, B2 and C3.");
-  assert.equal(subscriptIndexedVariables("The 1st, 2nd and 3rd rows. Wait... then count."), "The 1st, 2nd and 3rd rows. Wait... then count.");
-  assert.equal(subscriptIndexedVariables("Let $d_1, d_2$ be digits."), "Let $d_1, d_2$ be digits.");
-  // A plain indexed list alone does not need the AI.
-  assert.equal(hasUnformattedMath(question("Let d1, d2, d3, . . ., d12 be the digits.")), false);
+test("simple math is sent to the LaTeX conversion, text without math is not", () => {
+  for (const text of ["Evaluate 1 × 9 + 2 × 9.", "Solve ½x – 1 = 3.", "She ate 3¾ pizzas.", "Let d1, d2, ..., d12 be the digits."])
+    assert.equal(hasUnformattedMath(question(text)), true, text);
+  for (const text of ["Which animal is the tallest?", "Look at cells A1, B2 and C3.", "Solve $\\frac{1}{2}x - 1 = 3$.", "Tom has 5 apples."])
+    assert.equal(hasUnformattedMath(question(text)), false, text);
 });
 
-test("Unicode fractions always go to the LaTeX conversion", () => {
-  assert.equal(hasUnformattedMath(question("Solve ½x – 1 = 3.")), true);
-  assert.equal(hasUnformattedMath(question("She ate 3¾ pizzas.")), true);
-  assert.equal(hasUnformattedMath(question("Solve $\\frac{1}{2}x - 1 = 3$.")), false);
-  const record = question("Solve ½x – 1 = 3.");
-  const edit = { id: "text_en", text: "Solve $\\frac{1}{2}x - 1 = 3$." };
+test("a question with a picture in its text, body or choices may hold a formula picture", () => {
+  assert.equal(hasPossibleFormulaPicture(question("Look ![Figure](asset:a.png)")), true);
+  assert.equal(hasPossibleFormulaPicture(question("Look.", { image_datas: ["asset:a.png"] })), true);
+  assert.equal(hasPossibleFormulaPicture(question("Look.", { answer: { type: "image_choice", choices: { A: "asset:a.png" } } })), true);
+  assert.equal(hasPossibleFormulaPicture(question("Look.", { image_datas: [], explanation: { en: "![x](asset:a.png)" }, answer: { choices: { A: "1" } } })), false);
+});
+
+test("only edits that add LaTeX are kept", () => {
+  const record = question("Since 2 × 9 = 18, find AB.");
+  const edit = { id: "text_en", text: "Since $2 \\times 9 = 18$, find $AB$." };
   assert.deepEqual(meaningfulLatexEdits(record, [edit]), [edit]);
-});
-
-test("a question with LaTeX anywhere is written fully in LaTeX", () => {
-  const mixed = {
-    text_en: "Let S = {a, b, {a}, {a, b}} and $A = \\{x \\mid x \\subset S\\}$. What is $n(A)$?",
-    explanation: { en: "There are 2 × 2 × 2 = 8 possibilities, so 8 − 2 = 6." },
-  } as unknown as ContestQuizQuestionRecord;
-  assert.equal(needsFullLatex(mixed), true);
-  assert.equal(hasUnformattedMath(mixed), true);
-  // Simple math becomes LaTeX in such a question.
-  const edit = { id: "explanation.en", text: "There are $2 \\times 2 \\times 2 = 8$ possibilities, so $8 - 2 = 6$." };
-  assert.deepEqual(meaningfulLatexEdits(mixed, [edit]), [edit]);
-  // Once everything is LaTeX there is nothing left to send.
-  const done = {
-    text_en: "Let $S = \\{a, b, \\{a\\}, \\{a, b\\}\\}$ and $A = \\{x \\mid x \\subset S\\}$. What is $n(A)$?",
-    explanation: { en: "There are $2 \\times 2 \\times 2 = 8$ possibilities." },
-  } as unknown as ContestQuizQuestionRecord;
-  assert.equal(hasUnformattedMath(done), false);
-  // A question with only simple math keeps plain Unicode and is not sent.
-  const plain = question("Since ∠ABC = 86° and 2 × 9 = 18, find AB.");
-  assert.equal(needsFullLatex(plain), false);
-  assert.equal(hasUnformattedMath(plain), false);
-  assert.deepEqual(meaningfulLatexEdits(plain, [{ id: "text_en", text: "Since $\\angle ABC = 86^\\circ$ and 2 × 9 = 18, find AB." }]), []);
+  assert.deepEqual(meaningfulLatexEdits(record, [{ id: "text_en", text: "Since 2 × 9 = 18,\nfind AB." }]), []);
 });
 
 test("a group that has LaTeX is all LaTeX, never mixed with Unicode subscripts", () => {

@@ -25,16 +25,18 @@ import { QuizCompareTab } from "./QuizCompareTab";
 import { QuestionTestQuizContext } from "../../../quiz-editor/components/QuestionTestButton";
 import { isBulkCodexQuestionCandidate, wasGeneratedByCurrentCodexSkill } from "../../../ai/domain/bulk-question-generation";
 import { AiGeneratedIndicator } from "../../components/AiGeneratedIndicator";
-import { withQuestionStatus } from "../../../quiz-editor/domain/question-status";
 import type { QuestionEditorTab } from "../../../quiz-editor/components/QuestionEditorTabs";
 import { createQuizReviewSaveActions } from "./quiz-review-save-actions";
 import { PdfReimportAction } from "./PdfReimportAction";
 import { QuizAiJobs } from "../../../jobs/components/QuizAiJobs";
 import { adjacentQuestionValue } from "../../../../shared/ui/question-navigation";
 import { V3TopicMoveDialog } from "../../components/V3TopicMoveDialog";
-import { OriginMismatchHeaderSlot, QuizOriginMismatchTab } from "./QuizOriginMismatchTab";
+import { QuizOriginMismatchTab } from "./QuizOriginMismatchTab";
+import { QuizHeaderSlot } from "./quiz-header-slot";
 import { DynamicBulkReviewRevision, QuizDynamicBulkReview, reloadDynamicReviewEditors } from "./QuizDynamicBulkReview";
 import { QuizNormalizationScope, QuizNormalizeQuestions } from "./QuizNormalizeQuestions";
+import { QuizAnswerChecksTab } from "./QuizAnswerChecksTab";
+import { checkAnswersAvailable } from "./V3CheckAnswers";
 import { convertLatexAvailable } from "./V3ConvertLatex";
 import { convertDynamicAvailable } from "./V3ConvertDynamic";
 import { detectContextsAvailable } from "./V3DetectContexts";
@@ -60,6 +62,8 @@ type QuizOverviewContext = Record<string, any> & {
   setQuestionEditorTab: Dispatch<SetStateAction<QuestionEditorTab>>;
   setSelectedQuestion: Dispatch<SetStateAction<number | null>>;
   version: "v1" | "v2";
+  /** Whether the route names the question (`?question=`). */
+  questionInRoute: boolean;
   parentFolder?: string;
   openTopicList(folder?: string): void;
 };
@@ -199,7 +203,10 @@ export function renderQuizOverview(context: QuizOverviewContext) {
     setQuizTab("review");
     if (index >= 0) setCompareQuestionIndex(index);
   };
-  const dynamicContextRef = (questions[compareQuestionIndex]?.record as ContestQuizQuestionRecord | undefined)?.contextRef;
+  const shownContextRef = (questions[compareQuestionIndex]?.record as ContestQuizQuestionRecord | undefined)?.contextRef;
+  /** The context chip of the question the Dynamic or Answer checks tab shows. */
+  const shownContextChip = shownContextRef ? <QuestionContextChip contextRef={shownContextRef}
+    contexts={dynamicContextOptions} locale={locale} renderContext={renderContextPassage} onOpen={openContextOnStaticTab} /> : undefined;
   const selectReviewQuestion = (index: number) => {
     if (skipsContexts && isContextAt(index)) return;
     if (quizTab === "dynamic" && (dynamicReviewBusy || (dynamicReviewDirty
@@ -222,9 +229,11 @@ export function renderQuizOverview(context: QuizOverviewContext) {
   };
   const reviewSaveActions = createQuizReviewSaveActions({
     manifestPath: quiz.manifestPath,
+    locale,
     copy: compareCopy,
     toast,
     saveQuestion: (path, record) => managerApi.saveQuizQuestion(path, record),
+    loadQuestions: path => managerApi.loadQuizQuestions(path) as Promise<ContestQuizQuestionRecord[]>,
     reconcile: (saved) => setQuestionRecords((current: ContestQuizQuestionRecord[]) =>
       current.map((question) =>
         String(question.question_no) === String(saved.question_no) ? saved : question,
@@ -413,7 +422,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
               disabled={quizTab === "dynamic" && dynamicReviewBusy}
               onValueChange={(value) => selectReviewQuestion(Number(value))}
             /></div>
-          ) : isV3 && quizTab === "mismatches" && quiz.type === "contest" ? <OriginMismatchHeaderSlot /> : undefined}
+          ) : isV3 && (quizTab === "mismatches" || quizTab === "checks") && quiz.type === "contest" ? <QuizHeaderSlot /> : undefined}
           actions={standaloneReview ? undefined : isV3 ? undefined :
             <>
               {contentQuiz && (
@@ -664,6 +673,8 @@ export function renderQuizOverview(context: QuizOverviewContext) {
               ? { id: "review" as const, label: isV3 ? compareCopy.staticPanel : compareCopy.tab }
               : null,
             isV3 && quiz.type === "contest" ? { id: "dynamic" as const, label: compareCopy.dynamicPanel } : null,
+            isV3 && quiz.type === "contest" && checkAnswersAvailable()
+              ? { id: "checks" as const, label: (locale === "vi" ? vi : en).answerChecks.tab } : null,
             // Deprecated: the Mismatches tab is hidden; its panel below is kept (see deprecatedQuizTabs).
             DEPRECATED_TABS_VISIBLE && isV3 && quiz.type === "contest" ? { id: "mismatches" as const, label: (locale === "vi" ? vi : en).originMismatch.tab } : null,
             !isV3 ? { id: "info" as const, label: "Info" } : null,
@@ -746,9 +757,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
               onDirtyChange={setDynamicReviewDirty}
               route={`${contestRoute(quiz.contest).replace(/^\/topics/, "/v2/topics/content-v3")}/quizzes/${encodeURIComponent(quiz.id)}/${encodeURIComponent(questionRouteId(questions[compareQuestionIndex].record as ContestQuizQuestionRecord))}/dynamic`}
               embedded
-              previewBadge={dynamicContextRef ? <QuestionContextChip contextRef={dynamicContextRef}
-                contexts={dynamicContextOptions} locale={locale} renderContext={renderContextPassage}
-                onOpen={openContextOnStaticTab} /> : undefined}
+              previewBadge={shownContextChip}
               onBusyChange={setDynamicReviewBusy}
               onQuestionSaved={saved => setQuestionRecords((current: QuizOverviewContext["questionRecords"]) =>
                 current.map(record => String(record.question_no) === String(saved.question_no) ? saved : record))}
@@ -758,6 +767,19 @@ export function renderQuizOverview(context: QuizOverviewContext) {
               )}
             />
           )}</DynamicBulkReviewRevision></Suspense>
+        )}
+        {isV3 && quizTab === "checks" && quiz.type === "contest" && checkAnswersAvailable() && (
+          sourceLoading ? <PageLoading label={(locale === "vi" ? vi : en).answerChecks.loading} /> : <QuizAnswerChecksTab
+            key={quiz.key} locale={locale} topicId={quiz.contest} quizId={quiz.id} manifestPath={quiz.manifestPath}
+            supportedLanguages={quiz.supportedLanguages ?? ["en", "vi"]}
+            questions={questions.map(({ record, label, staticVerified }) => ({ id: questionRouteId(record as ContestQuizQuestionRecord),
+              record: record as ContestQuizQuestionRecord, label, reviewed: staticVerified }))}
+            questionIndex={context.questionInRoute ? compareQuestionIndex : null}
+            onSelectQuestion={selectReviewQuestion}
+            contextChip={shownContextChip}
+            onQuestionSaved={async () => reconcileQuestionRecords(await managerApi.loadQuizQuestions(quiz.manifestPath))}
+            onToggleReviewed={reviewSaveActions.toggleStaticReviewedAsShown}
+            onOpenQuestion={() => setQuizTab("review")} />
         )}
         {isV3 && quizTab === "mismatches" && quiz.type === "contest" && (
           sourceLoading
@@ -836,38 +858,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
               + `/quizzes/${encodeURIComponent(quiz.id)}`
               + `/${encodeURIComponent(questionRouteId(record))}/dynamic`
             }
-            onToggleReviewed={async (record, stage, reviewed) => {
-              const currentStages = record.reviewStages ?? {
-                static: record.status === "verified",
-                dynamic: record.status === "verified",
-              };
-              const reviewStages = { ...currentStages, [stage]: reviewed };
-              const nextRecord = withQuestionStatus(
-                { ...record, reviewStages },
-                reviewStages.static && reviewStages.dynamic ? "verified" : "pending",
-              );
-              try {
-                const saved = await managerApi.saveQuizQuestion(quiz.manifestPath, nextRecord);
-                setQuestionRecords((current: ContestQuizQuestionRecord[]) =>
-                  current.map((question) =>
-                    String(question.question_no) === String(saved.question_no) ? saved : question,
-                  ),
-                );
-                toast.show({
-                  title: compareCopy.reviewUpdated,
-                  description: compareCopy.reviewUpdatedDescription
-                    .replace("{stage}", stage === "static" ? compareCopy.staticPanel.toLocaleLowerCase(locale) : compareCopy.dynamicPanel.toLocaleLowerCase(locale))
-                    .replace("{status}", reviewed ? compareCopy.reviewedState : compareCopy.notReviewedState),
-                });
-              } catch (cause) {
-                toast.show({
-                  title: compareCopy.reviewUpdateFailed,
-                  description: cause instanceof Error ? cause.message : String(cause),
-                  variant: "error",
-                });
-                throw cause;
-              }
-            }}
+            onToggleReviewed={reviewSaveActions.saveReviewed}
             onSaveSyncIgnored={isV3 && staticReview ? async record => { await saveQuestionRecords([record]); } : undefined}
             onSaveStaticQuestion={reviewSaveActions.saveStatic}
             onSaveDynamicQuestion={reviewSaveActions.saveDynamic}

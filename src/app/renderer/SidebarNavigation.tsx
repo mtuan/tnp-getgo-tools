@@ -1,10 +1,11 @@
 import { Fragment, type ReactNode, useEffect, useState } from "react";
-import { Apple, BriefcaseBusiness, ChevronDown, Flame, Gauge, Globe2, Library, Settings, Smartphone, Trophy, Wrench } from "lucide-react";
+import { Apple, BriefcaseBusiness, ChevronDown, Flame, Gauge, Globe2, Library, Settings, Smartphone, Store, Trophy, Wrench } from "lucide-react";
 import type { AppSettings } from "../../shared/domain/models";
 import en from "../../shared/localization/en.json";
 import vi from "../../shared/localization/vi.json";
 import { otherToolsNavigation, primaryNavigation, settingsNavigation, type NavigableView, type View } from "./navigation";
 import { environmentRoute, environments } from "../../shared/domain/environments";
+import { marketRoot } from "../../features/market-preview/domain/market-routes";
 
 const expandedKey = "getgo-tools:other-tools-expanded";
 const isOtherTool = (view: View) => otherToolsNavigation.some((item) => item.id === view);
@@ -116,6 +117,7 @@ export function SidebarNavigation({ locale, view, collapsed, version = "v1", cur
       {renderSection("content", v2Copy.contentSection, <>
         {renderRouteItem({ route: "/v2/topics/content-v3", label: v2Copy.contentV3, icon: Library })}
         {renderRouteItem({ route: "/v2/topics/contests", label: v2Copy.contests, icon: Trophy })}
+        {renderRouteItem({ route: marketRoot, label: copy.marketPreview.localTab, icon: Store })}
         {renderRouteItem({ route: "/v2/topics/source-sites", label: sourceCopy.sourceSites.navigation, icon: Globe2 })}
       </>)}
       {renderSection("firebase", v2Copy.firebase, <>

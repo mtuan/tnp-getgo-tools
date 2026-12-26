@@ -18,7 +18,7 @@ type OriginQuestion = {
   answer: {
     [key: string]: unknown;
     type: string;
-    correct: string | number | string[];
+    correct: string | number | string[] | Record<string, string>;
     choices?: Record<string, unknown>;
     otherChoiceKey?: string;
   };

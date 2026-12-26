@@ -24,6 +24,10 @@ test("reads the short round names in Fermat contests' files", () => {
   assert.equal(readRound("TIMO", "TIMO1_QT_22_23.pdf"), "Final");
   assert.equal(readRound("TIMO", "HEAT ROUND / VÒNG CHUNG KẾT QUỐC GIA"), "Heat");
   assert.equal(readRound("IMAS", "2011_IMAS_Round_2UPPro.pdf"), "Round 2");
+  assert.equal(readRound("TIMO", "MATHX_TIMO_LOP_2_DE_THI_VONG_2_NAM_2024_DE.pdf"), "Heat");
+  assert.equal(readRound("TIMO", "Đề thi vòng loại vòng 2"), "Pre-NE");
+  assert.equal(readRound("HKIMO", "HKIMO_VONG_2.pdf"), "Round 2");
+  assert.equal(normalizeRound("TIMO", "Round 2"), "Heat");
 });
 
 test("rounds follow the contest's order and have its names", () => {

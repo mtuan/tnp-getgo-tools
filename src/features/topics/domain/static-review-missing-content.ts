@@ -1,3 +1,4 @@
+import { answerText, labelledAnswers } from "@tnp/getgo-logics/domain";
 import type { ContestQuizQuestionRecord, QuizSupportedLanguage } from "../../../shared/domain/models.js";
 import { isContextQuestion } from "./shared-context.js";
 
@@ -38,7 +39,7 @@ export function staticReviewAnswerIssues(record: ContestQuizQuestionRecord) {
   const emptyChoices = Object.entries(choices ?? {})
     .filter(([, value]) => !hasValue(value)).map(([key]) => key);
   const correct = answer?.correct ?? answer?.value;
-  const keys = Array.isArray(correct) ? correct : [correct];
+  const keys = Array.isArray(correct) ? correct : [labelledAnswers(correct) ? answerText(correct) : correct];
   const invalidAnswer = choices || answer?.type?.endsWith("choice")
     ? !choices || !keys.length || keys.some(key => typeof key !== "string" || !Object.hasOwn(choices, key))
     : !keys.length || keys.some(value => !hasValue(value));

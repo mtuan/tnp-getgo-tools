@@ -1,10 +1,10 @@
-import { checkAnswer } from "@tnp/getgo-logics/domain";
+import { answerText, checkAnswer, inputAnswerText, localizedInputText, questionLabelledAnswers, resolveQuizAnswerInputType, type IQuizInputOption } from "@tnp/getgo-logics/domain";
 import { imagesOutsideText, inlineImageSizing } from "@tnp/getgo-logics/runtime";
 import { inlineImageAssetReferences } from "../domain/inline-image-asset";
 import { normalizeChoiceMarkdown } from "../domain/choice-markdown";
 import { Component, memo, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Asterisk, Check, CheckCircle2, ImageMinus, ImagePlus, Images, SlidersHorizontal, Tag, Type } from "lucide-react";
+import { Asterisk, Check, CheckCircle2, ImageMinus, ImagePlus, Images, Pencil, RotateCcw, SlidersHorizontal, Tag, Type } from "lucide-react";
 import {
   formatAuthoringChoice,
   type RuntimeQuestion,
@@ -20,6 +20,7 @@ import type { GenerationPerformance } from "../../features/quiz-editor/domain/ge
 import { imageAssetLabel, imageAssetPath, parseImageAssetReference } from "../domain/image-asset-reference";
 import { Button } from "./Button";
 import { InlineAnswerText } from "./InlineAnswerText";
+import { TableActionButton } from "./TableActionButton";
 import { AccordionSection } from "./Accordion";
 import { ActionMenu } from "./ActionMenu";
 import { imageAnswerPreviewValue } from "../../features/quiz-editor/domain/question-image-answer";
@@ -50,6 +51,7 @@ export type QuestionPreviewEditor = {
     editImageLabel: string;
     insertInlineImage?: string;
     imageProperties?: string;
+    resetImageSize?: string;
   };
   onQuestionTextChange(language: "en" | "vi", value: string): void;
   onExplanationChange(language: "en" | "vi", value: string): void;
@@ -57,12 +59,16 @@ export type QuestionPreviewEditor = {
   onSetCorrectChoice(label: string): void;
   /** Edits a typed answer; `partIndex` is set for one part of a multiple-input answer. Read-only when missing. */
   onCorrectAnswerChange?(value: string | string[], partIndex?: number): void;
+  /** Opens the editor for a typed answer's inputs: labels, units, input types and lists. */
+  onEditAnswer?(): void;
   onSetOtherChoice(label: string | undefined): void;
   onChooseChoiceImage(label: string): void;
   onChooseQuestionImage(index: number): void;
   onDeleteQuestionImage(index: number): void;
   onEditQuestionImageLabel?(index: number): void;
   onEditImageProperties?(target: { kind: "question"; index: number } | { kind: "explanation"; index: number } | { kind: "choice"; label: string } | { kind: "inline"; reference: string }): void;
+  /** Puts an image back to the size the import gave it. */
+  onResetImageSize?(target: Parameters<NonNullable<QuestionPreviewEditor["onEditImageProperties"]>>[0]): void;
   onAddQuestionImage(): void;
   onChooseExplanationImage?(index: number): void;
   onDeleteExplanationImage?(index: number): void;
@@ -75,6 +81,9 @@ export type QuestionPreviewEditor = {
   allowImageCollectionChanges?: boolean;
   allowImageDeletion?: boolean;
 };
+
+/** What an inline image's own menu needs. */
+export type InlineImageEditor = Pick<QuestionPreviewEditor, "labels" | "onChooseInlineImage" | "onEditImageProperties" | "onResetImageSize">;
 
 const INLINE_IMAGE_MARKDOWN = /!\[([^\]\r\n]*)\]\(((?:asset:|data:image\/)[^\s)]+)\)/g;
 const INLINE_IMAGE_CLASS = "question-preview-inline-image";
@@ -346,7 +355,7 @@ function InlineImageChipContent({ manifestPath, reference, alt, editor, update }
   manifestPath: string;
   reference: string;
   alt: string;
-  editor: QuestionPreviewEditor;
+  editor: InlineImageEditor;
   update(markdown: string | null): void;
 }) {
   const asset = reference.startsWith("asset:");
@@ -365,10 +374,31 @@ function InlineImageChipContent({ manifestPath, reference, alt, editor, update }
         ...(editor.onEditImageProperties && editor.labels.imageProperties && asset
           ? [{ id: "image-properties", label: editor.labels.imageProperties, icon: SlidersHorizontal, onSelect: () => editor.onEditImageProperties?.({ kind: "inline", reference }) }]
           : []),
+        ...(editor.onResetImageSize && editor.labels.resetImageSize && asset
+          ? [{ id: "reset-image-size", label: editor.labels.resetImageSize, icon: RotateCcw, onSelect: () => editor.onResetImageSize?.({ kind: "inline", reference }) }]
+          : []),
         { id: "delete-image", label: editor.labels.deleteImage, icon: ImageMinus, onSelect: () => update(null) } as const,
       ]}
     />
   </>;
+}
+
+/** A one-line Markdown field for forms: formulas and images show in place, as in the question text. */
+export function InlineMarkdownField({ value, label, locale, manifestPath, editor, onChange }: {
+  value: string;
+  label: string;
+  locale: "en" | "vi";
+  manifestPath: string;
+  editor: InlineImageEditor;
+  onChange(value: string): void;
+}) {
+  return <div className="inline-markdown-field" onKeyDownCapture={event => {
+    if (event.key === "Enter" && event.target instanceof HTMLElement && event.target.isContentEditable) event.preventDefault();
+  }}>
+    <InlineEditableText locale={locale} value={value} label={label} onChange={next => onChange(next.replace(/\s*\n\s*/g, " "))}
+      renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />}
+      renderInlineImage={(reference, alt, update) => <InlineImageChipContent manifestPath={manifestPath} reference={reference} alt={alt} editor={editor} update={update} />} />
+  </div>;
 }
 
 function LocalizedPreviewText({
@@ -611,7 +641,7 @@ export function PreviewValue({
 
 type EditableGalleryItem = { image: unknown; index: number; inline: boolean };
 
-function EditableImageGallery({ items, editor, manifestPath, altPrefix, onImageClick, imageActionLabel, canInsertInline, onChoose, onProperties, onInsertInline, onEditLabel, onDelete, onAdd }: {
+function EditableImageGallery({ items, editor, manifestPath, altPrefix, onImageClick, imageActionLabel, canInsertInline, onChoose, onProperties, onResetSize, onInsertInline, onEditLabel, onDelete, onAdd }: {
   items: EditableGalleryItem[];
   editor?: QuestionPreviewEditor;
   manifestPath: string;
@@ -621,6 +651,7 @@ function EditableImageGallery({ items, editor, manifestPath, altPrefix, onImageC
   canInsertInline: boolean;
   onChoose?(index: number): void;
   onProperties?(item: EditableGalleryItem & { image: string }): void;
+  onResetSize?(item: EditableGalleryItem & { image: string }): void;
   onInsertInline?(reference: string): void;
   onEditLabel?(index: number): void;
   onDelete?(index: number): void;
@@ -643,6 +674,9 @@ function EditableImageGallery({ items, editor, manifestPath, altPrefix, onImageC
             ...(!inline && onChoose ? [{ id: "choose-image", label: editor.labels.chooseImage, icon: Images, onSelect: () => onChoose(index) }] : []),
             ...(onProperties && editor.labels.imageProperties && asset
               ? [{ id: "image-properties", label: editor.labels.imageProperties, icon: SlidersHorizontal, onSelect: () => onProperties({ ...item, image: asset }) }]
+              : []),
+            ...(onResetSize && editor.labels.resetImageSize && asset
+              ? [{ id: "reset-image-size", label: editor.labels.resetImageSize, icon: RotateCcw, onSelect: () => onResetSize({ ...item, image: asset }) }]
               : []),
             ...(!inline && onInsertInline && editor.labels.insertInlineImage && asset
               ? [{ id: "insert-inline-image", label: editor.labels.insertInlineImage, icon: ImagePlus, disabled: !canInsertInline, onSelect: () => onInsertInline(asset) }]
@@ -683,27 +717,62 @@ function splitAnswerList(text: string, separator: unknown): string[] {
   return text.split(mark || /\s+/u).map(item => item.trim()).filter(Boolean);
 }
 
-function CorrectAnswerPreview({ value, unit, answerType, manifestPath, label, onChange }: {
+/** One language of an explanation, as every question preview shows it. */
+export function ExplanationPreview({ value, manifestPath, translation = false }: { value: string; manifestPath: string; translation?: boolean }) {
+  return <div className={`question-preview-explanation-text${translation ? " question-preview-translation" : ""}`}>
+    <MathText value={value} markdown renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} />
+  </div>;
+}
+
+/** One value of the answer box, as its input shows it: label, value, unit. */
+interface CorrectAnswerItem {
   value: unknown;
   unit?: unknown;
+  /** Markdown shown on the left of the student's input. */
+  inputLabel?: string;
+  /** A dropdown's options: the value is then shown as its option's text. */
+  options?: IQuizInputOption[];
+  /** Makes the value editable in place, without changing how it looks. */
+  onChange?(value: string): void;
+}
+
+export function CorrectAnswerPreview({ items, language = "en", editLabel, onEdit, answerType, manifestPath, label, math = false, ...single }: Partial<CorrectAnswerItem> & {
+  /** The values of an answer with several inputs, all in this one box. */
+  items?: CorrectAnswerItem[];
+  language?: "en" | "vi" | "both";
+  editLabel?: string;
+  /** Adds an edit button. */
+  onEdit?(): void;
   answerType?: unknown;
   manifestPath: string;
   label: string;
-  /** Makes the value editable in place, without changing how it looks. */
-  onChange?(value: string): void;
+  /** Renders formulas in the value, such as an AI's answer written in LaTeX. */
+  math?: boolean;
 }) {
-  const imageValue = imageAnswerPreviewValue(answerType, value);
+  const imageValue = items ? undefined : imageAnswerPreviewValue(answerType, single.value);
+  const inline = (value: string, alt = "") => <span className="question-preview-answer-text"><PreviewValue manifestPath={manifestPath} value={value} alt={alt} /></span>;
+  const answer = ({ value, unit, inputLabel, options, onChange }: CorrectAnswerItem, name: string) => <>
+    {inputLabel && inline(inputLabel)}
+    <strong>
+      {options?.length ? inline(inputAnswerText(questionText(value), options, language), name)
+        : onChange ? <InlineAnswerText value={questionText(value)} label={name} onChange={onChange} />
+        : math ? <MathText value={questionText(value)} /> : questionText(value)}
+      {unit ? <>{" "}{inline(String(unit))}</> : ""}
+    </strong>
+  </>;
   return (
     <div className={`question-preview-correct-answer${imageValue ? " is-image-answer" : ""}`}>
       <div className="question-preview-correct-answer-content">
         <span>{label}:</span>
-        {imageValue
-          ? <PreviewValue manifestPath={manifestPath} value={imageValue} alt={label} />
-          : <strong>
-              {onChange ? <InlineAnswerText value={questionText(value)} label={label} onChange={onChange} /> : questionText(value)}
-              {unit ? ` ${String(unit)}` : ""}
-            </strong>}
+        {items ? items.map((item, index) => <span className="question-preview-answer-item" key={index}>
+            {/* "Figure 1: 4535"; a label that already ends in a sign, such as "a)" or "x =", stays as it is. */}
+            {answer({ ...item, inputLabel: item.inputLabel?.replace(/([\p{L}\p{N}])\s*$/u, "$1:") }, `${label} ${index + 1}`)}
+            {index < items.length - 1 && <span>;</span>}
+          </span>)
+          : imageValue ? <PreviewValue manifestPath={manifestPath} value={imageValue} alt={label} />
+          : answer({ value: undefined, ...single }, label)}
       </div>
+      {onEdit && <TableActionButton variant="icon" color="neutral" className="question-preview-edit-answer" icon={<Pencil />} title={editLabel} aria-label={editLabel} onClick={onEdit} />}
       <Check size={16} strokeWidth={2.5} aria-hidden="true" />
     </div>
   );
@@ -832,11 +901,24 @@ function QuestionPreviewContent({
   const correct = Array.isArray(question.answer?.correct)
     ? question.answer.correct.map(String)
     : [String(question.answer?.correct ?? "")];
+  // One input for each label, also for "6, 26" when the question text asks a) and b).
+  const labelledAnswer = questionLabelledAnswers(question);
+  const inputLanguage = supportedLanguages.length > 1 ? "both" as const : supportedLanguages[0] ?? "en";
+  const inputTexts = (input: Record<string, unknown> | undefined) => ({
+    inputLabel: localizedInputText(input?.label_en as string | undefined, input?.label_vn as string | undefined, inputLanguage),
+    unit: localizedInputText(input?.unit as string | undefined, input?.unit_vn as string | undefined, inputLanguage),
+    options: input?.inputType === "dropdown" ? input.options as IQuizInputOption[] | undefined : undefined,
+    language: inputLanguage,
+    editLabel: previewCopy.editAnswer,
+    onEdit: editor?.onEditAnswer,
+  });
   const isMultipleAnswer = question.answer?.type === "multiple_answer";
-  const verify = isMultipleAnswer ? QuizValueSerializer.serialize(question.answer?.verify) : undefined;
+  const verify = isMultipleAnswer || labelledAnswer ? QuizValueSerializer.serialize(question.answer?.verify) : undefined;
   // With a verifier the stored answer is only a sample, so the preview confirms that the verifier accepts it.
   const sampleCheck = QuizValueSerializer.isFunctionJson(verify)
-    ? checkAnswer({ verify, inputType: question.answer?.inputType === "text" ? "text" : "number" }, JSON.stringify(correct))
+    ? checkAnswer(labelledAnswer
+      ? { verify, inputParts: labelledAnswer.map(({ value }) => ({ inputType: resolveQuizAnswerInputType({ type: "input", correct: value }) })) }
+      : { verify, inputType: question.answer?.inputType === "text" ? "text" : "number" }, JSON.stringify(labelledAnswer?.map(({ value }) => value) ?? correct))
     : undefined;
   const showEnglish = supportedLanguages.includes("en");
   const showVietnamese = supportedLanguages.includes("vi");
@@ -881,18 +963,11 @@ function QuestionPreviewContent({
   const explanationContent = hasExplanation ? <>
     {columns(<>{showEnglish && englishExplanation.trim() && (editor
       ? <InlineEditableText locale={locale} className="question-preview-explanation-text" value={englishExplanation} label={editor.labels.englishExplanation} onChange={(value) => editor.onExplanationChange("en", value)} onCaret={explanationCaretHandler ? (element, range) => explanationCaretHandler({ language: "en", element, range }) : undefined} renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} renderInlineImage={(reference, alt, update) => <InlineImageChipContent manifestPath={manifestPath} reference={reference} alt={alt} editor={editor} update={update} />} />
-      : <div className="question-preview-explanation-text"><MathText value={englishExplanation} markdown renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} /></div>
+      : <ExplanationPreview value={englishExplanation} manifestPath={manifestPath} />
     )}
     {showVietnameseExplanation && (editor
       ? <InlineEditableText locale={locale} className={showEnglish && englishExplanation.trim() ? "question-preview-explanation-text question-preview-translation" : "question-preview-explanation-text"} value={vietnameseExplanation} label={editor.labels.vietnameseExplanation} onChange={(value) => editor.onExplanationChange("vi", value)} onCaret={explanationCaretHandler ? (element, range) => explanationCaretHandler({ language: "vi", element, range }) : undefined} renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} renderInlineImage={(reference, alt, update) => <InlineImageChipContent manifestPath={manifestPath} reference={reference} alt={alt} editor={editor} update={update} />} />
-      : (
-      <div className={showEnglish && englishExplanation.trim()
-        ? "question-preview-explanation-text question-preview-translation"
-        : "question-preview-explanation-text"}
-      >
-        <MathText value={vietnameseExplanation} markdown renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} />
-      </div>
-      ))}</>)}
+      : <ExplanationPreview value={vietnameseExplanation} manifestPath={manifestPath} translation={showEnglish && englishExplanation.trim().length > 0} />)}</>)}
     {editor && explanationImageEditing ? <EditableImageGallery
       items={[
         ...explanationImageEntries.map(({ image, index }) => ({ image, index, inline: false })),
@@ -904,6 +979,7 @@ function QuestionPreviewContent({
       canInsertInline={hasExplanationCaret}
       onChoose={editor.onChooseExplanationImage}
       onProperties={editor.onEditImageProperties ? (item) => editor.onEditImageProperties?.(item.inline ? { kind: "inline", reference: item.image } : { kind: "explanation", index: item.index }) : undefined}
+      onResetSize={editor.onResetImageSize ? (item) => editor.onResetImageSize?.(item.inline ? { kind: "inline", reference: item.image } : { kind: "explanation", index: item.index }) : undefined}
       onInsertInline={(reference) => insertInlineImage(reference, "explanation")}
       onEditLabel={editor.onEditExplanationImageLabel}
       onDelete={editor.allowImageCollectionChanges === false && editor.allowImageDeletion !== true ? undefined : editor.onDeleteExplanationImage}
@@ -919,14 +995,19 @@ function QuestionPreviewContent({
       />)}
     </div>}
   </> : null;
+  const sampleStatus = sampleCheck && <div className="question-preview-solution-status">
+      <span>{previewCopy.answerCheck}</span>
+      <strong className={sampleCheck.correct ? undefined : "v2-inline-error"}>
+        {sampleCheck.error
+          ? `${previewCopy.verifierFailed} ${sampleCheck.error}`
+          : sampleCheck.correct ? previewCopy.verifierUsed : previewCopy.verifierRejectsSample}
+      </strong>
+    </div>;
   // The shared answer area: choices, or the correct answer(s), and the solution requirement.
   const answerArea = <>
         {inputParts.length ? (
           <div className="question-preview-multiple-inputs">
-            {inputParts.map((part, index) => {
-              const partCorrect = part.correct ?? correct[index] ?? "";
-              const partList = part.type === "multiple_answer" || Array.isArray(partCorrect);
-              return (
+            {inputParts.map((part, index) => (questionText(part.question_en) || questionText(part.question_vn)) && (
               <section className="question-preview-input-part" key={index}>
                 <LocalizedPreviewText
                   manifestPath={manifestPath}
@@ -934,30 +1015,34 @@ function QuestionPreviewContent({
                   textVn={indexedPartText(part.question_vn, index)}
                   supportedLanguages={supportedLanguages}
                 />
-                <CorrectAnswerPreview
-                  value={Array.isArray(partCorrect)
-                    ? partCorrect.map(String).join(answerListSeparator(part.separator))
-                    : partCorrect}
-                  unit={part.unit}
-                  manifestPath={manifestPath}
-                  label={partList ? previewCopy.acceptedAnswers : previewCopy.correctAnswer}
-                  onChange={editor?.onCorrectAnswerChange && (value => editor.onCorrectAnswerChange?.(partList ? splitAnswerList(value, part.separator) : value, index))}
-                />
               </section>
-              );
-            })}
+            ))}
+            <CorrectAnswerPreview
+              {...inputTexts(undefined)}
+              manifestPath={manifestPath}
+              label={previewCopy.correctAnswer}
+              items={inputParts.map((part, index) => {
+                const partCorrect = part.correct ?? correct[index] ?? "";
+                const partList = part.type === "multiple_answer" || Array.isArray(partCorrect);
+                const { inputLabel, unit, options } = inputTexts(part);
+                const letter = `${String.fromCharCode(97 + index)})`;
+                return {
+                  value: Array.isArray(partCorrect)
+                    ? partCorrect.map(String).join(answerListSeparator(part.separator))
+                    : partCorrect,
+                  unit, options,
+                  // The letter ties the value to its question above; an input with only a label needs none.
+                  inputLabel: questionText(part.question_en) || questionText(part.question_vn) || !inputLabel
+                    ? [letter, inputLabel].filter(Boolean).join(" ") : inputLabel,
+                  onChange: editor?.onCorrectAnswerChange && ((value: string) => editor.onCorrectAnswerChange?.(partList ? splitAnswerList(value, part.separator) : value, index)),
+                };
+              })}
+            />
           </div>
         ) : isMultipleAnswer ? <>
-          <CorrectAnswerPreview manifestPath={manifestPath} label={sampleCheck ? previewCopy.sampleAnswer : previewCopy.acceptedAnswers} value={correct.join(answerListSeparator(question.answer.separator))}
+          <CorrectAnswerPreview manifestPath={manifestPath} {...inputTexts(question.answer)} label={sampleCheck ? previewCopy.sampleAnswer : previewCopy.acceptedAnswers} value={correct.join(answerListSeparator(question.answer.separator))}
             onChange={editor?.onCorrectAnswerChange && (value => editor.onCorrectAnswerChange?.(splitAnswerList(value, question.answer.separator)))} />
-          {sampleCheck && <div className="question-preview-solution-status">
-            <span>{previewCopy.answerCheck}</span>
-            <strong className={sampleCheck.correct ? undefined : "v2-inline-error"}>
-              {sampleCheck.error
-                ? `${previewCopy.verifierFailed} ${sampleCheck.error}`
-                : sampleCheck.correct ? previewCopy.verifierUsed : previewCopy.verifierRejectsSample}
-            </strong>
-          </div>}
+          {sampleStatus}
         </> : choices.length ? (
           <div className="question-preview-choices">
             {choices.map(([label, value]) => {
@@ -1000,6 +1085,9 @@ function QuestionPreviewContent({
                     ...(editor.onEditImageProperties && editor.labels.imageProperties && typeof value === "string" && value.startsWith("asset:")
                       ? [{ id: "image-properties", label: editor.labels.imageProperties, icon: SlidersHorizontal, onSelect: () => editor.onEditImageProperties?.({ kind: "choice", label }) }]
                       : []),
+                    ...(editor.onResetImageSize && editor.labels.resetImageSize && typeof value === "string" && value.startsWith("asset:")
+                      ? [{ id: "reset-image-size", label: editor.labels.resetImageSize, icon: RotateCcw, onSelect: () => editor.onResetImageSize?.({ kind: "choice", label }) }]
+                      : []),
                     ...(imageChoice && editor.allowChoiceStateChanges !== false ? [{ id: "change-to-value", label: editor.labels.changeChoiceToValue, icon: Type, onSelect: () => editor.onChoiceChange(label, "") }] : []),
                     ...(editor.allowChoiceStateChanges === false ? [] : [
                       { id: "correct", label: editor.labels.setCorrectChoice, icon: CheckCircle2, trailingIcon: correct.includes(label) ? Check : undefined, onSelect: () => editor.onSetCorrectChoice(label) },
@@ -1012,14 +1100,17 @@ function QuestionPreviewContent({
             })}
           </div>
         ) : (
+          <>
           <CorrectAnswerPreview
-            value={question.answer?.correct}
-            unit={question.answer?.unit}
+            value={labelledAnswer ? answerText(question.answer?.correct, labelledAnswer) : question.answer?.correct}
+            {...inputTexts(question.answer)}
             answerType={question.answer?.type}
             manifestPath={manifestPath}
-            label={previewCopy.correctAnswer}
+            label={sampleCheck ? previewCopy.sampleAnswer : previewCopy.correctAnswer}
             onChange={editor?.onCorrectAnswerChange && (value => editor.onCorrectAnswerChange?.(value))}
           />
+          {sampleStatus}
+          </>
         )}
         {question.answer?.solutionRequired === true && (
           <div className="question-preview-solution-status">
@@ -1044,16 +1135,17 @@ function QuestionPreviewContent({
           canInsertInline={hasQuestionCaret}
           onChoose={editor?.onChooseQuestionImage}
           onProperties={editor?.onEditImageProperties ? (item) => editor.onEditImageProperties?.(item.inline ? { kind: "inline", reference: item.image } : { kind: "question", index: item.index }) : undefined}
+          onResetSize={editor?.onResetImageSize ? (item) => editor.onResetImageSize?.(item.inline ? { kind: "inline", reference: item.image } : { kind: "question", index: item.index }) : undefined}
           onInsertInline={(reference) => insertInlineImage(reference, "question")}
           onEditLabel={editor?.onEditQuestionImageLabel}
           onDelete={!editor || (editor.allowImageCollectionChanges === false && editor.allowImageDeletion !== true) ? undefined : editor.onDeleteQuestionImage}
           onAdd={editor && editor.allowImageCollectionChanges !== false ? editor.onAddQuestionImage : undefined}
         />;
   const languageExplanation = (value: string) => value.trim()
-    ? <div className="question-preview-explanation-text"><MathText value={value} markdown renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />} /></div>
+    ? <ExplanationPreview value={value} manifestPath={manifestPath} />
     : null;
   return (
-    <div className={`question-preview is-choice-layout-${choiceLayout} is-density-${density}${editor ? " is-editing" : ""}`}>
+    <div className={`question-preview question-surface is-choice-layout-${choiceLayout} is-density-${density}${editor ? " is-editing" : ""}`}>
       <div className="question-preview-content">
         {heading && <div className="question-preview-heading">{heading}</div>}
         {!threeColumns && columns(<LocalizedPreviewText

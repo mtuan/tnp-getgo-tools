@@ -20,6 +20,7 @@ import { AutoResumeTimers, autoResumeAdoptWindowMs, liveUsageLimitResumeAt, usag
 import type { DynamicPreviewValidator } from "./dynamic-preview-validation.js"
 import { answerVerificationContext, refreshAnswerVerificationRoutes, runAnswerVerification, storedAnswerVerificationRequest, type AnswerVerificationRequest } from "./answer-verification-jobs.js"
 import { detectContextsContext, runDetectContexts, storedDetectContextsRequest, type DetectContextsRequest } from "./detect-contexts-jobs.js"
+import { answerCheckContext, runAnswerChecks, storedAnswerCheckRequest, type AnswerCheckRequest } from "./answer-check-jobs.js"
 import { convertLatexContext, runConvertLatex, storedConvertLatexRequest, type ConvertLatexRequest } from "./convert-latex-jobs.js"
 import { dynamicConversionContext, dynamicConversionRetryRequest, hasDynamicConversionRedo, refreshDynamicConversionRoutes, runDynamicConversion, storedDynamicConversionRequest, type DynamicConversionRequest } from "./dynamic-conversion-jobs.js"
 import { overlappingConversionHandled } from "./dynamic-conversion-coordination.js"
@@ -87,7 +88,7 @@ export class AiMigrationJobManager {
   }
 
   private jobArtifactPath(job: AiMigrationJob) {
-    if (job.scope === "verify-answers" || job.scope === "convert-dynamic" || job.scope === "detect-contexts" || job.scope === "convert-latex") return null
+    if (job.scope === "verify-answers" || job.scope === "convert-dynamic" || job.scope === "detect-contexts" || job.scope === "convert-latex" || job.scope === "check-answers") return null
     if (job.scope === "all-topics") return path.join(job.manifestPath, "ai-migration-all-topics-job.json")
     return path.join(
       path.dirname(job.manifestPath),
@@ -355,6 +356,24 @@ export class AiMigrationJobManager {
     return structuredClone(job)
   }
 
+  /** Queues one job that solves every question of the chosen V3 quizzes again and saves each solution as a check. */
+  async startAnswerChecks(request: AnswerCheckRequest) {
+    await this.ensureLoaded()
+    if (!this.repositoryRoot) throw new Error("The content repository is not available.")
+    const root = await this.repositoryRoot()
+    const job: AiMigrationJob = {
+      id: randomUUID(), scope: "check-answers", contestId: request.quizzes[0].topicId, quizId: "", quizTitle: request.title,
+      manifestPath: path.join(root, "content-v3"),
+      context: answerCheckContext(request),
+      status: "queued", total: request.quizzes.length, processed: 0, succeeded: 0, failed: 0,
+      skippedImages: 0, skippedVerified: 0, errors: [], createdAt: new Date().toISOString(),
+    }
+    this.jobs.unshift(job)
+    await this.persistJob(job)
+    this.schedule()
+    return structuredClone(job)
+  }
+
   /** Queues one job that converts every reviewed static question in the chosen V3 quizzes to a truly dynamic one. */
   async startDynamicConversion(request: DynamicConversionRequest) {
     await this.ensureLoaded()
@@ -417,6 +436,7 @@ export class AiMigrationJobManager {
     if (!job || !retryable) return this.snapshot()
     if (job.scope === "verify-answers") await this.startAnswerVerification(storedAnswerVerificationRequest(job))
     else if (job.scope === "detect-contexts") await this.startDetectContexts(storedDetectContextsRequest(job))
+    else if (job.scope === "check-answers") await this.startAnswerChecks(storedAnswerCheckRequest(job))
     else if (job.scope === "convert-latex") await this.startConvertLatex(storedConvertLatexRequest(job))
     else if (job.scope === "convert-dynamic") await this.startDynamicConversion(dynamicConversionRetryRequest(job))
     else if (job.scope === "all-topics") {
@@ -504,6 +524,7 @@ export class AiMigrationJobManager {
     const provider = job.scope === "verify-answers" ? storedAnswerVerificationRequest(job).provider
       : job.scope === "convert-dynamic" ? storedDynamicConversionRequest(job).provider
       : job.scope === "detect-contexts" ? storedDetectContextsRequest(job).provider
+      : job.scope === "check-answers" ? storedAnswerCheckRequest(job).provider
       : job.scope === "convert-latex" ? storedConvertLatexRequest(job).provider : undefined
     const { service, createCliProvider } = createJobAiRuntime(job,
       provider ? { ...this.aiConfiguration, cliProvider: () => provider } : this.aiConfiguration,
@@ -520,6 +541,8 @@ export class AiMigrationJobManager {
       if (job.scope === "convert-dynamic")
         await runDynamicConversion(job, runtime, await this.repositoryRoot!(), dependencies.persist, this.validatePreview,
           questionKey => overlappingConversionHandled(job, this.jobs, questionKey))
+      else if (job.scope === "check-answers")
+        await runAnswerChecks(job, runtime, await this.repositoryRoot!(), dependencies.persist)
       else if (job.scope === "convert-latex")
         await runConvertLatex(job, runtime, await this.repositoryRoot!(), dependencies.persist, this.validatePreview)
       else if (job.scope === "detect-contexts")

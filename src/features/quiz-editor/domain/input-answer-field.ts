@@ -2,7 +2,7 @@ export function inputCorrectFieldType(answer: {
   correct: unknown;
   inputType?: unknown;
 }): "number" | "date" | "text" {
-  const inputType = ["text", "number", "date"].includes(String(answer.inputType))
+  const inputType = ["text", "number", "date", "time", "dropdown"].includes(String(answer.inputType))
     ? String(answer.inputType)
     : "number";
   if (inputType === "date") return "date";

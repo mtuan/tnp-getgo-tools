@@ -9,6 +9,7 @@ import { completeAiImageDimensions, completeAiSiblingChoiceDimensions, questionI
 import { setStaticAnswer } from "../domain/set-static-answer.js";
 import { validateDynamicProposalSource } from "../domain/dynamic-proposal-source-validation.js";
 import { contextConversationCommands, findConversationCommand, findDynamicConversationCommand, staticLatexCommand, staticRevisionInstruction, useTableCommand } from "../domain/conversation-commands.js";
+import { requestsLatex } from "../domain/latex-question-text.js";
 import { isContextQuestion } from "../../topics/domain/shared-context.js";
 import { createHash, randomUUID } from "node:crypto";
 import { AutoResumeTimers, autoResumeAdoptWindowMs, liveUsageLimitResumeAt, usageLimitResumeAt } from "./usage-limit-auto-resume.js";
@@ -55,7 +56,7 @@ import { isAiServiceUnavailableError } from "./ai-service-availability.js";
 type ConversationCommandMatch = ReturnType<typeof findConversationCommand>;
 
 /** How a Static conversation may create and register source artwork. */
-const conversationAssetWorkflow = "Follow the latest request as a conversation. Answer questions directly in aiResponse; only propose changes when requested. You may inspect the PDF and extraction manifest and create needed image assets in this quiz's assets/ and source-extract/ directories. Render actual PDF artwork using the extraction scripts; do not invent images or placeholders. Register derived assets in source-extract/derived-assets.json with source IDs, page, pixel dimensions, PDF display dimensions at 96/72 scale, and SHA-256. Return real Markdown ![label](asset:filename.png) in mixed text choices. Preserve question JSON files; return changes through the result schema. Do not ask the user to extract assets for you. Preserve existing fields when answering a conversational question.";
+const conversationAssetWorkflow = "Follow the latest request as a conversation. Answer questions directly in aiResponse; only propose changes when requested. You may inspect the PDF and extraction manifest and create needed image assets in this quiz's assets/ and source-extract/ directories. Render actual PDF artwork using the extraction scripts; do not invent images or placeholders. When asked to add letters, numbers or labels to a figure, draw them on a copy of the original image and change nothing else: measure each shape (for example each circle), center its label inside it, and use plain black text sized to fit. Put a label outside its shape, or use another color, only when the administrator asks for that or the inside is already occupied. Then open the saved image and check that every label is inside the right shape before returning it. Register derived assets in source-extract/derived-assets.json with source IDs, page, pixel dimensions, PDF display dimensions at 96/72 scale, and SHA-256. Return real Markdown ![label](asset:filename.png) in mixed text choices. Preserve question JSON files; return changes through the result schema. Do not ask the user to extract assets for you. Preserve existing fields when answering a conversational question.";
 
 async function readSourceDisplayDimensions(manifestPath: string) {
   const directory = path.join(path.dirname(manifestPath), "source-extract");
@@ -557,11 +558,13 @@ export class DynamicQuestionAiJobManager {
             formatLatex,
             imageAction: command?.imageAction,
             context: await this.answerContext(input, command),
-            imagePaths: formattingOnly ? [] : await this.resolveQuestionImages(answerInput, Boolean(command?.imageAction), Boolean(command?.questionDataOnly)),
+            // A LaTeX conversion reads the pictures it may replace; one with a missing file is simply kept.
+            imagePaths: formatTable ? [] : await this.resolveQuestionImages(answerInput, formatLatex || Boolean(command?.imageAction),
+              formatLatex || Boolean(command?.questionDataOnly) || requestsLatex(input.instructions)),
             comment: input.operation === "answer" ? input.instructions : undefined,
             revisionInstruction: input.operation === "revise-static"
               ? input.regenerateStatic
-                ? ["Regenerate the wording and bilingual solution from the supplied question and images. Correct any errors.", input.instructions].filter(Boolean).join("\n\n")
+                ? ["Regenerate the bilingual solution from the supplied question and images, and fix the format of the question text. Correct any errors.", input.instructions].filter(Boolean).join("\n\n")
                 : input.instructions
               : input.updateText === true
                 ? staticRevisionInstruction(input.instructions)
@@ -934,7 +937,7 @@ export class DynamicQuestionAiJobManager {
         else if (includeInline && typeof value === "string") references.push(...inlineImageAssetReferences(value));
       }
     }
-    if (includeInline) for (const wording of [input.question.text_en, input.question.text_vn]) {
+    if (includeInline) for (const wording of [input.question.text_en, input.question.text_vn].flat()) {
       if (typeof wording === "string") references.push(...inlineImageAssetReferences(wording));
     }
     let quizDirectory = path.dirname(input.manifestPath);

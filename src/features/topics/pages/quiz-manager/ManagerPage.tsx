@@ -24,7 +24,7 @@ import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
 import { routeCompare, routeTab, V3FolderView } from "./V3FolderView";
 import { v3FolderRows } from "../../domain/v3-folder-rows";
-import { localizedText } from "../../../../shared/domain/localized-text";
+import { localizedText, type LocalizedText } from "../../../../shared/domain/localized-text";
 import { ActionMenu } from "../../../../shared/ui/ActionMenu";
 import { TopicDynamicBulkReview } from "./QuizDynamicBulkReview";
 import { V3TopicMoveDialog } from "../../components/V3TopicMoveDialog";
@@ -39,6 +39,8 @@ function EditorLanguageFlag({ language }: { language: "en" | "vi" }) {
   if (language === "vi") return <svg viewBox="0 0 32 20" role="presentation"><rect width="32" height="20" fill="#da251d"/><path fill="#ffec00" d="m16 4 1.35 4.15h4.36l-3.53 2.56 1.35 4.15L16 12.3l-3.53 2.56 1.35-4.15-3.53-2.56h4.36z"/></svg>;
   return <svg viewBox="0 0 32 20" role="presentation"><rect width="32" height="20" fill="#16366f"/><path stroke="#fff" strokeWidth="4" d="M0 0l32 20M32 0 0 20"/><path stroke="#c8102e" strokeWidth="2" d="M0 0l32 20M32 0 0 20"/><path stroke="#fff" strokeWidth="7" d="M16 0v20M0 10h32"/><path stroke="#c8102e" strokeWidth="4" d="M16 0v20M0 10h32"/></svg>;
 }
+
+const bothLanguages = (value: LocalizedText) => typeof value === "string" ? { en: value, vi: value } : { en: value.en, vi: value.vi };
 
 export function renderManagerPage(context: ManagerPageContext) {
   const isV3 = context.dataset === "v3";
@@ -101,6 +103,7 @@ export function renderManagerPage(context: ManagerPageContext) {
       ? localizedText(topic.localizedTitle ?? topic.title, locale)
       : folderLabel(fallback);
   };
+  const folderTopic = selectedTopic ?? v3TopicByPath.get(currentV3Path);
   const topicStateControl = topicMode && selectedTopic ? (
     <MarketplaceStateCell
       locale={locale}
@@ -399,9 +402,9 @@ export function renderManagerPage(context: ManagerPageContext) {
         locale={locale}
         folderPath={currentV3Path}
         initial={{
-          name: v3PathLabel(currentV3Path, v3Segments.at(-1) ?? currentV3Path),
-          description: selectedTopic ? localizedText(selectedTopic.localizedDescription ?? selectedTopic.description, locale) : "",
-          subjects: selectedTopic?.subjects ?? [], grades: selectedTopic?.grades ?? [],
+          name: bothLanguages(folderTopic?.localizedTitle ?? folderTopic?.title ?? v3PathLabel(currentV3Path, v3Segments.at(-1) ?? currentV3Path)),
+          description: bothLanguages(folderTopic?.localizedDescription ?? folderTopic?.description ?? ""),
+          subjects: folderTopic?.subjects ?? [], grades: folderTopic?.grades ?? [],
         }}
         onClose={() => setFolderInfoDialogOpen(false)}
         onDelete={async () => {

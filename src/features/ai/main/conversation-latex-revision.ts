@@ -1,9 +1,8 @@
-import { mathTextSourceRanges } from "@tnp/getgo-logics/quiz-builder";
 import { z } from "zod";
 import type { ContestQuizQuestionRecord, QuizQuestionRecord, StaticQuestionAnswerResult } from "../../../shared/domain/models.js";
-import { inlineImageAssetReferences } from "../../../shared/domain/inline-image-asset.js";
 import { staticLatexFields } from "../../quiz-editor/domain/static-latex-fields.js";
 import { staticLatexCommand } from "../domain/conversation-commands.js";
+import { checkLatexProposal, latexEditsSchema, removedBodyImagesSchema } from "../domain/latex-proposal.js";
 import type { CliAiProvider } from "./cli-ai-provider.js";
 
 const editSchema = z.object({ id: z.string(), text: z.string() });
@@ -12,8 +11,12 @@ export async function formatStaticQuestionLatex(
   provider: CliAiProvider,
   question: QuizQuestionRecord,
   instructions: string,
+  imagePaths: string[] = [],
+  locale?: unknown,
 ): Promise<StaticQuestionAnswerResult> {
   const originals = staticLatexFields(question as ContestQuizQuestionRecord);
+  const bodyImages = (Array.isArray(question.image_datas) ? question.image_datas : [])
+    .filter((image): image is string => typeof image === "string" && image.startsWith("asset:"));
   const response = await provider.generate({
     promptCacheKey: "getgo-format-static-latex-v1",
     systemPrompt: staticLatexCommand.instruction,
@@ -21,40 +24,26 @@ export async function formatStaticQuestionLatex(
       task: "format-static-latex",
       currentDate: new Date().toISOString().slice(0, 10),
       administratorInstructions: instructions,
-      question: { fields: [...originals].map(([id, { text }]) => ({ id, text })) },
-      context: { sourceOnly: true },
+      question: { fields: [...originals].map(([id, { text }]) => ({ id, text })), ...(bodyImages.length ? { bodyImages } : {}) },
+      context: { sourceOnly: true, ...(imagePaths.length ? { imagePaths } : {}) },
     },
     outputSchema: {
-      type: "object", additionalProperties: false, required: ["reply", "edits"],
+      type: "object", additionalProperties: false, required: ["reply", "edits", "removedBodyImages"],
       properties: {
         reply: { type: ["string", "null"] },
-        edits: {
-          type: "array",
-          items: {
-            type: "object", additionalProperties: false, required: ["id", "text"],
-            properties: { id: { type: "string" }, text: { type: "string" } },
-          },
-        },
+        removedBodyImages: removedBodyImagesSchema,
+        edits: latexEditsSchema,
       },
     },
   });
-  const { edits, reply } = z.object({ edits: z.array(editSchema), reply: z.string().trim().nullish() }).parse(response.output);
-  const seen = new Set<string>();
-  const latexRevision = edits.filter(({ id, text }) => {
-    const original = originals.get(id)?.text;
-    if (original === undefined || seen.has(id)) throw new Error(`LaTeX proposal contains an invalid or duplicate field: ${id}`);
-    seen.add(id);
-    if (original === text) return false;
-    const math = (value: string) => mathTextSourceRanges(value).map(({ start, end }) => value.slice(start, end));
-    const updatedMath = math(text);
-    const references = (value: string) => [inlineImageAssetReferences(value), value.match(/asset:[^\s)]+/g) ?? []];
-    if (!updatedMath.length || JSON.stringify(updatedMath) === JSON.stringify(math(original))
-      || JSON.stringify(references(original)) !== JSON.stringify(references(text)))
-      throw new Error(`LaTeX proposal must add renderable math and preserve image references in ${id}.`);
-    return true;
-  });
+  const { edits, reply, removedBodyImages } = z.object({
+    edits: z.array(editSchema), reply: z.string().trim().nullish(), removedBodyImages: z.array(z.string()).nullish(),
+  }).parse(response.output);
+  const { latexNotes = [], ...checked } = checkLatexProposal(question, { edits, removedBodyImages }, locale);
   return {
-    latexRevision, aiResponse: reply || undefined,
+    ...checked,
+    ...(latexNotes.length ? { latexNotes } : {}),
+    aiResponse: [reply, ...latexNotes].filter(Boolean).join("\n\n") || undefined,
     correctChoice: "", correctValue: "", explanation: { en: "", vi: "" }, model: response.model,
   };
 }

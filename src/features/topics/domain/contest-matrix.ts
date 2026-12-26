@@ -1,7 +1,7 @@
 import { pairKey, type ContestCoverage, type CoverageCell, type CoverageQuiz, type DistinctPair, type PlacedQuiz } from "./contest-coverage.js";
 import { isCutOf, levelSlug, plainText, type CatalogFile } from "./contest-source-candidates.js";
 import { levelRank } from "./contest-grid.js";
-import { sortRounds } from "./contest-rounds.js";
+import { hasMainRound, sortRounds } from "./contest-rounds.js";
 
 /**
  * A contest laid out as rounds and grades (columns) by year (rows), each cell telling what the contest has for that
@@ -90,30 +90,97 @@ function numberIn(file: CatalogFile, files: CatalogFile[]): number | undefined {
   return examNumber(file.heading) ?? examNumber(cutOf?.heading);
 }
 
+/**
+ * The exam number a PDF's own name gives: "Toan_Timo_lop_4_de_2_", "LOP_1_CA_2_…", "DE_VONG_LOAI_SO_2" → 2. A copy
+ * placed in the contest's archive names the PDF it came from in its label.
+ */
+function nameNumber(file: CatalogFile): number | undefined {
+  const names = [file.path ?? file.url, /\(([^()]+\.pdf)[^()]*\)$/i.exec(file.label ?? "")?.[1] ?? ""];
+  for (const name of names) {
+    const match = /\b(?:de(?: thi)?(?: vong loai)?(?: so)?|ca) 0*(\d{1,2})\b/.exec(plainText(name.split("/").pop() ?? ""));
+    if (match) return Number(match[1]);
+  }
+  return undefined;
+}
+
+/**
+ * The number that tells a file from the others of its cell when no heading numbers it: files named "đề 1" and "đề 2"
+ * are two papers. One number says nothing on its own (a file with none may be the same paper), so only two different
+ * ones split; a file with none then stays with the lowest, still to decide on.
+ */
+function splitNumber(file: CatalogFile, files: CatalogFile[]): number | undefined {
+  const numbers = files.filter(other => other.facts.region === file.facts.region && other.facts.paperRound === file.facts.paperRound
+    && numberIn(other, files) === undefined).map(nameNumber).filter(number => number !== undefined);
+  return new Set(numbers).size > 1 ? nameNumber(file) ?? Math.min(...numbers) : undefined;
+}
+
 /** A paper of a cell: its region, its own round's name when shown inside another (Pre-NE) and, for one exam of a compilation, its number there. */
 function paperOf(file: CatalogFile, files: CatalogFile[]): { key: string; name: string; region?: string } {
   const region = file.facts.region || undefined;
-  const number = numberIn(file, files);
+  const heading = numberIn(file, files);
+  const number = heading ?? splitNumber(file, files);
   const name = [region, file.facts.paperRound, number !== undefined ? `#${number}` : ""].filter(Boolean).join(" · ");
-  return { key: [region ?? "", number ?? "", ...file.facts.paperRound ? [file.facts.paperRound] : []].join("|"), name, ...(region ? { region } : {}) };
+  // A name's number is kept apart from a heading's: "đề 2" of one site is not exam 2 of another's compilation.
+  return { key: [region ?? "", heading ?? (number !== undefined ? `name ${number}` : ""), ...file.facts.paperRound ? [file.facts.paperRound] : []].join("|"), name, ...(region ? { region } : {}) };
 }
 
-/** Pairs each paper with the quizzes made from it: by the source file's hash, then by region, then in order. */
-function matchQuizzes(papers: MatrixPaper[], quizzes: PlacedQuiz[]): void {
+/** Two items marked as different papers. */
+type Apart = (a: string, b: string) => boolean;
+
+/** Whether a quiz was made from this copy: the copy, or a twin of it, has the hash of the quiz's source file. */
+const madeFrom = (quiz: PlacedQuiz, paper: MatrixPaper, copy: CatalogFile) => Boolean(quiz.sourceSha256)
+  && [copy, ...paper.twins[fileItemKey(copy)] ?? []].some(file => file.sha256 === quiz.sourceSha256);
+
+/**
+ * Splits a paper whose copies were checked to differ: a copy different from every other one is a paper of its own.
+ * A converted paper is compared as its quiz, so a mark on the quiz counts for the copy it was made from too (with no
+ * hash to tell, the first copy it is not marked different from), and the other way round.
+ */
+function splitPaper(paper: MatrixPaper, marked: Apart): { papers: MatrixPaper[]; left: PlacedQuiz[]; apart: Apart } {
+  // The copy a quiz was made from comes first: the quiz's badge stands for it, and the others get their own.
+  const isSource = (copy: CatalogFile) => paper.quizzes.some(quiz => madeFrom(quiz, paper, copy));
+  const copies = [...paper.copies.filter(isSource), ...paper.copies.filter(copy => !isSource(copy))];
+  const same = new Map<string, string[]>();
+  const link = (a: string, b: string) => same.set(a, [...same.get(a) ?? [a], b]);
+  for (const quiz of paper.quizzes) {
+    const key = quizItemKey(quiz);
+    const source = copies.find(copy => madeFrom(quiz, paper, copy)) ?? copies.find(copy => !marked(key, fileItemKey(copy)));
+    if (source) { link(key, fileItemKey(source)); link(fileItemKey(source), key); }
+  }
+  const apart: Apart = (a, b) => (same.get(a) ?? [a]).some(x => (same.get(b) ?? [b]).some(y => marked(x, y)));
+  const keys = copies.map(fileItemKey);
+  const alone = copies.filter((_, index) => keys.length > 1 && keys.every((other, at) => at === index || apart(keys[index], other)));
+  if (!alone.length) return { papers: [{ ...paper, copies }], left: [], apart };
+  const rest = copies.filter(copy => !alone.includes(copy));
+  // In the copies' order, so a quiz with no hash stays with the first.
+  const papers = copies.flatMap(copy => alone.includes(copy) ? [{ ...paper, key: `${paper.key}|${fileItemKey(copy)}`, copies: [copy], quizzes: [] }]
+    : copy === rest[0] ? [{ ...paper, copies: rest, quizzes: [] }] : []);
+  return { papers, left: matchQuizzes(papers, paper.quizzes, marked), apart };
+}
+
+/**
+ * Pairs each paper with the quizzes made from it: by the source file's hash, then by region, then in order. Returns
+ * the quizzes no paper matches. A quiz marked different from every copy of a paper is not guessed to be of it.
+ */
+function matchQuizzes(papers: MatrixPaper[], quizzes: PlacedQuiz[], marked: Apart): PlacedQuiz[] {
+  const mayBe = (paper: MatrixPaper, quiz: PlacedQuiz) => !paper.copies.every(copy => marked(quizItemKey(quiz), fileItemKey(copy)));
   const left = [...quizzes];
   const take = (paper: MatrixPaper, test: (quiz: PlacedQuiz) => boolean) => {
-    const index = left.findIndex(test);
+    const index = left.findIndex(quiz => mayBe(paper, quiz) && test(quiz));
     if (index >= 0) paper.quizzes.push(...left.splice(index, 1));
   };
   for (const paper of papers) {
     // An exam's cut-out, set beside it as a twin, has a hash of its own.
-    const hashes = new Set([...paper.copies, ...Object.values(paper.twins).flat()].map(copy => copy.sha256).filter(Boolean));
-    for (let index = left.length - 1; index >= 0; index -= 1) if (left[index].sourceSha256 && hashes.has(left[index].sourceSha256)) paper.quizzes.push(...left.splice(index, 1));
+    for (let index = left.length - 1; index >= 0; index -= 1) if (paper.copies.some(copy => madeFrom(left[index], paper, copy))) paper.quizzes.push(...left.splice(index, 1));
   }
   for (const paper of papers) if (!paper.quizzes.length && paper.region) take(paper, quiz => quiz.region === paper.region);
   for (const paper of papers) if (!paper.quizzes.length) take(paper, quiz => !papers.some(other => other.region && other.region === quiz.region));
   // A quiz left over belongs to the slot's only paper, if it has one: a second quiz of the same paper.
-  if (papers.length === 1) papers[0].quizzes.push(...left.splice(0));
+  if (papers.length === 1) {
+    papers[0].quizzes.push(...left.filter(quiz => mayBe(papers[0], quiz)));
+    return left.filter(quiz => !mayBe(papers[0], quiz));
+  }
+  return left;
 }
 
 export function contestMatrix(folder: string, coverage: ContestCoverage): ContestMatrix {
@@ -131,9 +198,9 @@ export function contestMatrix(folder: string, coverage: ContestCoverage): Contes
     if (keep && keep !== fileItemKey(file)) keepOf.set(fileItemKey(file), keep);
   }
   const distinct = new Set((coverage.distinct ?? []).map(pair => pairKey(...pair)));
-  const apart = (a: string, b: string) => distinct.has(pairKey(a, b));
+  const markedApart: Apart = (a, b) => distinct.has(pairKey(a, b));
   // Some two of these not yet checked: a copy or quiz still to decide on.
-  const undecided = (keys: string[]) => keys.flatMap((a, index) => keys.slice(index + 1).filter(b => !apart(a, b)).map(b => [a, b] as [string, string]));
+  const undecided = (keys: string[], apart: Apart) => keys.flatMap((a, index) => keys.slice(index + 1).filter(b => !apart(a, b)).map(b => [a, b] as [string, string]));
   const held = (cell: CoverageCell) => cell.status !== "not-expected" || cell.quizzes.length + cell.extras.length > 0;
 
   // Columns: each round's grades, from the folder's slots and the source papers.
@@ -170,33 +237,31 @@ export function contestMatrix(folder: string, coverage: ContestCoverage): Contes
       if (file.twins?.length) (entry.twins[fileItemKey(same ?? file)] ??= []).push(...file.twins as CatalogFile[]);
       byPaper.set(paper.key, entry);
     }
-    // A copy checked to differ from every other copy of its paper is a paper of its own.
-    const found = [...byPaper.values()].flatMap(paper => {
-      const keys = paper.copies.map(fileItemKey);
-      const alone = paper.copies.filter((_, index) => keys.length > 1 && keys.every((other, at) => at === index || apart(keys[index], other)));
-      if (!alone.length) return [paper];
-      const rest = paper.copies.filter(copy => !alone.includes(copy));
-      return [...rest.length ? [{ ...paper, copies: rest }] : [],
-        ...alone.map(copy => ({ ...paper, key: `${paper.key}|${fileItemKey(copy)}`, copies: [copy], quizzes: [] }))];
-    }).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     const allQuizzes = slots.flatMap(slot => slot.quizzes);
     const quizzes = allQuizzes.filter(quiz => !keepOf.has(quizItemKey(quiz)));
+    // Papers checked to differ are split once their quizzes are known: a mark on a quiz is one on its PDF.
+    const byName = (list: MatrixPaper[]) => list.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    const whole = byName([...byPaper.values()]);
+    const unmatched = matchQuizzes(whole, quizzes, markedApart);
+    const splits = whole.map(paper => splitPaper(paper, markedApart));
+    const found = byName(splits.flatMap(split => split.papers));
+    matchQuizzes(found, [...unmatched, ...splits.flatMap(split => split.left)], markedApart);
+    const apart: Apart = (a, b) => markedApart(a, b) || splits.some(split => split.apart(a, b));
     const marked: MatrixMarked[] = [
       ...allQuizzes.filter(quiz => keepOf.has(quizItemKey(quiz))).map(quiz => ({ key: quizItemKey(quiz), keep: keepOf.get(quizItemKey(quiz))!, quiz })),
       ...all.filter(file => keepOf.has(fileItemKey(file))).map(file => ({ key: fileItemKey(file), keep: keepOf.get(fileItemKey(file))!, file })),
     ];
     const extras = slots.flatMap(slot => slot.extras);
-    matchQuizzes(found, quizzes);
     const status: MatrixStatus = found.some(paper => !paper.quizzes.length) ? "available"
       : found.length || quizzes.length ? "done"
       : slots.some(slot => slot.status === "missing") ? "missing"
       : slots.some(slot => slot.status === "not-held") ? "not-held"
-      : !slots.length && roundYears.has(`${column.round}|${year}`) ? "missing"
+      : !slots.length && (column.round || hasMainRound(folder)) && roundYears.has(`${column.round}|${year}`) ? "missing"
       : "none";
     // A paper held twice, or more quizzes than papers: what is left once the marked copies are set aside.
     // Pairs checked to be different papers no longer count; a new copy or quiz brings the warning back for itself.
-    const open = [...found.flatMap(paper => [...undecided(paper.copies.map(fileItemKey)), ...undecided(paper.quizzes.map(quizItemKey))]),
-      ...quizzes.length > Math.max(1, found.length) ? undecided(quizzes.map(quizItemKey)) : []];
+    const open = [...found.flatMap(paper => [...undecided(paper.copies.map(fileItemKey), apart), ...undecided(paper.quizzes.map(quizItemKey), apart)]),
+      ...quizzes.length > Math.max(1, found.length) ? undecided(quizzes.map(quizItemKey), apart) : []];
     const undecidedPairs = [...new Map(open.map(pair => [pairKey(...pair), pair])).values()];
     const duplicate = undecidedPairs.length > 0;
     const inCell = new Set([...all.map(fileItemKey), ...allQuizzes.map(quizItemKey)]);

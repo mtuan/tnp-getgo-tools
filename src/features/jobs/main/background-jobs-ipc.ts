@@ -20,6 +20,7 @@ import { createAiQuestionJobReport } from "../../ai/main/ai-question-job-report.
 import { answerVerificationCounts } from "../../ai/main/answer-verification-jobs.js";
 import { dynamicConversionCounts, hasDynamicConversionRedo } from "../../ai/main/dynamic-conversion-jobs.js";
 import { detectContextsCounts } from "../../ai/main/detect-contexts-jobs.js";
+import { answerCheckCounts } from "../../ai/main/answer-check-jobs.js";
 import { convertLatexCounts } from "../../ai/main/convert-latex-jobs.js";
 import { withGroupedContentV3 } from "../../topics/repository/content-source.js";
 import { contentTopicDirectory } from "../../topics/repository/content-v2-repository.js";
@@ -124,6 +125,27 @@ export function registerBackgroundJobsIpc(
           ...(job.startedAt ? [{ timestamp: job.startedAt, stream: "system" as const, message: "Dynamic conversion started." }] : []),
           ...job.errors.map(error => ({ timestamp: job.finishedAt ?? job.startedAt ?? job.createdAt, stream: "stderr" as const, message: `${error.questionNo}: ${error.message}` })),
           ...(job.finishedAt ? [{ timestamp: job.finishedAt, stream: "system" as const, message: `Dynamic conversion ${job.status}.` }] : []),
+        ],
+      };
+    })() : job.scope === "check-answers" ? (() => {
+      const counts = answerCheckCounts(job);
+      const settings = (job.context.checkAnswers ?? {}) as { route?: string };
+      return {
+        id: job.id, kind: "ai-migrate" as const,
+        name: `Check answers · ${job.quizTitle}`,
+        description: `${job.processed}/${job.total} quizzes · ${counts.checked} checked · ${counts.replaced} replaced · ${counts.suggested} suggested · ${counts.contradicted} not used (explanation reaches another answer) · ${counts.applied} confirmed and applied · ${counts.updated} applied, not confirmed · ${counts.agrees} confirmed, unchanged · ${counts.unsolved} unsolved · ${counts.skipped} skipped · ${counts.failed} failed`,
+        status: job.status, completed: job.processed, total: job.total,
+        progressLabel: job.currentQuestion ?? `${job.processed}/${job.total}`,
+        createdAt: job.createdAt, startedAt: job.startedAt, finishedAt: job.finishedAt,
+        route: typeof settings.route === "string" && settings.route ? settings.route : undefined,
+        cancellable: ["queued", "running", "paused"].includes(job.status),
+        retryable: ["failed", "cancelled"].includes(job.status), error: job.errors.at(-1)?.message, aiProviders: job.aiProviders,
+        report: createAiQuestionJobReport(job),
+        logs: [
+          { timestamp: job.createdAt, stream: "system" as const, message: "Answer check queued." },
+          ...(job.startedAt ? [{ timestamp: job.startedAt, stream: "system" as const, message: "Answer check started." }] : []),
+          ...job.errors.map(error => ({ timestamp: job.finishedAt ?? job.startedAt ?? job.createdAt, stream: "stderr" as const, message: `${error.questionNo}: ${error.message}` })),
+          ...(job.finishedAt ? [{ timestamp: job.finishedAt, stream: "system" as const, message: `Answer check ${job.status}.` }] : []),
         ],
       };
     })() : job.scope === "convert-latex" ? (() => {

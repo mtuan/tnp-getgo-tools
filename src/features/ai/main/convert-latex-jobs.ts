@@ -16,7 +16,7 @@ import { withQuizWriteLock } from "./quiz-write-lock.js"
 import { isAiServiceUnavailableError } from "./ai-service-availability.js"
 
 /**
- * "Convert LaTeX questions": formats the math that needs it (fractions, roots, f(x), ...) in every Static question of the chosen quizzes as LaTeX (the /latex
+ * "Convert LaTeX questions": writes the math and formula pictures in every Static question of the chosen quizzes as LaTeX (the /latex
  * command), then has a dynamic version follow the changed Static question. Every changed question goes back to
  * unreviewed (both stages, since the dynamic version is checked against Static).
  */
@@ -75,9 +75,8 @@ function isConvertible(question: ContentV2Question): question is CompetitionQues
 /** Questions converted at the same time within one quiz. */
 const questionConcurrency = 3
 
-// Math that reads poorly in plain Unicode text: fractions, roots, function notation such as f(x), powers written
-// with ^, subscripts, and other structures (sums, logs, trig, absolute values, cases). Simple arithmetic, equalities,
-// angles (∠ABC = 86°), degrees, ², ×, ÷ and ≤ read fine as Unicode and are left alone.
+// Math that needs typesetting: fractions, roots, function notation such as f(x), powers written with ^, subscripts, and
+// other structures (sums, logs, trig, absolute values, cases).
 const needsLatexPattern = new RegExp([
   "[0-9a-zA-Z)]\\s*/\\s*[0-9a-zA-Z(]", // 3/4, (a+b)/c
   "[¼½¾⅐⅑⅒⅓⅔⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞⁄]", // Unicode fractions (½x – 1): fractions always use LaTeX
@@ -88,9 +87,6 @@ const needsLatexPattern = new RegExp([
   "[∑∏∫∮∞]|\\b(?:log|ln|sin|cos|tan|cot|lim)\\b", // sums, integrals, logs, trig, limits
   "\\|[^|\\n]*[a-zA-Z0-9][^|\\n]*\\|", // |x - 1| (Markdown table rows are left out before this check)
 ].join("|"))
-// The same structures, once written as LaTeX.
-const complexLatexPattern = /\\(?:d?t?frac|sqrt|sum|prod|int|oint|lim|log|ln|sin|cos|tan|cot|begin|binom|overline|left|right|lfloor|lceil|infty)|\^|_|(?:^|[^A-Za-z\\])[a-zA-Z]\((?=[^)]*[A-Za-z0-9])|\\\{|\\\}|\|/
-
 // A Markdown table row starts and ends with a pipe; a line such as "| | | x – 2561| + 2561 | – 2561 | = 543 ?" is math.
 const outsideLatex = (text: string) => text
   .replace(/^\s*\|.*\|\s*$/gm, " ")
@@ -98,8 +94,7 @@ const outsideLatex = (text: string) => text
   .replace(/!\[[^\]]*\]\([^)]*\)/g, " ").replace(/asset:\S+/g, " ")
 const latexSegments = (text: string) => [...text.matchAll(/\$\$([\s\S]*?)\$\$|\$([^$\n]*)\$/g)].map(match => match[1] ?? match[2] ?? "")
 
-// Simple math that reads fine as plain Unicode on its own (2 × 2 × 2 = 8, {a} ⊂ x, d₁, 86°), but is written in LaTeX in
-// a question that uses LaTeX anywhere, so one question never mixes the two.
+// Simple math (2 × 2 × 2 = 8, {a} ⊂ x, d₁) is written in LaTeX too, so that every question shows math the same way.
 const simpleMathPattern = new RegExp([
   "[A-Za-z0-9)\\]}²³°]\\s*[=×÷−+<>≤≥≠⊂⊆⊃⊇∈∉∪∩]\\s*[A-Za-z0-9({\\[−∠√]", // 2 × 9 = 18, x = S, {a} ⊂ x
   "[⊂⊆⊃⊇∈∉∪∩∠√π∞²³]", // set, angle and other math symbols
@@ -110,35 +105,25 @@ const simpleMathPattern = new RegExp([
 
 const fieldTexts = (record: ContestQuizQuestionRecord) => [...staticLatexFields(structuredClone(record)).values()].map(field => field.text)
 
-/**
- * A question with LaTeX anywhere, or with math that needs it, is written fully in LaTeX: its simple math goes into LaTeX
- * too. Only a question with nothing that needs LaTeX keeps plain Unicode math.
- */
-export function needsFullLatex(record: ContestQuizQuestionRecord) {
-  const texts = fieldTexts(record)
-  return texts.some(text => latexSegments(text).length > 0 || needsLatexPattern.test(outsideLatex(text)))
-}
+const hasPicture = (text: string) => /asset:/.test(text)
 
-/** True when some text field has math outside LaTeX that needs it; other questions are skipped without an AI call. */
+/** True when some text field has math outside LaTeX; other questions are skipped without an AI call. */
 export function hasUnformattedMath(record: ContestQuizQuestionRecord) {
-  const texts = fieldTexts(record)
-  if (texts.some(text => needsLatexPattern.test(outsideLatex(text)))) return true
-  // A question that already has LaTeX must not keep plain math next to it.
-  return texts.some(text => latexSegments(text).length > 0) && texts.some(text => simpleMathPattern.test(outsideLatex(text)))
+  return fieldTexts(record).map(outsideLatex).some(text => needsLatexPattern.test(text) || simpleMathPattern.test(text) || hasIndexedGroup(text))
 }
 
-/**
- * Keeps only edits that add LaTeX. In a question that is not fully LaTeX, an edit whose new math is all simple
- * (∠DFB = ∠DBF, 86°, 2 × 9 = 18) is dropped, so the field keeps its plain Unicode text.
- */
-export function meaningfulLatexEdits(record: ContestQuizQuestionRecord, edits: Array<{ id: string; text: string }>, full = needsFullLatex(record)) {
+/** Pictures in the question or its choices may show only text or a formula. Only the AI can tell them from figures. */
+export function hasPossibleFormulaPicture(record: ContestQuizQuestionRecord) {
+  return (Array.isArray(record.image_datas) && record.image_datas.length > 0)
+    || [...staticLatexFields(structuredClone(record))].some(([id, field]) => !id.startsWith("explanation.") && hasPicture(field.text))
+}
+
+/** Keeps only edits that add LaTeX. */
+export function meaningfulLatexEdits(record: ContestQuizQuestionRecord, edits: Array<{ id: string; text: string }>) {
   const fields = staticLatexFields(structuredClone(record))
   return edits.filter(edit => {
-    const before = new Set(latexSegments(fields.get(edit.id)?.text ?? ""))
-    if (full) return edit.text !== fields.get(edit.id)?.text && latexSegments(edit.text).some(segment => !before.has(segment))
-    // A degree sign or a number power is still simple: Unicode has ° and superscript digits (7²⁰¹⁹).
-    return latexSegments(edit.text).some(segment => !before.has(segment)
-      && complexLatexPattern.test(segment.replace(/\^\s*(?:\{\s*(?:\\circ|\d+)\s*\}|\\circ|\d)/g, "")))
+    const [before, after] = [latexSegments(fields.get(edit.id)?.text ?? ""), latexSegments(edit.text)]
+    return edit.text !== fields.get(edit.id)?.text && (after.length > before.length || after.some(segment => !before.includes(segment)))
   })
 }
 
@@ -188,20 +173,12 @@ const latexSubscripts = (text: string) => text.replace(new RegExp(`([a-zA-Z])(${
   return `${name}_${plain.length > 1 ? `{${plain}}` : plain}`
 })
 
-/**
- * Simple subscripts stay plain text: a list or sum of indexed variables typed as letter + digits gets Unicode
- * subscripts (d1, d2, . . ., d12 → d₁, d₂, …, d₁₂). Only groups that repeat a variable letter are changed, so labels
- * such as "cells A1, B2" stay as they are. Text inside LaTeX is left alone.
- */
-export function subscriptIndexedVariables(text: string) {
-  return text.split(/(\$\$[\s\S]*?\$\$|\$[^$\n]*\$|!\[[^\]]*\]\([^)]*\)|asset:\S+)/).map((part, index) => index % 2 ? part : part.replace(plainIndexedGroup, group => {
+/** A list or sum that repeats an indexed variable (d1, d2, . . ., d12), unlike labels such as "cells A1, B2". */
+function hasIndexedGroup(text: string) {
+  return (text.match(plainIndexedGroup) ?? []).some(group => {
     const names = [...group.matchAll(/([a-zA-Z])\d/g)].map(match => match[1])
-    if (names.length < 2 || new Set(names).size === names.length) return group
-    const dots = usesCommas(group) ? "…" : "⋯"
-    return group
-      .replace(new RegExp(ellipsis, "g"), dots)
-      .replace(/([a-zA-Z])(\d+)/g, (_, name: string, digits: string) => name + [...digits].map(digit => subscriptDigits[Number(digit)]).join(""))
-  })).join("")
+    return names.length > 1 && new Set(names).size < names.length
+  })
 }
 
 /**
@@ -222,23 +199,15 @@ export function unifyIndexedGroups(text: string) {
   return merged.replace(/\$\$[\s\S]*?\$\$|\$[^$\n]*\$/g, span => latexSubscripts(span).replace(/…/g, "\\ldots").replace(/⋯/g, "\\cdots"))
 }
 
-/**
- * Job guidance on top of the /latex command. The AI is only asked about questions that have or need LaTeX, and those are
- * written fully in LaTeX; questions with only simple math are never sent and keep their plain Unicode text.
- */
-const fullLatexGuidance = [
-  "This question uses LaTeX, so write all of its math in LaTeX, in every field: question text, choices and explanation,",
-  "in both languages. That includes fractions (also Unicode ones: ½x – 1 becomes $\\frac{1}{2}x - 1$), roots, powers,",
-  "subscripts (d1 or d₁ becomes $d_1$), set notation ({a, b} becomes $\\{a, b\\}$, ⊂ becomes $\\subset$), simple",
-  "arithmetic (2 × 2 × 2 = 8 becomes $2 \\times 2 \\times 2 = 8$), equations and inequalities, angles and degrees, and",
-  "variables or point names used as math in a sentence (x becomes $x$). Never leave plain Unicode math next to LaTeX",
-  "in the same question. Keep prose, ordinals such as 1st, answer letters (The answer is D) and a choice that is only a",
-  "plain number as they are. Put each whole expression in one span, operators and numbers included: write",
-  "$\\overline{2A} + \\overline{A9} = 73$, never $\\overline{2A}$ + $\\overline{A9}$ = 73.",
-  "Return an edit for every field that still has math outside LaTeX.",
-].join(" ")
+/** Job guidance on top of the /latex command. */
+const fullLatexGuidance = "Convert every field: question text, choices and explanation, in both languages. Return an edit for every field that still has math outside LaTeX or a picture that shows only text or formulas."
 
-type Outcome = { status: "converted" | "unchanged" | "skipped" | "cancelled"; dynamic?: "updated" | "failed"; message?: string }
+type Outcome = { status: "converted" | "unchanged" | "skipped" | "cancelled"; dynamic?: "updated" | "failed"; message?: string; /** Refused edits and replaced images. */ note?: string }
+
+/** The question's pictures, so that formula images can become LaTeX. A missing file never stops the conversion: its image is kept. */
+async function latexImagePaths(root: string, target: ConvertLatexTarget, record: ContestQuizQuestionRecord): Promise<string[]> {
+  return withGroupedContentV3(root, () => questionImagePaths(root, target, record)).catch(() => [])
+}
 
 async function convertQuestion(
   root: string, target: ConvertLatexTarget, questionId: string, runtime: AiMigrationRuntime,
@@ -249,57 +218,59 @@ async function convertQuestion(
   const record = questionRecord(before) as ContestQuizQuestionRecord
   if (isContextQuestion(before as { kind?: unknown })) (record as Record<string, unknown>).kind = (before as { kind?: unknown }).kind
   // LaTeX already split into pieces mixed with plain operators ("$P(29)$ = 2 × 9 = 18") is joined into one span without
-  // the AI, also in questions with nothing left to convert. In a question that stays plain (no LaTeX needed), indexed
-  // lists get Unicode subscripts (d1, d2 → d₁, d₂); a question going fully LaTeX leaves them to the AI.
-  const full = needsFullLatex(record)
+  // the AI, also in questions with nothing left to convert.
   const joined = [...staticLatexFields(structuredClone(record))].flatMap(([id, field]) => {
-    const text = mergeLatexSpans(full ? field.text : subscriptIndexedVariables(field.text))
+    const text = mergeLatexSpans(field.text)
     return text === field.text ? [] : [{ id, text }]
   })
   const base = applyStaticLatexEdits(record, joined)
   let edits: Array<{ id: string; text: string }> = []
-  if (hasUnformattedMath(base)) {
-    const result = await runtime.service.answerStaticQuestion({ question: base, formatLatex: true, comment: fullLatexGuidance, imagePaths: [] })
+  let assets = before.assets
+  let note: string | undefined
+  if (hasUnformattedMath(base) || hasPossibleFormulaPicture(base)) {
+    const result = await runtime.service.answerStaticQuestion({ question: base, formatLatex: true, comment: fullLatexGuidance, imagePaths: await latexImagePaths(root, target, base) })
     if (runtime.cancelled) return { status: "cancelled" }
     edits = meaningfulLatexEdits(base, (result.latexRevision ?? []).map(edit => ({ ...edit, text: mergeLatexSpans(edit.text) })))
+    assets = result.latexImages?.body ?? before.assets
+    note = result.latexNotes?.join(" ")
   } else if (!joined.length) return { status: "unchanged", message: "no-math" }
-  if (!joined.length && !edits.length) return { status: "unchanged" }
+  if (!joined.length && !edits.length) return { status: "unchanged", message: note }
   const converted = applyStaticLatexEdits(base, edits)
   const proposed: CompetitionQuestionV2 = {
-    ...before,
+    ...before, assets,
     text: { ...before.text, en: converted.text_en as CompetitionQuestionV2["text"]["en"], ...(converted.text_vn === undefined ? {} : { vi: converted.text_vn as CompetitionQuestionV2["text"]["en"] }) },
     answer: converted.answer as CompetitionQuestionV2["answer"],
     explanation: converted.explanation as CompetitionQuestionV2["explanation"],
   }
   if (contentValuesEqual(
-    { text: before.text, answer: before.answer, explanation: before.explanation },
-    { text: proposed.text, answer: proposed.answer, explanation: proposed.explanation })) return { status: "unchanged" }
+    { text: before.text, assets: before.assets, answer: before.answer, explanation: before.explanation },
+    { text: proposed.text, assets: proposed.assets, answer: proposed.answer, explanation: proposed.explanation })) return { status: "unchanged", message: note }
   const saved = await withQuizWriteLock(target.topicId, target.quizId, () => withGroupedContentV3(root, async () => {
     const latest = await loadContentV2Question(root, target.topicId, target.quizId, questionId)
     if (!contentValuesEqual(before, latest)) return false
     const [topic, quiz] = await Promise.all([loadContentV2Topic(root, target.topicId), loadContentV2Quiz(root, target.topicId, target.quizId)])
     // A changed question needs both reviews again: the dynamic version is checked against Static.
     await saveContentV2Question(root, topic, quiz, {
-      ...latest, text: proposed.text, answer: proposed.answer, explanation: proposed.explanation,
+      ...latest, text: proposed.text, assets: proposed.assets, answer: proposed.answer, explanation: proposed.explanation,
       status: latest.status === "reviewed" ? "pending" : latest.status,
       reviewStages: { static: false, dynamic: false },
     })
     return true
   }))
   if (!saved) return { status: "skipped", message: "The question was edited while it was being converted, so nothing was saved." }
-  if (runtime.cancelled || !before.dynamic || isContextQuestion(before as { kind?: unknown })) return { status: "converted" }
-  if (!validatePreview) return { status: "converted", dynamic: "failed", message: "Dynamic preview validation is unavailable." }
+  if (runtime.cancelled || !before.dynamic || isContextQuestion(before as { kind?: unknown })) return { status: "converted", note }
+  if (!validatePreview) return { status: "converted", note, dynamic: "failed", message: "Dynamic preview validation is unavailable." }
   try {
     const imagePaths = await withGroupedContentV3(root, () => questionImagePaths(root, target, questionRecord(proposed)))
     const sync = await syncDynamicWithStatic({ root, topicId: target.topicId, quizId: target.quizId, quizTitle: target.title,
       // The question text may have changed too, so even a fixed template goes through the AI rather than an explanation copy.
       questionId, service: runtime.service, validatePreview, imagePaths, sessionKey, answerChanged: true })
-    if (sync.status === "failed") return { status: "converted", dynamic: "failed", message: sync.message }
-    return { status: "converted", ...(sync.status === "updated" ? { dynamic: "updated" as const } : {}) }
+    if (sync.status === "failed") return { status: "converted", note, dynamic: "failed", message: sync.message }
+    return { status: "converted", note, ...(sync.status === "updated" ? { dynamic: "updated" as const } : {}) }
   } catch (cause) {
-    if (runtime.cancelled) return { status: "converted" }
+    if (runtime.cancelled) return { status: "converted", note }
     if (isAiServiceUnavailableError(cause)) throw cause
-    return { status: "converted", dynamic: "failed", message: cause instanceof Error ? cause.message : String(cause) }
+    return { status: "converted", note, dynamic: "failed", message: cause instanceof Error ? cause.message : String(cause) }
   }
 }
 
@@ -339,8 +310,8 @@ export async function runConvertLatex(
             const outcome = await convertQuestion(root, target, question.id, runtime, validatePreview, `convert-latex:${target.topicId}/${target.quizId}:${workerIndex}`)
             if (outcome.status === "cancelled") { stopped = true; return }
             counts.checked += 1
-            if (outcome.status === "converted") { counts.converted += 1; tally.converted += 1; details.push(`${question.id} converted to LaTeX.`) }
-            else if (outcome.status === "unchanged") { counts.unchanged += 1; tally.unchanged += 1; if (outcome.message === "no-math") tally.noMath += 1 }
+            if (outcome.status === "converted") { counts.converted += 1; tally.converted += 1; details.push(`${question.id} converted to LaTeX.${outcome.note ? ` ${outcome.note}` : ""}`) }
+            else if (outcome.status === "unchanged") { counts.unchanged += 1; tally.unchanged += 1; if (outcome.message === "no-math") tally.noMath += 1; else if (outcome.message) details.push(`${question.id} unchanged. ${outcome.message}`) }
             else if (outcome.message) details.push(`${question.id} skipped: ${outcome.message}`)
             if (outcome.dynamic === "updated") counts.dynamicUpdated += 1
             if (outcome.dynamic === "failed") { counts.dynamicFailed += 1; details.push(`${question.id} dynamic version not updated (left unreviewed): ${outcome.message ?? "Validation failed."}`) }
@@ -366,7 +337,7 @@ export async function runConvertLatex(
       job.succeeded += 1
       task.resultRoute = await answerVerificationQuizRoute(root, target).catch(() => undefined)
       finishJobTask(task, tally.failed ? "failed" : "completed",
-        [`${tally.converted} converted · ${tally.unchanged} unchanged (${tally.noMath} needed no LaTeX, skipped without AI) · ${tally.failed} failed`, ...details])
+        [`${tally.converted} converted · ${tally.unchanged} unchanged (${tally.noMath} had nothing to convert, skipped without AI) · ${tally.failed} failed`, ...details])
     } catch (cause) {
       if (runtime.cancelled) return
       if (isAiServiceUnavailableError(cause)) throw cause

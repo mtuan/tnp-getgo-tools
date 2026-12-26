@@ -5,7 +5,7 @@ import { contentV3FolderKind } from "./content-v3-folder-kind.js";
 
 export interface ContentV3FolderEntry { path: string; label: string; hasChildren: boolean; acceptsQuizzes: boolean }
 
-const ignored = new Set(["assets", "icons", "node_modules", "questions", "quizzes", "resources", "source-extract"]);
+const ignored = new Set(["answer-checks", "assets", "icons", "node_modules", "questions", "quizzes", "resources", "source-extract"]);
 const exists = (file: string) => fs.access(file).then(() => true, () => false);
 
 async function folderLabel(directory: string): Promise<string> {

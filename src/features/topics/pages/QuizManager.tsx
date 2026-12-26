@@ -151,7 +151,7 @@ export function QuizManager({
   const [dynamicReviewBusy, setDynamicReviewBusy] = useState(false);
   const [dynamicReviewDirty, setDynamicReviewDirty] = useState(false);
   const lastQuizLocation = useRef(initialRoute);
-  const singleQuestionTab = quizTab === "review" || quizTab === "dynamic";
+  const singleQuestionTab = quizTab === "review" || quizTab === "dynamic" || quizTab === "checks";
   const [standaloneReview, setStandaloneReview] = useState(restored.standaloneReview);
   const [selectedQuestion, setSelectedQuestion] = useState<number | null>(null);
   const [compareQuestionIndex, setCompareQuestionIndex] = useState(0);
@@ -170,7 +170,7 @@ export function QuizManager({
     let requestedQuestionNo: string | null = null;
     try {
       const route = new URL(initialRoute ?? "", "app://getgo");
-      if (["review", "static", "dynamic"].includes(route.searchParams.get("tab") ?? ""))
+      if (["review", "static", "dynamic", "checks"].includes(route.searchParams.get("tab") ?? ""))
         requestedQuestionNo = route.searchParams.get("question");
     } catch {
       requestedQuestionNo = restored.reviewQuestionNo;
@@ -800,6 +800,7 @@ export function QuizManager({
       backToQuestions,
       buttonAction,
       compareQuestionIndex,
+      questionInRoute: reviewQuestionInRoute,
       contestRoute,
       parentFolder,
       openTopicList: (folder?: string) => {

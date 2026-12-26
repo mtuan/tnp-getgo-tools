@@ -1,4 +1,5 @@
 import type { ContentV2QuizSummary, ContentV2TopicSummary, QuizSummary, RepositoryViewData } from "../../../shared/domain/models.js";
+import { localizedText } from "../../../shared/domain/localized-text.js";
 import { v3TopicRelativePath } from "./content-v3-folders.js";
 import { orderByRecent, quizActivityKey, type TopicRecentActivity } from "./recent-activity.js";
 
@@ -27,13 +28,14 @@ const addCount = (total: number | undefined, value: number | undefined) =>
 
 const parentPath = (value: string) => value.split("/").slice(0, -1).join("/");
 
-export function v3FolderRows(snapshot: RepositoryViewData, currentPath: string): V3FolderRow[] {
+/** `locale`: the language of names and descriptions that have both. */
+export function v3FolderRows(snapshot: RepositoryViewData, currentPath: string, locale: "en" | "vi" = "en"): V3FolderRow[] {
   const rows = new Map<string, V3FolderRow>();
   const folders = new Map<string, V3FolderTotals>();
   const topics = snapshot.contentV2.topics.map(topic => ({ topic, path: v3TopicRelativePath(topic.filePath) }));
   for (const { topic, path } of topics) {
     if (parentPath(path) === currentPath) rows.set(path, {
-      path, topic, kind: "topic", title: topic.title, description: topic.description || topic.id,
+      path, topic, kind: "topic", title: localizedText(topic.localizedTitle ?? topic.title, locale), description: localizedText(topic.localizedDescription ?? topic.description, locale) || topic.id,
     });
     if (!path.startsWith(currentPath ? `${currentPath}/` : "")) continue;
     const remainder = path.slice(currentPath ? currentPath.length + 1 : 0);
@@ -53,8 +55,8 @@ export function v3FolderRows(snapshot: RepositoryViewData, currentPath: string):
     // it is a folder named by that information. One that also holds quizzes stays a topic.
     if (own && own.quizCount > 0) continue;
     rows.set(childPath, {
-      path: childPath, kind: "folder", title: own?.title ?? childPath.split("/").pop() ?? childPath,
-      description: own ? own.description || childPath : childPath, folderTotals,
+      path: childPath, kind: "folder", title: (own && localizedText(own.localizedTitle ?? own.title, locale)) ?? childPath.split("/").pop() ?? childPath,
+      description: own ? localizedText(own.localizedDescription ?? own.description, locale) || childPath : childPath, folderTotals,
     });
   }
   const currentTopic = topics.find(item => item.path === currentPath)?.topic;

@@ -1,5 +1,6 @@
 import { EditTable, type EditColumnDef } from "../../../../shared/ui/EditTable"
 import { Form, FormControl } from "../../../../shared/ui/Form"
+import type { IQuizInputPresentation, QuizInputType } from "@tnp/getgo-logics/domain"
 import type { AnswerDetailsProps } from "./types"
 
 interface InputRow extends Record<string, unknown> {
@@ -7,7 +8,9 @@ interface InputRow extends Record<string, unknown> {
   question_vn: string
   type: "input" | "multiple_answer"
   correct: string | string[]
-  inputType: "text" | "number" | "date"
+  inputType: QuizInputType
+  /** Label, Vietnamese unit and dropdown options, set in the answer editor and kept here. */
+  presentation: IQuizInputPresentation
   orderRequired: boolean
   separator: string
   unit: string
@@ -23,6 +26,7 @@ const inputTypes = [
   { value: "number", label: "Numeric" },
   { value: "text", label: "Text" },
   { value: "date", label: "Date" },
+  { value: "time", label: "Time" },
 ]
 
 export function MultipleInputAnswerDetails({ answer, onChange, supportedLanguages = ["en", "vi"] }: AnswerDetailsProps) {
@@ -69,7 +73,8 @@ export function MultipleInputAnswerDetails({ answer, onChange, supportedLanguage
           onChange={(_name, value) => onChange("type", value)}
         />
         <FormControl
-          field={{ name: "inputType", type: "select", options: inputTypes, presentation: "dropdown" }}
+          // A dropdown needs its options, which the answer editor sets, so it is listed only where it is in use.
+          field={{ name: "inputType", type: "select", options: row.inputType === "dropdown" ? [...inputTypes, { value: "dropdown", label: "Dropdown" }] : inputTypes, presentation: "dropdown" }}
           values={row}
           onChange={(_name, value) => onChange("inputType", value)}
         />
@@ -117,6 +122,7 @@ export function MultipleInputAnswerDetails({ answer, onChange, supportedLanguage
         ? (Array.isArray(partCorrect) ? partCorrect : [partCorrect]).map(String).filter(Boolean)
         : String(partCorrect),
       inputType: part.inputType ?? "number",
+      presentation: Object.fromEntries((["label_en", "label_vn", "unit_vn", "options"] as const).filter(key => part[key]).map(key => [key, part[key]])),
       orderRequired: part.orderRequired === true,
       separator: part.separator ?? "",
       unit: part.unit ?? "",
@@ -124,7 +130,7 @@ export function MultipleInputAnswerDetails({ answer, onChange, supportedLanguage
     }
   })
   while (rows.length < 2) {
-    rows.push({ question_en: "", question_vn: "", type: "input", correct: "", inputType: "number", orderRequired: false, separator: "", unit: "", solutionRequired: false })
+    rows.push({ question_en: "", question_vn: "", type: "input", correct: "", inputType: "number", presentation: {}, orderRequired: false, separator: "", unit: "", solutionRequired: false })
   }
   const commit = (nextRows: InputRow[]) => onChange({
     ...answer,
@@ -141,6 +147,7 @@ export function MultipleInputAnswerDetails({ answer, onChange, supportedLanguage
       ...(row.type === "multiple_answer" && row.orderRequired ? { orderRequired: true } : {}),
       ...(row.type === "multiple_answer" && row.separator ? { separator: row.separator } : {}),
       ...(row.unit ? { unit: row.unit } : {}),
+      ...row.presentation,
       ...(row.solutionRequired ? { solutionRequired: true } : {}),
     })),
   })

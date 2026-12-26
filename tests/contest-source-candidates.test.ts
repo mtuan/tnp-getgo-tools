@@ -18,6 +18,22 @@ test("reads contest, year, level, region and kind from a source file", () => {
   assert.equal(levelSlug("seamo-main-x-paper-a", "SEAMO"), "x-paper-a");
 });
 
+test("a level's slug leaves out the contest's round its topic ID names", () => {
+  assert.equal(levelSlug("timo-main-heat-grade-1", "TIMO"), "grade-1");
+  assert.equal(levelSlug("timo-main-pre-ne-grade-6", "TIMO"), "grade-6");
+  assert.equal(levelSlug("itmc-main-final-grade-4", "ITMC"), "grade-4");
+  assert.equal(levelSlug("itmc-main-grade-4", "ITMC"), "grade-4");
+  assert.equal(levelSlug("ikmc-main-pre-ecolier", "IKMC"), "pre-ecolier");
+});
+
+test("a round topic's level takes the source papers of its grade in every round", () => {
+  const levels = [{ topicId: "timo-main-heat-grade-1", title: "Grade 1", order: 1, rounds: ["Heat", "Final"] }];
+  const paper = file("timo", "timo-final-1.pdf", { path: "timo/2022/grade-1-1.pdf", contest: "TIMO", year: 2022, level: "grade-1", round: "Final" });
+  assert.deepEqual(sourcePaperSlots("TIMO", levels, [paper]), [{ level: "timo-main-heat-grade-1", year: 2022, round: "Final" }]);
+  const held: CoverageQuiz = { topicId: "timo-main-heat-grade-1", quizId: "timo-final-grade-1", title: "TIMO (codemath-vn/2025/a.pdf)", storedYear: "2022", storedRound: "Final" };
+  assert.equal(matchSourceCandidates("TIMO", buildContestCoverage(levels, [held], null), [paper]).catalog[0].status, "in-quizzes");
+});
+
 test("offers source papers for missing slots and expects slots a source paper shows were held", () => {
   const levels = [{ topicId: "itmc-main-grade-2", title: "Grade 2", order: 1 }, { topicId: "itmc-main-grade-4", title: "Grade 4", order: 2 }];
   const quizzes: CoverageQuiz[] = [

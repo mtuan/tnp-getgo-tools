@@ -39,7 +39,7 @@ interface FieldBase {
 }
 
 export type FormField =
-  | (FieldBase & { type: "text" | "email" | "password" | "url" | "tel" | "search" | "date"; placeholder?: string; autoComplete?: string; transformInput?: (value: string) => string })
+  | (FieldBase & { type: "text" | "email" | "password" | "url" | "tel" | "search" | "date" | "time"; placeholder?: string; autoComplete?: string; transformInput?: (value: string) => string })
   | (FieldBase & { type: "textarea"; placeholder?: string; rows?: number; autoCompact?: boolean; maxLines?: number })
   | (FieldBase & { type: "code"; path: string; language?: "typescript" | "json"; minHeight?: number })
   | (FieldBase & { type: "image"; accept?: string; maxBytes?: number; previewSrc?: string })

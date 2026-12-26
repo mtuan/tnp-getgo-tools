@@ -5,14 +5,17 @@ import {
 } from "@tnp/getgo-logics/authoring";
 import {
   QuizBuilder,
-  normalizeQuestionText,
   QuizValueSerializer,
 } from "@tnp/getgo-logics/quiz-builder";
-import { staticAnswerType } from "../../../features/quiz-editor/domain/answer-types";
-import { DEFAULT_EXPLANATION_GENERATOR_TS } from "../../../features/quiz-editor/domain/question-dynamics";
-import { normalizeGeneratedOtherChoice, normalizeOtherChoiceAnswer } from "../../../features/quiz-editor/domain/question-other-choice";
+import { dynamicStarterFields, normalizedStaticQuestion } from "../../../features/quiz-editor/domain/dynamic-starter";
+import { normalizeGeneratedOtherChoice } from "../../../features/quiz-editor/domain/question-other-choice";
 import type { ContestQuizQuestionRecord } from "../../../shared/domain/models";
 import { dynamicGenerationWorkerClient } from "./dynamic-generation-worker-client";
+
+import type { IQuizInputPresentation, QuizInputType } from "@tnp/getgo-logics/domain";
+
+/** As a type, not an interface, so an answer still fits a plain record. */
+type InputPresentation = Pick<IQuizInputPresentation, keyof IQuizInputPresentation>;
 
 export interface RuntimeQuestion extends Record<string, unknown> {
   question_no: number;
@@ -21,20 +24,20 @@ export interface RuntimeQuestion extends Record<string, unknown> {
   text_vn?: unknown;
   image_datas?: string[];
   explanation?: { en?: unknown; vi?: unknown; images?: string[] };
-  answer: {
+  answer: InputPresentation & {
     type: string;
-    correct: string | number | string[];
-    inputType?: "text" | "number" | "date";
+    correct: string | number | string[] | Record<string, string>;
+    inputType?: QuizInputType;
     solutionRequired?: boolean;
     orderRequired?: boolean;
     separator?: string;
     choices?: Record<string, unknown>;
-    inputs?: Array<{
-      question_en: string;
+    inputs?: Array<InputPresentation & {
+      question_en?: string;
       question_vn?: string;
       correct?: string | string[];
       type?: "input" | "multiple_answer";
-      inputType?: "text" | "number" | "date";
+      inputType?: QuizInputType;
       orderRequired?: boolean;
       separator?: string;
       unit?: string;
@@ -498,37 +501,10 @@ class QuestionService {
     record: ContestQuizQuestionRecord,
   ): ContestQuizQuestionRecord {
     if (record.advancedDynamic) return record;
-    const staticQuestion = this.loadStatic(record).question;
-    const {
-      text_en: staticTextEn,
-      text_vn: staticTextVn,
-      ...staticQuestionRest
-    } = staticQuestion;
-    const sourceQuestion = {
-      ...staticQuestionRest,
-      text_en: Array.isArray(staticTextEn)
-        ? staticTextEn.join("\n")
-        : String(staticTextEn ?? ""),
-      ...(staticTextVn !== undefined
-        ? {
-            text_vn: Array.isArray(staticTextVn)
-              ? staticTextVn.join("\n")
-              : String(staticTextVn),
-          }
-        : {}),
-    };
-    const starterSource = dynamicBuilder.createStarterSource(sourceQuestion);
-    const fields = QuizTsService.extractTemplateSourceFields(starterSource);
     return {
       ...record,
       authoringMode: "advanced-dynamic",
-      advancedDynamic: {
-        paramsGeneratorTs: fields.paramsGeneratorTs,
-        questionGeneratorTs: fields.questionGeneratorTs,
-        originParamsTs: fields.originParamsTs ?? "{}",
-        explanationGeneratorTs:
-          fields.explanationGeneratorTs ?? DEFAULT_EXPLANATION_GENERATOR_TS,
-      },
+      advancedDynamic: dynamicStarterFields(this.loadStatic(record).question),
     };
   }
 
@@ -537,22 +513,9 @@ class QuestionService {
     shuffleChoices = false,
     current?: RuntimeQuestion,
   ): GeneratedQuestion {
-    const normalize = (text: unknown) => typeof text === "string" ? normalizeQuestionText(text) : text;
-    const normalizedRecord = {
-      ...record,
-      text_en: normalize(record.text_en),
-      text_vn: normalize(record.text_vn),
-    };
-    const sourceAnswer =
-      record.answer &&
-      typeof record.answer === "object" &&
-      !Array.isArray(record.answer)
-        ? normalizeOtherChoiceAnswer(record.answer as RuntimeQuestion["answer"])
-        : { type: "input", correct: "" };
-    const answerType = staticAnswerType(
-      sourceAnswer.type,
-      Boolean(sourceAnswer.choices && Object.keys(sourceAnswer.choices).length),
-    );
+    const normalizedRecord = normalizedStaticQuestion(record);
+    const sourceAnswer = normalizedRecord.answer as unknown as RuntimeQuestion["answer"];
+    const answerType = sourceAnswer.type;
     const entries = Object.entries(sourceAnswer.choices ?? {});
     if (
       answerType !== "choice" ||

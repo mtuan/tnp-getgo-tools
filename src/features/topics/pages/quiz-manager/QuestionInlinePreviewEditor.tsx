@@ -2,9 +2,11 @@ import { inlineImageAssetReferences } from "../../../../shared/domain/inline-ima
 import { useEffect, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import type { ContestQuizQuestionRecord } from "../../../../shared/domain/models";
 import * as ui from "../../../../shared/ui";
+import { withImageReferenceChanged, imageReferenceAt, type EditableImageTarget } from "../../domain/question-image-edit";
 import { questionService, type GeneratedQuestion } from "../../../quiz-editor/components/question-service";
 import { withTrailingEmptyInlineChoice } from "../../../quiz-editor/domain/inline-choice-editor";
 import { editInlineCorrectAnswer } from "../../../quiz-editor/domain/inline-correct-answer";
+import { InputAnswerDialog } from "../../../quiz-editor/components/InputAnswerDialog";
 import { editInlineQuestionText } from "../../../quiz-editor/domain/inline-question-text";
 import { PdfExtractedImagePickerDialog, type PdfImagePickerCopy } from "./PdfExtractedImagePickerDialog";
 import { formatImageAssetReference, imageAssetLabel, imageAssetPath, parseImageAssetReference, withImageAssetLabel } from "../../../../shared/domain/image-asset-reference";
@@ -29,6 +31,8 @@ export type InlineQuestionEditorCopy = {
   editImageLabel: string;
   insertInlineImage: string;
   imageProperties: string;
+  resetImageSize: string;
+  resetImageSizeFailed: string;
   imageWidth: string;
   imageHeight: string;
   imageScale: string;
@@ -52,8 +56,6 @@ type DraftImageTarget =
   | { kind: "inline"; apply: (reference: string) => void };
 
 export type InlineImageChooser = (apply: (reference: string) => void) => void;
-
-type ImagePropertiesTarget = Exclude<DraftImageTarget, { kind: "inline" }> | { kind: "inline"; reference: string };
 
 /** The asset reference the Image properties dialog would save for these values. */
 function imageReferenceFromProperties(path: string, values: ui.FormValues): string {
@@ -125,13 +127,15 @@ export function QuestionInlinePreviewEditor({
   /** Set to a function that opens the image asset picker for an inline image, e.g. for the header Insert menu. */
   chooseImageRef?: MutableRefObject<InlineImageChooser | null>;
 }) {
+  const toast = ui.useToast();
   const [extractedImageTarget, setExtractedImageTarget] = useState<DraftImageTarget | null>(null);
   useEffect(() => {
     if (!chooseImageRef || preserveDynamicLogic) return;
     chooseImageRef.current = apply => setExtractedImageTarget({ kind: "inline", apply });
     return () => { chooseImageRef.current = null; };
   }, [chooseImageRef, preserveDynamicLogic]);
-  const [imageProperties, setImageProperties] = useState<{ target: ImagePropertiesTarget; path: string; values: ui.FormValues } | null>(null);
+  const [imageProperties, setImageProperties] = useState<{ target: EditableImageTarget; path: string; values: ui.FormValues } | null>(null);
+  const [editingAnswer, setEditingAnswer] = useState(false);
   const [imageLabelDraft, setImageLabelDraft] = useState<{ kind: "question" | "explanation"; index: number; initial: string; value: string } | null>(null);
   const displayedPreview: GeneratedQuestion = questionService.loadStatic(
     withTrailingEmptyInlineChoice(draft),
@@ -139,6 +143,7 @@ export function QuestionInlinePreviewEditor({
 
   useEffect(() => {
     setExtractedImageTarget(null);
+    setEditingAnswer(false);
     setImageLabelDraft(null);
     setImageProperties(null);
   }, [draft.question_no]);
@@ -212,13 +217,9 @@ export function QuestionInlinePreviewEditor({
     else if (target.kind === "explanation") updateExplanationImage(target.index, value);
     else updateQuestionImage(target.index, value);
   };
-  const editImageProperties = (target: ImagePropertiesTarget) => {
+  const editImageProperties = (target: EditableImageTarget) => {
     const explanation = explanationOf(draft);
-    const reference = target.kind === "question"
-      ? (Array.isArray(draft.image_datas) ? draft.image_datas[target.index] : undefined)
-      : target.kind === "explanation" ? explanationImagesOf(draft)[target.index]
-        : target.kind === "inline" ? target.reference
-          : (answerOf(draft).choices as Record<string, unknown> | undefined)?.[target.label];
+    const reference = imageReferenceAt(draft, target);
     if (typeof reference !== "string") return;
     const parsed = parseImageAssetReference(reference);
     if (!parsed) return;
@@ -237,39 +238,28 @@ export function QuestionInlinePreviewEditor({
   const applyImageProperties = () => {
     if (!imageProperties) return;
     const { target, values } = imageProperties;
-    const format = (reference: string) => imageReferenceFromProperties(imageAssetPath(reference), values);
-    if (target.kind === "choice") {
-      const reference = (answerOf(draft).choices as Record<string, unknown> | undefined)?.[target.label];
-      if (typeof reference === "string" && reference.startsWith("asset:")) updateChoice(target.label, format(reference));
-    } else {
-      setDraft(current => {
-        if (!current) return current;
-        const images = Array.isArray(current.image_datas) ? [...current.image_datas] : [];
-        const explanationImages = [...explanationImagesOf(current)];
-        const reference = target.kind === "inline" ? target.reference
-          : target.kind === "explanation" ? explanationImages[target.index] : images[target.index];
-        if (typeof reference !== "string" || !reference.startsWith("asset:")) return current;
-        if (target.kind === "question") images[target.index] = format(reference);
-        if (target.kind === "explanation") explanationImages[target.index] = format(reference);
-        const changeInline = (value: unknown) => {
-          if (typeof value !== "string") return value;
-          let text = value;
-          for (const inline of new Set(inlineImageAssetReferences(text))) {
-            if (imageAssetPath(inline) === imageAssetPath(reference))
-              text = text.replaceAll(`(${inline})`, `(${format(inline)})`);
-          }
-          return text;
-        };
-        const explanation = explanationOf(current);
-        const explanationChanged = target.kind !== "question"
-          && (target.kind === "explanation" || [explanation.en, explanation.vi].some(text => typeof text === "string" && text.includes(imageAssetPath(reference))));
-        return { ...current, ...(target.kind === "question" ? { image_datas: images } : {}),
-          ...(explanationChanged ? { explanation: { ...explanation, en: changeInline(explanation.en), vi: changeInline(explanation.vi),
-            ...(target.kind === "explanation" ? { images: explanationImages } : {}) } } : {}),
-          text_en: changeInline(current.text_en), text_vn: changeInline(current.text_vn) };
-      });
-    }
+    setDraft(current => current && withImageReferenceChanged(current, target,
+      reference => imageReferenceFromProperties(imageAssetPath(reference), values)));
     setImageProperties(null);
+  };
+  const resetImageSize = async (target: EditableImageTarget) => {
+    const reference = imageReferenceAt(draft, target);
+    if (typeof reference !== "string" || !reference.startsWith("asset:")) return;
+    const questionNumber = draft.question_no;
+    try {
+      // An image that is not from the source PDF has no import size, so it goes back to its own pixel size.
+      const size = await window.getgo.getQuizImageSourceSize(manifestPath, reference);
+      setDraft(current => {
+        // The question or image may have changed while the size was read.
+        if (!current || current.question_no !== questionNumber || imageReferenceAt(current, target) !== reference) return current;
+        return withImageReferenceChanged(current, target, value => formatImageAssetReference({
+          path: imageAssetPath(value), label: imageAssetLabel(value),
+          ...(size ? { ...size, customSize: true } : { originalSize: true }),
+        }));
+      });
+    } catch (error) {
+      toast.show({ title: copy.resetImageSizeFailed, description: error instanceof Error ? error.message : undefined, variant: "error" });
+    }
   };
   const invalidImageProperties = imageProperties !== null && ["width", "height", "scale"].some(key => {
     const value = imageProperties.values[key];
@@ -313,6 +303,7 @@ export function QuestionInlinePreviewEditor({
         onSetCorrectChoice: setCorrectChoice,
         // A Dynamic answer is computed by its generator, so it stays read-only here.
         onCorrectAnswerChange: preserveDynamicLogic ? undefined : updateCorrectAnswer,
+        onEditAnswer: preserveDynamicLogic ? undefined : () => setEditingAnswer(true),
         onSetOtherChoice: setOtherChoice,
         onChooseChoiceImage: (label) => setExtractedImageTarget({ kind: "choice", label }),
         onChooseQuestionImage: (index) => setExtractedImageTarget({ kind: "question", index }),
@@ -324,6 +315,7 @@ export function QuestionInlinePreviewEditor({
         onChooseInlineImage: preserveDynamicLogic ? undefined : (apply) => setExtractedImageTarget({ kind: "inline", apply }),
         onAddExplanationImage: () => setExtractedImageTarget({ kind: "explanation", index: explanationImagesOf(draft).length }),
         onEditImageProperties: editImageProperties,
+        onResetImageSize: target => void resetImageSize(target),
         onAddQuestionImage: () => setExtractedImageTarget({
           kind: "question", index: Array.isArray(draft.image_datas) ? draft.image_datas.length : 0,
         }),
@@ -333,6 +325,18 @@ export function QuestionInlinePreviewEditor({
         allowImageDeletion: preserveDynamicLogic,
       }}
     />
+    {editingAnswer && <InputAnswerDialog
+      question={{ question_no: draft.question_no, text_en: draft.text_en, text_vn: draft.text_vn, explanation: draft.explanation, answer: answerOf(draft) }}
+      manifestPath={manifestPath}
+      supportedLanguages={supportedLanguages}
+      locale={locale}
+      imageEditor={{ labels: copy, onChooseInlineImage: apply => setExtractedImageTarget({ kind: "inline", apply }) }}
+      onClose={() => setEditingAnswer(false)}
+      onApply={answer => {
+        setDraft(current => current ? { ...current, answer } : current);
+        setEditingAnswer(false);
+      }}
+    />}
     {extractedImageTarget && <PdfExtractedImagePickerDialog
       manifestPath={manifestPath}
       selectImage={async (reference) => applyImageTarget(extractedImageTarget, reference)}

@@ -4,8 +4,9 @@ import type { ContestSourceCandidates } from "./contest-source-candidates.js";
 
 /**
  * Which papers a contest folder (such as content-v3/IKMC) has, by level (its topics), year and region, and which
- * it is missing or holds more than once. Each quiz fills one slot: its topic is the level, the year and region
- * come from its title and ID (the stored year often defaults to the import year), then its icon and fields.
+ * it is missing or holds more than once. Each quiz fills one slot: its topic is the level, its year is the stored
+ * one, else its title's or ID's (a title can name the folder its PDF was found in, "codemath-vn/2025/…"), and its
+ * region comes from its icon and fields, then its title and ID.
  *
  * The expected slots come from the coverage settings in the folder's manifest (`configuration.coverage`), edited
  * on the Coverage tab; what they leave out is inferred: each level and region is expected from its first quiz's
@@ -22,7 +23,7 @@ export interface CoverageQuiz {
   topicId: string;
   quizId: string;
   title: string;
-  /** The stored `year` field, used only when the title and ID name none. */
+  /** The stored `year` field; the title and ID are read only when it is absent. */
   storedYear?: string;
   /** The icon's region ("Euro"), or the stored `region` field. */
   storedRegion?: string;
@@ -165,7 +166,7 @@ export function detectRound(value: string): string | undefined {
 /** The year, region and round a quiz is for; the region is empty when nothing names one, the round for the main round. */
 export function quizSlot(quiz: CoverageQuiz): { year?: number; region?: string; round: string } {
   const detected = detectQuizIconParts(quiz.title, quiz.quizId);
-  const year = Number(detected.year ?? (quiz.storedYear ? detectYear(quiz.storedYear) : undefined)) || undefined;
+  const year = Number((quiz.storedYear ? detectYear(quiz.storedYear) : undefined) ?? detected.year) || undefined;
   return { year, region: quiz.storedRegion || detected.region, round: quiz.storedRound ?? detectRound(`${quiz.title} ${quiz.quizId.replace(/-/g, " ")}`) ?? "" };
 }
 
@@ -206,9 +207,11 @@ function expectedRange(config: ContestCoverageConfig, level: string, region: str
 /**
  * `sourceSlots`: levels and years a source site holds a question paper for (see contest-source-candidates). Such a
  * slot was held, so it is expected in the default region even outside the level's inferred years.
+ * `mainRound`: false for a contest whose rounds all have names (see hasMainRound): papers are then never expected in
+ * the unnamed round "", which is listed only when a quiz sits in it.
  */
 export function buildContestCoverage(levels: CoverageLevel[], quizzes: CoverageQuiz[], config: ContestCoverageConfig | null,
-  sourceSlots: Array<{ level: string; year: number; region?: string; round?: string }> = []): ContestCoverage {
+  sourceSlots: Array<{ level: string; year: number; region?: string; round?: string }> = [], mainRound = true): ContestCoverage {
   const settings = config ?? {};
   const levelIds = new Set(levels.map(level => level.topicId));
   const slotted = quizzes.filter(quiz => levelIds.has(quiz.topicId)).map(quiz => ({ quiz, ...quizSlot(quiz) }));
@@ -226,7 +229,8 @@ export function buildContestCoverage(levels: CoverageLevel[], quizzes: CoverageQ
   const regions = settings.regions ? [...settings.regions, ...foundRegions.filter(region => !settings.regions!.includes(region)).sort()] : (foundRegions.length ? [defaultRegion, ...foundRegions.filter(region => region !== defaultRegion).sort()].filter((region, index, all) => all.indexOf(region) === index) : [defaultRegion]);
   const counted = placed.filter(quiz => !isExtra(quiz));
   // The main round first, then the rounds quizzes or source papers name; a round is expected only in the years it was held.
-  const rounds = settings.rounds ?? ["", ...[...new Set([...placed.map(quiz => quiz.round), ...sourceSlots.map(slot => slot.round ?? "")])].filter(Boolean).sort()];
+  const listed = settings.rounds ?? ["", ...[...new Set([...placed.map(quiz => quiz.round), ...sourceSlots.map(slot => slot.round ?? "")])].filter(Boolean).sort()];
+  const rounds = mainRound || placed.some(quiz => !quiz.round) ? listed : listed.filter(Boolean);
   const roundYears = new Set([...placed.map(quiz => `${quiz.round}|${quiz.year}`), ...sourceSlots.map(slot => `${slot.round ?? ""}|${slot.year}`)]);
   // A source paper without a region is the default region's edition; one of a region the folder does not hold
   // (a USA edition of an Inter/Euro contest) marks nothing.
@@ -275,7 +279,7 @@ export function buildContestCoverage(levels: CoverageLevel[], quizzes: CoverageQ
     const levelHasRound = !round || !folderRounds.has(round) || Boolean(level.rounds?.includes(round));
     const inRange = Boolean(range && year >= (range.from ?? year) && year <= (range.to ?? year)) && (!round || roundYears.has(`${round}|${year}`)) && levelHasRound;
     const skipped = notHeld(level.topicId, year, region, round);
-    const expected = (inRange || fromSources.has(coverageCellKey(level.topicId, year, region, round))) && !skipped;
+    const expected = (inRange || fromSources.has(coverageCellKey(level.topicId, year, region, round))) && !skipped && (Boolean(round) || mainRound);
     const status: CoverageCellStatus = hasDuplicatePapers(papers) ? "duplicate" : papers.length ? "have"
       : skipped ? "not-held" : expected ? "missing" : "not-expected";
     if (expected) totals.expected += 1;

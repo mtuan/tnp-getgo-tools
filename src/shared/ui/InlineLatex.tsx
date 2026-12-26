@@ -45,7 +45,7 @@ export function LatexSourceDialog({ token, title, locale, onClose, onApply, onDe
     }}>
     <ui.Form fields={[{ type: "textarea", name: "latex", label: copy.source, autoCompact: false, rows: 4 }]}
       values={{ latex: source }} autoFocus onChange={(_name, value) => setSource(String(value ?? ""))} />
-    {valid && <section className="question-preview-latex-modal-preview" aria-label={copy.preview}>
+    {valid && <section className="question-preview-latex-modal-preview question-surface" aria-label={copy.preview}>
       <MathText value={latexTokenMarkdown(preview)} />
     </section>}
   </ui.DialogFrame>;

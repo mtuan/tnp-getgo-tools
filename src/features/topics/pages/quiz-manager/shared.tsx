@@ -168,7 +168,7 @@ export type ManagerPage =
   | { kind: "contest"; contest: string }
   | { kind: "quiz"; quiz: QuizSummary };
 export type QuizDetailTab =
-  "questions" | "review" | "dynamic" | "mismatches" | "alphabets" | "dictionary" | "info" | "code";
+  "questions" | "review" | "dynamic" | "mismatches" | "checks" | "alphabets" | "dictionary" | "info" | "code";
 export type ContestDetailTab =
   "info" | "quizzes" | "reviews" | "dictionaries" | "assets";
 
@@ -424,7 +424,7 @@ export function restoredPage(
   let quizTab: QuizDetailTab =
     (requestedQuizTab === "compare" || (dataset === "v3" && requestedQuizTab === "static"))
       ? "review"
-      : requestedQuizTab === "info" || requestedQuizTab === "code" || requestedQuizTab === "review" || (dataset === "v3" && (requestedQuizTab === "dynamic" || requestedQuizTab === "mismatches"))
+      : requestedQuizTab === "info" || requestedQuizTab === "code" || requestedQuizTab === "review" || (dataset === "v3" && (requestedQuizTab === "dynamic" || requestedQuizTab === "mismatches" || requestedQuizTab === "checks"))
       ? requestedQuizTab
       : "questions";
   const requestedTopicPath = parts.slice(contestIndex, dynamicQuizMarker >= 0 ? dynamicQuizMarker : parts.length).join("/");
@@ -469,11 +469,11 @@ export function restoredPage(
   if (dataset === "v3" && quiz.type === "contest" && !isQuestionRoute
     && (!url.searchParams.has("tab") || rawRequestedQuizTab !== requestedQuizTab))
     quizTab = rememberedQuizTab() ?? quizTab;
-  if (quizTab !== "info" && quizTab !== "code" && quizTab !== "review" && quizTab !== "dynamic" && quizTab !== "mismatches")
+  if (quizTab !== "info" && quizTab !== "code" && quizTab !== "review" && quizTab !== "dynamic" && quizTab !== "mismatches" && quizTab !== "checks")
     quizTab = quiz.type === "alphabet" ? "alphabets" : "questions";
   if (dataset === "v3" && quiz.type === "contest" && quizTab === "questions")
     quizTab = "review";
-  if ((quizTab === "review" || quizTab === "dynamic" || quizTab === "mismatches") && quiz.type !== "contest")
+  if ((quizTab === "review" || quizTab === "dynamic" || quizTab === "mismatches" || quizTab === "checks") && quiz.type !== "contest")
     quizTab = "questions";
   const requestedQuestionNo = isCanonicalQuestionRoute
     ? parts[canonicalQuestionIndex]
@@ -504,7 +504,7 @@ export function restoredPage(
     quizTab: canonicalV2QuestionDetail ? "review" : quizTab,
     reviewQuestionNo: isStandaloneReview || canonicalV2QuestionDetail
       ? questionDetailNumber
-      : quizTab === "review" || quizTab === "dynamic" ? url.searchParams.get("question") : null,
+      : quizTab === "review" || quizTab === "dynamic" || quizTab === "checks" ? url.searchParams.get("question") : null,
     standaloneReview: isStandaloneReview || canonicalV2QuestionDetail,
   };
 }

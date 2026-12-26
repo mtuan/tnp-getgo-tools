@@ -47,6 +47,10 @@ test("another contest's round is kept beside the level; a round not known is ref
     await placeInContestArchive(root, "ITMC", "codemath-vn/2023/b.pdf", { level: "itmc-main-grade-4", year: 2023, round: "Final" });
     const [paper] = (await readArchive(root)).filter(item => item.contest === "itmc");
     assert.deepEqual([paper.level, paper.round, archiveTopicId(paper.contest, paper.level, paper.round)], ["grade-4", "Final", "itmc-main-final-grade-4"]);
+    // TIMO's level is named by one round's topic: a paper of another round still goes to its own round's topic.
+    await placeInContestArchive(root, "TIMO", "codemath-vn/2023/x-b.pdf", { level: "timo-main-heat-grade-4", year: 2023, round: "Final" });
+    const [timo] = (await readArchive(root)).filter(item => item.contest === "timo");
+    assert.deepEqual([timo.level, timo.round, archiveTopicId(timo.contest, timo.level, timo.round)], ["grade-4", "Final", "timo-main-final-grade-4"]);
     await assert.rejects(placeInContestArchive(root, "TIMO", "codemath-vn/2023/b.pdf", { level: "timo-main-grade-4", year: 2023, round: "" }), /round .* is not known/);
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });

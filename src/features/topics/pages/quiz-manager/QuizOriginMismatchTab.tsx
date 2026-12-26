@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, CheckCircle2, ExternalLink, FileText, RefreshCw, Zap } from "lucide-react";
 import type { AppSettings, ContestQuizQuestionRecord } from "../../../../shared/domain/models";
@@ -12,26 +12,7 @@ import { questionHasDynamicParams } from "../../../quiz-editor/domain/question-d
 import { originStaticDifferences } from "../../../quiz-editor/domain/static-dynamic-origin";
 import { acceptDynamicField, acceptDynamicOrigin, acceptDynamicOriginForAll, acceptStaticField,
   acceptStaticForDynamicQuestion, acceptStaticForFixedTemplate, acceptStaticForFixedTemplates } from "./origin-mismatch-actions";
-
-let headerTarget: HTMLElement | null = null;
-const headerListeners = new Set<() => void>();
-const setHeaderTarget = (target: HTMLElement | null) => {
-  if (headerTarget === target) return;
-  headerTarget = target;
-  headerListeners.forEach(listener => listener());
-};
-const subscribeHeaderTarget = (listener: () => void) => {
-  headerListeners.add(listener);
-  return () => { headerListeners.delete(listener); };
-};
-
-/**
- * App-header slot that the mismatches tab fills with its refresh button and question navigator.
- * @deprecated The quiz Mismatches tab is hidden (see `deprecatedQuizTabs`); kept for a possible restore.
- */
-export function OriginMismatchHeaderSlot() {
-  return <div className="quiz-question-navigation-actions" ref={setHeaderTarget} />;
-}
+import { useQuizHeaderSlot } from "./quiz-header-slot";
 
 type AuditItem = {
   record: ContestQuizQuestionRecord;
@@ -73,7 +54,7 @@ export function QuizOriginMismatchTab({ locale, manifestPath, supportedLanguages
   const [selected, setSelected] = useState("0");
   const loaded = useRef(false);
   const list = useRef<HTMLDivElement>(null);
-  const headerSlot = useSyncExternalStore(subscribeHeaderTarget, () => headerTarget);
+  const headerSlot = useQuizHeaderSlot();
   const processing = busy !== null;
 
   useEffect(() => {

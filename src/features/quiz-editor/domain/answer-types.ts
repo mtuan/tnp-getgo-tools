@@ -1,4 +1,4 @@
-export type StaticAnswerType = "input" | "multiple_input" | "multiple_answer" | "choice"
+export type StaticAnswerType = "input" | "multiple_input" | "multiple_answer" | "choice" | "image"
 
 export interface AnswerTypeDefinition {
   id: StaticAnswerType
@@ -11,6 +11,7 @@ export const answerTypeDefinitions: readonly AnswerTypeDefinition[] = [
   { id: "multiple_input", label: "Nested" },
   { id: "multiple_answer", label: "Multiple" },
   { id: "choice", label: "Choice" },
+  { id: "image", label: "Image" },
 ] as const
 
 const answerTypePresentations = {
@@ -23,6 +24,7 @@ const answerTypePresentations = {
   text: "input",
   multiple_input: "multiple_input",
   multiple_answer: "multiple_answer",
+  image: "image",
 } as const satisfies Record<string, StaticAnswerType>;
 
 export function staticAnswerType(type: unknown, hasChoices = false): StaticAnswerType {

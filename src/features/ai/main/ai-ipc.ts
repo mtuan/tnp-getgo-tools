@@ -9,6 +9,7 @@ import { isPdfQuizCreateRoute } from "../domain/pdf-quiz-create-input.js";
 import { parseAnswerVerificationRequest } from "./answer-verification-jobs.js";
 import { parseDynamicConversionRequest } from "./dynamic-conversion-jobs.js";
 import { parseDetectContextsRequest } from "./detect-contexts-jobs.js";
+import { registerAnswerChecksIpc } from "./answer-checks-ipc.js";
 import { parseConvertLatexRequest } from "./convert-latex-jobs.js";
 
 async function run<T>(operation: "generate" | "fix", action: () => Promise<T>): Promise<T> {
@@ -142,6 +143,7 @@ export function registerAiIpc(ipcMain: IpcMain, localAi: LocalAiService, jobs: A
     jobs.startAnswerVerification(parseAnswerVerificationRequest(input)));
   ipcMain.handle("ai-migration:detect-contexts:start", (_event, input: unknown) =>
     jobs.startDetectContexts(parseDetectContextsRequest(input)));
+  registerAnswerChecksIpc(ipcMain, jobs, repositoryRoot);
   ipcMain.handle("ai-migration:convert-latex:start", (_event, input: unknown) =>
     jobs.startConvertLatex(parseConvertLatexRequest(input)));
   ipcMain.handle("ai-migration:convert-dynamic:start", (_event, input: unknown) =>

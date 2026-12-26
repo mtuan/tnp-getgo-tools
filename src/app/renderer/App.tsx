@@ -51,8 +51,10 @@ import { JobsNotificationCenter } from "../../features/jobs/components/JobsNotif
 import { InterfaceScaleMenu } from "../../features/settings/components/InterfaceScaleMenu";
 import { quizQuestionPageRoute } from "../../features/v2/domain/quiz-question-page-route";
 import type { AiCliProviderPreference } from "../../shared/domain/ai-cli-provider";
+import { marketRedirect, marketRoot } from "../../features/market-preview/domain/market-routes";
 import { v2RouteTrail } from "../../shared/domain/v2-route-breadcrumbs";
 import { isRouteRedirect } from "./route-history";
+import { routeFromAddress } from "./route-address";
 import { perfRouteLoad } from "../../shared/ui/perf-log";
 import { environmentOfPath, isEnvironmentTarget } from "../../shared/domain/environments";
 
@@ -77,6 +79,7 @@ const rendererStartupLog = (
   );
 
 const SourcePdfsPage = lazy(() => import("../../features/source-pdf-sync/pages/SourcePdfsPage").then((module) => ({ default: module.SourcePdfsPage })));
+const LocalMarketPage = lazy(() => import("../../features/market-preview/components/LocalMarketPage").then((module) => ({ default: module.LocalMarketPage })));
 const ContestStructurePage = lazy(() => import("../../features/topics/pages/contest-structure/ContestStructurePage").then((module) => ({ default: module.ContestStructurePage })));
 const SourceSitesPage = lazy(() => import("../../features/source-sites/pages/SourceSitesPage").then((module) => ({ default: module.SourceSitesPage })));
 const JobsPage = lazy(() => import("../../features/jobs/pages/JobsPage").then((module) => ({ default: module.JobsPage })));
@@ -140,6 +143,7 @@ function viewFromRoute(route: string): View {
   if (pathname === "/v2/topics/source-pdfs" || pathname.startsWith("/v2/topics/source-pdfs/")) return "v2-source-pdfs";
   if (pathname === "/v2/topics/source-sites" || pathname.startsWith("/v2/topics/source-sites/")) return "v2-source-sites";
   if (pathname === "/v2/topics/contests" || pathname.startsWith("/v2/topics/contests/")) return "v2-contests";
+  if (pathname === marketRoot || pathname.startsWith(`${marketRoot}/`)) return "v2-market";
   if (pathname === "/v2/topics" || pathname.startsWith("/v2/topics/")) return "v2-topics";
   if (environmentOfPath(pathname)) return "v2-environment";
   if (pathname === "/v2/ios") return "v2-ios";
@@ -213,6 +217,10 @@ const normalizedRoute = (route: string) => {
   const normalized = value.startsWith("/") ? value : `/${value}`;
   try {
     const url = new URL(normalized, "app://getgo");
+    // The Market preview link opens the last contest previewed.
+    const market = marketRedirect(normalized);
+    if (market) return market;
+    if (url.pathname.startsWith(`${marketRoot}/`)) return normalized;
     // V3 is the final quiz data, so the Topics root opens it; V2 content stays reachable by its own route.
     if (url.pathname === "/v2/topics" || url.pathname === "/v2/topics/") return `/v2/topics/content-v3${url.search}`;
     if (url.pathname === "/v2/topics/source-pdfs" || url.pathname.startsWith("/v2/topics/source-pdfs/")
@@ -696,9 +704,9 @@ export function App() {
   const sourceSitesCopy = settings.locale === "vi" ? vi.sourceSites : en.sourceSites;
   const v2RouteLabels = useMemo(() => ({
     development: v2NavigationCopy.developmentSection, content: v2NavigationCopy.contentSection, firebase: v2NavigationCopy.firebase, system: v2NavigationCopy.systemSection, topics: v2NavigationCopy.topics, quizzes: v2NavigationCopy.contentV3,
-    sourcePdfs: sourcePdfsCopy.title, sourceSites: sourceSitesCopy.title, contests: v2NavigationCopy.contests, jobs: v2NavigationCopy.jobs, configurations: v2NavigationCopy.configurations,
+    sourcePdfs: sourcePdfsCopy.title, sourceSites: sourceSitesCopy.title, contests: v2NavigationCopy.contests, market: (settings.locale === "vi" ? vi : en).marketPreview.localTab, jobs: v2NavigationCopy.jobs, configurations: v2NavigationCopy.configurations,
     environments: { development: v2NavigationCopy.development, staging: v2NavigationCopy.staging, production: v2NavigationCopy.production },
-  }), [sourcePdfsCopy.title, sourceSitesCopy.title, v2NavigationCopy]);
+  }), [sourcePdfsCopy.title, sourceSitesCopy.title, v2NavigationCopy, settings.locale]);
   const v2RouteTitle = view === "v2-web" ? v2NavigationCopy.web
       : view === "v2-ios" ? v2NavigationCopy.ios
         : view === "v2-android" ? v2NavigationCopy.android
@@ -708,6 +716,7 @@ export function App() {
               : view === "v2-source-pdfs" ? sourcePdfsCopy.title
               : view === "v2-source-sites" ? sourceSitesCopy.title
               : view === "v2-contests" ? v2NavigationCopy.contests
+              : view === "v2-market" ? v2RouteLabels.market
             : view === "jobs" ? v2NavigationCopy.jobs
               : v2NavigationCopy.dashboard;
   const v2Trail = useMemo(() => v2RouteTrail(currentRoute, v2RouteTitle, v2RouteLabels), [currentRoute, v2RouteTitle, v2RouteLabels]);
@@ -829,13 +838,14 @@ export function App() {
         </Button>}
         <form className="route-address" onSubmit={(event) => {
           event.preventDefault();
-          if (!routeDraft.trim()) {
+          const address = routeFromAddress(routeDraft);
+          if (!address) {
             setRouteDraft(currentRoute);
             return;
           }
           // Open a typed route from its URL, including query-only changes to
           // pages that keep their own tab and question selection.
-          goToRoute(routeDraft, { reopen: normalizedRoute(routeDraft) !== currentRoute });
+          goToRoute(address, { reopen: normalizedRoute(address) !== currentRoute });
           const active = document.activeElement;
           if (active instanceof HTMLInputElement && event.currentTarget.contains(active)) active.blur();
         }}>
@@ -846,6 +856,13 @@ export function App() {
             autoCapitalize="none"
             autoComplete="off"
             spellCheck={false}
+            onMouseDown={(event) => {
+              // The first click selects the whole route, so a paste replaces it. The browser's own click would
+              // clear that selection and put the caret inside the old route.
+              if (event.button !== 0 || document.activeElement === event.currentTarget) return;
+              event.preventDefault();
+              event.currentTarget.focus();
+            }}
             onFocus={(event) => event.currentTarget.select()}
             onChange={(event) => setRouteDraft(event.target.value)}
             onKeyDown={(event) => {
@@ -1019,6 +1036,11 @@ export function App() {
             {settings.repositoryPath && view === "v2-contests" && (
               <Suspense fallback={<PageLoading label={settings.locale === "vi" ? "Đang tải trang" : "Loading page"} />}>
                 <ContestStructurePage locale={settings.locale} route={currentRoute} onNavigate={goToRoute} />
+              </Suspense>
+            )}
+            {settings.repositoryPath && view === "v2-market" && (
+              <Suspense fallback={<PageLoading label={settings.locale === "vi" ? "Đang tải trang" : "Loading page"} />}>
+                <LocalMarketPage locale={settings.locale} route={currentRoute} onNavigate={goToRoute} />
               </Suspense>
             )}
             {settings.repositoryPath && view === "v2-source-sites" && (

@@ -3,6 +3,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { contentV2QuestionSchema, contentV2QuizSchema } from "../../topics/domain/content-v2.js";
 import { imageAssetPath } from "../../../shared/domain/image-asset-reference.js";
+import { pdfTranscribedVersion } from "./pdf-latex-conversion.js";
 import { needsPdfSourceReview, pdfSourceReviewPrefix, pdfTranscriptionMatches } from "./pdf-import-tolerance.js";
 
 const readJson = async (file: string) => JSON.parse(await fs.readFile(file, "utf8"));
@@ -39,10 +40,12 @@ export async function verifyPdfDraftSource(directory: string, questionIds: strin
     const question = await readJson(path.join(directory, "questions", `${id}.json`));
     const ids = mapped.get(id) ?? [];
     const elements = ids.map(elementId => extracted.get(elementId));
-    const choices = Object.values(question.answer?.choices ?? {}).map(String);
+    // Math and formula pictures that the import wrote as LaTeX are verified in their transcribed form.
+    const transcribed = pdfTranscribedVersion(question);
+    const choices = Object.values(transcribed.answer?.choices ?? {}).map(String);
     const scanned = elements.some(element => element?.role === "scanned-page");
-    const text = question.text?.en ?? "";
-    const references = draftImageReferences(question.text, question.assets, choices);
+    const text = transcribed.text?.en ?? "";
+    const references = draftImageReferences(transcribed.text, transcribed.assets, choices);
     if (!ids.length && !text && !references.size && !choices.some(Boolean)) continue;
     if (elements.some(element => !element)
       || (ids.length > 0 && JSON.stringify(ids) !== JSON.stringify(question.sourceContent?.elements?.map((element: DraftSourceElement) => element.id))))

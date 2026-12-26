@@ -35,3 +35,9 @@ test("a list of answers with a fraction is stored as text answers", () => {
   assert.deepEqual(editInlineCorrectAnswer({ type: "multiple_answer", correct: ["1"] }, ["1", "1/3"]),
     { type: "multiple_answer", correct: ["1", "1/3"], inputType: "text" });
 });
+
+test("values of variables stay as written and still give one input each", () => {
+  const edited = editInlineCorrectAnswer({ type: "input", correct: "1" }, "a = 1, b = 2");
+  assert.deepEqual(edited, { type: "input", correct: "a = 1, b = 2" });
+  assert.deepEqual(runtime(edited).inputParts?.map(part => part.label), ["a =", "b ="]);
+});

@@ -3,8 +3,8 @@ import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { validateAiAssetFormat } from "../domain/validate-ai-assets.js";
-import { prepareCliAiPrompts } from "./cli-ai-prompts.js";
-import { cliCommand, cliEnvironment } from "./cli-commands.js";
+import { needsHighEffort, prepareCliAiPrompts } from "./cli-ai-prompts.js";
+import { cliCommand, cliEnvironment, cliSupports } from "./cli-commands.js";
 import type {
   GetGoStructuredAiRequest,
   GetGoStructuredAiResponse,
@@ -182,19 +182,22 @@ export class CodexCliAiProvider {
     if (contextKey && sharedSession && !sessionId) sharedSessions.delete(contextKey);
     const { focusedFix, imagePaths, taskPrompt, continuationPrompt } = await prepareCliAiPrompts(request, temporaryDirectory, this.workspacePath);
     const quickCheck = request.promptCacheKey.startsWith("getgo-static-answer-verify");
-    const timeoutMs = quickCheck ? quickCheckTimeoutMs : defaultTimeoutMs;
+    // Older Codex releases have no --effort option and take the config key instead.
+    const effort = !needsHighEffort(request) ? []
+      : await cliSupports("codex", "--effort", ["exec"]) ? ["--effort", "high"] : ["-c", 'model_reasoning_effort="high"'];
+    const timeoutMs = quickCheck && !effort.length ? quickCheckTimeoutMs : defaultTimeoutMs;
     try {
       let result: CodexRunResult;
       try {
-        result = await this.runCodex(schemaPath, outputPath, sessionId ? continuationPrompt : taskPrompt, sessionId, imagePaths, onActivity, focusedFix, timeoutMs)
+        result = await this.runCodex(schemaPath, outputPath, sessionId ? continuationPrompt : taskPrompt, sessionId, imagePaths, onActivity, focusedFix, timeoutMs, effort)
           // A question-only check normally answers in seconds; a run that hangs is retried once instead of waiting.
           .catch(cause => quickCheck && cause instanceof CodexTimeoutError
-            ? this.runCodex(schemaPath, outputPath, taskPrompt, undefined, imagePaths, onActivity, focusedFix, timeoutMs)
+            ? this.runCodex(schemaPath, outputPath, taskPrompt, undefined, imagePaths, onActivity, focusedFix, timeoutMs, effort)
             : Promise.reject(cause));
       } catch (cause) {
         if (!sessionId || !sessionUnavailable(cause)) throw cause;
         sharedSessions.delete(contextKey!);
-        result = await this.runCodex(schemaPath, outputPath, taskPrompt, undefined, imagePaths, onActivity, focusedFix, timeoutMs);
+        result = await this.runCodex(schemaPath, outputPath, taskPrompt, undefined, imagePaths, onActivity, focusedFix, timeoutMs, effort);
       }
       if (contextKey && result.sessionId) sharedSessions.set(contextKey, {
         id: result.sessionId,
@@ -206,7 +209,7 @@ export class CodexCliAiProvider {
         onActivity?.("Repairing invalid AI image references before accepting the result.");
         result = await this.runCodex(schemaPath, outputPath,
           `${taskPrompt}\n\nThe previous output failed validation: ${String(cause)}\nReturn corrected complete JSON. Only use existing asset files. Never substitute descriptive placeholders for images.`,
-          focusedFix ? undefined : result.sessionId, imagePaths, onActivity, focusedFix, timeoutMs);
+          focusedFix ? undefined : result.sessionId, imagePaths, onActivity, focusedFix, timeoutMs, effort);
         output = JSON.parse(result.output);
         validateAiAssetFormat(output);
       }
@@ -226,7 +229,7 @@ export class CodexCliAiProvider {
     }
   }
 
-  private async runCodex(schemaPath: string, outputPath: string, prompt: string, sessionId?: string, imagePaths: string[] = [], onActivity?: (message: string) => void, focusedFix = false, timeoutMs = defaultTimeoutMs): Promise<CodexRunResult> {
+  private async runCodex(schemaPath: string, outputPath: string, prompt: string, sessionId?: string, imagePaths: string[] = [], onActivity?: (message: string) => void, focusedFix = false, timeoutMs = defaultTimeoutMs, effort: string[] = []): Promise<CodexRunResult> {
     const command = await cliCommand("codex");
     return new Promise((resolve, reject) => {
       const quizRepository = path.resolve(this.workspacePath, "../tnp-getgo-quizzes");
@@ -241,10 +244,10 @@ export class CodexCliAiProvider {
       ];
       const argumentsForRun = sessionId
         // A resumed thread keeps its saved approval policy, which `codex exec` would reject unattended.
-        ? ["exec", "resume", sessionId, "-c", 'approval_policy="never"', ...(focusedFix ? ["-c", 'model_reasoning_effort="low"'] : []), ...sharedArguments]
+        ? ["exec", "resume", sessionId, "-c", 'approval_policy="never"', ...(focusedFix && !effort.length ? ["-c", 'model_reasoning_effort="low"'] : effort), ...sharedArguments]
         : [
             "exec",
-            ...(focusedFix ? ["-c", 'model_reasoning_effort="low"'] : []),
+            ...(focusedFix && !effort.length ? ["-c", 'model_reasoning_effort="low"'] : effort),
             "--sandbox", prompt.includes('"conversationMode":true') ? "workspace-write" : "read-only",
             "--cd", cwd,
             ...(sourceOnly ? ["--skip-git-repo-check", "--disable", "shell_tool", "--disable", "unified_exec"] : ["--add-dir", quizRepository]),

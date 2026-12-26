@@ -1,3 +1,4 @@
+import { answerText, labelledAnswers } from "@tnp/getgo-logics/domain"
 import { inlineImageAssetReferences } from "../../../shared/domain/inline-image-asset.js"
 
 interface FractionLike {
@@ -32,6 +33,7 @@ export function displayQuestionValue(value: unknown): string {
   if (Array.isArray(value)) return value.map(displayQuestionValue).join(" ")
   const fraction = fractionParts(value)
   if (fraction) return mixedFraction(fraction.n, fraction.d)
+  if (typeof value === "object" && labelledAnswers(value)) return answerText(value)
   return String(value ?? "")
 }
 

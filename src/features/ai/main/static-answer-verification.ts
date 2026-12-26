@@ -1,5 +1,7 @@
+import { answerText } from "@tnp/getgo-logics/domain"
 import type { QuizQuestionRecord, StaticQuestionAnswerResult } from "../../../shared/domain/models.js"
 import { sanitizeQuestionForAi } from "../domain/ai-question-sanitizer.js"
+import { explanationMissesAnswer } from "../domain/answer-agreement.js"
 import type { CliAiProvider } from "./cli-ai-provider.js"
 import { staticAnswerVerificationRules } from "../domain/conversation-commands.js"
 
@@ -29,7 +31,7 @@ function storedCorrect(question: QuizQuestionRecord) {
   const answer = question.answer && typeof question.answer === "object" && !Array.isArray(question.answer)
     ? question.answer as Record<string, unknown> : {}
   const hasChoices = Boolean(answer.choices && typeof answer.choices === "object")
-  const correct = answer.correct === undefined || answer.correct === null ? "" : String(answer.correct)
+  const correct = answer.correct === undefined || answer.correct === null ? "" : answerText(answer.correct)
   return { correctChoice: hasChoices ? correct : "", correctValue: correct }
 }
 
@@ -71,6 +73,12 @@ export async function verifyStaticAnswer(provider: CliAiProvider, input: Verific
   const answer = verdict === "correct" ? storedCorrect(input.question) : value
   if (typeof answer.correctChoice !== "string" || typeof answer.correctValue !== "string")
     throw new Error("AI returned an incomplete answer fix.")
+  // Explanations that end somewhere else than the answer beside them are never proposed.
+  const expected = answer.correctChoice.trim() || answer.correctValue.trim()
+  if ([explanation.en, explanation.vi].some(text => explanationMissesAnswer(text, expected))) return {
+    verdict: "needs_review", aiResponse: `The new explanation does not reach the answer ${expected}, so nothing was changed. ${reason}`.trim(),
+    answerOnly: true, ...storedCorrect(input.question), explanation: { en: "", vi: "" }, model: response.model,
+  }
   return {
     verdict, aiResponse: reason,
     correctChoice: answer.correctChoice.trim(), correctValue: answer.correctValue.trim(),

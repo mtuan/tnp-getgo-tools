@@ -37,6 +37,27 @@ export async function findCliCommand(provider: AiCliProviderId): Promise<string 
   return undefined;
 }
 
+const helpTexts = new Map<string, Promise<string>>();
+
+/** Whether an installed CLI lists an option in its own help. Read once per Tools run. */
+export async function cliSupports(provider: AiCliProviderId, option: string, subcommand: string[] = []): Promise<boolean> {
+  const command = await cliCommand(provider);
+  const key = [command, ...subcommand].join(" ");
+  let text = helpTexts.get(key);
+  if (!text) {
+    text = new Promise<string>(resolve => {
+      const child = spawn(command, [...subcommand, "--help"], { stdio: ["ignore", "pipe", "ignore"], env: cliEnvironment() });
+      let help = "";
+      const timer = setTimeout(() => child.kill("SIGTERM"), 10_000);
+      child.stdout.on("data", (chunk: Buffer) => { help += chunk.toString(); });
+      child.on("error", () => { clearTimeout(timer); resolve(""); });
+      child.on("close", () => { clearTimeout(timer); resolve(help); });
+    });
+    helpTexts.set(key, text);
+  }
+  return (await text).includes(option);
+}
+
 /** The command to spawn; falls back to the bare name so a missing CLI still reports "could not start". */
 export async function cliCommand(provider: AiCliProviderId): Promise<string> {
   return await findCliCommand(provider) ?? commandNames[provider];

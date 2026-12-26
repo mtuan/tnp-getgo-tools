@@ -181,6 +181,8 @@ export function DialogFrame({
     }
   }
   const submit = (event: FormEvent) => {
+    // A dialog opened from inside this one submits its own form; React also bubbles that event up to here.
+    if (event.target !== event.currentTarget) return;
     event.preventDefault();
     if (busy || submitDisabled) {
       return;

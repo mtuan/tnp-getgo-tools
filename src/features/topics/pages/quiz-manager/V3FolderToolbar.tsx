@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { BookOpenText, FileUp, FolderPlus, Plus, Sigma, Sparkles } from "lucide-react";
+import { BookOpenText, FileUp, FolderPlus, ListChecks, Plus, Sigma, Sparkles } from "lucide-react";
 import type { AppSettings, RepositoryViewData } from "../../../../shared/domain/models";
 import { ActionMenu } from "../../../../shared/ui/ActionMenu";
 import type * as ui from "../../../../shared/ui";
 import { V3DetectContexts, detectContextsAvailable } from "./V3DetectContexts";
 import { V3ConvertDynamic, convertDynamicAvailable } from "./V3ConvertDynamic";
+import { V3CheckAnswers, checkAnswersAvailable } from "./V3CheckAnswers";
 import { V3ConvertLatex, convertLatexAvailable } from "./V3ConvertLatex";
 
 const copies = {
@@ -17,6 +18,7 @@ const copies = {
     extractContexts: "Extract context questions",
     convertDynamic: "Convert to dynamic questions",
     convertLatex: "Convert LaTeX questions",
+    checkAnswers: "Check answers",
     restartRequired: "Restart GetGo Tools to enable this.",
   },
   vi: {
@@ -28,11 +30,12 @@ const copies = {
     extractContexts: "Tách câu ngữ cảnh",
     convertDynamic: "Chuyển sang câu động",
     convertLatex: "Chuyển câu hỏi sang LaTeX",
+    checkAnswers: "Kiểm tra đáp án",
     restartRequired: "Khởi động lại GetGo Tools để bật tính năng này.",
   },
 };
 
-type AiDialog = "contexts" | "dynamic" | "latex";
+type AiDialog = "contexts" | "dynamic" | "latex" | "checks";
 
 /** The content-v3 folder header: an Add menu (folder, PDF import) and an AI menu whose jobs run on the current folder. */
 export function V3FolderToolbar({ locale, snapshot, currentPath, folderTitle, route, disabled, toast,
@@ -68,9 +71,11 @@ export function V3FolderToolbar({ locale, snapshot, currentPath, folderTitle, ro
       aiItem("contexts", copy.extractContexts, BookOpenText, detectContextsAvailable()),
       aiItem("dynamic", copy.convertDynamic, Sparkles, convertDynamicAvailable()),
       aiItem("latex", copy.convertLatex, Sigma, convertLatexAvailable()),
+      aiItem("checks", copy.checkAnswers, ListChecks, checkAnswersAvailable()),
     ]} />
     <V3DetectContexts open={dialog === "contexts"} {...shared} />
     <V3ConvertDynamic open={dialog === "dynamic"} {...shared} />
     <V3ConvertLatex open={dialog === "latex"} {...shared} />
+    <V3CheckAnswers open={dialog === "checks"} {...shared} />
   </>;
 }

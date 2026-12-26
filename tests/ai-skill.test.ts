@@ -11,7 +11,7 @@ async function workspaceWithSkill() {
   const skill = path.join(directory, ".codex/skills/getgo-ai");
   await fs.mkdir(path.join(skill, "references"), { recursive: true });
   await fs.writeFile(path.join(skill, "SKILL.md"), "CORE RULES");
-  for (const file of ["import", "source-content", "solve", "explanation-figures", "normalize", "dynamic", "code-map"])
+  for (const file of ["import", "source-content", "solve", "answer-check", "explanation-figures", "normalize", "dynamic", "code-map"])
     await fs.writeFile(path.join(skill, "references", `${file}.md`), `${file.toUpperCase()} MODULE`);
   return directory;
 }
@@ -27,6 +27,7 @@ test("each AI request gets the module for its task", () => {
   assert.deepEqual(aiSkillModulesFor("getgo-static-revision-v1"), ["solve", "import"]);
   assert.deepEqual(aiSkillModulesFor("getgo-static-answer-v1"), ["solve", "import"]);
   assert.deepEqual(aiSkillModulesFor("getgo-static-answer-v1", { questionDataOnly: true }), ["solve"]);
+  assert.deepEqual(aiSkillModulesFor("getgo-answer-check-v1"), ["answer-check"]);
   assert.deepEqual(aiSkillModulesFor("getgo-check-question-answers-v1"), ["solve"]);
   assert.deepEqual(aiSkillModulesFor("getgo-format-static-table-v1"), ["normalize"]);
   assert.deepEqual(aiSkillModulesFor("getgo-qb-chat-v1"), ["solve", "dynamic"]);

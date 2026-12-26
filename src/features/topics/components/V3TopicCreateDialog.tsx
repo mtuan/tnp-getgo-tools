@@ -13,7 +13,7 @@ export interface V3TopicCreateInput {
   grades: number[];
 }
 
-const subjectValues = ["mathematics", "english", "vietnamese", "physics", "chemistry", "biology", "history", "geography"];
+const subjectValues = ["mathematics", "english", "vietnamese", "science", "physics", "chemistry", "biology", "history", "geography"];
 
 export function V3TopicCreateDialog({ locale, existingIds, onClose, onCreate }: {
   locale: AppSettings["locale"];

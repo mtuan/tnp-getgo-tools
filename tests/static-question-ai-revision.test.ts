@@ -44,6 +44,26 @@ test("/use-table proposes a formatting-only draft and rejects changed scores", a
   assert.deepEqual(applyAiAnswer(question, await solveStaticQuestion(provider, input)), question);
 });
 
+test("only an answer check asks for a doubt", async () => {
+  const question = { question_no: 1, text_en: "2 + 5?", answer: { type: "input" } };
+  const requests: Array<{ systemPrompt: string; payload: { context?: Record<string, unknown> }; outputSchema: { required: string[]; properties: Record<string, unknown> } }> = [];
+  const provider = { generate: async request => {
+    requests.push(request as unknown as typeof requests[number]);
+    return { model: "test", output: { aiResponse: "", correctChoice: "", correctValue: "7", doubt: " Unclear figure ", explanation: { en: "The answer is 7.", vi: "Đáp án là 7." } } };
+  } } as CliAiProvider;
+  assert.equal((await solveStaticQuestion(provider, { question, context: { sourceOnly: true } })).doubt, undefined);
+  assert.equal((await solveStaticQuestion(provider, { question, context: { sourceOnly: true, answerCheck: true } })).doubt, "Unclear figure");
+  const [plain, check] = requests;
+  assert.doesNotMatch(JSON.stringify(plain), /doubt/i);
+  assert.ok(check.outputSchema.required.includes("doubt") && "doubt" in check.outputSchema.properties);
+  // Codex writes the fields in the order of the properties, Claude Code in the order they are required.
+  const order = ["explanation", "correctValue", "correctChoice", "doubt", "aiResponse"];
+  assert.deepEqual([Object.keys(check.outputSchema.properties), check.outputSchema.required], [order, order]);
+  assert.deepEqual(Object.keys(plain.outputSchema.properties).slice(0, 3), ["aiResponse", "correctChoice", "correctValue"]);
+  assert.match(check.systemPrompt, /leave it empty only when you are certain\.$/);
+  assert.deepEqual(check.payload.context, plain.payload.context);
+});
+
 test("an explicit static answer command preserves the rest of the question", () => {
   const question = {
     question_no: 1,
@@ -105,7 +125,8 @@ test("a static revision carries guidance and images and produces an editable dra
     question, revisionInstruction: instructions, imagePaths: ["/quiz/assets/figure.png"],
   });
   const draft = applyAiAnswer(question, result);
-  assert.equal(draft.text_en, "Revised wording");
+  assert.equal(draft.text_en, "Original wording");
+  assert.match(result.aiResponse ?? "", /question text was kept/);
   assert.equal(draft.text_vn, "Đề bài");
   assert.deepEqual(draft.image_datas, question.image_datas);
   assert.deepEqual(draft.answer, { type: "input", correct: 11, inputType: "number", unit: "cm" });
@@ -280,7 +301,9 @@ test("/latex formats Static text while preserving grading data and artwork", asy
   });
   assert.deepEqual(question, original);
   edits.push({ id: "text_en.1", text: "$3^2$" });
-  await assert.rejects(solveStaticQuestion(provider, input), /preserve image references/);
+  const refused = await solveStaticQuestion(provider, input);
+  assert.equal(refused.latexRevision?.some(edit => edit.id === "text_en.1"), true);
+  assert.deepEqual(refused.latexImages, { body: [] });
   edits.splice(0, edits.length, { id: "answer.correct", text: "$B$" });
   await assert.rejects(solveStaticQuestion(provider, input), /invalid or duplicate field/);
   edits.length = 0;

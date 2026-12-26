@@ -302,7 +302,7 @@ export function MarkdownTableDialog({ copy, initial, renderAssetImage, onClose, 
         disabled={!selected.length} onClick={() => update(current => clearTableCells(current, selected))} />
     </ui.ControlGroup>
     <div className="markdown-table-editor-scroll" ref={scroll} onPointerMove={scrollWhileDragging}>
-      <table ref={grid} className="markdown-table-editor-grid" role="grid" aria-label={copy.edit} aria-multiselectable="true"
+      <table ref={grid} className="markdown-table-editor-grid question-surface" role="grid" aria-label={copy.edit} aria-multiselectable="true"
         style={editing?.layout ? { width: editing.layout.width, tableLayout: "fixed" } : undefined}
         onKeyDown={onGridKeyDown} onCopy={copyCells} onPaste={pasteCells}>
         <colgroup>{Array.from({ length: table.separators.length + 2 }, (_, index) =>

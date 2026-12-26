@@ -16,10 +16,11 @@ import { reimportPdfQuiz } from "../../ai/main/pdf-quiz-reimport.js";
 import { splitImportedExams } from "../../ai/main/pdf-quiz-create.js";
 import { generateV3DynamicQuestions, hasCompleteV3DynamicQuestions, validateV3DynamicQuestions } from "../../ai/main/content-v3-dynamic.js";
 import {
-  archiveContestFolder, archiveLevelTitle, archiveRoundLevel, archiveTopicId, kangarooLevels, planArchiveImport, type ArchivePaper, type ExistingV3Quiz, type KangarooLevel,
+  archiveContestFolder, archiveLevelTitle, archiveTopicId, kangarooLevels, planArchiveImport, type ArchivePaper, type ExistingV3Quiz, type KangarooLevel,
 } from "../domain/source-pdf-sync.js";
 import { archiveImportMatcher, archiveImportWithDynamic } from "../domain/source-pdf-browser.js";
 import { normalizeRound, roundOfFolder, standardRoundTitles } from "../../topics/domain/contest-rounds.js";
+import { contestTopicMetadata, roundMetadata } from "../../topics/domain/contest-metadata.js";
 import { seamoXRound } from "../../topics/domain/contest-source-candidates.js";
 import { readArchive } from "./archive-papers.js";
 import { liveUsageLimitResumeAt } from "../../ai/main/usage-limit-auto-resume.js";
@@ -113,14 +114,14 @@ async function roundTopic(paper: ArchivePaper, topicId: string, round: string, l
   const { publishedHash: _hash, publishedAt: _at, ...fields } = levelTopic;
   const { publishedHash: _marketHash, publishedAt: _marketAt, ...marketplace } = (fields.marketplace ?? {}) as TopicFields;
   return { ...fields, id: topicId, title: { en: title("en"), vi: title("vi") }, status: "draft",
-    order: typeof sibling?.order === "number" ? sibling.order : fields.order ?? 0, rounds: sibling?.rounds ?? [{ id: archiveRoundLevel(paper.contest, undefined, round), title: names }],
+    order: typeof sibling?.order === "number" ? sibling.order : fields.order ?? 0, rounds: sibling?.rounds ?? [roundMetadata(contest, round)],
     ...(fields.marketplace ? { marketplace: { ...marketplace, state: "unlisted", listed: false } } : {}) };
 }
 
 /**
  * Creates the paper's topic in its round's folder (content-v3/<CONTEST>[/<round>]/<topicId>) from the content-v2 topic
- * metadata, or from an existing contest topic: the same level of the contest's main round, or of another contest
- * (so grades carry over), then any topic of the same contest, then any.
+ * metadata, or from the same level of the contest's main round. Any other topic is only a template for settings such as
+ * pricing: its names, subject, rounds, grades and tags belong to its own contest and are never copied.
  */
 export async function ensureTopic(root: string, paper: ArchivePaper, topicId: string, topics: Map<string, string>): Promise<string> {
   const known = topics.get(topicId);
@@ -139,15 +140,15 @@ export async function ensureTopic(root: string, paper: ArchivePaper, topicId: st
     const template = (level && ids.find(id => id.endsWith(`-main-${level}`)))
       || ids.find(id => id.startsWith(`${contest}-main`)) || ids[0];
     if (!template) throw new Error(`No V3 contest topic exists to copy for ${topicId}.`);
-    topic = await readTopicFields(topics.get(template)!);
+    const { publishedHash: _hash, publishedAt: _at, src: _src, source: _source, ...settings } = await readTopicFields(topics.get(template)!);
+    const { publishedHash: _marketHash, publishedAt: _marketAt, ...marketplace } = (settings.marketplace ?? {}) as TopicFields;
     const levelOrder = kangarooLevels.indexOf(level as KangarooLevel);
-    const roundName = round ? standardRoundTitles(contest)[round]?.en ?? round : "";
     // The coverage table reads the level from the title's last part, so a round is named before it.
+    const { marketplace: names, ...metadata } = contestTopicMetadata(archiveContestFolder(contest), round, level);
     topic = {
-      ...topic, id: topicId, title: roundName ? [archiveContestFolder(contest), roundName, archiveLevelTitle(level ?? "")].filter(Boolean).join(" · ")
-        : [contest === "ikmc" ? "Kangaroo" : contest.toUpperCase(), level ? archiveLevelTitle(level) : ""].filter(Boolean).join(" "),
+      ...settings, ...metadata, id: topicId, status: "draft",
+      marketplace: { ...marketplace, ...names, state: "unlisted", listed: false },
       order: levelOrder >= 0 ? levelOrder : ids.filter(id => id.startsWith(`${contest}-main`)).length,
-      ...(level && levelOrder < 0 ? { grades: [] } : {}),
     };
   }
   await fs.mkdir(path.join(destination, "quizzes"), { recursive: true });

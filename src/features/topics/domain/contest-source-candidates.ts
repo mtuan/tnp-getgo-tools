@@ -1,6 +1,6 @@
 import { contestFromText, levelFromText as sourceSiteLevel } from "../../source-sites/domain/source-file-facts.js";
 import { levelFromLabel, safeDecode } from "../../source-pdf-sync/domain/source-pdf-sync.js";
-import { includedRound, normalizeRound, readRound } from "./contest-rounds.js";
+import { contestRounds, includedRound, normalizeRound, readRound } from "./contest-rounds.js";
 import { coverageCellKey, type ContestCoverage, type CoverageLevel } from "./contest-coverage.js";
 
 /**
@@ -249,7 +249,26 @@ export function examFiles<T extends SourceCandidateFile>(file: T, exams: Array<{
   });
 }
 
+const factsRead = new Map<string, SourceFileFacts>();
+/** Well above the number of source files; it only stops the map from growing without end. */
+const mostFactsKept = 50_000;
+
+/**
+ * A file's facts, read once per file: every contest asks for the facts of all source files, and reading them from
+ * the names is slow. The key holds everything `readSourceFileFacts` uses, so an edited file is read again.
+ */
 export function sourceFileFacts(file: SourceCandidateFile): SourceFileFacts {
+  const key = JSON.stringify([file.path ?? file.url, file.label, file.documentTitle, file.heading, file.folder, file.siteId, file.contest,
+    file.year, file.level, file.round, Boolean(file.pages), file.sectionRound, file.manual]);
+  let facts = factsRead.get(key);
+  if (!facts) {
+    if (factsRead.size >= mostFactsKept) factsRead.clear();
+    factsRead.set(key, facts = readSourceFileFacts(file));
+  }
+  return { ...facts };
+}
+
+function readSourceFileFacts(file: SourceCandidateFile): SourceFileFacts {
   const name = (file.path ?? file.url).split(/[\\/]/).pop() ?? "";
   const named = plainText(`${file.label ?? ""} ${name}`);
   const title = plainText(file.documentTitle ?? "");
@@ -298,10 +317,19 @@ export function sourceFileFacts(file: SourceCandidateFile): SourceFileFacts {
   return facts;
 }
 
-/** A level topic's level: "itmc-main-grade-4" → "grade-4", "seamo-main-x-paper-a" → "x-paper-a", "ikmc-main-pre-ecolier" → "pre-ecolier". */
+const roundSlug = (round: string) => round.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+
+/**
+ * A level topic's level, without the contest's round its ID names: "itmc-main-grade-4" → "grade-4",
+ * "timo-main-pre-ne-grade-1" → "grade-1", "ikmc-main-pre-ecolier" → "pre-ecolier". SEAMO X keeps its levels of their
+ * own: "seamo-main-x-paper-a" → "x-paper-a".
+ */
 export function levelSlug(topicId: string, contest: string): string {
   const main = /-main-(.+)$/.exec(topicId);
-  if (main) return main[1];
+  if (main) {
+    const round = contestRounds(contest).map(item => roundSlug(item.key)).find(slug => slug && main[1].startsWith(`${slug}-`));
+    return round ? main[1].slice(round.length + 1) : main[1];
+  }
   return topicId.replace(new RegExp(`^${contest.toLowerCase()}-`), "");
 }
 

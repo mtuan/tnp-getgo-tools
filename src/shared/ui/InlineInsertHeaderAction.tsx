@@ -47,7 +47,7 @@ export function InlineInsertHeaderAction({ locale, chooseImage }: {
     const selection = window.getSelection();
     const node = selection?.anchorNode;
     const field = (node instanceof Element ? node : node?.parentElement)?.closest<HTMLElement>('[contenteditable="true"]');
-    const panel = anchor.current?.closest('.quiz-review-panel, .question-preview-panel');
+    const panel = anchor.current?.closest('.input-answer-editor, .quiz-review-panel, .question-preview-panel');
     if (field && panel?.contains(field) && selection?.rangeCount) {
       caret.current = { field, range: selection.getRangeAt(0).cloneRange() };
       setHasCaret(true);

@@ -8,11 +8,12 @@ import path from "node:path";
  */
 export const aiSkillDirectory = ".codex/skills/getgo-ai";
 
-export type AiSkillModule = "import" | "solve" | "normalize" | "dynamic";
+export type AiSkillModule = "import" | "solve" | "answer-check" | "normalize" | "dynamic";
 
 const moduleFiles: Record<AiSkillModule, string[]> = {
   import: ["references/import.md", "references/source-content.md"],
   solve: ["references/solve.md", "references/explanation-figures.md"],
+  "answer-check": ["references/answer-check.md"],
   normalize: ["references/normalize.md"],
   dynamic: ["references/dynamic.md", "references/code-map.md", "references/explanation-figures.md"],
 };
@@ -25,6 +26,7 @@ export function aiSkillModulesFor(promptCacheKey: string, options: { questionDat
   const key = promptCacheKey;
   if (/^getgo-(pdf-reimport|pdf-scan|pdf-pasted|detect-contexts|static-revision-image)/.test(key)) return ["import"];
   if (/^getgo-(pdf-solve|pdf-context-translate|static-answer-verify|check-question-answers)/.test(key)) return ["solve"];
+  if (/^getgo-answer-check/.test(key)) return ["answer-check"];
   if (/^getgo-static-(answer|revision)/.test(key)) return options.questionDataOnly ? ["solve"] : ["solve", "import"];
   if (/^getgo-format-static/.test(key)) return ["normalize"];
   if (key === "getgo-qb-chat-v1") return ["solve", "dynamic"];

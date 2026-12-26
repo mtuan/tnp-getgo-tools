@@ -1,7 +1,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { groupedQuizQuestionsRoute } from "./content-source.js";
-import { normalizeRound, readRound, roundOfFolder, sortRounds, standardRoundTitles } from "../domain/contest-rounds.js";
+import { hasMainRound, normalizeRound, readRound, roundOfFolder, sortRounds, standardRoundTitles } from "../domain/contest-rounds.js";
 import { buildContestCoverage, contestCoverageConfigSchema, type ContestCoverage, type ContestCoverageConfig, type CoverageLevel, type CoverageQuiz } from "../domain/contest-coverage.js";
 import { contentV3FolderManifestSchema, folderManifest } from "../domain/content-v3-folder-manifest.js";
 import { contentV2TopicSchema } from "../domain/content-v2.js";
@@ -9,17 +9,17 @@ import { contestNames, contestsNamed, matchSourceCandidates, sourcePaperSlots, t
 import { readSourceCandidateFiles } from "./contest-source-candidates-repository.js";
 import { readSourceFileVocabulary } from "../../source-sites/main/source-file-facts-repository.js";
 import { readContestDuplicates } from "./contest-duplicates-repository.js";
-import { isContextQuestion } from "../domain/shared-context.js";
+import { limitedRead, quizCounts, saveQuizCounts } from "./contest-quiz-counts.js";
 
 /**
  * Reads a contest folder's topics (its levels) and their quizzes, and its coverage settings, kept with the folder's
  * other settings in its manifest as `configuration.coverage`.
  */
 
-const ignored = new Set(["assets", "icons", "node_modules", "questions", "quizzes", "resources", "source-extract", "source-bundles"]);
+const ignored = new Set(["answer-checks", "assets", "icons", "node_modules", "questions", "quizzes", "resources", "source-extract", "source-bundles"]);
 
 async function readJson(file: string): Promise<Record<string, unknown> | undefined> {
-  try { return JSON.parse(await fs.readFile(file, "utf8")) as Record<string, unknown>; } catch { return undefined; }
+  try { return JSON.parse(await limitedRead(() => fs.readFile(file, "utf8"))) as Record<string, unknown>; } catch { return undefined; }
 }
 
 /** A topic's or quiz's own fields: manifest.json keeps them under `fields`; older folders have topic.json or quiz.json. */
@@ -49,45 +49,27 @@ function localized(value: unknown): { en?: string; vi?: string } | undefined {
 }
 
 async function subdirectories(directory: string): Promise<string[]> {
-  const entries = await fs.readdir(directory, { withFileTypes: true }).catch(() => []);
+  const entries = await limitedRead(() => fs.readdir(directory, { withFileTypes: true })).catch(() => []);
   return entries.filter(entry => entry.isDirectory() && !entry.name.startsWith(".") && !ignored.has(entry.name)).map(entry => entry.name).sort();
-}
-
-/**
- * A quiz's questions, not counting shared contexts (passages and figures several questions use); and how many of
- * its records are reviewed in both Static and Dynamic, of how many, as the quiz list's review column counts them.
- */
-async function questionCount(quizDirectory: string): Promise<{ count: number; review: { reviewed: number; total: number } }> {
-  const directory = path.join(quizDirectory, "questions");
-  const files = (await fs.readdir(directory).catch(() => [] as string[])).filter(name => name.endsWith(".json"));
-  const records = (await Promise.all(files.map(name => readJson(path.join(directory, name))))).filter((record): record is Record<string, unknown> => Boolean(record) && record!.type === "competition-question");
-  const stages = (record: Record<string, unknown>) => (record.reviewStages && typeof record.reviewStages === "object" ? record.reviewStages : {}) as { static?: boolean; dynamic?: boolean };
-  const done = (record: Record<string, unknown>) => record.status === "reviewed";
-  // Questions the sync leaves out are not counted, reviewed or not.
-  const counted = records.filter(record => record.syncIgnored !== true);
-  const reviewedStatic = counted.filter(record => stages(record).static ?? done(record)).length;
-  // A shared context passage has no dynamic version, so it counts as reviewed for Dynamic.
-  const reviewedDynamic = counted.filter(record => isContextQuestion(record) || (stages(record).dynamic ?? done(record))).length;
-  return { count: records.filter(record => !isContextQuestion(record)).length, review: { reviewed: Math.min(reviewedStatic, reviewedDynamic), total: counted.length } };
 }
 
 /**
  * The hash of the PDF a quiz was converted from, as its extract records it (near the file's top, so only that is
  * read: some extracts are several MB). Matches the quiz to its source paper by file, not by guessing from the region.
  */
-async function extractSourceSha256(quizDirectory: string): Promise<string | undefined> {
+const extractSourceSha256 = (quizDirectory: string): Promise<string | undefined> => limitedRead(async () => {
   const handle = await fs.open(path.join(quizDirectory, "source-extract", "document.json"), "r").catch(() => null);
   if (!handle) return undefined;
   try {
     const { buffer, bytesRead } = await handle.read(Buffer.alloc(4096), 0, 4096, 0);
     return /"source"\s*:\s*\{[^{}]*?"sha256"\s*:\s*"([0-9a-f]{64})"/.exec(buffer.subarray(0, bytesRead).toString("utf8"))?.[1];
   } finally { await handle.close(); }
-}
+});
 
 async function readQuiz(repository: string, topicId: string, topicDirectory: string, quizId: string): Promise<CoverageQuiz | undefined> {
   const quizDirectory = path.join(topicDirectory, "quizzes", quizId);
-  const [document, questions, extractSha, sourcePdf] = await Promise.all([folderDocument(quizDirectory, "quiz.json"), questionCount(quizDirectory),
-    extractSourceSha256(quizDirectory), fs.access(path.join(quizDirectory, "source.pdf")).then(() => true, () => false)]);
+  const [document, questions, extractSha, sourcePdf] = await Promise.all([folderDocument(quizDirectory, "quiz.json"), quizCounts(quizDirectory),
+    extractSourceSha256(quizDirectory), limitedRead(() => fs.access(path.join(quizDirectory, "source.pdf"))).then(() => true, () => false)]);
   if (!document) return undefined;
   const { fields } = document;
   const icon = fields.icon && typeof fields.icon === "object" ? fields.icon as Record<string, unknown> : undefined;
@@ -202,8 +184,8 @@ export async function loadContestCoverage(repository: string, relativePath: stri
   const roundTitles = { ...standardRoundTitles(contest), ...folderTitles };
   const titled = Object.keys(roundTitles).length ? { roundTitles } : {};
   const ordered = (built: ContestCoverage): ContestCoverage => ({ ...built, rounds: config?.rounds ? built.rounds : sortRounds(contest, built.rounds) });
-  if (!files) return { ...ordered(buildContestCoverage(levels, quizzes, config)), ...titled };
-  const coverage = ordered(buildContestCoverage(levels, quizzes, config, sourcePaperSlots(contest, levels, files)));
+  if (!files) return { ...ordered(buildContestCoverage(levels, quizzes, config, [], hasMainRound(contest))), ...titled };
+  const coverage = ordered(buildContestCoverage(levels, quizzes, config, sourcePaperSlots(contest, levels, files), hasMainRound(contest)));
   return { ...coverage, sources: matchSourceCandidates(contest, coverage, files), ...titled };
 }
 
@@ -228,11 +210,13 @@ export async function loadAllContestCoverage(repository: string): Promise<Array<
   const started = folders.filter(name => !/\(backup\)\s*$/i.test(name) && (contestNames.includes(name.toUpperCase()) || named.has(name.toUpperCase())));
   const startedNames = new Set(started.map(name => name.toUpperCase()));
   const waiting = [...named.keys()].filter(name => !startedNames.has(name)).sort();
-  return Promise.all([...started.map(folder => ({ folder, started: true })), ...waiting.map(folder => ({ folder, started: false }))]
+  const loaded = await Promise.all([...started.map(folder => ({ folder, started: true })), ...waiting.map(folder => ({ folder, started: false }))]
     .map(async ({ folder, started: has }) => {
       const marks = duplicates[folder.toUpperCase()];
       return { folder, started: has, coverage: { ...await loadContestCoverage(repository, folder, files), ...marks } };
     }));
+  await saveQuizCounts();
+  return loaded;
 }
 
 export async function saveContestCoverageConfig(repository: string, relativePath: string, value: unknown): Promise<ContestCoverage> {

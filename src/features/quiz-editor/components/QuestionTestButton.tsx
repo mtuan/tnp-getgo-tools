@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import { Check, FlaskConical, RotateCcw } from "lucide-react";
-import { checkAnswer } from "@tnp/getgo-logics/domain";
+import { checkAnswer, isMarkedQuestion } from "@tnp/getgo-logics/domain";
 import type { AppSettings, ContestQuizQuestionRecord } from "../../../shared/domain/models";
 import { Button } from "../../../shared/ui/Button";
 import { DialogFrame } from "../../../shared/ui/DialogFrame";
@@ -57,6 +57,7 @@ export function QuestionTestDialog({ locale, question: tested, record, manifestP
   const context = contextRef ? quiz.find(item => item.kind === "context" && item.contextId === contextRef) : undefined;
 
   const submit = () => {
+    if (!isMarkedQuestion(runtime)) return setPhase("finished");
     const result = checkAnswer(runtime, answer);
     setRight(result.correct);
     setPhase(result.correct ? "finished" : "wrong");

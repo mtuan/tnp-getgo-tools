@@ -3,6 +3,7 @@ import type { ContentV3FolderMetadataInput } from "../../features/topics/domain/
 import type { ContentIcon } from "./content-icon.js";
 import type { StartupEnvironmentDesktopApi } from "../../features/settings/domain/startup-environment.js"; import type { AvatarSetDesktopApi } from "../../features/avatar-sets/domain/avatar-set.js";
 import type { ContentV3DeployDesktopApi } from "../../features/content-v3-deploy/domain/content-v3-deploy.js";
+import type { MarketPreviewDesktopApi } from "../../features/market-preview/domain/market-catalog.js";
 import type { V2FormatDeployDesktopApi } from "../../features/content-v2-format-deploy/domain/v2-format-deploy.js";
 import type { ScreenshotManagerDesktopApi } from "../../features/screenshot-manager/domain/screenshot-project.js"; import type { DesignProjectsDesktopApi } from "../../features/design-projects/domain/design-project.js";
 import type { AmcImportDesktopApi } from "../../features/amc-import/domain/amc-import.js";
@@ -677,7 +678,7 @@ export type AiMigrationJobStatus =
   "queued" | "running" | "paused" | "completed" | "cancelled" | "failed";
 export interface AiMigrationJob {
   id: string;
-  scope?: "quiz" | "topic" | "all-topics" | "verify-answers" | "convert-dynamic" | "detect-contexts" | "convert-latex";
+  scope?: "quiz" | "topic" | "all-topics" | "verify-answers" | "convert-dynamic" | "detect-contexts" | "convert-latex" | "check-answers";
   contestId: string;
   quizId: string;
   quizTitle: string;
@@ -721,10 +722,16 @@ export interface StaticQuestionAnswerResult {
   /** Formatting-only draft for question wording. An empty object means there was no table to add. */
   tableRevision?: { en?: string; vi?: string };
   latexRevision?: Array<{ id: string; text: string }>;
+  /** Set when a LaTeX conversion replaced an image, so Static needs a new review. `body` is the body image list without it. */
+  latexImages?: { body?: string[] };
+  /** What a LaTeX conversion refused or replaced, also part of aiResponse. */
+  latexNotes?: string[];
   imageRevision?: { body?: string[]; choices: Record<string, string>; imageOnly: boolean; inlineText?: { en?: string; vi?: string } };
   revision?: { textEn: string; textVi: string; unit: string; bodyImages?: string[] | null; choices: Array<{ key: string; value: string }> };
   correctChoice: string;
   correctValue: string;
+  /** Answer checks only: what could make the answer different. Left out when the AI has no doubt. */
+  doubt?: string;
   explanation: {
     en: string;
     vi: string;
@@ -1124,7 +1131,7 @@ export interface FirebaseCliAccessSnapshot {
   projects: FirebaseCliProjectAccess[];
 }
 
-export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDesktopApi, ContentV3DeployDesktopApi, V2FormatDeployDesktopApi, ScreenshotManagerDesktopApi, DesignProjectsDesktopApi, AmcImportDesktopApi, PdfSourceBundleDesktopApi, QuizExamSplitDesktopApi, WebGitDesktopApi {
+export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDesktopApi, ContentV3DeployDesktopApi, V2FormatDeployDesktopApi, MarketPreviewDesktopApi, ScreenshotManagerDesktopApi, DesignProjectsDesktopApi, AmcImportDesktopApi, PdfSourceBundleDesktopApi, QuizExamSplitDesktopApi, WebGitDesktopApi {
   listContentV3FolderChildren(relativePath: string): Promise<Array<{ path: string; label: string; hasChildren: boolean; acceptsQuizzes: boolean }>>;
   /** Which levels, years and regions a content-v3 contest folder has quizzes for. */
   loadContestCoverage(relativePath: string): Promise<ContestCoverage>;
@@ -1149,7 +1156,7 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   /** Reads the contest's source PDFs whose name leaves the year, level or exams unknown; cached, so each is read once. */
   createContentV3Folder(parentPath: string, name: string): Promise<{ path: string; label: string; hasChildren: boolean; acceptsQuizzes: boolean }>;
   createContentV3Topic(parentPath: string, topic: ContentV2Topic): Promise<void>;
-  saveContentV3FolderInfo(relativePath: string, info: { name: string; description: string; subjects: string[]; grades: number[]; folder?: ContentV3FolderMetadataInput }): Promise<void>;
+  saveContentV3FolderInfo(relativePath: string, info: { name: { en: string; vi: string }; description: { en: string; vi: string }; subjects: string[]; grades: number[]; folder?: ContentV3FolderMetadataInput }): Promise<void>;
   /** The folder information editor's extra fields (kind, logo as a data URI, rules, website). */
   getContentV3FolderMetadata(relativePath: string): Promise<ContentV3FolderMetadataInput>;
   moveContentV3Topic(topicPath: string, destinationPath: string): Promise<string>;
@@ -1429,6 +1436,16 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
     provider: "auto" | "codex" | "claude-code";
     quizzes: Array<{ topicId: string; quizId: string; title: string }>;
   }): Promise<AiMigrationJob>;
+  /** Queues a job that solves every question of the chosen V3 quizzes without its saved answer; a different result replaces it and the question becomes unreviewed. */
+  startAnswerCheckJob(input: {
+    title: string;
+    route: string;
+    provider: "auto" | "codex" | "claude-code";
+    quizzes: Array<{ topicId: string; quizId: string; title: string }>;
+  }): Promise<AiMigrationJob>;
+  loadQuizAnswerChecks(input: { topicId: string; quizId: string }): Promise<import("../../features/ai/domain/answer-checks.js").AnswerCheckEntry[]>;
+  /** Gives a question the answer and explanations of one version from `loadQuizAnswerChecks`, if the question still has that `revision`. */
+  applyAnswerVersion(input: { topicId: string; quizId: string; questionId: string; versionId: string; revision: string }): Promise<import("../../features/ai/domain/answer-checks.js").AnswerCheckEntry>;
   getAiMigrationJobs(): Promise<AiMigrationJobsSnapshot>;
   startDynamicQuestionAiJob(input: DynamicQuestionAiJobInput): Promise<DynamicQuestionAiJob>;
   chooseQuizSourcePdf(locale: AppSettings["locale"]): Promise<string | null>;

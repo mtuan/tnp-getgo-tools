@@ -11,6 +11,26 @@ import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
 import { useAuth } from "../../authentication/components/AuthContext";
 
+/** While a quiz preview loads, its banner and question cards keep their place as skeletons. */
+export function QuizPreviewLoading({ label }: { label: string }) {
+  return <div className="content-v3-preview-loading" aria-busy="true">
+    <ui.Skeleton shape="control" width="100%" label={label} />
+    {Array.from({ length: 3 }, (_, index) => <div key={index} className="content-v3-preview-loading-question">
+      <ui.Skeleton width="min(36em, 90%)" /><ui.Skeleton width="min(28em, 70%)" /><ui.Skeleton width="min(20em, 50%)" />
+    </div>)}
+  </div>;
+}
+
+/** A quiz's questions as players see them, with the images that came with it. */
+export function QuizPreviewQuestions({ preview, locale }: { preview: Pick<Preview, "questions" | "images" | "sharedCode" | "supportedLanguages">; locale: AppSettings["locale"] }) {
+  const { images } = preview;
+  const assetSource = useCallback(async (reference: string) => images[imageAssetPath(reference)] ?? null, [images]);
+  return <QuestionAssetSourceContext.Provider value={assetSource}><div className="content-v3-preview-questions">
+    {preview.questions.map((question, index) => <ContentV3PreviewQuestion key={String(question.id ?? index)} question={question}
+      number={questionNumberOf({ id: String(question.id ?? ""), order: Number(question.order ?? index) })} sharedCode={preview.sharedCode} locale={locale} supportedLanguages={preview.supportedLanguages} />)}
+  </div></QuestionAssetSourceContext.Provider>;
+}
+
 /**
  * A synced quiz as the app loads it from Firebase (catalog entry, player JSON, images from Storage), with its
  * hidden status and Hide / Show in the header. Opened from a synced quiz row of the Dev and Prod Quizzes tab.
@@ -42,8 +62,6 @@ export function ContentV3QuizPreview({ locale, target, projectId, quizId, tabs, 
     });
     return () => { active = false; };
   }, [target, projectId, quizId]);
-  const images = preview?.images;
-  const assetSource = useCallback(async (reference: string) => images?.[imageAssetPath(reference)] ?? null, [images]);
   const toggle = () => {
     if (!preview) return;
     const hidden = !preview.hidden;
@@ -68,19 +86,10 @@ export function ContentV3QuizPreview({ locale, target, projectId, quizId, tabs, 
     {header}
     {tabs}
     {error && <ui.ErrorFrame message={error} />}
-    {/* While the preview loads from Firebase, its banner and question cards keep their place as skeletons. */}
-    {!preview && !error && <div className="content-v3-preview-loading" aria-busy="true">
-      <ui.Skeleton shape="control" width="100%" label={copy.contentV3PreviewLoading} />
-      {Array.from({ length: 3 }, (_, index) => <div key={index} className="content-v3-preview-loading-question">
-        <ui.Skeleton width="min(36em, 90%)" /><ui.Skeleton width="min(28em, 70%)" /><ui.Skeleton width="min(20em, 50%)" />
-      </div>)}
-    </div>}
+    {!preview && !error && <QuizPreviewLoading label={copy.contentV3PreviewLoading} />}
     {preview && <>
       <ui.Banner tone="info">{copy.contentV3PreviewFrom.replace("{project}", preview.projectId).replace("{count}", String(preview.questions.length))}</ui.Banner>
-      <QuestionAssetSourceContext.Provider value={assetSource}><div className="content-v3-preview-questions">
-        {preview.questions.map((question, index) => <ContentV3PreviewQuestion key={String(question.id ?? index)} question={question}
-          number={questionNumberOf({ id: String(question.id ?? ""), order: Number(question.order ?? index) })} sharedCode={preview.sharedCode} locale={locale} supportedLanguages={preview.supportedLanguages} />)}
-      </div></QuestionAssetSourceContext.Provider>
+      <QuizPreviewQuestions preview={preview} locale={locale} />
     </>}
   </>;
 }

@@ -1,3 +1,4 @@
+import { answerText, questionLabelledAnswers } from "@tnp/getgo-logics/domain";
 import { staticAnswerType } from "./answer-types.js";
 import { choiceDisplayValue, displayQuestionValue } from "./question-value-display.js";
 import { parseMathText } from "@tnp/getgo-logics/quiz-builder";
@@ -12,7 +13,7 @@ export interface ComparableQuestion {
   answer: {
     [key: string]: unknown;
     type: string;
-    correct: string | number | string[];
+    correct: string | number | string[] | Record<string, string>;
     choices?: Record<string, unknown>;
     otherChoiceKey?: string;
     inputType?: string;
@@ -81,7 +82,8 @@ function comparableAnswer(
   normalizeText = normalizedRenderedText,
 ): Record<string, unknown> {
   const answer = question.answer;
-  const type = staticAnswerType(
+  const labelled = questionLabelledAnswers(question);
+  const type = labelled ? "input" : staticAnswerType(
     answer.type,
     Boolean(answer.choices && Object.keys(answer.choices).length),
   );
@@ -100,7 +102,8 @@ function comparableAnswer(
     : undefined;
   return {
     type,
-    correct: normalizedValue(answer.correct, normalizeText),
+    // An answer given by label is the same stored as { a, b } or written "a) …; b) …".
+    correct: normalizedValue(labelled ? answerText(answer.correct, labelled) : answer.correct, normalizeText),
     ...(choices ? { choices } : {}),
     ...(answer.otherChoiceKey ? { otherChoiceKey: answer.otherChoiceKey } : {}),
     ...(type === "multiple_answer"
@@ -108,6 +111,8 @@ function comparableAnswer(
       : {}),
     ...(answer.unit && !Object.keys(choices ?? {}).length ? { unit: normalizeText(answer.unit) } : {}),
     ...(answer.solutionRequired === true ? { solutionRequired: true } : {}),
+    ...Object.fromEntries((["label_en", "label_vn", "unit_vn", "options"] as const)
+      .filter(key => answer[key]).map(key => [key, normalizedValue(answer[key], normalizeText)])),
     ...(answer.inputs ? { inputs: normalizedValue(answer.inputs, normalizeText) } : {}),
     ...(answer.verify ? { verify: answer.verify } : {}),
   };

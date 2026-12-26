@@ -2,8 +2,8 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { answerTypeDefinitions, staticAnswerType } from "../src/features/quiz-editor/domain/answer-types.js"
 
-test("static answer editor exposes single input, nested questions, multiple answers, and choice", () => {
-  assert.deepEqual(answerTypeDefinitions.map(definition => definition.id), ["input", "multiple_input", "multiple_answer", "choice"])
+test("static answer editor exposes single input, nested questions, multiple answers, choice, and image", () => {
+  assert.deepEqual(answerTypeDefinitions.map(definition => definition.id), ["input", "multiple_input", "multiple_answer", "choice", "image"])
 })
 
 test("stored answer aliases resolve to the supported editor type", () => {
@@ -14,4 +14,5 @@ test("stored answer aliases resolve to the supported editor type", () => {
   assert.equal(staticAnswerType("text_choice"), "choice")
   assert.equal(staticAnswerType("multiple_choice"), "choice")
   assert.equal(staticAnswerType("future_answer", true), "choice")
+  assert.equal(staticAnswerType("image"), "image")
 })

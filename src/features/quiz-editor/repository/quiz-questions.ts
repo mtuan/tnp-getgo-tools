@@ -12,6 +12,7 @@ import {
 } from "@tnp/getgo-logics/quiz-builder";
 import type { AlphabetLetterResource, QuizQuestionRecord } from "../../../shared/domain/models.js";
 import { questionIsVerified, withQuestionStatus } from "../../../features/quiz-editor/domain/question-status.js";
+import { dynamicStarterFields } from "../../../features/quiz-editor/domain/dynamic-starter.js";
 import { DEFAULT_EXPLANATION_GENERATOR_TS, formatQuestionCode } from "../../../features/quiz-editor/domain/question-dynamics.js";
 
 const inlineImagePattern =
@@ -23,35 +24,6 @@ const builder = createDynamicQuestionBuildService({
   hash: async (source: string) =>
     createHash("sha256").update(source).digest("hex"),
 });
-
-function dynamicStarterFields(question: Record<string, unknown>) {
-  const starterQuestion = {
-    ...question,
-    answer: question.answer && typeof question.answer === "object"
-      ? question.answer
-      : { type: "input", correct: "" },
-    text_en: Array.isArray(question.text_en)
-      ? question.text_en.join("\n")
-      : String(question.text_en ?? ""),
-    ...(question.text_vn !== undefined
-      ? {
-          text_vn: Array.isArray(question.text_vn)
-            ? question.text_vn.join("\n")
-            : String(question.text_vn),
-        }
-      : {}),
-  };
-  const fields = QuizTsService.extractTemplateSourceFields(
-    builder.createStarterSource(starterQuestion as never),
-  );
-  return {
-    paramsGeneratorTs: fields.paramsGeneratorTs,
-    questionGeneratorTs: fields.questionGeneratorTs,
-    originParamsTs: fields.originParamsTs ?? "{}",
-    explanationGeneratorTs:
-      fields.explanationGeneratorTs ?? DEFAULT_EXPLANATION_GENERATOR_TS,
-  };
-}
 
 function imageExtension(subtype: string): string {
   if (subtype.toLowerCase() === "jpeg") return "jpg";

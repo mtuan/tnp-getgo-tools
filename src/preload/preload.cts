@@ -134,6 +134,11 @@ const api: DesktopApi = {
   getV2FormatDeployState: (target) => ipcRenderer.invoke("content-v2-format:state", target),
   deployV2Format: (target, scope) => ipcRenderer.invoke("content-v2-format:deploy", target, scope),
   verifyV2Format: (target) => ipcRenderer.invoke("content-v2-format:verify", target),
+  getLocalMarket: () => ipcRenderer.invoke("market-preview:local"),
+  previewLocalMarketQuiz: (quizId) => ipcRenderer.invoke("market-preview:local-quiz", quizId),
+  getMarketCatalog: (target) => ipcRenderer.invoke("market-preview:catalog", target),
+  getMarketQuizzes: (target, topicId, topicAccess) => ipcRenderer.invoke("market-preview:quizzes", target, topicId, topicAccess),
+  previewMarketQuiz: (target, topicId, quizId) => ipcRenderer.invoke("market-preview:quiz", target, topicId, quizId),
   previewV2FormatQuiz: (target, quizId) => ipcRenderer.invoke("content-v2-format:preview", target, quizId),
   syncAvatarSets: (sourcePath) => ipcRenderer.invoke("avatar-sets:sync", sourcePath),
   onContentSafetyWarning: (listener) => {
@@ -164,6 +169,7 @@ const api: DesktopApi = {
   ensureQuizSourceExtraction: (manifestPath) =>
     ipcRenderer.invoke("content-v2:quiz:source-extract:ensure", manifestPath),
   listQuizPickerAssets: (manifestPath) => ipcRenderer.invoke("content-v2:quiz:picker-assets", manifestPath),
+  getQuizImageSourceSize: (manifestPath, reference) => ipcRenderer.invoke("content-v2:quiz:image-source-size", manifestPath, reference),
   copyQuizPickerAsset: (source, destination, reference) => ipcRenderer.invoke("content-v2:quiz:picker-asset:copy", source, destination, reference),
   readQuizSourceExtractImage: (manifestPath, asset) =>
     ipcRenderer.invoke("content-v2:quiz:source-extract:image:read", manifestPath, asset) as Promise<string>,
@@ -385,6 +391,10 @@ const api: DesktopApi = {
     ipcRenderer.invoke("ai-migration:detect-contexts:start", input),
   startConvertLatexJob: (input) =>
     ipcRenderer.invoke("ai-migration:convert-latex:start", input),
+  startAnswerCheckJob: (input) =>
+    ipcRenderer.invoke("ai-migration:check-answers:start", input),
+  loadQuizAnswerChecks: (input) => ipcRenderer.invoke("answer-checks:load", input),
+  applyAnswerVersion: (input) => ipcRenderer.invoke("answer-checks:apply", input),
   getAiMigrationJobs: () => ipcRenderer.invoke("ai-migration:list"),
   startDynamicQuestionAiJob: (input) => ipcRenderer.invoke("ai:question-job:start", input),
   chooseQuizSourcePdf: (locale) => ipcRenderer.invoke("ai:pdf-quiz:choose-source", locale),

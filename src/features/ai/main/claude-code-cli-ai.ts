@@ -5,8 +5,8 @@ import path from "node:path";
 import type { GetGoStructuredAiRequest, GetGoStructuredAiResponse } from "@tnp/getgo-logics/authoring";
 import { aiCliProviderModels } from "../../../shared/domain/ai-cli-provider.js";
 import { validateAiAssetFormat } from "../domain/validate-ai-assets.js";
-import { prepareCliAiPrompts } from "./cli-ai-prompts.js";
-import { cliCommand, cliEnvironment } from "./cli-commands.js";
+import { needsHighEffort, prepareCliAiPrompts } from "./cli-ai-prompts.js";
+import { cliCommand, cliEnvironment, cliSupports } from "./cli-commands.js";
 import { ClaudeEventCollector, parseClaudeJsonOutput } from "./claude-code-events.js";
 
 const outputLimit = 10 * 1024 * 1024;
@@ -22,20 +22,8 @@ function missingClaudeSession(cause: unknown): boolean {
   return cause instanceof Error && /no conversation found|session[^\n]*(?:not found|does not exist|could not be resumed)/i.test(cause.message);
 }
 
-let jsonSchemaSupport: Promise<boolean> | undefined;
-
 /** Newer Claude Code releases enforce structured output with --json-schema; older ones rely on the prompt. */
-function supportsJsonSchema(): Promise<boolean> {
-  jsonSchemaSupport ??= cliCommand("claude-code").then(command => new Promise<boolean>(resolve => {
-    const child = spawn(command, ["--help"], { stdio: ["ignore", "pipe", "ignore"], env: cliEnvironment() });
-    let help = "";
-    const timer = setTimeout(() => child.kill("SIGTERM"), 10_000);
-    child.stdout.on("data", (chunk: Buffer) => { help += chunk.toString(); });
-    child.on("error", () => { clearTimeout(timer); resolve(false); });
-    child.on("close", () => { clearTimeout(timer); resolve(help.includes("--json-schema")); });
-  }));
-  return jsonSchemaSupport;
-}
+const supportsJsonSchema = () => cliSupports("claude-code", "--json-schema");
 
 /** Codex invokes skills as `$name`. Claude Code reads the same repository-owned SKILL.md files directly. */
 export async function withClaudeSkillReferences(prompt: string, workspacePath: string): Promise<{ prompt: string; directories: string[] }> {
@@ -96,7 +84,7 @@ export class ClaudeCodeCliAiProvider {
         return destination;
       })) : imagePaths;
       const run = (prompt: string, resume?: string) => this.runClaude(
-        claudePrompt(prompt, request.outputSchema, scopedImages), request.outputSchema, directories, writable, onActivity, resume,
+        claudePrompt(prompt, request.outputSchema, scopedImages), request.outputSchema, directories, writable, onActivity, resume, needsHighEffort(request),
       );
       let result: ClaudeRunResult;
       try {
@@ -129,7 +117,7 @@ export class ClaudeCodeCliAiProvider {
     }
   }
 
-  private async runClaude(prompt: string, schema: unknown, directories: string[], writable: boolean, onActivity?: (message: string) => void, sessionId?: string): Promise<ClaudeRunResult> {
+  private async runClaude(prompt: string, schema: unknown, directories: string[], writable: boolean, onActivity?: (message: string) => void, sessionId?: string, highEffort = false): Promise<ClaudeRunResult> {
     const quizRepository = path.resolve(this.workspacePath, "../tnp-getgo-quizzes");
     const sourceOnly = prompt.includes('"sourceOnly":true');
     const sourceImages = sourceOnly && prompt.includes("Attached source images.");
@@ -137,6 +125,7 @@ export class ClaudeCodeCliAiProvider {
     const args = [
       "-p", "--output-format", "stream-json", "--verbose", "--strict-mcp-config",
       ...(await supportsJsonSchema() ? ["--json-schema", JSON.stringify(schema)] : []),
+      ...(highEffort && await cliSupports("claude-code", "--effort") ? ["--effort", "high"] : []),
       ...(sessionId ? ["--resume", sessionId] : []),
       ...(sourceOnly ? ["--permission-mode", "dontAsk", "--tools", sourceImages ? "Read" : "",
         ...(sourceImages ? ["--allowedTools", `Read(/${cwd}/**)`] : [])] : [

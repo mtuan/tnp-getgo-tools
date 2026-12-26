@@ -531,6 +531,7 @@ export function renderQuizPage(context: QuizPageContext) {
       dataset: context.dataset,
       parentFolder: context.parentFolder,
       openTopicList: context.openTopicList,
+      questionInRoute: context.questionInRoute,
       alphabetColumns,
       buttonAction,
       compareQuestionIndex,

@@ -1,3 +1,5 @@
+import { latexMathRule, latexQuestionTextRule } from "./latex-question-text.js";
+
 export type ConversationImageAction = "combine-body" | "split-choices" | "clean" | "re-extract";
 
 export type ConversationCommand = {
@@ -25,7 +27,7 @@ export const fixStaticQuestionCommand: ConversationCommand = {
     en: "Fix the static question from your comment, including its answer and solution",
     vi: "Sửa câu hỏi tĩnh theo nhận xét, gồm cả đáp án và lời giải",
   },
-  instruction: "Repair the static question according to the user's text after this command. Treat the complete static record as one coherent question: English and Vietnamese wording, body images, every choice, the correct choice or free-response value, unit, and both explanations must describe and solve the same final problem. Re-solve the final revised question before returning it. If any problem content changes—including wording, images, choices, answer values, answer type, unit, or correct key—return one complete set patch at /answer rather than nested answer patches, plus non-empty set patches for every supported explanation locale. Re-evaluate every choice and dependent value even when the correct letter remains unchanged. When wording changes, return complete set patches for every supported wording locale as well. Never preserve an explanation or distractor merely because its path was not named by the user; preserve it only after confirming it remains correct for the final revised problem. Return a complete internally consistent revision while leaving unrelated metadata and valid artwork unchanged. Do not modify the dynamic generator unless the user explicitly requests dynamic changes too.",
+  instruction: "Repair the static question according to the user's text after this command. Treat the complete static record as one coherent question: English and Vietnamese wording, body images, every choice, the correct choice or free-response value, unit, and both explanations must describe and solve the same final problem. Re-solve the final revised question before returning it. If any problem content changes—including wording, images, choices, answer values, answer type, unit, or correct key—return one complete set patch at /answer rather than nested answer patches, plus non-empty set patches for every supported explanation locale. Re-evaluate every choice and dependent value even when the correct letter remains unchanged. When wording changes, return complete set patches for every supported wording locale as well. Never preserve an explanation or distractor merely because its path was not named by the user; preserve it only after confirming it remains correct for the final revised problem. Return a complete internally consistent revision while leaving unrelated metadata and valid artwork unchanged. Do not modify the dynamic generator unless the user explicitly requests dynamic changes too. The question text may only change format, never content: never add, remove, rephrase or translate its words, numbers or instructions.",
 };
 
 /** The rules that decide between leaving a question alone, fixing it, and asking a person to look at it. */
@@ -68,12 +70,14 @@ export const useTableCommand: ConversationCommand = {
 
 export const staticLatexCommand: ConversationCommand = {
   name: "/latex",
-  description: { en: "Format existing Static math as LaTeX", vi: "Định dạng công thức trong câu Tĩnh bằng LaTeX" },
+  description: { en: "Write Static math and formula images as LaTeX", vi: "Chuyển công thức và ảnh công thức trong câu Tĩnh sang LaTeX" },
   instruction: [
-    "Convert existing mathematical notation in the supplied Static text fields to renderable LaTeX. Use $...$ for inline math and $$...$$ for display math. Use supported LaTeX commands such as \\frac and \\sqrt. Fractions always use LaTeX, including Unicode fraction characters such as ½ (½x – 1 becomes $\\frac{1}{2}x - 1$). Write all of the question's math in LaTeX, never plain Unicode math next to LaTeX in the same question: simple arithmetic (2 × 2 = 4 becomes $2 \\times 2 = 4$), set notation ({a, b} becomes $\\{a, b\\}$), subscripts (d1, d2, . . ., d12 or d₁ becomes $d_1, d_2, \\ldots, d_{12}$) and variables used as math in a sentence. Keep prose, ordinals such as 1st, answer letters and a choice that is only a plain number as they are.",
-    "Preserve all surrounding prose, line breaks, table structure, mathematical meaning, numbers, and image references exactly. Leave already-renderable notation alone. Escape pipes in new math inside a Markdown table, or use an equivalent LaTeX command such as \\mid.",
-    "Use trailing administrator guidance to narrow which fields or expressions to format. Do not solve, translate, rewrite, change the answer, or add content. Leave image-based notation intact.",
+    "Convert the math in the supplied Static fields to LaTeX.",
+    latexMathRule,
+    "Use trailing administrator guidance to narrow which fields or expressions to format.",
+    "Attached image files are named like their asset references. List a replaced question.bodyImages entry in removedBodyImages.",
     "Return only the changed fields using their supplied IDs, with the complete replacement text for each. Return an empty edits array when nothing needs conversion.",
+    latexQuestionTextRule,
   ].join(" "),
   questionDataOnly: true,
 };

@@ -1,8 +1,18 @@
+import { labelledAnswers } from "@tnp/getgo-logics/domain";
+
 const NUMERIC_ANSWER = /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)$/;
 
 /** A number-only player field cannot take "1/3" or text, so its input type must follow the edited value. */
 function withCorrect(target: Record<string, unknown>, value: string | string[]): Record<string, unknown> {
   const next: Record<string, unknown> = { ...target, correct: value };
+  // "a) 11; b) 12" is stored by label; each value then sets its own input type.
+  const labelled = target.type === "input" ? labelledAnswers(value) : undefined;
+  if (labelled) {
+    // Variables, "a = 1, b = 2", stay as written.
+    if (!labelled[0]!.label.endsWith("=")) next.correct = Object.fromEntries(labelled.map(({ label, value: part }) => [label, part]));
+    delete next.inputType;
+    return next;
+  }
   const values = (Array.isArray(value) ? value : [value]).map(item => item.trim()).filter(Boolean);
   if (values.every(item => NUMERIC_ANSWER.test(item))) return next;
   // Lists without a type are numeric for the player; a single answer without one is inferred from its value.

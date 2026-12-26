@@ -1,9 +1,10 @@
 import { aiCliProviderLabels, type AiCliProviderId } from "./ai-cli-provider.js";
 
-export type AiProviderFailureKind = "usage-limit" | "signed-out" | "not-installed" | "not-configured" | "service-down";
-export type AiProviderFailure = { kind: AiProviderFailureKind; provider?: AiCliProviderId; resetsAt?: string };
+export type AiProviderFailureKind = "usage-limit" | "signed-out" | "not-installed" | "not-configured" | "service-down" | "refused";
+export type AiProviderFailure = { kind: AiProviderFailureKind; provider?: AiCliProviderId; resetsAt?: string; reason?: string };
 
 const patterns: Array<[AiProviderFailureKind, RegExp]> = [
+  ["refused", /\bhas refused \d+ questions in a row \(/],
   ["not-installed", /\bcli could not start\b|\bENOENT\b/i],
   ["not-configured", /\bnot configured\b/i],
   ["signed-out", /please run \/login|not (?:logged|signed) in|please (?:log|sign) ?in|token (?:is |has )?(?:been )?(?:expired|invalid|revoked)|access token is invalid|session (?:has )?expired|failed to authenticate|authentication (?:failed|required|_error)|\b401\b|unauthorized|invalid[_ -]?api[_ -]?key/i],
@@ -12,7 +13,7 @@ const patterns: Array<[AiProviderFailureKind, RegExp]> = [
 ];
 
 /** Without a provider label, only these unmistakable provider messages count, so answers that mention "429" do not. */
-const unlabelledSignals = /cli could not start|local ai is not configured|please run \/login|failed to authenticate|session (?:has )?expired|usage limit|weekly limit|(?:five|5)[ -]?hour limit|rate_limit|insufficient_quota|overloaded_error|you(?:'ve| have) hit your/i;
+const unlabelledSignals = /has refused \d+ questions in a row \(|cli could not start|local ai is not configured|please run \/login|failed to authenticate|session (?:has )?expired|usage limit|weekly limit|(?:five|5)[ -]?hour limit|rate_limit|insufficient_quota|overloaded_error|you(?:'ve| have) hit your/i;
 
 const providerPrefixes: Array<[AiCliProviderId, RegExp]> = [
   ["codex", /^\s*Codex(?: CLI)?(?::|\s+(?:could|is|has|did|timed))/i],
@@ -31,7 +32,8 @@ function classifyLine(line: string, locale?: string): AiProviderFailure | undefi
   const kind = patterns.find(([, pattern]) => pattern.test(line))?.[0];
   if (!kind) return undefined;
   const provider = providerPrefixes.find(([, pattern]) => pattern.test(line))?.[0];
-  return { kind, provider, ...(kind === "usage-limit" ? { resetsAt: usageLimitResetText(line, locale) } : {}) };
+  return { kind, provider, ...(kind === "usage-limit" ? { resetsAt: usageLimitResetText(line, locale) } : {}),
+    ...(kind === "refused" ? { reason: line.match(/in a row \(([^)]*)\)/)?.[1] } : {}) };
 }
 
 /**
@@ -57,6 +59,7 @@ export type AiProviderFailureCopy = {
   notInstalled: string;
   notConfigured: string;
   serviceDown: string;
+  refused: string;
 };
 
 /** One plain sentence per failure, for job lists and the AI chat. */
@@ -65,6 +68,7 @@ export function aiProviderFailureSentence(failure: AiProviderFailure, copy: AiPr
   const template = failure.kind === "usage-limit" ? failure.resetsAt ? copy.usageLimitResets : copy.usageLimit
     : failure.kind === "signed-out" ? copy.signedOut
     : failure.kind === "not-installed" ? copy.notInstalled
-    : failure.kind === "not-configured" ? copy.notConfigured : copy.serviceDown;
-  return template.replace("{provider}", name).replace("{time}", failure.resetsAt ?? "");
+    : failure.kind === "not-configured" ? copy.notConfigured
+    : failure.kind === "refused" ? copy.refused : copy.serviceDown;
+  return template.replace("{provider}", name).replace("{time}", failure.resetsAt ?? "").replace("{reason}", failure.reason ?? "");
 }

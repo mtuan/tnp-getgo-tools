@@ -127,7 +127,8 @@ function isCheckable(question: ContentV2Question): question is CompetitionQuesti
   // A context question has no answer to check; its text reaches the questions that use it instead.
   if (question.type !== "competition-question" || question.src || question.kind === "context") return false
   const answer = question.answer as Record<string, unknown> | undefined
-  return Boolean(answer && typeof answer === "object" && !Array.isArray(answer))
+  // An image answer is a drawing that a parent reviews, so there is no value to check.
+  return Boolean(answer && typeof answer === "object" && !Array.isArray(answer) && answer.type !== "image")
 }
 
 export async function quizQuestions(root: string, target: AnswerVerificationTarget) {

@@ -81,7 +81,7 @@ export function V3FolderContentsTable({ locale, snapshot, currentPath, query, re
   const markOf = (row: V3FolderRow) => { const key = markKey(row); return key ? marks.of(key) : undefined; };
   const keptTitle = (keep: string) => snapshot?.contentV2.quizzes.find(quiz => quizMarkKey(quiz.topicId, quiz.id) === keep)?.title ?? keep.replace(/^quiz:[^/]*\//, "");
   const normalizedQuery = query?.trim().toLocaleLowerCase() ?? "";
-  const folderRows = snapshot ? v3FolderRows(snapshot, currentPath) : [];
+  const folderRows = snapshot ? v3FolderRows(snapshot, currentPath, locale === "vi" ? "vi" : "en") : [];
   const allRows = recentActivity && snapshot ? orderV3FolderRowsByRecent(folderRows, snapshot, recentActivity) : folderRows;
   const rows = allRows.filter(row =>
     (!normalizedQuery || `${row.title} ${row.description} ${row.kind}`.toLocaleLowerCase().includes(normalizedQuery)) && (!rowFilter || rowFilter(row)) && !(hideMarked && markOf(row)));
@@ -115,7 +115,7 @@ export function V3FolderContentsTable({ locale, snapshot, currentPath, query, re
     const reviewed = Math.min(counts.static, counts.dynamic);
     return counts.total > 0 && reviewed === counts.total ? "done" : counts.static + counts.dynamic > 0 ? "partial" : "none";
   };
-  // A quiz's year as the coverage table reads it: from its title or ID, else its stored year.
+  // A quiz's year as the coverage table reads it: its stored year, else the one in its title or ID.
   const yearOf = (row: V3FolderRow) => row.kind === "quiz" && row.contentQuiz
     ? quizSlot({ topicId: row.contentQuiz.topicId, quizId: row.contentQuiz.id, title: row.contentQuiz.title, ...(row.contentQuiz.year ? { storedYear: String(row.contentQuiz.year) } : {}) }).year
     : undefined;
@@ -142,8 +142,8 @@ export function V3FolderContentsTable({ locale, snapshot, currentPath, query, re
           {/* Right after the name on its line, as the page header's pencil sits after its title; its own click (the row's opens the quiz). */}
           {onEditQuiz && row.kind === "quiz" && row.quiz
             ? <div className="v3-folder-entry-name"><strong>{row.title}</strong>
-              <button type="button" className="v3-folder-entry-edit" aria-label={copy.editInfo} title={copy.editInfo}
-                onClick={event => { event.stopPropagation(); onEditQuiz(row.quiz!); }}><Pencil aria-hidden="true" /></button></div>
+              <ui.Button variant="icon" className="v3-folder-entry-edit" icon={<Pencil />} aria-label={copy.editInfo} title={copy.editInfo}
+                onClick={event => { event.stopPropagation(); onEditQuiz(row.quiz!); }} /></div>
             : <strong>{row.title}</strong>}
           <span>{row.description}</span></div>
         {/* Marked on the Contests pages as a copy of a better quiz: still listed, and the mark can be removed here. */}
