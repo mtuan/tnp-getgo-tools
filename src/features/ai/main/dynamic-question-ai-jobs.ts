@@ -6,6 +6,8 @@ import { spotCheckDynamicVariants } from "./dynamic-variant-spot-check.js";
 import { normalizeOtherChoiceAnswer } from "../../quiz-editor/domain/question-other-choice.js";
 import { reviewedQuestionReferences } from "./reviewed-question-references.js";
 import { completeAiImageDimensions, completeAiSiblingChoiceDimensions, questionImageFilenames } from "../domain/ai-image-dimensions.js";
+import { RejectedProposalError } from "../domain/rejected-proposal.js";
+import type { RejectedHandOff } from "./rejected-hand-off.js";
 import { setStaticAnswer } from "../domain/set-static-answer.js";
 import { validateDynamicProposalSource } from "../domain/dynamic-proposal-source-validation.js";
 import { contextConversationCommands, findConversationCommand, findDynamicConversationCommand, staticLatexCommand, staticRevisionInstruction, useTableCommand } from "../domain/conversation-commands.js";
@@ -154,7 +156,9 @@ export class DynamicQuestionAiJobManager {
   }
 
   private async persist() {
-    const retained = new Set(this.jobs.slice(0, 50).map(job => job.id));
+    const handedOff = (job: DynamicQuestionAiJob) => Boolean(job.input.context.handedOffFrom);
+    // Results handed over by quiz-wide jobs are kept apart, so that they never push out the person's own jobs.
+    const retained = new Set([...this.jobs.filter(job => !handedOff(job)).slice(0, 50), ...this.jobs.filter(handedOff).slice(0, 200)].map(job => job.id));
     const byId = new Map(this.jobs.map(job => [job.id, job]));
     for (const job of this.jobs) {
       if (job.input.context.dynamicCodeConversation !== true
@@ -218,6 +222,26 @@ export class DynamicQuestionAiJobManager {
       this.jobs = this.jobs.filter(item => item.draftStatus === "saved" || !related.includes(item));
     await this.persist();
     return resolved;
+  }
+
+  /**
+   * Keeps a result that a quiz-wide job's check refused in the question's own AI conversation, where a person can compare
+   * and apply it. It replaces the last one for the same question; without a result, that one is removed.
+   */
+  async handOffRejected({ jobId, route, manifestPath, question, context, instructions, operation, outcome }: RejectedHandOff) {
+    await this.ensureLoaded();
+    const others = this.jobs.filter(job => job.input.route !== route || !job.input.context.handedOffFrom);
+    if (!outcome && others.length === this.jobs.length) return;
+    this.jobs = others;
+    // Never next to a draft the person has open.
+    const busy = this.jobs.some(job => job.input.route === route
+      && (job.draftStatus === "pending" || ["queued", "running", "paused"].includes(job.status)));
+    if (outcome && !busy) {
+      const now = new Date().toISOString();
+      this.jobs.unshift({ id: randomUUID(), operation, status: "completed", createdAt: now, finishedAt: now, ...structuredClone(outcome),
+        input: { operation, question: structuredClone(question), context: { ...context, handedOffFrom: jobId }, instructions, route, manifestPath } });
+    }
+    await this.persist();
   }
 
   async start(input: DynamicQuestionAiJobInput) {
@@ -345,6 +369,9 @@ export class DynamicQuestionAiJobManager {
       job.finishedAt = undefined;
       job.error = undefined;
       job.result = undefined;
+      job.rejected = undefined;
+      job.rejectedStaticChanges = undefined;
+      job.previewConflicts = undefined;
       job.resultRoute = undefined;
       job.draftStatus = undefined;
       (job.logs ??= []).push({ timestamp: new Date().toISOString(), stream: "system", message: "Retry queued." });
@@ -413,6 +440,8 @@ export class DynamicQuestionAiJobManager {
     job.finishedAt = undefined;
     job.error = undefined;
     job.result = undefined;
+    job.rejected = undefined;
+    job.rejectedStaticChanges = undefined;
     const progress = ["pdf-create", "pdf-reimport"].includes(job.operation) ? trackPdfImport(job, () => this.persist(), job.operation === "pdf-reimport") : undefined;
     await this.persist();
     try {
@@ -586,6 +615,16 @@ export class DynamicQuestionAiJobManager {
             instructions: input.instructions || undefined,
             provider: "cli",
           }));
+      const { rejected, ...accepted } = job.result as StaticQuestionAnswerResult;
+      if (rejected) {
+        job.result = accepted;
+        await this.keepRejected(job, rejected, imageResult);
+      }
+      const { rejectedStaticChanges, ...acceptedFix } = job.result as DynamicQuestionFixResult;
+      if (rejectedStaticChanges) {
+        job.result = acceptedFix;
+        job.rejectedStaticChanges = rejectedStaticChanges;
+      }
       if (["generate", "regenerate"].includes(input.operation) && job.result) {
         const diagnostics = validateDynamicProposalSource((job.result as DynamicQuestionProposalResult).proposal);
         if (diagnostics.length) {
@@ -715,6 +754,9 @@ export class DynamicQuestionAiJobManager {
     } catch (cause) {
       if (!["cancelled", "paused"].includes(job.status as string)) {
         job.error = cause instanceof Error ? cause.message : String(cause);
+        // Images repaired in the same run are lost with it, so a result that relies on them is not kept.
+        if (cause instanceof RejectedProposalError && !(job.input.fixImages && !this.conversationCommand(job.input)))
+          await this.keepRejected(job, cause.rejected);
         const resumeAt = liveUsageLimitResumeAt(job.error);
         if (resumeAt !== undefined) this.waitForUsageLimit(job, resumeAt);
         else job.status = "failed";
@@ -830,6 +872,22 @@ export class DynamicQuestionAiJobManager {
   }
 
   /** Fills in image display sizes and checks that every asset the AI referenced exists and matches its registration. */
+  /** Keeps a refused result for "Apply anyway", but only when it can be applied: it fits the question and its images exist. */
+  private async keepRejected(job: DynamicQuestionAiJob, rejected: NonNullable<DynamicQuestionAiJob["rejected"]>, imageResult?: StaticQuestionAnswerResult) {
+    const { input } = job;
+    try {
+      let result = rejected.result;
+      if (imageResult?.imageRevision) result = { ...result, imageRevision: { ...imageResult.imageRevision, imageOnly: false } };
+      if (!result.latexRevision && !result.tableRevision && input.manifestPath)
+        result = await this.completeAnswerAssets(input, input.manifestPath, result, this.conversationCommand(input));
+      applyAiAnswer(structuredClone(input.question) as ContestQuizQuestionRecord, result);
+      job.rejected = { ...rejected, result };
+    } catch (cause) {
+      (job.logs ??= []).push({ timestamp: new Date().toISOString(), stream: "system",
+        message: `The refused result can't be applied either: ${cause instanceof Error ? cause.message : String(cause)}` });
+    }
+  }
+
   private async completeAnswerAssets<T extends DynamicQuestionAiJob["result"]>(input: DynamicQuestionAiJobInput, manifestPath: string, result: T, command: ConversationCommandMatch): Promise<T> {
     let current = result as NonNullable<DynamicQuestionAiJob["result"]>;
     const dimensions = await readSourceDisplayDimensions(manifestPath);

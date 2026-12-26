@@ -46,6 +46,11 @@ Read this before adding or changing a background job (anything listed on the Job
 - The Jobs page only lists, opens, cancels, retries and clears jobs. It never starts one: no "Sync …" or "Import …" buttons there.
 - A job starts from the manager page that owns its data (Source sites: Scan, Download, Convert; Source PDFs: Import to V3; a quiz: its AI actions), and that page's toast links to the job (`toast.show({ job })`).
 
+## Refused results
+
+- When a check refuses a usable AI result, keep the result and its reasons on the job (`rejected`, or throw `RejectedProposalError`), so the question page can offer Apply anyway. A quiz-wide job hands it to the question with `handOffRejected`.
+- Never apply it automatically. With no usable result, or one that names missing images, say so and offer Retry only.
+
 ## Restarts
 
 - A job that can safely run again (it skips work already done, like downloads) starts again by itself after Tools restarts, as a new job (`resumeInterrupted` in `source-pdf-sync-jobs.ts`). A paused job waits for Retry.

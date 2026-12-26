@@ -41,4 +41,4 @@ For an authorized explanation repair, keep the question, choices and correct ans
 
 ## Import enrichment
 
-During a PDF import each question is solved, explained and translated in one request with its own images (see `import.md`). Valid parts of a reply are kept; the format is then fixed deterministically (exact final answer line, stripped choice blocks, restored inline images).
+During a PDF import each question is solved, explained and translated in one request with its own images (see `import.md`). Valid parts of a reply are kept; the format is then fixed deterministically (the conclusion line, stripped choice blocks, restored inline images).

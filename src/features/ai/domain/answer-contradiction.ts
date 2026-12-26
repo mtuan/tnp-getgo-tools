@@ -1,3 +1,4 @@
+import { conclusionParts } from "./answer-conclusion.js"
 import { sameAnswer } from "./answer-agreement.js"
 import { improperFractions, sameNumberList } from "./answer-number-lists.js"
 
@@ -63,6 +64,12 @@ function namesAnotherChoice(stated: string, key: string, choices: Record<string,
   const otherValue = (text: string) => {
     if (!text || sameText(text, picked)) return false
     return Object.entries(choices).some(([other, value]) => other !== key && !value.includes("asset:") && sameText(text, value))
+  }
+  const conclusion = conclusionParts(stated)
+  if (conclusion.letter && conclusion.letter in choices) {
+    // "3 (E)" picks E, but 3 is another choice's value.
+    const { letter, value } = conclusion
+    return letter === key ? otherValue(value) : !sameText(value, picked)
   }
   const [, letter, rest = ""] = /^(?:(?:choice|option|answer|phương án|lựa chọn|đáp án)\s+)?\(?([A-Z])\)?(?:\s*[(:=,–-]\s*(.*?)\)?)?$/iu.exec(stated) ?? []
   const named = letter?.toUpperCase()

@@ -3,6 +3,8 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { imageAssetPath } from "../../../shared/domain/image-asset-reference.js";
 import { explanationMissesAnswer, sameAnswer } from "../domain/answer-agreement.js";
+import { conclusionLine, conclusionParts } from "../domain/answer-conclusion.js";
+import { answerContradiction } from "../domain/answer-contradiction.js";
 import { reconcileAnswerFeedback } from "./pdf-import-tolerance.js";
 import type { StaticReviewHistoryEntry } from "../../topics/domain/static-review-history.js";
 import type { trackPdfImport } from "./pdf-import-progress.js";
@@ -79,7 +81,7 @@ const enrichmentPrompt = (learners: string, latex: boolean) => [
   "1. Look at every attached image carefully: body figures, inline figures and picture choices (each image file name is listed with its role). Solve the question yourself. Check each choice against the conditions before deciding, and double-check the result.",
   "2. correct: the answer. For a multiple-choice question return the option letter (A, B, C…). For an input question return the exact value. Always return the answer your own working reaches, never a different one. An officialAnswer, when supplied, was read from the PDF and can be wrong: use it only to double-check yourself. If you still disagree after checking again, return your own answer and explain the conflict in unresolvedReason.",
   "3. solvable: false only when a figure or wording the question needs is missing or unreadable. Then leave correct and the explanations empty, still translate the question (step 5), and say what is missing in unresolvedReason. Otherwise unresolvedReason is empty.",
-  `4. explanationEn and explanationVi: worked solutions for ${learners}. Use the simplest method those learners know. One short Markdown bullet (\"- \") per step, one idea per line, showing the numbers or the observation that justifies it, including why rejected choices fail when that is how the answer is found. Refer to figures in words (\"the left picture\", \"choice B\"). No headings. ${latex ? "Write the math in LaTeX, following the math rule in step 6." : "Use plain symbols such as ×, ÷, > for arithmetic, and LaTeX ($...$) only for fractions, powers and roots."} Leave one blank line after the bullets, then end with exactly \"The answer is X.\" (English) or \"Đáp án là X.\" (Vietnamese), X being the answer the bullets have just reached (the same value as correct). The Vietnamese explanation has the same steps as the English one, in natural Vietnamese for the same age.`,
+  `4. explanationEn and explanationVi: worked solutions for ${learners}. Follow the Explanations rules of the GetGo skill, including their layout. ${latex ? "Write the math in LaTeX, following the math rule in step 6." : "Use plain symbols such as ×, ÷, > for arithmetic, and LaTeX ($...$) only for fractions, powers and roots."} The conclusion line gives the answer the steps have just reached, the same as correct. The Vietnamese explanation has the same steps as the English one, in natural Vietnamese for the same age.`,
   "Explanations are shown to students: never mention the PDF, source, transcription, answer key, AI, or your confidence.",
   "5. vi: the Vietnamese question text. If printed Vietnamese is supplied, return it unchanged. Otherwise translate the English question text faithfully and naturally for the same learners: same numbers, names, units, conditions and line breaks. Copy every Markdown image ![..](asset:...) exactly, in the same place. Translate only the question text: never add the answer choices, option letters, the answer or a solution. Do not translate the choices.",
   ...(latex ? [
@@ -125,12 +127,20 @@ export function alignInlineImages(vi: string, en: string): string | undefined {
 }
 
 /** Makes an explanation end with the exact answer line, and drops stray source commentary lines. */
-export function finishExplanation(text: string, answer: string, language: "en" | "vi") {
-  const answerLine = language === "en" ? `The answer is ${answer}.` : `Đáp án là ${answer}.`;
+export function finishExplanation(text: string, answer: string, language: "en" | "vi", choices?: Record<string, unknown>) {
   const finalLine = language === "en" ? /^\s*(?:\*\*)?the (?:correct )?answer is\b.*$/i : /^\s*(?:\*\*)?(?:vậy )?đáp án(?: đúng)? là.*$/i;
   const lines = text.replace(/\r\n/g, "\n").trim().split("\n")
     .filter(line => !/\b(?:pdf|answer key|source document|transcri|extract)/i.test(line));
-  while (lines.length && (!lines.at(-1)!.trim() || finalLine.test(lines.at(-1)!))) lines.pop();
+  let written = "";
+  while (lines.length && (!lines.at(-1)!.trim() || finalLine.test(lines.at(-1)!))) {
+    const line = lines.pop()!.replaceAll("**", "").trim();
+    written ||= line;
+  }
+  // The AI's own line stays when it names the choice, because it has the value in the right language and format.
+  const stated = /\b(?:is|là)\s+(.*)$/iu.exec(written)?.[1] ?? "";
+  const answerLine = choices && conclusionParts(stated).letter === answer
+    && !answerContradiction({ choices }, { correctChoice: answer, correctValue: "", explanation: { [language]: written } })
+    ? `${language === "en" ? "The answer is" : "Đáp án là"} ${stated.replace(/[.\s]+$/, "")}.` : conclusionLine(answer, language, choices);
   const body = lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
   return body ? `${body}\n\n${answerLine}` : "";
 }
@@ -273,8 +283,8 @@ export async function normalizePdfQuestions(
           disputed = `${disputed}, then ${own}`;
           break;
         }
-        const explanationEn = answer ? finishExplanation(localImageReferences(output.explanationEn ?? "", en), answer, "en") : "";
-        const explanationVi = answer ? finishExplanation(localImageReferences(output.explanationVi ?? "", en), answer, "vi") : "";
+        const explanationEn = answer ? finishExplanation(localImageReferences(output.explanationEn ?? "", en), answer, "en", choices) : "";
+        const explanationVi = answer ? finishExplanation(localImageReferences(output.explanationVi ?? "", en), answer, "vi", choices) : "";
         if (answer && (!explanationEn || !explanationVi)) problems.push("an English or Vietnamese explanation is empty");
         const misses = !choices && [explanationEn, explanationVi].some(text => explanationMissesAnswer(text, answer));
         if (misses) problems.push(`the explanation's working never reaches ${answer}`);

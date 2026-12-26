@@ -55,7 +55,9 @@ function conclusionChoiceReferences(value: unknown): string[] {
   const references = value.matchAll(
     /\b(?:choice|option|shown in|answer is|hình|phương án|đáp án(?: đúng)? là)\s+([A-Z])\b/gi,
   );
-  return [...references].map(match => match[1]!.toUpperCase());
+  // "The answer is 30 (D)."
+  const labelled = value.matchAll(/(?:answer is|đáp án(?: đúng)? là)[^\n]*\(([A-Z])\)/gi);
+  return [...references, ...labelled].map(match => match[1]!.toUpperCase());
 }
 
 export function validateStaticQuestionChanges(

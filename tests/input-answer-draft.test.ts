@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { isAnswerCorrect } from "@tnp/getgo-logics/domain";
 import { toRuntimeQuizQuestion } from "@tnp/getgo-logics/runtime";
-import { answerFromDraft, draftProblem, emptyInput, inputAnswerDraft, inputProblem, withAnswerMode, withInputType } from "../src/features/quiz-editor/domain/input-answer-draft";
+import { answerFromDraft, draftProblem, emptyInput, inputAnswerDraft, inputProblem, orderProblem, withAnswerMode, withInputType } from "../src/features/quiz-editor/domain/input-answer-draft";
 
 type Answer = Record<string, unknown>;
 const runtime = (answer: Answer) =>
@@ -139,4 +139,35 @@ test("one of several number inputs takes labelled numbers, and keeps them when r
   assert.deepEqual(answerFromDraft(draft, answer), answer);
   for (const correct of ["x = 3, y = 2x", "x = 3 or 4", "x: hai, y: 3"])
     assert.equal(draftProblem({ ...draft, inputs: [{ ...draft.inputs[0]!, correct }, draft.inputs[1]!] }), true, correct);
+});
+
+test("a typed order becomes items with the question's own formulas, and back", () => {
+  const typed = { type: "input", correct: "5^273, 3^455, 2^728", solutionRequired: true };
+  const draft = withAnswerMode(inputAnswerDraft({ text_en: "Arrange $5^{273}$, $2^{728}$, $3^{455}$.", answer: typed }), "order");
+  assert.deepEqual(draft.items.map(item => item.textEn), ["$5^{273}$", "$3^{455}$", "$2^{728}$"]);
+  const withOther = { ...draft, items: [...draft.items, { textEn: "![](asset:a.svg)", textVn: "", used: false }] };
+  const answer = answerFromDraft(withOther, typed);
+  assert.deepEqual(answer, {
+    type: "multiple_answer", correct: ["5^273", "3^455", "2^728"], inputType: "text", orderRequired: true, solutionRequired: true,
+    options: [
+      { value: "5^273", text_en: "$5^{273}$" }, { value: "3^455", text_en: "$3^{455}$" }, { value: "2^728", text_en: "$2^{728}$" },
+      { value: "Option 4", text_en: "![](asset:a.svg)" },
+    ],
+  });
+  assert.equal(isAnswerCorrect(runtime(answer), '["5^273","3^455","2^728"]'), true);
+  assert.equal(isAnswerCorrect(runtime(answer), '["3^455","5^273","2^728"]'), false);
+  const reopened = inputAnswerDraft({ answer });
+  assert.equal(reopened.mode, "order");
+  assert.deepEqual(reopened.items.map(item => item.used), [true, true, true, false]);
+  assert.deepEqual(answerFromDraft(reopened, answer), answer);
+  const list = answerFromDraft(withAnswerMode(reopened, "list"), answer);
+  assert.deepEqual(list, { type: "multiple_answer", correct: ["5^273", "3^455", "2^728"], inputType: "text", orderRequired: true, solutionRequired: true });
+});
+
+test("items to pick in order need two different items and one that is used", () => {
+  const item = (textEn: string, used = true) => ({ textEn, textVn: "", used });
+  assert.equal(orderProblem([item("A"), item("")]), "orderItems");
+  assert.equal(orderProblem([item("A", false), item("B", false)]), "orderUsed");
+  assert.equal(orderProblem([item("A"), item("A", false)]), "orderDuplicates");
+  assert.equal(orderProblem([item("A"), item("B", false)]), undefined);
 });

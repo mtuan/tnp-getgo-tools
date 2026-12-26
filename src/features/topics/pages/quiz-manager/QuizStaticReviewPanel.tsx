@@ -1,7 +1,7 @@
 import { QuestionAiConversation } from "../../../ai/components/QuestionAiConversation";
 import { normalizeOtherChoiceAnswer } from "../../../quiz-editor/domain/question-other-choice";
 import { InlineInsertHeaderAction } from "../../../../shared/ui/InlineInsertHeaderAction";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { History, Pencil, Save, Sparkles, X } from "lucide-react";
 import { contentValuesEqual } from "../../../quiz-editor/domain/question-comparison";
 import type { ContestQuizQuestionRecord, DynamicQuestionAiJob, StaticQuestionAnswerResult } from "../../../../shared/domain/models";
@@ -206,6 +206,8 @@ export function QuizStaticReviewPanel({
         ? jobs.find(item => item.id === requestedJobId && item.input.route === aiRoute)
         : jobs.find(item => item.operation === "answer" && item.input.route === aiRoute
           && item.status === "completed" && item.draftStatus === "pending");
+      // Opened from the job: show the refused result with its reasons.
+      if (requestedJobId && job?.rejected) setAiOptions(current => current ?? { comment: "" });
       if (!job || job.operation !== "answer" || job.status !== "completed" || !job.result) return;
       if (appliedJobs.current.has(job.id)) return;
       appliedJobs.current.add(job.id);
@@ -251,9 +253,9 @@ export function QuizStaticReviewPanel({
       setSaving(false);
     }
   };
-  const answerWithAi = async () => {
-    if (answering || stoppingJob || activeConversationJob || !aiOptions) return;
-    const { solveQuestion, updateText, fixImages, comment } = aiOptions;
+  const answerWithAi = async (options = aiOptions, images = attachments) => {
+    if (answering || stoppingJob || activeConversationJob || !options) return;
+    const { solveQuestion, updateText, fixImages, comment } = options;
     if (clearsConversation(String(comment ?? ""))) {
       const timestamp = Date.now();
       writePreference(clearKey, timestamp);
@@ -263,7 +265,7 @@ export function QuizStaticReviewPanel({
       setError(null);
       return;
     }
-    const instructions = String(comment ?? "").trim() || (attachments.length ? "Please inspect the attached images in the context of this conversation." : "");
+    const instructions = String(comment ?? "").trim() || (images.length ? "Please inspect the attached images in the context of this conversation." : "");
     if (textOnly && !findContextConversationCommand(instructions)) return;
     const reviseText = !textOnly && (updateText === true || (!solveQuestion && !fixImages && Boolean(instructions)));
     if (!textOnly && !solveQuestion && !reviseText && !fixImages) return;
@@ -275,7 +277,7 @@ export function QuizStaticReviewPanel({
       const queued = await window.getgo.startDynamicQuestionAiJob({
         operation: "answer",
         question: base,
-        context: { ...aiContext, conversationMode: true, locale, attachedImages: attachments, conversation: visibleConversationJobs.map(job => ({
+        context: { ...aiContext, conversationMode: true, locale, attachedImages: images, conversation: visibleConversationJobs.map(job => ({
           request: job.input.instructions, status: job.status, response: job.result, error: job.error,
         })) },
         instructions,
@@ -309,6 +311,21 @@ export function QuizStaticReviewPanel({
       setAnswering(false);
     }
   };
+  // The turns are memoized, so they get functions that stay the same and call the newest version.
+  const turnActions = useRef({ apply: (_job: DynamicQuestionAiJob, _proposed: ContestQuizQuestionRecord) => {}, retry: (_job: DynamicQuestionAiJob) => {} });
+  turnActions.current = {
+    apply: (job, proposed) => {
+      setDraft(proposed);
+      setAnswerJobId(job.id);
+      toast.show({ title: `${questionHeading} · ${(locale === "vi" ? vi : en).rejectedProposal.applied}` });
+    },
+    // The same request on the question as it is now, so that later edits are kept.
+    retry: job => void answerWithAi({ comment: job.input.instructions, solveQuestion: job.input.solveQuestion === true,
+      updateText: job.input.updateText === true, fixImages: job.input.fixImages === true },
+      Array.isArray(job.input.context.attachedImages) ? job.input.context.attachedImages.filter((image): image is string => typeof image === "string") : []),
+  };
+  const applyRejected = useCallback((job: DynamicQuestionAiJob, proposed: ContestQuizQuestionRecord) => turnActions.current.apply(job, proposed), []);
+  const retryJob = useCallback((job: DynamicQuestionAiJob) => turnActions.current.retry(job), []);
   const stopConversationJob = async (id: string) => {
     if (stoppingJob) return;
     setStoppingJob(true);
@@ -407,7 +424,8 @@ export function QuizStaticReviewPanel({
             <ui.Button variant="icon" title={copy.discardInlineEdit} aria-label={copy.discardInlineEdit} icon={<X size={14} />} onClick={() => setAttachments(current => current.filter((_, item) => item !== index))} />
           </div>)}</div>}
           messages={<StaticQuestionAiTurns locale={locale} jobs={visibleConversationJobs}
-            manifestPath={manifestPath} supportedLanguages={supportedLanguages} />}
+            manifestPath={manifestPath} supportedLanguages={supportedLanguages} current={draft ?? record}
+            busy={answering || stoppingJob || saving || Boolean(activeConversationJob)} onApplyRejected={applyRejected} onRetry={retryJob} />}
         />
       </ui.DialogFrame>}
       {reviewHistoryOpen && !record.reviewStages?.static && pendingStaticReviewHistory.length > 0 && <StaticReviewHistoryDialog

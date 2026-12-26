@@ -3,16 +3,18 @@ import { adjacentQuestionValue } from "../../../../shared/ui/question-navigation
 
 type NavigationQuestion = { id: string; label: string; reviewed: boolean };
 
-/** The navigator's questions: the checked ones and the shown one. Only those a check replaced or doubted are pending. */
+/** The navigator's questions: the checked ones and the shown one. Only those a check replaced or doubted are pending.
+ * One whose newest check found another answer is highlighted, also after its review. */
 export function answerCheckNavigationItems(questions: readonly NavigationQuestion[], entries: readonly AnswerCheckEntry[],
-  selected: number | undefined, copy: { suggested: string; unchanged: string }) {
+  selected: number | undefined, copy: { suggested: string; unchanged: string; changedAnswer: string; changedAnswerHint: string }) {
   const byQuestion = new Map(entries.map(entry => [entry.questionId, entry]));
   return questions.flatMap(({ id, label, reviewed }, index) => {
     const entry = byQuestion.get(id);
     if (!entry && index !== selected) return [];
     return [{ value: String(index), label, reviewed,
       // A suggestion leaves its question reviewed.
-      ignoredLabel: entry?.suggestion ? copy.suggested : entry?.needsReview || reviewed ? undefined : copy.unchanged }];
+      ignoredLabel: entry?.suggestion ? copy.suggested : entry?.needsReview || reviewed ? undefined : copy.unchanged,
+      ...(entry?.changedAnswer ? { highlight: { label: copy.changedAnswer, title: copy.changedAnswerHint } } : {}) }];
   });
 }
 

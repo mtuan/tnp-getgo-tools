@@ -21,6 +21,7 @@ import type { AiMigrationRuntime } from "./ai-migration-runner.js"
 import { isAiServiceUnavailableError } from "./ai-service-availability.js"
 import type { DynamicPreviewValidator } from "./dynamic-preview-validation.js"
 import { syncDynamicWithStatic } from "./dynamic-static-sync.js"
+import { handOffRejected } from "./rejected-hand-off.js"
 import { withQuizWriteLock } from "./quiz-write-lock.js"
 
 /** Which questions a folder answer check covers. */
@@ -201,6 +202,8 @@ export async function verifyQuestion(
       },
     })
     if (runtime.cancelled) return { status: "cancelled" }
+    await handOffRejected(runtime, root, target, questionId, { operation: "answer", instructions: verifyStaticAnswerCommand.name, question: record,
+      ...(result.rejected ? { outcome: { rejected: result.rejected } } : {}) })
     const note = result.aiResponse?.replace(/\s+/g, " ").slice(0, 400)
     if (result.verdict === "needs_review") return await withQuizWriteLock(target.topicId, target.quizId, () => withGroupedContentV3(root, async () => {
       const latest = await loadContentV2Question(root, target.topicId, target.quizId, questionId)

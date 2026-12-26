@@ -80,7 +80,7 @@ function VersionPanel({ version, choices, copy, languages, openLanguages, answer
   answer: Record<string, unknown>; locale: AppSettings["locale"]; manifestPath: string; busy: boolean; disabled: boolean;
   onPick(id: string): void; onApply(): void;
 }) {
-  const unsolved = version.kind === "check" && !version.answer;
+  const unsolved = version.kind === "check" && !version.answer && !version.problem;
   const name = ({ kind, number }: AnswerVersionChoice) => copy[kind].replace("{number}", String(number));
   const option = (choice: AnswerVersionChoice) => `${name(choice)}${choice.inUse && choice.id !== version.id ? ` · ${copy.inUse}` : ""}`;
   // A choice key has no unit, and an AI often writes the unit in its value.
@@ -98,8 +98,9 @@ function VersionPanel({ version, choices, copy, languages, openLanguages, answer
     <Row><div className="answer-check-facts">
       {version.outdated && <ui.StatusBadge tone="warning">{copy.outdated}</ui.StatusBadge>}
       {unsolved ? <ui.StatusBadge tone="warning">{copy.unsolved}</ui.StatusBadge>
-        : !version.inUse && !version.option && !version.blocked && <ui.StatusBadge tone={version.agrees ? "success" : "warning"}>{version.agrees ? copy.agrees : copy.different}</ui.StatusBadge>}
+        : !version.inUse && !version.option && !version.blocked && version.answer && <ui.StatusBadge tone={version.agrees ? "success" : "warning"}>{version.agrees ? copy.agrees : copy.different}</ui.StatusBadge>}
       {version.contradiction && <ui.StatusBadge tone="warning">{copy.contradicted}</ui.StatusBadge>}
+      {version.problem && <ui.StatusBadge tone="warning">{copy.blocked}</ui.StatusBadge>}
       {version.outcome === "suggested" && <ui.StatusBadge tone="warning">{copy.suggested}</ui.StatusBadge>}
       {version.outcome === "applied" && <ui.StatusBadge tone="success">{copy.applied}</ui.StatusBadge>}
       {version.outcome === "updated" && <ui.StatusBadge tone="warning">{copy.updated}</ui.StatusBadge>}
@@ -122,6 +123,7 @@ function VersionPanel({ version, choices, copy, languages, openLanguages, answer
       {caution && !version.inUse && <><h4>{version.blocked ? copy.blocked : copy.checkOption}</h4><MathText markdown value={caution} /></>}
       {version.contradiction && <><h4>{copy.contradicted}</h4><MathText markdown
         value={copy.contradiction.replace("{stated}", () => version.contradiction!.stated).replace("{picked}", () => version.contradiction!.picked)} /></>}
+      {version.problem && <><h4>{copy.blocked}</h4>{copy.problems[version.problem]}</>}
       {version.doubt && <><h4>{copy.unsure}</h4><MathText value={version.doubt} markdown /></>}
       {version.note && <><h4>{copy.note}</h4><MathText value={version.note} markdown /></>}
     </Row>

@@ -104,9 +104,9 @@ export function QuestionTestDialog({ locale, question: tested, record, manifestP
     <QuestionPreview question={question} manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale}
       hideExplanation={phase !== "finished"}
       answerSlot={<>
-        {phase === "finished" && right && <p className="question-test-correct" role="status"><Check size={18} strokeWidth={3} />{copy.correct}</p>}
-        <QuestionTestAnswer key={attempt} question={question} runtime={runtime} answer={answer} phase={phase}
+        <QuestionTestAnswer key={attempt} seed={String(attempt)} question={question} runtime={runtime} answer={answer} phase={phase}
           manifestPath={manifestPath} copy={copy} onChange={setAnswer} />
+        {phase === "finished" && right && <p className="question-test-correct" role="status"><Check size={18} strokeWidth={3} />{copy.correct}</p>}
       </>} />
   </DialogFrame>;
 }

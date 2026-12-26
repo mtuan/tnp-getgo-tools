@@ -1,11 +1,12 @@
 import { Fragment, useState, type ReactNode } from "react";
 import { Check, X } from "lucide-react";
-import { answerLabelText, answerText, checkAnswer, inputAnswerText, localizedInputText, type MatchableQuestion } from "@tnp/getgo-logics/domain";
+import { answerLabelText, answerText, checkAnswer, inputAnswerText, isOrderAnswer, localizedInputText, type MatchableQuestion } from "@tnp/getgo-logics/domain";
 import type { IRuntimeInputPresentation, IRuntimeQuizQuestion } from "@tnp/getgo-logics/runtime";
 import { Input } from "../../../shared/ui/Input";
 import { Select } from "../../../shared/ui/Select";
 import { PreviewValue } from "../../../shared/ui/QuestionPreview";
 import { choiceDisplayValue } from "../domain/question-value-display";
+import { OrderTestAnswer } from "./OrderTestAnswer";
 import { QuestionTestPicture } from "./QuestionTestPicture";
 import { answerValues } from "./question-test-payload";
 import { formatAuthoringChoice, type RuntimeQuestion } from "./question-service";
@@ -18,7 +19,7 @@ type Copy = typeof en.questionTest;
 const NUMBER = /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)$/;
 
 /** The answer area of a tested question. It follows the GetGo app's: ContestQuestionView in tnp-getgo-web. */
-export function QuestionTestAnswer({ question, runtime, answer, phase, manifestPath, copy, group, onChange }: {
+export function QuestionTestAnswer({ question, runtime, answer, phase, manifestPath, copy, group, seed = "", onChange }: {
   question: RuntimeQuestion;
   runtime: IRuntimeQuizQuestion;
   answer: string;
@@ -27,8 +28,12 @@ export function QuestionTestAnswer({ question, runtime, answer, phase, manifestP
   copy: Copy;
   /** Set for the labelled values of one input, inside a question with several. */
   group?: { autoFocus: boolean; correct?: boolean };
+  /** Changes the order in which the items of a pick-in-order answer show. */
+  seed?: string;
   onChange(answer: string): void;
 }) {
+  if (isOrderAnswer(runtime)) return <OrderTestAnswer runtime={runtime} answer={answer} phase={phase}
+    manifestPath={manifestPath} copy={copy} seed={seed} onChange={onChange} />;
   if (runtime.answerType === "image") return <QuestionTestPicture answer={answer} correct={runtime.correctAnswer}
     finished={phase === "finished"} manifestPath={manifestPath} copy={copy} onChange={onChange} />;
   if (runtime.inputParts?.length) {

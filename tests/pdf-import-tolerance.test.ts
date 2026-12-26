@@ -144,8 +144,8 @@ test("PDF import solves, explains and translates each question for its grade", a
   assert.equal(q2.text.vi, "2 × 3 + 4 bằng bao nhiêu? ![Hình](asset:fig.png?size=custom&width=10&height=10)");
   for (const question of [q1, q2]) {
     assert.equal(question.answer.correct, "A");
-    assert.equal(question.explanation.en, "- Multiply first: 2 × 3 = 6.\n- Then add: 6 + 4 = 10.\n\nThe answer is A.");
-    assert.equal(question.explanation.vi, "- Nhân trước: 2 × 3 = 6.\n- Rồi cộng: 6 + 4 = 10.\n\nĐáp án là A.");
+    assert.equal(question.explanation.en, "- Multiply first: 2 × 3 = 6.\n- Then add: 6 + 4 = 10.\n\nThe answer is 10 (A).");
+    assert.equal(question.explanation.vi, "- Nhân trước: 2 × 3 = 6.\n- Rồi cộng: 6 + 4 = 10.\n\nĐáp án là 10 (A).");
     assert.equal(question.feedback, undefined);
   }
   assert(messages.includes("Solved and translated q2."));
@@ -174,6 +174,14 @@ test("translations lose appended choices and explanations get the exact answer l
   assert.equal(stripAppendedChoices("Câu nào đúng?\nA. Một\nB. Hai", "Which is true?\nA. One\nB. Two"), "Câu nào đúng?\nA. Một\nB. Hai");
   assert.equal(finishExplanation("- 3 + 4 = 7.\n\n**The answer is C**", "C", "en"), "- 3 + 4 = 7.\n\nThe answer is C.");
   assert.equal(finishExplanation("- 3 + 4 = 7.\nVậy đáp án là C", "C", "vi"), "- 3 + 4 = 7.\n\nĐáp án là C.");
+  const choices = { A: "asset:a.png", B: "None of these", C: "7", D: "$\\frac{1}{2}$" };
+  const last = (line: string, answer: string, language: "en" | "vi") => finishExplanation(`- Step.\n\n${line}`, answer, language, choices).split("\n").at(-1);
+  assert.equal(last("Đáp án là C.", "C", "vi"), "Đáp án là 7 (C).");
+  assert.equal(last("The answer is A.", "A", "en"), "The answer is picture A.");
+  assert.equal(last("Đáp án là A.", "A", "vi"), "Đáp án là hình A.");
+  assert.equal(last("**Vậy đáp án là không có đáp án nào đúng (B)**", "B", "vi"), "Đáp án là không có đáp án nào đúng (B).");
+  assert.equal(last("The answer is $\\frac{1}{2}$ (D).", "D", "en"), "The answer is $\\frac{1}{2}$ (D).");
+  assert.equal(last("The answer is 7 (D).", "D", "en"), "The answer is D.", "another choice's value is not kept");
   assert.equal(learnerDescription({ grade: "3–4" }), "grades 3–4 students (about ages 8–10); write for the youngest of them");
 });
 

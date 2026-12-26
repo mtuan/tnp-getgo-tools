@@ -1,4 +1,4 @@
-import type { AiMigrationJob, ContestQuizQuestionRecord } from "../../../shared/domain/models.js"
+import type { AiMigrationJob, ContestQuizQuestionRecord, RejectedAiProposal } from "../../../shared/domain/models.js"
 import { isAiCliProviderPreference, type AiCliProviderPreference } from "../../../shared/domain/ai-cli-provider.js"
 import type { CompetitionQuestionV2, ContentV2Question } from "../../topics/domain/content-v2.js"
 import { isContextQuestion } from "../../topics/domain/shared-context.js"
@@ -12,6 +12,7 @@ import type { AiMigrationRuntime } from "./ai-migration-runner.js"
 import { answerVerificationQuizRoute, questionImagePaths, questionRecord, quizQuestions, waitWhilePaused } from "./answer-verification-jobs.js"
 import type { DynamicPreviewValidator } from "./dynamic-preview-validation.js"
 import { syncDynamicWithStatic } from "./dynamic-static-sync.js"
+import { handOffRejected } from "./rejected-hand-off.js"
 import { withQuizWriteLock } from "./quiz-write-lock.js"
 import { isAiServiceUnavailableError } from "./ai-service-availability.js"
 
@@ -227,13 +228,20 @@ async function convertQuestion(
   let edits: Array<{ id: string; text: string }> = []
   let assets = before.assets
   let note: string | undefined
+  let rejected: RejectedAiProposal | undefined
   if (hasUnformattedMath(base) || hasPossibleFormulaPicture(base)) {
     const result = await runtime.service.answerStaticQuestion({ question: base, formatLatex: true, comment: fullLatexGuidance, imagePaths: await latexImagePaths(root, target, base) })
     if (runtime.cancelled) return { status: "cancelled" }
     edits = meaningfulLatexEdits(base, (result.latexRevision ?? []).map(edit => ({ ...edit, text: mergeLatexSpans(edit.text) })))
     assets = result.latexImages?.body ?? before.assets
-    note = result.latexNotes?.join(" ")
+    if (result.rejected) rejected = { ...result.rejected, result: { ...result.rejected.result,
+      latexRevision: result.rejected.result.latexRevision?.map(edit => ({ ...edit, text: mergeLatexSpans(edit.text) })) } }
+    note = [result.latexNotes?.join(" "), rejected && "Compare and apply the refused result in the question's AI conversation."].filter(Boolean).join(" ") || undefined
   } else if (!joined.length) return { status: "unchanged", message: "no-math" }
+  /** The refused part, for a person to compare and apply on the question's page. */
+  const keepRejected = () => handOffRejected(runtime, root, target, questionId, { operation: "answer", instructions: "/latex",
+    question: applyStaticLatexEdits(base, edits), ...(rejected ? { outcome: { rejected } } : {}) })
+  if (!joined.length && !edits.length) await keepRejected()
   if (!joined.length && !edits.length) return { status: "unchanged", message: note }
   const converted = applyStaticLatexEdits(base, edits)
   const proposed: CompetitionQuestionV2 = {
@@ -258,6 +266,7 @@ async function convertQuestion(
     return true
   }))
   if (!saved) return { status: "skipped", message: "The question was edited while it was being converted, so nothing was saved." }
+  await keepRejected()
   if (runtime.cancelled || !before.dynamic || isContextQuestion(before as { kind?: unknown })) return { status: "converted", note }
   if (!validatePreview) return { status: "converted", note, dynamic: "failed", message: "Dynamic preview validation is unavailable." }
   try {

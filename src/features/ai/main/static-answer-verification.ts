@@ -75,13 +75,15 @@ export async function verifyStaticAnswer(provider: CliAiProvider, input: Verific
     throw new Error("AI returned an incomplete answer fix.")
   // Explanations that end somewhere else than the answer beside them are never proposed.
   const expected = answer.correctChoice.trim() || answer.correctValue.trim()
-  if ([explanation.en, explanation.vi].some(text => explanationMissesAnswer(text, expected))) return {
-    verdict: "needs_review", aiResponse: `The new explanation does not reach the answer ${expected}, so nothing was changed. ${reason}`.trim(),
-    answerOnly: true, ...storedCorrect(input.question), explanation: { en: "", vi: "" }, model: response.model,
-  }
-  return {
+  const result: StaticQuestionAnswerResult = {
     verdict, aiResponse: reason,
     correctChoice: answer.correctChoice.trim(), correctValue: answer.correctValue.trim(),
     explanation: { en: explanation.en.trim(), vi: explanation.vi.trim() }, model: response.model,
   }
+  if ([explanation.en, explanation.vi].some(text => explanationMissesAnswer(text, expected))) return {
+    verdict: "needs_review", aiResponse: `The new explanation does not reach the answer ${expected}, so nothing was changed. ${reason}`.trim(),
+    answerOnly: true, ...storedCorrect(input.question), explanation: { en: "", vi: "" }, model: response.model,
+    rejected: { reasons: [`The new explanation does not reach the answer ${expected}.`], result },
+  }
+  return result
 }

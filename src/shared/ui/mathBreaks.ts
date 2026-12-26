@@ -98,3 +98,151 @@ export function splitStackedLatex(latex: string): string[] | null {
     return operator ? `{}${operator}\\nobreak ${line.slice(operator.length).trim()}` : line;
   });
 }
+
+const command = /^\\(?:[a-zA-Z]+|[\s\S])/;
+
+/** The end of the `{…}` group that starts at `start`, just past its closing brace; -1 when there is none. */
+function groupEnd(latex: string, start: number): number {
+  if (latex[start] !== "{") return -1;
+  let depth = 0;
+  for (let index = start; index < latex.length; index += 1) {
+    if (latex[index] === "\\") index += 1;
+    else if (latex[index] === "{") depth += 1;
+    else if (latex[index] === "}" && (depth -= 1) === 0) return index + 1;
+  }
+  return -1;
+}
+
+/**
+ * Walks the outer level of a formula: `visit` gets each command or character that is outside every `{…}` group and
+ * every environment, and may return the index to go on from.
+ */
+function walkOuterLevel(latex: string, visit: (token: string, index: number) => number | void) {
+  let environments = 0;
+  for (let index = 0; index < latex.length;) {
+    if (latex[index] === "{") {
+      const end = groupEnd(latex, index);
+      if (end < 0) return;
+      index = end;
+      continue;
+    }
+    const token = command.exec(latex.slice(index))?.[0] ?? latex[index];
+    if (token === "\\begin") environments += 1;
+    const next = environments === 0 ? visit(token, index) : undefined;
+    if (token === "\\end") environments -= 1;
+    index = typeof next === "number" ? next : index + token.length;
+  }
+}
+
+const delimiter = /^\s*(?:\\[a-zA-Z]+|\\[\s\S]|[^\\\s])/;
+
+/**
+ * KaTeX never wraps inside \left…\right. This draws the two brackets on their own, still as tall as their content, so
+ * the content can wrap after + and =. `depth` is how many levels of nested brackets are opened this way.
+ */
+function openBrackets(latex: string, depth: number): string {
+  if (depth === 0) return latex;
+  let result = "";
+  let copied = 0;
+  walkOuterLevel(latex, (token, index) => {
+    if (token !== "\\left") return;
+    const left = delimiter.exec(latex.slice(index + token.length))?.[0];
+    if (!left) return;
+    const start = index + token.length + left.length;
+    let level = 1;
+    for (let end = start; end < latex.length; end += 1) {
+      if (latex[end] !== "\\") continue;
+      const name = command.exec(latex.slice(end))?.[0] ?? "\\";
+      if (name === "\\middle" && level === 1) return;
+      if (name === "\\left") level += 1;
+      if (name === "\\right" && (level -= 1) === 0) {
+        const right = delimiter.exec(latex.slice(end + name.length))?.[0];
+        if (!right) return;
+        const content = latex.slice(start, end);
+        result += `${latex.slice(copied, index)}\\mathopen{\\left${left}\\vphantom{${content}}\\right.}`
+          + `${openBrackets(content, depth - 1)}\\mathclose{\\left.\\vphantom{${content}}\\right${right}}`;
+        copied = end + name.length + right.length;
+        return copied;
+      }
+      end += name.length - 1;
+    }
+  });
+  return result + latex.slice(copied);
+}
+
+/** Lets the words of a \text{…} wrap like ordinary words. */
+const wrapWords = (latex: string) => latex.replace(/\\text\{([^{}$\\]*)\}/g, (whole, words: string) => {
+  const parts = words.match(/\s*\S+\s*/g);
+  return parts && parts.length > 1 ? parts.map(part => `\\text{${part}}`).join("\\allowbreak ") : whole;
+});
+
+const operator = /^(?:[+\-=<>]|\\(?:times|div|cdot|pm|mp|approx|neq?|leq?|geq?))$/;
+
+/** Cuts a formula after its outer operators into `count` lines of about the same length; null when it can't. */
+function balancedLines(latex: string, count: number): string[] | null {
+  const terms: string[] = [];
+  let start = 0;
+  let brackets = 0;
+  walkOuterLevel(latex, (token, index) => {
+    if (token === "\\left") brackets += 1;
+    else if (token === "\\right") brackets -= 1;
+    else if (brackets === 0 && operator.test(token) && latex.slice(start, index).trim()) {
+      terms.push(latex.slice(start, index + token.length));
+      start = index + token.length;
+    }
+  });
+  if (latex.slice(start).trim()) terms.push(latex.slice(start));
+  if (terms.length < count) return null;
+  const size = (text: string) => text.replace(/\\[a-zA-Z]+/g, "x").replace(/[\s{}]/g, "").length;
+  const target = size(latex) / count;
+  const lines = [""];
+  let used = 0;
+  for (const term of terms) {
+    if (lines.length < count && lines[lines.length - 1] && used + size(term) / 2 > target * lines.length) lines.push("");
+    lines[lines.length - 1] += term;
+    used += size(term);
+  }
+  return lines;
+}
+
+/** Writes the long top or bottom of a fraction on several lines. */
+function stackFractions(latex: string, count: number): string {
+  let result = "";
+  let copied = 0;
+  const stack = (part: string) => {
+    const lines = balancedLines(part, count);
+    return lines && lines.length > 1
+      ? `\\begin{gathered}${lines.map(line => `${line.trim()}{}`).join("\\\\")}\\end{gathered}` : part;
+  };
+  const skipSpace = (index: number) => index + latex.slice(index).search(/\S|$/);
+  walkOuterLevel(latex, (token, index) => {
+    if (!/^\\[dtc]?frac$/.test(token)) return;
+    const top = skipSpace(index + token.length);
+    const topEnd = groupEnd(latex, top);
+    if (topEnd < 0) return;
+    const bottom = skipSpace(topEnd);
+    const bottomEnd = groupEnd(latex, bottom);
+    if (bottomEnd < 0) return;
+    result += `${latex.slice(copied, index)}${token}{${stack(latex.slice(top + 1, topEnd - 1))}}`
+      + `{${stack(latex.slice(bottom + 1, bottomEnd - 1))}}`;
+    copied = bottomEnd;
+    return copied;
+  });
+  return result + latex.slice(copied);
+}
+
+/**
+ * Other ways to draw a formula that is too wide even when it wraps after its outer + and =, each one easier to fit
+ * than the one before. Each is a list of lines. Only the drawing changes: stored LaTeX is never changed.
+ */
+export function narrowerLatex(latex: string): string[][] {
+  const lines = splitStackedLatex(latex) ?? [latex];
+  const words = lines.map(wrapWords);
+  const opened = [1, 2, 3].map(depth => words.map(line => openBrackets(line, depth)));
+  const stacked = [2, 3, 4, 5, 6].map(count => opened[2].map(line => stackFractions(line, count)));
+  const seen = new Set([latex]);
+  return [lines, words, ...opened, ...stacked].filter(option => {
+    const key = option.join("\n");
+    return !seen.has(key) && seen.add(key);
+  });
+}

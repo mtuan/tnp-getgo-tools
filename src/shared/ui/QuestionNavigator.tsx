@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight } from "lucide-react"
+import { ArrowLeftRight, ChevronLeft, ChevronRight } from "lucide-react"
 import { createPortal } from "react-dom"
 import { useEffect } from "react"
 import { Button } from "./Button"
@@ -12,6 +12,8 @@ export interface QuestionNavigationItem {
   reviewed?: boolean
   /** Shown instead of the review state, for a question that is neither reviewed nor waiting for review. */
   ignoredLabel?: string
+  /** Highlights the question beside its review state. The label is shown in the list, the title as a tooltip. */
+  highlight?: { label: string; title: string }
 }
 
 export function QuestionNavigator({ value, items, disabled = false, keyboardNavigation = false, onValueChange }: {
@@ -55,10 +57,12 @@ export function QuestionNavigator({ value, items, disabled = false, keyboardNavi
     return () => window.cancelAnimationFrame(frame)
   }, [dropdown.open, dropdown.menuRef, value])
   const reviewStatus = (item: QuestionNavigationItem) => item.ignoredLabel ? <span className="ui-question-navigator-review ignored">{item.ignoredLabel}</span> : <span className={`ui-question-navigator-review ${item.reviewed ? "reviewed" : "pending"}`}>{item.reviewed ? "Reviewed" : "Pending"}</span>
-  const optionLabel = (item: QuestionNavigationItem) => <span className="ui-question-navigator-option"><span><strong>{item.label}</strong>{item.description && <small>{item.description}</small>}</span>{reviewStatus(item)}</span>
+  const highlightMark = ({ highlight }: QuestionNavigationItem, compact: boolean) => highlight && <span className="ui-question-navigator-highlight"
+    title={highlight.title} aria-label={compact ? highlight.label : undefined} role={compact ? "img" : undefined}><ArrowLeftRight size={11} aria-hidden="true" />{!compact && highlight.label}</span>
+  const optionLabel = (item: QuestionNavigationItem) => <span className="ui-question-navigator-option"><span><strong>{item.label}</strong>{item.description && <small>{item.description}</small>}</span>{item.highlight ? <span className="ui-question-navigator-states">{highlightMark(item, false)}{reviewStatus(item)}</span> : reviewStatus(item)}</span>
   return <div className={`ui-question-navigator ${dropdown.open ? "open" : ""}`} aria-label="Question navigation" ref={dropdown.ref}>
     <Button className="ui-question-navigator-step" variant="icon" icon={<ChevronLeft />} disabled={disabled || index <= 0} aria-label="Previous question" title="Previous question" onClick={(event) => navigate(-1, event.metaKey)} />
-    <button className="ui-question-navigator-trigger" type="button" disabled={disabled} aria-label="Select question" aria-haspopup="listbox" aria-expanded={dropdown.open} onClick={() => dropdown.setOpen(open => !open)}><strong>{selected?.label ?? "Select question"}</strong>{selected && reviewStatus(selected)}</button>
+    <button className="ui-question-navigator-trigger" type="button" disabled={disabled} aria-label="Select question" aria-haspopup="listbox" aria-expanded={dropdown.open} onClick={() => dropdown.setOpen(open => !open)}><strong>{selected?.label ?? "Select question"}</strong>{selected && highlightMark(selected, true)}{selected && reviewStatus(selected)}</button>
     <Button className="ui-question-navigator-step" variant="icon" icon={<ChevronRight />} disabled={disabled || index < 0 || index >= items.length - 1} aria-label="Next question" title="Next question" onClick={(event) => navigate(1, event.metaKey)} />
     {dropdown.open && createPortal(<div className="ui-question-navigator-menu" ref={dropdown.menuRef} role="listbox" style={{ left: dropdown.position.menuLeft, width: dropdown.position.width, top: dropdown.openUp ? "auto" : dropdown.position.top, bottom: dropdown.openUp ? dropdown.position.bottom : "auto" }}>{items.map(item => <button type="button" role="option" aria-selected={item.value === value} className={item.value === value ? "selected" : ""} key={item.value} onClick={() => { onValueChange(item.value); dropdown.setOpen(false) }}>{optionLabel(item)}</button>)}</div>, document.body)}
   </div>

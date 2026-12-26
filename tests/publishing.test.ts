@@ -672,3 +672,10 @@ test("publishes an answer given by label and rejects one that is not", () => {
   assert.throws(() => publish({ a: "11", b: "" }), /answer\.correct is invalid/);
   assert.throws(() => publish({ a: "11", b: "12" }, "text_choice"), /answer\.correct is invalid/);
 });
+
+test("items to pick in order are published with the question, and must hold every right value", () => {
+  const answer = { type: "multiple_answer", correct: ["b", "a"], inputType: "text", orderRequired: true,
+    options: [{ value: "b", text_en: "$b$" }, { value: "a" }, { value: "c" }] };
+  assert.deepEqual(sanitizePublishedQuestion({ question_no: 1, text_en: "Q", answer }).answer, answer);
+  assert.throws(() => sanitizePublishedQuestion({ question_no: 1, text_en: "Q", answer: { ...answer, correct: ["b", "d"] } }), /not one of its options/);
+});

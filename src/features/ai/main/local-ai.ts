@@ -20,6 +20,7 @@ import { answerContradiction } from "../domain/answer-contradiction.js"
 import { explanationMissesAnswer } from "../domain/answer-agreement.js"
 import { keepPatchedQuestionText, keepQuestionText, questionTextKeptNote, questionTextRule } from "../domain/keep-question-text.js"
 import { keepLatexPatches, keepLatexRevision, latexQuestionTextRule, requestsLatex } from "../domain/latex-question-text.js"
+import { RejectedProposalError } from "../domain/rejected-proposal.js"
 import { verifyStaticAnswer } from "./static-answer-verification.js"
 import { formatStaticQuestionLatex } from "./conversation-latex-revision.js"
 import { formatStaticQuestionTable } from "./conversation-table-revision.js"
@@ -315,6 +316,7 @@ export class LocalAiService {
       const text = strict ? { changes: strict.changes, notes: strict.kept ? [questionTextKeptNote(input.context.locale)] : [] }
         : keepLatexPatches(input.originalQuestion, patches, input.context.locale);
       return { changes: result.changes.map(change => ({ ...change, source: repairLatexEscapes(change.source) })), staticQuestionChanges: text.changes,
+        ...(text.changes.length < patches.length ? { rejectedStaticChanges: { reasons: text.notes, changes: patches.filter(change => !text.changes.includes(change)) } } : {}),
         explanation: [result.reply, ...text.notes].join("\n\n"), summary: input.currentSummary,
         warnings: [], model: response.model, request: { administratorInstructions: input.instructions },
         usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, cachedInputTokens: 0, cacheWriteTokens: 0, ...response.usage } };
@@ -458,7 +460,7 @@ export async function solveStaticQuestion(codex: CliAiProvider, input: StaticAns
       promptCacheKey: revise ? "getgo-static-revision-v1" : askDoubt ? "getgo-answer-check-v1" : "getgo-static-answer-v1",
       systemPrompt: revise
         ? "Revise the static quiz question following the administrator instructions. Apply any command instruction included there as mandatory. Preserve the problem and all source values unless a correction is requested. Inspect attached images. Return the complete English and Vietnamese question text with one blank line after a Markdown list when prose follows, and no other empty lines, the correct answer, and bilingual explanations. For a free-response question, return the answer value without its unit, and supply the unit separately (or empty if none). For choices, return only changed text or numeric choices as key/value pairs, with values represented as strings. Preserve existing choice keys, choice value types, image choices, and figure references. Before returning, solve the final revised question and verify that its wording, choices, correct key or value, unit, and both explanations are mutually consistent. Use the revised choices to determine the correct key. When one correction changes dependent fields, update all of them in the same result. Keep unaffected wording when a specific fix is requested. " + (latexEdit ? latexQuestionTextRule : questionTextRule)
-        : `Solve the supplied quiz question accurately. Inspect every attached image because it may contain essential question data. Return the correct existing choice key when the question has choices; otherwise return the exact answer value. Write self-contained English and Vietnamese explanations in the GetGo explanation style: one idea per short Markdown bullet, a blank line, then exactly \"The answer is X.\" or \"Đáp án là X.\". Do not change the wording or choices.${askDoubt ? ` ${answerDoubtRule}` : ""}`,
+        : `Solve the supplied quiz question accurately. Inspect every attached image because it may contain essential question data. Return the correct existing choice key when the question has choices; otherwise return the exact answer value. Write self-contained English and Vietnamese explanations in the layout of the GetGo Explanations rules. Do not change the wording or choices.${askDoubt ? ` ${answerDoubtRule}` : ""}`,
       payload: {
         task: revise ? "revise-static-question" : "answer-static-question",
         currentDate: new Date().toISOString().slice(0, 10),
@@ -504,13 +506,21 @@ export async function solveStaticQuestion(codex: CliAiProvider, input: StaticAns
     const value = response.output as Partial<StaticQuestionAnswerResult>
     const explanation = value.explanation
     const reply = typeof value.aiResponse === "string" ? value.aiResponse.trim() : ""
+    // An answer check keeps every result, so an unfinished one is handed over with what it has.
+    const unfinished = (reason: string) => {
+      const text = (part: unknown) => typeof part === "string" ? part.trim() : ""
+      const partial = { correctChoice: text(value.correctChoice), correctValue: text(value.correctValue), explanation: { en: text(explanation?.en), vi: text(explanation?.vi) } }
+      return askDoubt && [partial.correctChoice, partial.correctValue, partial.explanation.en, partial.explanation.vi].some(Boolean)
+        ? new RejectedProposalError(reason, { reasons: [reason], result: { ...partial, ...(reply ? { aiResponse: reply } : {}), ...(text(value.doubt) ? { doubt: text(value.doubt) } : {}), model: response.model } })
+        : new Error(reason)
+    }
     // The AI could not solve or fix the question (the picture lacks a fact, say) and said why instead of writing
     // explanations. Show its reply and keep the question as it is, rather than failing the job.
     if (reply && (!explanation || typeof explanation.en !== "string" || typeof explanation.vi !== "string"
       || !explanation.en.trim() || !explanation.vi.trim())) {
       // A half-written explanation is an unfinished proposal, not "could not solve": ask once for the complete one.
       if ([explanation?.en, explanation?.vi].some(text => typeof text === "string" && text.trim())) {
-        if (input.completing) throw new Error("AI returned only one of the English and Vietnamese explanations twice. Run the command again.")
+        if (input.completing) throw unfinished("AI returned only one of the English and Vietnamese explanations twice. Run the command again.")
         const feedback = "Your previous proposal was discarded because the English or Vietnamese explanation was empty. Solve the question again from its images and return the complete proposal: the answer and both full explanations, all agreeing with each other. Only if the question truly cannot be solved, leave both explanations empty and say why in aiResponse."
         return solveStaticQuestion(codex, { ...input, completing: true,
           ...(input.revisionInstruction !== undefined
@@ -523,7 +533,7 @@ export async function solveStaticQuestion(codex: CliAiProvider, input: StaticAns
     if (typeof value.correctChoice !== "string" || typeof value.correctValue !== "string"
       || !explanation || typeof explanation.en !== "string" || typeof explanation.vi !== "string"
       || !explanation.en.trim() || !explanation.vi.trim())
-      throw new Error("AI returned an incomplete answer proposal.")
+      throw unfinished("AI returned an incomplete answer proposal.")
     const revision = value.revision
     if (revision?.bodyImages !== undefined && revision.bodyImages !== null && (!Array.isArray(revision.bodyImages)
       || revision.bodyImages.some(reference => typeof reference !== "string" || !/^asset:[^\s]+$/.test(reference))))
@@ -532,22 +542,10 @@ export async function solveStaticQuestion(codex: CliAiProvider, input: StaticAns
       || typeof revision.textVi !== "string" || !revision.textVi.trim() || typeof revision.unit !== "string" || !Array.isArray(revision.choices)
       || revision.choices.some(choice => !choice || typeof choice.key !== "string" || typeof choice.value !== "string" || !choice.value.trim())))
       throw new Error("AI returned an incomplete static question revision.")
-    const proposedAnswer = value.correctChoice.trim() || value.correctValue.trim()
-    // A check that still disagrees with itself is returned: the job keeps such a result without using it.
-    const contradictsItself = askDoubt && input.completing && answerContradiction((input.question.answer ?? {}) as Record<string, unknown>,
-      { correctChoice: value.correctChoice, correctValue: value.correctValue, explanation })
-    if (!contradictsItself && [explanation.en, explanation.vi].some(text => explanationMissesAnswer(text, proposedAnswer))) {
-      if (input.completing) throw new Error(`AI returned an explanation that does not reach its own answer ${proposedAnswer}. Run the command again.`)
-      const feedback = `Your previous proposal was discarded because its explanation does not reach its answer ${proposedAnswer}. Solve the question again and return the complete proposal: the answer and both full explanations that end on it.`
-      return solveStaticQuestion(codex, { ...input, completing: true,
-        ...(input.revisionInstruction !== undefined
-          ? { revisionInstruction: `${input.revisionInstruction}\n\n${feedback}` }
-          : { comment: [input.comment, feedback].filter(Boolean).join("\n\n") }) })
-    }
     const strict = revise && revision && !latexEdit ? keepQuestionText(input.question, revision) : undefined
     const latex = revise && revision && latexEdit ? keepLatexRevision(input.question, revision, input.context?.locale) : undefined
     const text = strict ?? latex
-    return {
+    const result: StaticQuestionAnswerResult = {
       ...(text ? { revision: text.revision } : {}),
       ...(latex?.latexImages ? { latexImages: latex.latexImages } : {}),
       aiResponse: [reply, strict?.kept ? questionTextKeptNote(input.context?.locale) : "", ...(latex?.notes ?? [])].filter(Boolean).join("\n\n") || undefined,
@@ -557,4 +555,22 @@ export async function solveStaticQuestion(codex: CliAiProvider, input: StaticAns
       explanation: { en: explanation.en.trim(), vi: explanation.vi.trim() },
       model: response.model,
     }
+    const proposedAnswer = value.correctChoice.trim() || value.correctValue.trim()
+    // A check that still disagrees with itself is returned: the job keeps such a result without using it.
+    const contradictsItself = askDoubt && input.completing && answerContradiction((input.question.answer ?? {}) as Record<string, unknown>,
+      { correctChoice: value.correctChoice, correctValue: value.correctValue, explanation })
+    if (!contradictsItself && [explanation.en, explanation.vi].some(text => explanationMissesAnswer(text, proposedAnswer))) {
+      if (input.completing) {
+        const message = `AI returned an explanation that does not reach its own answer ${proposedAnswer}. Run the command again.`
+        throw new RejectedProposalError(message, { reasons: [message], result })
+      }
+      const feedback = `Your previous proposal was discarded because its explanation does not reach its answer ${proposedAnswer}. Solve the question again and return the complete proposal: the answer and both full explanations that end on it.`
+      return solveStaticQuestion(codex, { ...input, completing: true,
+        ...(input.revisionInstruction !== undefined
+          ? { revisionInstruction: `${input.revisionInstruction}\n\n${feedback}` }
+          : { comment: [input.comment, feedback].filter(Boolean).join("\n\n") }) })
+    }
+    const reasons = latex?.reasons ?? (strict?.kept ? [questionTextKeptNote(input.context?.locale)] : [])
+    // The whole revision, for a person to apply anyway.
+    return reasons.length && revision ? { ...result, rejected: { reasons, result: { ...result, revision } } } : result
 }

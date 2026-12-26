@@ -1,5 +1,6 @@
 import { questionService } from "./question-service";
 import { normalizeOtherChoiceAnswer } from "../domain/question-other-choice";
+import { DynamicTurnOutcome } from "../../ai/components/RejectedProposal";
 import { ConversationTurn } from "../../ai/components/ConversationTurn";
 import { AiProviderInUse, AiReplyText, QuestionAiConversation, QuestionAiProcessingTime } from "../../ai/components/QuestionAiConversation";
 import { conversationProcessingTime } from "../../ai/domain/conversation-processing-time";
@@ -159,7 +160,7 @@ export function DynamicQuestionAi({
       const fromEnd = current.slice().reverse().findIndex(turn =>
         !turn.jobId && (!turn.reply || changedFields !== undefined) && turn.request === job.input.instructions);
       const index = linked >= 0 ? linked : fromEnd >= 0 ? current.length - 1 - fromEnd : -1;
-      if (index < 0) return changedFields === undefined ? current : [
+      if (index < 0) return changedFields === undefined && !job.input.context.handedOffFrom ? current : [
         ...current, { request: job.input.instructions, jobId: job.id, reply, changedFields, durationMs },
       ];
       return current.map((turn, i) => i === index ? { ...turn, jobId: job.id, reply, changedFields, durationMs } : turn);
@@ -796,6 +797,13 @@ export function DynamicQuestionAi({
                   completeRestoredTurn(job, locale === "vi" ? "Đã áp dụng bản nháp có khác biệt để xem xét." : "Applied the conflicting proposal as a draft for review.", changes);
                   setConflictingProposal(null);
                 }}>{locale === "vi" ? "Vẫn áp dụng bản nháp" : "Apply anyway"}</ui.Button>}
+              {turn.jobId && turn.reply && index === turns.length - 1 && <DynamicTurnOutcome locale={locale} jobId={turn.jobId} record={record}
+                disabled={busy || discardingDraft} onRetry={() => void submit(undefined, false, turn.request)}
+                onApply={(job, proposed) => {
+                  onApply(withQuestionStatus(proposed, "pending"));
+                  onDraftJobChange?.(job.id, record);
+                  toast.show({ title: (locale === "vi" ? vi : en).rejectedProposal.applied });
+                }} />}
               {(duration !== undefined || viewJobId || discardDraft) && <div className="question-ai-reply-footer">
                 {duration !== undefined && <QuestionAiProcessingTime durationMs={duration} />}
                 {(viewJobId || discardDraft) && <div className="question-ai-reply-actions">

@@ -1,7 +1,9 @@
 import { inlineImageAssetReferences } from "../../../shared/domain/inline-image-asset.js";
 import { imageAssetPath } from "../../../shared/domain/image-asset-reference.js";
+import { isOrderAnswer } from "@tnp/getgo-logics/domain";
 import { normalizeQuestionText } from "@tnp/getgo-logics/quiz-builder";
 import type { ContestQuizQuestionRecord, StaticQuestionAnswerResult } from "../../../shared/domain/models.js";
+import { orderValuesFromText } from "./order-answer-text.js";
 import { applyStaticLatexEdits, withChoiceType } from "./static-latex-fields.js";
 import { isContextQuestion } from "../../topics/domain/shared-context.js";
 
@@ -53,6 +55,9 @@ export function applyAiAnswer(record: ContestQuizQuestionRecord, result: StaticQ
     if (!result.correctChoice || !Object.hasOwn(choices, result.correctChoice))
       throw new Error(`AI returned choice “${result.correctChoice || result.correctValue}”, which is not one of the existing choices.`);
     correct = result.correctChoice;
+  } else if (isOrderAnswer(answer)) {
+    correct = orderValuesFromText(answer, result.correctValue);
+    if (!correct) throw new Error(`AI returned “${result.correctValue}”, which is not made of the question's items.`);
   } else {
     const current = answer.correct;
     const numeric = typeof current === "number" || (result.revision && answer.inputType === "number" && Number.isFinite(Number(result.correctValue)));

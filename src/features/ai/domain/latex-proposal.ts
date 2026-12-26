@@ -24,7 +24,7 @@ const fieldLabel = (id: string) => id.replace(/^text_en/, "English text").replac
   .replace(/ text\.(\d+)$/, (_, line: string) => ` text, line ${Number(line) + 1}`);
 
 /** Checks a proposal against the question and keeps the edits that only change presentation. */
-export function checkLatexProposal(question: QuizQuestionRecord, proposal: LatexProposal, locale?: unknown): Pick<StaticQuestionAnswerResult, "latexImages" | "latexNotes"> & { latexRevision: LatexProposal["edits"] } {
+export function checkLatexProposal(question: QuizQuestionRecord, proposal: LatexProposal, locale?: unknown): Pick<StaticQuestionAnswerResult, "latexImages" | "latexNotes" | "rejected"> & { latexRevision: LatexProposal["edits"] } {
   const originals = staticLatexFields(question as ContestQuizQuestionRecord);
   const updates = new Map<string, string>();
   for (const { id, text } of proposal.edits) {
@@ -43,7 +43,17 @@ export function checkLatexProposal(question: QuizQuestionRecord, proposal: Latex
   const removedPaths = new Set((proposal.removedBodyImages ?? []).map(pathOf));
   const body = (Array.isArray(question.image_datas) ? question.image_datas : []).filter((image): image is string => typeof image === "string");
   const check = checkLatexFields(fields, body.map(pathOf).filter(image => removedPaths.has(image)), locale);
+  // The whole proposal, for a person to apply anyway. An edit that shows an image the question does not have can't be used.
+  const known = new Set([...body.map(pathOf), ...[...originals.values()].flatMap(({ text }) => inlineImageAssetReferences(text).map(pathOf))]);
+  const whole = proposal.edits.filter(({ id, text }) => text !== originals.get(id)!.text
+    && inlineImageAssetReferences(text).every(reference => known.has(pathOf(reference))));
+  const left = body.filter(image => !removedPaths.has(pathOf(image)));
+  const refusedEdits = whole.some(({ id }) => check.refused.has(id)) || check.bodyKept;
   return {
+    ...(refusedEdits && whole.length ? { rejected: { reasons: check.reasons, result: {
+      latexRevision: whole, ...(left.length === body.length ? {} : { latexImages: { body: left } }),
+      correctChoice: "", correctValue: "", explanation: { en: "", vi: "" }, model: "",
+    } } } : {}),
     latexRevision: proposal.edits.filter(({ id, text }) => !check.refused.has(id) && text !== originals.get(id)!.text),
     ...latexImagesResult(question, check),
     ...(check.notes.length ? { latexNotes: check.notes } : {}),

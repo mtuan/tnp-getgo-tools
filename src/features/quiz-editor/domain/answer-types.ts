@@ -1,4 +1,4 @@
-export type StaticAnswerType = "input" | "multiple_input" | "multiple_answer" | "choice" | "image"
+export type StaticAnswerType = "input" | "multiple_input" | "multiple_answer" | "order" | "choice" | "image"
 
 export interface AnswerTypeDefinition {
   id: StaticAnswerType
@@ -10,6 +10,7 @@ export const answerTypeDefinitions: readonly AnswerTypeDefinition[] = [
   { id: "input", label: "Input" },
   { id: "multiple_input", label: "Nested" },
   { id: "multiple_answer", label: "Multiple" },
+  { id: "order", label: "Pick in order" },
   { id: "choice", label: "Choice" },
   { id: "image", label: "Image" },
 ] as const
@@ -25,9 +26,10 @@ const answerTypePresentations = {
   multiple_input: "multiple_input",
   multiple_answer: "multiple_answer",
   image: "image",
-} as const satisfies Record<string, StaticAnswerType>;
+} as const satisfies Record<string, Exclude<StaticAnswerType, "order">>;
 
-export function staticAnswerType(type: unknown, hasChoices = false): StaticAnswerType {
+/** The stored answer type. A pick-in-order answer is a `multiple_answer` with items (`isOrderAnswer`). */
+export function staticAnswerType(type: unknown, hasChoices = false): Exclude<StaticAnswerType, "order"> {
   const id = String(type ?? "")
   if (id in answerTypePresentations)
     return answerTypePresentations[id as keyof typeof answerTypePresentations];

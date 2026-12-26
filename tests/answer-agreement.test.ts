@@ -21,3 +21,13 @@ test("an explanation that works out another value is caught", () => {
   assert.equal(explanationMissesAnswer("- 3 + 4 = 7\n\nThe answer is C.", "C"), false);
   assert.equal(explanationMissesAnswer("- The next Saturday is the 9th.\n\nThe answer is Sunday.", "Sunday"), false);
 });
+
+test("the conclusion names a value and its letter, and the closing check does not count as a step", () => {
+  const text = (steps: string, last: string) => `Intro.\n\n${steps}\n\n${last}`;
+  assert.equal(explanationMissesAnswer(text("- 14 + 16 = 30.\n- Check: 30 + 16 − 32 = 14.", "Đáp án là 30 (D)."), "D"), false);
+  assert.equal(explanationMissesAnswer(text("- 14 + 16 = 30.", "The answer is 30 (C)."), "D"), true);
+  assert.equal(explanationMissesAnswer(text("- It matches.", "Đáp án là hình D."), "D"), false);
+  assert.equal(explanationMissesAnswer(text("- It matches.", "The answer is picture C."), "D"), true);
+  assert.equal(explanationMissesAnswer(text("- 14 + 16 = 30.\n- Kiểm tra: 27 + 3 = 30.", "Đáp án là 27."), "27"), true);
+  assert.equal(explanationMissesAnswer(text("- Check 25: no.\n- Check 27: yes.", "The answer is 27."), "27"), false);
+});

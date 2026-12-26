@@ -4,6 +4,7 @@ import type { AiMigrationJob, QuizQuestionRecord } from "../../../shared/domain/
 import { isBulkCodexQuestionCandidate } from "../domain/bulk-question-generation.js"
 import { ensureAiQuestionTasks, storedAiQuestionTasks } from "./ai-question-job-report.js"
 import { finishJobTask, startJobTask } from "../../jobs/main/job-task-tracker.js"
+import type { RejectedHandOff } from "./rejected-hand-off.js"
 import type { LocalAiService } from "./local-ai.js"
 import { loadContentV2Quiz, loadContentV2Topic } from "../../topics/repository/content-v2-repository.js"
 
@@ -43,6 +44,8 @@ export interface AiMigrationRuntime {
   cancelled: boolean
   paused: boolean
   resume?: () => void
+  /** Keeps a result that a check refused in the question's own AI conversation. */
+  handOffRejected?: (item: Omit<RejectedHandOff, "jobId">) => Promise<void>
 }
 
 export type AiQuestionProcessResult = {

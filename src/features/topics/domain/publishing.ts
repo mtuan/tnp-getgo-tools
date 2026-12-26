@@ -1,4 +1,4 @@
-import { labelledAnswers, QUIZ_INPUT_TYPES, type IQuizInputOption, type IQuizInputPresentation, type QuizInputType } from "@tnp/getgo-logics/domain";
+import { isOrderAnswer, labelledAnswers, QUIZ_INPUT_TYPES, type IQuizInputOption, type IQuizInputPresentation, type QuizInputType } from "@tnp/getgo-logics/domain";
 import { createHash } from "node:crypto";
 import { QUIZ_ANSWER_TYPES, type IQuizAnswer } from "@tnp/getgo-logics";
 import type { QuizQuestionRecord } from "../../../shared/domain/models.js";
@@ -98,7 +98,7 @@ function plainRecord(value: unknown, field: string): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-/** The label, Vietnamese unit and dropdown options of one input. */
+/** The label, Vietnamese unit and options (of a dropdown or a pick-in-order answer) of one input. */
 function inputPresentation(input: Record<string, unknown>, correct: unknown, field: string): IQuizInputPresentation {
   const result: IQuizInputPresentation = {};
   for (const key of ["label_en", "label_vn", "unit_vn"] as const) {
@@ -106,11 +106,13 @@ function inputPresentation(input: Record<string, unknown>, correct: unknown, fie
     if (value !== undefined && typeof value !== "string") throw new Error(`${field} ${key} is invalid.`);
     if (value) result[key] = value;
   }
-  if (input.inputType !== "dropdown") return result;
+  const order = isOrderAnswer(input);
+  if (input.inputType !== "dropdown" && !order) return result;
   const options = input.options as IQuizInputOption[] | undefined;
   if (!Array.isArray(options) || options.length < 2 || !options.every(option => option && typeof option.value === "string" && option.value.trim()))
-    throw new Error(`${field} dropdown requires at least two options.`);
-  if (!options.some(option => option.value === String(correct))) throw new Error(`${field} correct answer is not one of its dropdown options.`);
+    throw new Error(`${field} ${order ? "pick in order" : "dropdown"} requires at least two options.`);
+  if (!(Array.isArray(correct) ? correct : [correct]).every(value => options.some(option => option.value === String(value))))
+    throw new Error(`${field} correct answer is not one of its options.`);
   result.options = options.map(({ value, text_en, text_vn }) => ({ value, ...(text_en ? { text_en } : {}), ...(text_vn ? { text_vn } : {}) }));
   return result;
 }

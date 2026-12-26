@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { splitInlineLatexAtCommas, splitStackedLatex } from "../src/shared/ui/mathBreaks";
+import { narrowerLatex, splitInlineLatexAtCommas, splitStackedLatex } from "../src/shared/ui/mathBreaks";
 
 test("long inline lists are split at their top-level commas", () => {
   assert.deepEqual(
@@ -31,4 +31,16 @@ test("formulas that are not one stack of lines are not split", () => {
   for (const latex of ["1+2", "S=\\begin{aligned}1\\\\2\\end{aligned}", "\\begin{pmatrix}1&2\\\\3&4\\end{pmatrix}",
     "\\begin{aligned}a&=1&b&=2\\end{aligned}", "\\begin{aligned}1\\end{aligned}+\\begin{aligned}2\\end{aligned}"])
     assert.equal(splitStackedLatex(latex), null, latex);
+});
+
+test("a formula too wide for its line gets ways to wrap in more places", () => {
+  assert.deepEqual(narrowerLatex("2 \\times \\left[1 + 2\\right]"),
+    [["2 \\times \\mathopen{\\left[\\vphantom{1 + 2}\\right.}1 + 2\\mathclose{\\left.\\vphantom{1 + 2}\\right]}"]]);
+  assert.deepEqual(narrowerLatex("\\text{two words}=3"), [["\\text{two }\\allowbreak \\text{words}=3"]]);
+  assert.deepEqual(narrowerLatex("\\frac{1+2}{7}"), [["\\frac{\\begin{gathered}1+{}\\\\2{}\\end{gathered}}{7}"]]);
+});
+
+test("a formula that can't wrap in more places is left alone", () => {
+  for (const latex of ["1+2", "\\begin{pmatrix}1&2\\\\3&4\\end{pmatrix}", "\\left(1 \\middle| 2\\right)", "\\left(1+2"])
+    assert.deepEqual(narrowerLatex(latex), [], latex);
 });

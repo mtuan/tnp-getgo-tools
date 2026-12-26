@@ -1,4 +1,4 @@
-import { answerText, checkAnswer, inputAnswerText, localizedInputText, questionLabelledAnswers, resolveQuizAnswerInputType, type IQuizInputOption } from "@tnp/getgo-logics/domain";
+import { answerText, checkAnswer, inputAnswerText, isOrderAnswer, localizedInputText, questionLabelledAnswers, resolveQuizAnswerInputType, type IQuizInputOption } from "@tnp/getgo-logics/domain";
 import { imagesOutsideText, inlineImageSizing } from "@tnp/getgo-logics/runtime";
 import { inlineImageAssetReferences } from "../domain/inline-image-asset";
 import { normalizeChoiceMarkdown } from "../domain/choice-markdown";
@@ -912,6 +912,7 @@ function QuestionPreviewContent({
     editLabel: previewCopy.editAnswer,
     onEdit: editor?.onEditAnswer,
   });
+  const orderOptions = (question.answer?.options ?? []) as IQuizInputOption[];
   const isMultipleAnswer = question.answer?.type === "multiple_answer";
   const verify = isMultipleAnswer || labelledAnswer ? QuizValueSerializer.serialize(question.answer?.verify) : undefined;
   // With a verifier the stored answer is only a sample, so the preview confirms that the verifier accepts it.
@@ -1039,7 +1040,17 @@ function QuestionPreviewContent({
               })}
             />
           </div>
-        ) : isMultipleAnswer ? <>
+        ) : isOrderAnswer(question.answer) ? <>
+          <CorrectAnswerPreview manifestPath={manifestPath} label={previewCopy.correctAnswer} language={inputLanguage}
+            editLabel={previewCopy.editAnswer} onEdit={editor?.onEditAnswer}
+            items={correct.map((value, index) => ({ value, inputLabel: `${index + 1}.`, options: orderOptions }))} />
+          {orderOptions.length > correct.length && <div className="question-preview-other-items">
+            <span>{previewCopy.otherItems}</span>
+            {orderOptions.filter(option => !correct.includes(option.value)).map(option => <span className="question-preview-answer-text" key={option.value}>
+              <PreviewValue manifestPath={manifestPath} value={inputAnswerText(option.value, orderOptions, inputLanguage)} alt={option.value} />
+            </span>)}
+          </div>}
+        </> : isMultipleAnswer ? <>
           <CorrectAnswerPreview manifestPath={manifestPath} {...inputTexts(question.answer)} label={sampleCheck ? previewCopy.sampleAnswer : previewCopy.acceptedAnswers} value={correct.join(answerListSeparator(question.answer.separator))}
             onChange={editor?.onCorrectAnswerChange && (value => editor.onCorrectAnswerChange?.(splitAnswerList(value, question.answer.separator)))} />
           {sampleStatus}

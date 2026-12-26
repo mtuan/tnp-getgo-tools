@@ -27,7 +27,7 @@ test("dynamic-question AI work is queued and only returned as an editor draft", 
   assert.match(manager, /previewQuestion = applyStaticQuestionChanges[\s\S]*record: \{[\s\S]*\.\.\.previewQuestion/);
   assert.match(manager, /if \(candidateDynamic\)[\s\S]*this\.validatePreview/);
   assert.match(jobs, /aiJob=\$\{encodeURIComponent\(completedJobId\)\}/);
-  assert.match(jobs, /questionJobRoute\(job\.input\.route, job\.status === "completed" \? job\.id : undefined\)/);
+  assert.match(jobs, /questionJobRoute\(job\.input\.route, job\.status === "completed" \|\| job\.rejected \? job\.id : undefined\)/);
   assert.match(page, /copy\.viewResult/);
   assert.match(page, /onNavigate\(job\.route!\)/);
 });

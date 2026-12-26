@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { QuizQuestionRecord, StaticQuestionAnswerResult } from "../../../shared/domain/models.js";
 import { useTableCommand } from "../domain/conversation-commands.js";
+import { RejectedProposalError } from "../domain/rejected-proposal.js";
 import type { CliAiProvider } from "./cli-ai-provider.js";
 
 const separator = /^\|(?:[ \t]*:?-+:?[ \t]*\|)+$/;
@@ -37,6 +38,11 @@ export async function formatStaticQuestionTable(
     },
   });
   const proposed = z.object({ reply: z.string().trim().nullish(), en: z.string().nullable(), vi: z.string().nullable() }).parse(response.output);
+  const result = (revision: NonNullable<StaticQuestionAnswerResult["tableRevision"]>): StaticQuestionAnswerResult => ({
+    tableRevision: revision, aiResponse: proposed.reply || undefined, correctChoice: "", correctValue: "",
+    explanation: { en: "", vi: "" }, model: response.model });
+  const whole: NonNullable<StaticQuestionAnswerResult["tableRevision"]> = {};
+  let changed = false;
   const tableRevision: NonNullable<StaticQuestionAnswerResult["tableRevision"]> = {};
   for (const locale of ["en", "vi"] as const) {
     const value = proposed[locale]?.trim();
@@ -44,10 +50,14 @@ export async function formatStaticQuestionTable(
     const lines = value.split(/\r?\n/);
     const hasTable = lines.some((line, index) => separator.test(line.trim())
       && /^\|.+\|$/.test(lines[index + 1]?.trim() ?? ""));
-    if (!hasTable || wordingWithoutTableMarkup(value) !== wordingWithoutTableMarkup(originals[locale]))
-      throw new Error("The table proposal changed the question content. Try /use-table again.");
+    if (!hasTable) throw new Error("The table proposal has no table. Try /use-table again.");
+    whole[locale] = value;
+    if (wordingWithoutTableMarkup(value) !== wordingWithoutTableMarkup(originals[locale])) { changed = true; continue; }
     tableRevision[locale] = value;
   }
-  return { tableRevision, aiResponse: proposed.reply || undefined, correctChoice: "", correctValue: "",
-    explanation: { en: "", vi: "" }, model: response.model };
+  if (changed) {
+    const message = "The table proposal changed the question content. Try /use-table again.";
+    throw new RejectedProposalError(message, { reasons: [message], result: result(whole) });
+  }
+  return result(tableRevision);
 }

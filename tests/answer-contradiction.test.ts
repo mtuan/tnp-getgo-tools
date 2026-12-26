@@ -20,6 +20,9 @@ test("an explanation that ends on another answer than the picked one is found", 
     [{ A: "286713", E: "None of the above" }, "A", "The answer is None of the above."],
     [{ A: "1:4", D: "3: 4" }, "D", "The ratio is 12:4 = 3:1. The answer is 3:1."],
     [{ C: "3", E: "7" }, "E", "There are 10 − 7 = 3 boys. The answer is E (3)."],
+    [{ C: "3", E: "7" }, "E", "- Check: 3 + 7 = 10.\n\nThe answer is 3 (E)."],
+    [{ C: "3", E: "7" }, "E", "- 7 + 3 = 10.\n\nThe answer is 3 (C)."],
+    [{ C: "asset:c.png", E: "asset:e.png" }, "C", "The answer is picture E."],
     [{ C: "asset:c.png", E: "asset:e.png" }, "C", "C matches the central crossing. The answer is E."],
   ];
   for (const [choices, picked, text] of cases) assert.ok(find(choices, picked, text), text);
@@ -34,6 +37,10 @@ test("anything that can mean the picked answer, or has no clear conclusion, is n
   const cases: Array<[Record<string, unknown> | undefined, string, string]> = [
     [{ A: "$S/2$", B: "$S/6$", D: "$\\frac{1}{12} S$" }, "D", "The answer is $\\frac{S}{12}$."],
     [{ A: "5", E: ": 6" }, "E", "The answer is 6."],
+    [{ B: "14", D: "30" }, "D", "- Check: 30 + 16 − 32 = 14.\n\nThe answer is 30 (D)."],
+    [{ B: "24", D: "30 cabins" }, "D", "The answer is $30$ (D)."],
+    [{ C: "asset:c.png", E: "asset:e.png" }, "E", "The answer is picture E."],
+    [undefined, "30", "- Check: 30 + 16 − 32 = 14.\n\nThe answer is 30."],
     [{ A: "–2006", B: "2006" }, "A", "The answer is −2006."],
     [{ A: "6⁴", B: "5⁴" }, "A", "The answer is 1296."],
     [{ A: "1/2", B: "2" }, "A", "The answer is 0.5."],

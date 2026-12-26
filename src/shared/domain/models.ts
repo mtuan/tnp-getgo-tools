@@ -713,7 +713,15 @@ export interface AiMigrationJobsSnapshot {
 }
 
 export type DynamicQuestionAiJobOperation = "generate" | "regenerate" | "fix" | "answer" | "revise-static" | "pdf-create" | "pdf-reimport" | "pdf-reextract-images" | "content-v3-migration" | "archive-v3-import";
+/** A usable AI result that a check of Tools kept out. Nothing uses it until a person applies it. */
+export interface RejectedAiProposal {
+  /** Why the check refused it, in the administrator's language where known. */
+  reasons: string[];
+  result: StaticQuestionAnswerResult;
+}
 export interface StaticQuestionAnswerResult {
+  /** The whole proposal, when a check refused part of it. A job moves it to `job.rejected`. */
+  rejected?: RejectedAiProposal;
   /** Answer verification only: correct and needs_review results leave the stored answer and explanations unchanged. */
   verdict?: "correct" | "fixed" | "needs_review";
   answerOnly?: true;
@@ -755,6 +763,10 @@ export interface DynamicQuestionAiJobInput {
 }
 export interface DynamicQuestionAiJob {
   previewConflicts?: string[];
+  /** Set when a check refused a static result, or part of it. */
+  rejected?: RejectedAiProposal;
+  /** Static edits of a Dynamic conversation that a check left out. */
+  rejectedStaticChanges?: DynamicQuestionFixResult["rejectedStaticChanges"];
   id: string;
   operation: DynamicQuestionAiJobOperation;
   input: DynamicQuestionAiJobInput;
@@ -887,6 +899,8 @@ export interface BackgroundJob {
   aiImageFix?: "only" | "and-solve";
   aiQuestionNumber?: string;
   aiQuizTitle?: string;
+  /** Why a check refused a usable AI result, which can still be applied on the question's page. */
+  aiRejected?: string[];
   retryable?: boolean;
   error?: string;
   /** When a job paused by an AI usage limit resumes on its own. */
@@ -1097,6 +1111,8 @@ export interface DynamicStaticQuestionChange {
 }
 export type DynamicQuestionFixResult = GetGoDynamicQuestionFixResult & {
   staticQuestionChanges?: DynamicStaticQuestionChange[];
+  /** Static edits that a check left out. A job moves them to `job.rejectedStaticChanges`. */
+  rejectedStaticChanges?: { reasons: string[]; changes: DynamicStaticQuestionChange[] };
 };
 
 export interface SafeWordDictionary {

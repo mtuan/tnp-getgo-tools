@@ -28,33 +28,10 @@ fs.readFileSync(0, "utf8");
   };
 }
 
-test("a question's chat solves and explains at high effort; formatting and unattended jobs do not", async t => {
-  const run = await fakeClis(t, "--effort <LEVEL> --json-schema <schema>");
-  const chat = { conversation: [] };
-  const dynamicChat = { recentConversation: [], dynamicCodeConversation: true };
-  for (const provider of ["codex", "claude"] as const) {
-    for (const key of ["getgo-static-revision-v1", "getgo-static-answer-v1", "getgo-static-answer-verify-v1"]) {
-      assert.match(await run(provider, key, chat, "answer is fig 5, fix the explanation"), /--effort high/, key);
-      assert.doesNotMatch(await run(provider, key), /--effort/, key);
-    }
-    for (const key of ["getgo-format-static-latex-v1", "getgo-format-static-table-v1", "getgo-static-revision-image-v1"])
-      assert.doesNotMatch(await run(provider, key, chat, "/latex"), /--effort/, key);
-    assert.match(await run(provider, "getgo-qb-chat-v1", dynamicChat, "/verify-answer"), /--effort high/);
-    assert.doesNotMatch(await run(provider, "getgo-qb-chat-v1", dynamicChat, "/latex"), /--effort/);
-  }
-  assert.doesNotMatch(await run("codex", "getgo-qb-chat-v1", dynamicChat, "/fix-static wrong answer"), /model_reasoning_effort="low"/);
-});
-
-test("of the unattended requests only answer checks run at high effort, with both AIs", async t => {
+test("answer checks and the chat run at the person's own CLI default effort", async t => {
   const run = await fakeClis(t, "--effort <LEVEL> --json-schema <schema>");
   for (const provider of ["codex", "claude"] as const) {
-    assert.match(await run(provider, "getgo-answer-check-v1"), /--effort high/);
-    assert.doesNotMatch(await run(provider, "getgo-static-answer-v1"), /effort/);
+    assert.doesNotMatch(await run(provider, "getgo-answer-check-v1"), /effort/);
+    assert.doesNotMatch(await run(provider, "getgo-static-revision-v1", { conversation: [] }, "fix the explanation"), /effort/);
   }
-});
-
-test("a CLI without the option still runs, and an older Codex takes the config key", async t => {
-  const run = await fakeClis(t, "");
-  assert.match(await run("codex", "getgo-answer-check-v1"), /-c model_reasoning_effort="high"/);
-  assert.doesNotMatch(await run("claude", "getgo-answer-check-v1"), /effort/);
 });

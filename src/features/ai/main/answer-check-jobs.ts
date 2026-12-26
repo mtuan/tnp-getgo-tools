@@ -7,7 +7,8 @@ import { loadContentV2Question } from "../../topics/repository/content-v2-reposi
 import { withGroupedContentV3 } from "../../topics/repository/content-source.js"
 import { createJobTask, finishJobTask, startJobTask } from "../../jobs/main/job-task-tracker.js"
 import { aiRefusalReason, AiRefusedError, RefusalStreak } from "../domain/ai-refusals.js"
-import { answerLabel, needsAnswerCheck, type AnswerCheck } from "../domain/answer-checks.js"
+import { answerLabel, needsAnswerCheck, type AnswerCheck, type AnswerCheckProblem } from "../domain/answer-checks.js"
+import { RejectedProposalError } from "../domain/rejected-proposal.js"
 import { readableQuestionImages } from "./answer-check-images.js"
 import { blindQuestion, isAnswerCheckable, loadCheckedQuestion, saveAnswerCheck } from "./answer-check-store.js"
 import { storedAiQuestionTasks } from "./ai-question-job-report.js"
@@ -21,7 +22,7 @@ import { answerVerificationQuizRoute, questionImagePaths, quizQuestions, waitWhi
  * reviewed and the answer is the same: then the question stays as it is. A person compares all versions on the quiz's Checks tab and applies the best one.
  */
 export interface AnswerCheckRequest { title: string; route: string; provider: AiCliProviderPreference; quizzes: AnswerVerificationTarget[] }
-export interface AnswerCheckCounts { checked: number; agrees: number; applied: number; updated: number; replaced: number; suggested: number; contradicted: number; unsolved: number; skipped: number; failed: number }
+export interface AnswerCheckCounts { checked: number; agrees: number; applied: number; updated: number; replaced: number; suggested: number; contradicted: number; unusable: number; unsolved: number; skipped: number; failed: number }
 
 const idPattern = /^[a-z][a-z0-9_-]*$/
 
@@ -40,7 +41,7 @@ export function parseAnswerCheckRequest(value: unknown): AnswerCheckRequest {
 
 export const answerCheckTaskId = (target: Pick<AnswerVerificationTarget, "topicId" | "quizId">) => `check-${target.topicId}-${target.quizId}`
 
-const emptyCounts = (): AnswerCheckCounts => ({ checked: 0, agrees: 0, applied: 0, updated: 0, replaced: 0, suggested: 0, contradicted: 0, unsolved: 0, skipped: 0, failed: 0 })
+const emptyCounts = (): AnswerCheckCounts => ({ checked: 0, agrees: 0, applied: 0, updated: 0, replaced: 0, suggested: 0, contradicted: 0, unusable: 0, unsolved: 0, skipped: 0, failed: 0 })
 
 export function answerCheckContext(request: AnswerCheckRequest): Record<string, unknown> {
   return {
@@ -78,17 +79,29 @@ async function checkQuestion(root: string, target: AnswerVerificationTarget, que
   const question = blindQuestion(loaded.question)
   const imagePaths = await withGroupedContentV3(root, () => questionImagePaths(root, target, question, loaded.sharedContext))
   const imageDirectory = await fs.mkdtemp(path.join(os.tmpdir(), "getgo-answer-check-"))
-  const result = await readableQuestionImages(imagePaths, imageDirectory).then(readable => runtime.service.answerStaticQuestion({
+  const { result, refused } = await readableQuestionImages(imagePaths, imageDirectory).then(readable => runtime.service.answerStaticQuestion({
     question, imagePaths: readable,
     context: {
       ...(loaded.sharedContext ? { sharedContext: loaded.sharedContext } : {}),
       // Only the attached data: with file access the AI could open the saved answer.
       sourceOnly: true, answerCheck: true, title: target.title,
     },
-  })).finally(() => fs.rm(imageDirectory, { recursive: true, force: true }))
+  })).then(solution => ({ result: solution, refused: false }), (cause: unknown) => {
+    // A result the solver refused is still kept with the question's checks.
+    if (cause instanceof RejectedProposalError) return { result: cause.rejected.result, refused: true }
+    throw cause
+  }).finally(() => fs.rm(imageDirectory, { recursive: true, force: true }))
   if (runtime.cancelled) return false
-  await saveAnswerCheck(root, target, loaded, job.id, result)
+  await saveAnswerCheck(root, target, loaded, job.id, result, refused)
   return true
+}
+
+const problemText: Record<AnswerCheckProblem, string> = {
+  answer: "the AI gave no answer",
+  option: "the question has no such option",
+  values: "the answer does not fit the question's inputs",
+  explanation: "its explanation does not reach its answer",
+  incomplete: "an explanation is missing",
 }
 
 function checkDetail(questionId: string, check: AnswerCheck) {
@@ -98,6 +111,10 @@ function checkDetail(questionId: string, check: AnswerCheck) {
   if (check.outcome === "kept") return `${questionId} was edited meanwhile, so the result (${check.correctChoice || check.correctValue}) was only saved.${note}`
   if (check.outcome === "updated") return `${questionId} has the same answer (${answerLabel(check.previous.correct)}) and a new explanation, but it is not confirmed.${note || " It came from an earlier check and is not reviewed yet."}`
   if (check.outcome === "contradicted") return `${questionId} is unchanged (${answerLabel(check.previous.correct)}): the AI answered ${check.contradiction?.picked}, but its explanation reaches ${check.contradiction?.stated}.${note}`
+  if (check.outcome === "unusable") {
+    const answer = [check.correctChoice, check.correctValue].filter(Boolean).join(" · ")
+    return `${questionId} is unchanged (${answerLabel(check.previous.correct)}): ${problemText[check.problem ?? "values"]}${answer ? ` (AI answer: ${answer})` : ""}. The result was only saved.${note}`
+  }
   if (check.outcome === "suggested") return `${questionId} is unchanged (${answerLabel(check.previous.correct)}); suggested answer: ${check.correctChoice || check.correctValue}.${note}`
   if (check.outcome === "replaced") return `${questionId} replaced: ${answerLabel(check.previous.correct) || "no answer"} → ${check.correctChoice || check.correctValue}.${note}`
   return `${questionId} has the same answer (${answerLabel(check.previous.correct)}).${note}`
@@ -170,12 +187,13 @@ async function checkQuiz(job: AiMigrationJob, target: AnswerVerificationTarget, 
   counts.replaced += tally("replaced")
   counts.suggested += tally("suggested")
   counts.contradicted += tally("contradicted")
+  counts.unusable += tally("unusable")
   counts.unsolved += tally("unsolved")
   counts.skipped += skipped
   counts.failed += failures.length
   task.resultRoute = await answerVerificationQuizRoute(root, target).then(route => route.replace(/\?.*$/, "?tab=checks"), () => undefined)
   finishJobTask(task, failures.length || refused ? "failed" : "completed", [
-    `${tally("replaced")} replaced · ${tally("suggested")} suggested · ${tally("contradicted")} not used (explanation reaches another answer) · ${tally("applied")} confirmed and applied · ${tally("updated")} applied, not confirmed · ${tally("agrees")} confirmed, unchanged · ${tally("unsolved")} unsolved · ${skipped} skipped · ${failures.length} failed`,
+    `${tally("replaced")} replaced · ${tally("suggested")} suggested · ${tally("contradicted")} not used (explanation reaches another answer) · ${tally("applied")} confirmed and applied · ${tally("updated")} applied, not confirmed · ${tally("agrees")} confirmed, unchanged · ${tally("unusable")} can't be used · ${tally("unsolved")} unsolved · ${skipped} skipped · ${failures.length} failed`,
     ...results.filter(item => item.check.doubt || !["agrees", "applied"].includes(item.check.outcome)).map(item => checkDetail(item.questionId, item.check)),
     ...failures.map(({ questionId, error }) => `${questionId} failed: ${error.message}`),
     ...(refused ? [refused.message] : []),

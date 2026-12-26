@@ -8,15 +8,16 @@ import { Form, type FormField, type FormSchema } from "../../../shared/ui/Form";
 import { InlineInsertHeaderAction } from "../../../shared/ui/InlineInsertHeaderAction";
 import { InlineMarkdownField, PreviewValue, type InlineImageEditor } from "../../../shared/ui/QuestionPreview";
 import {
-  answerFromDraft, draftProblem, emptyInput, inputAnswerDraft, inputProblem, inputValues, withAnswerMode, withInputType,
+  answerFromDraft, draftProblem, emptyInput, inputAnswerDraft, inputProblem, inputValues, orderProblem, withAnswerMode, withInputType,
   type InputAnswerMode, type InputDraft, type InputOptionDraft,
 } from "../domain/input-answer-draft";
+import { OrderItemsTable } from "./OrderItemsTable";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
 
 const LETTERS = "abcdefghijklmnopqrstuvwxyz";
 
-/** Edits an answer without choices: one input, a list of values, several inputs with their own label, unit and type, or a picture. */
+/** Edits an answer without choices: one input, a list of values, several inputs with their own label, unit and type, items to pick in order, or a picture. */
 export function InputAnswerDialog({ question, manifestPath, supportedLanguages, locale, imageEditor, onClose, onApply }: {
   question: { question_no?: unknown; text_en?: unknown; text_vn?: unknown; explanation?: unknown; answer: Record<string, unknown> };
   manifestPath: string;
@@ -113,6 +114,7 @@ export function InputAnswerDialog({ question, manifestPath, supportedLanguages, 
   const errors: Record<string, string> = {};
   if (showProblems && draftProblem(draft)) {
     if (draft.mode === "image") errors.image = copy.imageMissing;
+    else if (draft.mode === "order") errors.items = copy.problems[orderProblem(draft.items)!];
     else if (draft.mode === "list") errors.values = draft.values.length ? copy.problems.listNumber : copy.problems.values;
     else draft.inputs.slice(0, draft.mode === "single" ? 1 : undefined).forEach((input, index) => {
       const problem = inputProblem(input);
@@ -120,7 +122,7 @@ export function InputAnswerDialog({ question, manifestPath, supportedLanguages, 
     });
   }
   const fields: FormSchema[] = [
-    { name: "mode", label: copy.mode, type: "select", presentation: "segmented", options: (["single", "list", "inputs", "image"] as const).map(value => ({ value, label: copy.modes[value] })) },
+    { name: "mode", label: copy.mode, type: "select", presentation: "segmented", options: (["single", "list", "inputs", "order", "image"] as const).map(value => ({ value, label: copy.modes[value] })) },
     ...(draft.mode === "image" ? [{
       name: "image", label: copy.image, type: "custom",
       helper: copy.imageHint,
@@ -130,6 +132,10 @@ export function InputAnswerDialog({ question, manifestPath, supportedLanguages, 
           {copy.chooseImage}
         </Button>
       </div>,
+    }] as FormSchema[] : draft.mode === "order" ? [{
+      name: "items", label: copy.items, type: "custom", helper: copy.itemsHint,
+      render: () => <OrderItemsTable items={draft.items} languages={languages} locale={locale} markdown={markdown}
+        onChange={items => setDraft(current => ({ ...current, items }))} />,
     }] as FormSchema[] : draft.mode === "list" ? [
       { name: "values", label: copy.values, type: "multi-tag", placeholder: copy.valuesPlaceholder,
         helper: copy.valuesHint },
@@ -162,8 +168,8 @@ export function InputAnswerDialog({ question, manifestPath, supportedLanguages, 
       else onApply(answerFromDraft(draft, question.answer));
     }}>
     <div className="input-answer-editor">
-      {(draft.mode === "single" || draft.mode === "inputs") && <div className="input-answer-insert">
-        <small>{copy.markdownHint}</small>
+      {(draft.mode === "single" || draft.mode === "inputs" || draft.mode === "order") && <div className="input-answer-insert">
+        <small>{draft.mode === "order" ? copy.itemMarkdownHint : copy.markdownHint}</small>
         <InlineInsertHeaderAction locale={locale} chooseImage={{ current: imageEditor.onChooseInlineImage ?? null }} />
       </div>}
       <Form fields={fields} values={values} errors={errors} autoFocus={false} onChange={change} />

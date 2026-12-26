@@ -20,6 +20,7 @@ import { compileDynamicQuestion } from "./dynamic-question-compiler.js"
 import type { DynamicPreviewValidator } from "./dynamic-preview-validation.js"
 import { staticExplanationGenerator } from "./dynamic-static-sync.js"
 import { spotCheckDynamicVariants } from "./dynamic-variant-spot-check.js"
+import { handOffRejected } from "./rejected-hand-off.js"
 import { withQuizWriteLock } from "./quiz-write-lock.js"
 import { withConversionQuestionLock } from "./dynamic-conversion-coordination.js"
 
@@ -180,6 +181,8 @@ function fixedTemplate(record: ContestQuizQuestionRecord): SourceCode {
   }
 }
 
+const dynamicSourceFields = ["paramsGeneratorTs", "questionGeneratorTs", "originParamsTs", "explanationGeneratorTs"] as const
+
 function sourceOf(code: DynamicCode): SourceCode {
   const { paramsGeneratorTs, questionGeneratorTs, originParamsTs, explanationGeneratorTs } = code
   return { paramsGeneratorTs, questionGeneratorTs, originParamsTs, explanationGeneratorTs }
@@ -334,6 +337,18 @@ async function convertQuestion(
   }
   // A question that had no dynamic version still gets the fixed Static template, when it checks out.
   if (!save && !before.dynamic && !(await matchesStatic(validatePreview, record, baseline, sharedCode)).length) save = baseline
+  // Code that runs but failed a check goes to the question's AI conversation, where a person can still take it.
+  const refused = result.status === "failed" && parameterized && !contentValuesEqual(current, baseline)
+  await handOffRejected(runtime, root, target, questionId, { operation: "fix", instructions: generateCommand.name,
+    question: { ...record, authoringMode: "advanced-dynamic", advancedDynamic: before.dynamic ?? save ?? baseline } as ContestQuizQuestionRecord,
+    ...(refused ? { outcome: {
+      draftStatus: "pending" as const,
+      previewConflicts: ["The proposal failed validation:", ...diagnostics],
+      result: { changes: dynamicSourceFields.filter(field => current[field] !== baseline[field]).map(field => ({ field, source: current[field], reason: "" })),
+        staticQuestionChanges: [], explanation: reply, warnings: [], model: "", request: { administratorInstructions: generateCommand.name },
+        summary: { parameterizedValues: [], explanation: reply, assumptions: [], warnings: [], confidence: 0 },
+        usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, cachedInputTokens: 0, cacheWriteTokens: 0 } },
+    } } : {}) })
   const compiledJs = save ? await compileDynamicQuestion({ ...record, authoringMode: "advanced-dynamic", advancedDynamic: save }) : undefined
   return withQuizWriteLock(target.topicId, target.quizId, () => withGroupedContentV3(root, async () => {
     const latest = await loadContentV2Question(root, target.topicId, target.quizId, questionId)

@@ -53,6 +53,16 @@ test("accepts a coherent bilingual static answer correction", () => {
   ]));
 });
 
+test("accepts a conclusion that names the value and the new letter", () => {
+  const change = (letter: string) => [
+    { path: "/answer", operation: "set" as const, value: { choices: { A: "A", D: "D" }, correct: "D" }, reason: "Correct the key" },
+    { path: "/explanation/en", operation: "set" as const, value: `- Step.\n\nThe answer is 30 (${letter}).`, reason: "Update" },
+    { path: "/explanation/vi", operation: "set" as const, value: `- Bước.\n\nĐáp án là 30 (${letter}).`, reason: "Update" },
+  ];
+  assert.doesNotThrow(() => validateStaticQuestionChanges(bilingualChoiceQuestion, change("D")));
+  assert.throws(() => validateStaticQuestionChanges(bilingualChoiceQuestion, change("A")), /must update its conclusion/);
+});
+
 const fractionQuestion = {
   question_no: 13,
   text_en: "Find (2003 + 2003 + 2003 + 2003 + 2003) / (2003 + 2003 + 2003).",

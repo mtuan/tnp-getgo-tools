@@ -61,7 +61,7 @@ export function registerBackgroundJobsIpc(
     const [migration, questionAi, published, deployments, nativeDeployments, releases, appNativeJobs, amcImports, sourcePdfSyncs, webGitJobList, contestScheduleJobList] = await Promise.all([
       aiMigrationJobs.list(), dynamicQuestionAiJobs.list(), publishJobs.list(), webDeploymentJobs.list(), nativeDeploymentJobs.list(), fullReleaseJobs.list(), appNativeRuntimeJobs.list(), amcImportJobs.list(), sourcePdfSyncJobs.list(), webGitJobs.list(), contestScheduleJobs.list(),
     ]);
-    const questionJobs = questionAi.jobs.map((job) => ({
+    const questionJobs = questionAi.jobs.filter(job => !job.input.context.handedOffFrom).map((job) => ({
       id: job.id,
       kind: "ai-question" as const,
       name: (job.input.context.conversationMode ? "AI conversation" : job.operation === "content-v3-migration" ? "Migrate content to v3" : job.operation === "archive-v3-import" ? "Import archive PDFs to V3" : job.operation === "pdf-create" ? "Create quiz from PDF" : job.operation === "pdf-reextract-images" ? (job.input.context.artworkMode === "remap"
@@ -91,13 +91,14 @@ export function registerBackgroundJobsIpc(
       finishedAt: job.finishedAt,
       // Imports and migrations link to what their tasks produced (see jobResultRoute); a question job to its question.
       route: job.resultRoute ?? (["content-v3-migration", "archive-v3-import"].includes(job.operation) ? undefined
-        : questionJobRoute(job.input.route, job.status === "completed" ? job.id : undefined)),
+        : questionJobRoute(job.input.route, job.status === "completed" || job.rejected ? job.id : undefined)),
       cancellable: ["queued", "running", ...(job.operation === "archive-v3-import" ? ["paused"] : [])].includes(job.status),
       pausable: job.operation === "archive-v3-import" && ["queued", "running"].includes(job.status),
       aiOperation: job.operation,
       aiImageFix: job.operation === "answer" && job.input.fixImages
         ? (job.input.solveQuestion === false ? "only" as const : "and-solve" as const) : undefined,
       aiQuestionNumber: String(job.input.question.question_no),
+      aiRejected: job.rejected?.reasons ?? job.rejectedStaticChanges?.reasons ?? (job.draftStatus === "pending" ? job.previewConflicts : undefined),
       aiQuizTitle: String(job.input.context.title ?? job.input.context.quizId ?? "Quiz"),
       retryable: ["failed", "cancelled"].includes(job.status),
       error: job.error,
@@ -133,7 +134,7 @@ export function registerBackgroundJobsIpc(
       return {
         id: job.id, kind: "ai-migrate" as const,
         name: `Check answers · ${job.quizTitle}`,
-        description: `${job.processed}/${job.total} quizzes · ${counts.checked} checked · ${counts.replaced} replaced · ${counts.suggested} suggested · ${counts.contradicted} not used (explanation reaches another answer) · ${counts.applied} confirmed and applied · ${counts.updated} applied, not confirmed · ${counts.agrees} confirmed, unchanged · ${counts.unsolved} unsolved · ${counts.skipped} skipped · ${counts.failed} failed`,
+        description: `${job.processed}/${job.total} quizzes · ${counts.checked} checked · ${counts.replaced} replaced · ${counts.suggested} suggested · ${counts.contradicted} not used (explanation reaches another answer) · ${counts.applied} confirmed and applied · ${counts.updated} applied, not confirmed · ${counts.agrees} confirmed, unchanged · ${counts.unusable} can't be used · ${counts.unsolved} unsolved · ${counts.skipped} skipped · ${counts.failed} failed`,
         status: job.status, completed: job.processed, total: job.total,
         progressLabel: job.currentQuestion ?? `${job.processed}/${job.total}`,
         createdAt: job.createdAt, startedAt: job.startedAt, finishedAt: job.finishedAt,

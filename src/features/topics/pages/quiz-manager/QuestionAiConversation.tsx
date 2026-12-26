@@ -5,23 +5,31 @@ import { ConversationTurn } from "../../../ai/components/ConversationTurn";
 import { AiProviderFailureNotice, AiProviderInUse, QuestionAiProcessingTime } from "../../../ai/components/QuestionAiConversation";
 import { conversationProcessingTime } from "../../../ai/domain/conversation-processing-time";
 import { applyAiAnswer } from "../../../quiz-editor/domain/apply-ai-answer";
+import { NothingToApply, RejectedProposal } from "../../../ai/components/RejectedProposal";
+import { previewRejectedProposal } from "../../../ai/domain/rejected-proposal";
 import { questionService } from "../../../quiz-editor/components/question-service";
 import { isContextQuestion } from "../../domain/shared-context";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
 
 // Memoized: rebuilding every turn (clone, apply, preview, JSON) on each keystroke made the chat input lag.
-export const StaticQuestionAiTurns = memo(function StaticQuestionAiTurns({ locale, jobs, manifestPath, supportedLanguages }: {
+export const StaticQuestionAiTurns = memo(function StaticQuestionAiTurns({ locale, jobs, manifestPath, supportedLanguages, current, busy, onApplyRejected, onRetry }: {
   locale: "en" | "vi";
   jobs: DynamicQuestionAiJob[];
   manifestPath: string;
   supportedLanguages: Array<"en" | "vi">;
+  /** The question as it is now, with the open draft. */
+  current: ContestQuizQuestionRecord;
+  busy: boolean;
+  onApplyRejected(job: DynamicQuestionAiJob, proposed: ContestQuizQuestionRecord): void;
+  onRetry(job: DynamicQuestionAiJob): void;
 }) {
   const copy = (locale === "vi" ? vi : en).quizCompare;
   return <>
-    {jobs.map(job => {
+    {jobs.map((job, index) => {
       const result = job.result as StaticQuestionAnswerResult | undefined;
-      const response = result?.aiResponse || (result?.tableRevision
+      const refused = job.status === "completed" || job.status === "failed" ? previewRejectedProposal(job, current) : undefined;
+      const response = result?.aiResponse || (!result && job.rejected?.reasons.join("\n\n")) || (result?.tableRevision
         ? Object.keys(result.tableRevision).length ? copy.aiTableDraftReady : copy.aiTableNoChanges
         : result?.latexRevision
           ? result.latexRevision.length ? copy.aiLatexDraftReady : copy.aiLatexNoChanges
@@ -48,6 +56,9 @@ export const StaticQuestionAiTurns = memo(function StaticQuestionAiTurns({ local
           {job.status === "running" && <AiProviderInUse locale={locale} providers={job.aiProviders} />}
         </div> : job.status === "cancelled" ? <p role="status">{copy.aiConversationStopped}</p>
           : job.error ? <AiProviderFailureNotice locale={locale} message={job.error} /> : <p>{response || copy.aiResponseReceived}</p>}
+        {refused && <RejectedProposal locale={locale} reasons={job.rejected!.reasons} changes={refused} disabled={busy}
+          onApply={proposed => onApplyRejected(job, proposed)} />}
+        {job.status === "failed" && !job.rejected && index === jobs.length - 1 && <NothingToApply locale={locale} disabled={busy} onRetry={() => onRetry(job)} />}
         {!pending && durationMs !== undefined && <div className="question-ai-reply-footer">
           <QuestionAiProcessingTime durationMs={durationMs} />
         </div>}

@@ -1866,6 +1866,25 @@ main {
   color: #b45309;
   background: #fef3c7;
 }
+.ui-question-navigator-states {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ui-question-navigator-highlight {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border-radius: 999px;
+  color: #6d28d9;
+  background: #ede9fe;
+  font-size: calc(10px + var(--interface-font-size-increase));
+  font-weight: 750;
+  line-height: 1;
+}
 .ui-data-table table td .question-order-actions {
   display: inline-flex;
   width: auto;
@@ -4658,6 +4677,10 @@ tbody tr:hover {
   .ui-question-navigator-menu > button.selected {
     color: var(--accent-200);
     background: rgb(var(--accent-600-rgb) / 20%);
+  }
+  .ui-question-navigator-highlight {
+    color: #ddd6fe;
+    background: #5b21b6;
   }
   .copy-toast {
     color: var(--accent-100);
@@ -10012,6 +10035,31 @@ body:has(.question-detail-page .advanced-question-layout.is-comparison-layout) {
 .crud-dialog.question-test-dialog .crud-body .question-test-list > input, .crud-dialog.question-test-dialog .crud-body .question-test-list > input:focus { height: 34px; min-height: 0; flex: 1; margin: 0; padding: 0; border: 0; outline: 0; color: var(--text); background: transparent; font: inherit; font-size: 16px; font-weight: 400; box-shadow: none; }
 .crud-dialog.question-test-dialog .question-test-list.is-wrong, .crud-dialog.question-test-dialog .question-test-input.is-wrong input { border-color: #f43f5e !important; }
 .question-test-list.is-wrong > span { border-color: #f43f5e; color: #e11d48; background: color-mix(in srgb, #f43f5e 10%, transparent); }
+.question-test-order { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--theme-border); border-radius: 12px; }
+.question-test-order small { display: flex; min-height: 24px; align-items: center; gap: 6px; color: var(--muted); }
+.question-test-order-head { display: flex; min-height: 24px; align-items: center; justify-content: space-between; gap: 8px; }
+/* The negative margins keep a full tap target without making the line taller. */
+.question-test-order-head > .ui-button { min-height: 44px; flex-shrink: 0; margin: -12px 0 -8px; padding: 0; }
+/* What the student sees and its hidden twin share one place, which is as high as the higher one. */
+.question-test-order-stack { display: grid; }
+.question-test-order-stack > * { grid-area: 1 / 1; }
+.question-test-order-stack.is-text { align-items: end; }
+.question-test-order .is-hidden { visibility: hidden; }
+.question-test-order-part { display: grid; gap: 8px; }
+.question-test-order-part + .question-test-order-part { padding-top: 12px; border-top: 1px solid var(--theme-border); }
+/* As high as one row of items, also when empty, so the first pick does not move the page. */
+.question-test-order-row { display: flex; min-height: 48px; flex-wrap: wrap; align-content: flex-start; gap: 10px; }
+.question-test-order-row > * { display: inline-flex; min-width: 48px; max-width: 100%; min-height: 48px; box-sizing: border-box; align-items: center; justify-content: center; padding: 8px 16px; border: 2px solid var(--accent-600); border-radius: 12px; color: white; background: var(--accent-600); font: inherit; font-size: 16px; font-weight: 600; }
+.question-test-order-row > button { cursor: pointer; }
+.question-test-order-row > .is-picture { color: #1e293b; background: white; }
+.question-test-order-row > button:not(:disabled, .is-used):hover { border-color: var(--accent-700); }
+.question-test-order-row > button:not(:disabled, .is-used, .is-picture):hover { background: var(--accent-700); }
+.question-test-order-row > button:disabled, .question-test-order-row > .is-used { cursor: default; }
+.question-test-order-row > .is-used, .question-test-order-row > button:disabled:not(.is-wrong) { border-color: #e2e8f0; color: #94a3b8; background: #e2e8f0; }
+.question-test-order-row > .is-used img { opacity: .4; }
+.question-test-order-row > .is-right { border-color: #10b981; color: white; background: #10b981; }
+.question-test-order-row > .is-wrong { border-color: #f43f5e; color: white; background: #f43f5e; }
+.question-test-order-row img { max-height: 96px; border-radius: 4px; background: white; }
 .question-test-picture { display: grid; gap: 10px; justify-items: start; }
 .question-test-picture > div { display: flex; flex-wrap: wrap; gap: 8px; }
 .question-test-picture > img, .question-test-picture > canvas, .question-test-pictures img { max-width: 100%; max-height: 420px; border-radius: 8px; background: white; box-shadow: 0 0 0 1px var(--theme-border); }
@@ -12426,6 +12474,10 @@ body:has(.question-detail-page .advanced-question-layout.is-comparison-layout) {
 .input-answer-section-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .input-answer-section-title > .ui-button { margin-left: auto; }
 .input-answer-section-title p { margin: 0; }
+.order-item-used { display: flex; align-items: center; gap: 8px; margin: 0; }
+.crud-body .edit-table .order-item-used input, .edit-table .order-item-used input { width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; accent-color: var(--accent-600); }
+.order-answer-details { display: grid; gap: 8px; }
+.question-preview-other-items { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-top: 8px; }
 .input-answer-image { display: grid; gap: 10px; justify-items: start; }
 .input-answer-dialog .crud-body .edit-table input.input-answer-option-radio { min-height: 0; padding: 0; width: 16px; height: 16px; margin: 0; accent-color: var(--accent-600); }
 .input-answer-editor .schema-field > :is(.inline-markdown-field, .input-answer-image, .edit-table) { margin-top: 7px; }
@@ -13966,24 +14018,14 @@ body:has(.question-detail-page .advanced-question-layout.is-comparison-layout) {
 .getgo-math-inline { max-width: 100%; white-space: normal; }
 .getgo-math-block { display: block; width: 100%; max-width: 100%; white-space: normal; }
 .getgo-math-nowrap { display: inline-block; white-space: nowrap; }
-/* A long inline formula is rendered in pieces cut at its commas (InlineMath);
-   a piece wider than the whole line scrolls sideways instead of being cut off. */
-.getgo-math-piece.is-overflowing {
-  display: inline-block;
-  max-width: 100%;
-  overflow-x: auto;
-  overflow-y: hidden;
-  padding-block: 0.2em;
-  vertical-align: middle;
-}
-/* A display formula too wide for its box (DisplayMath): the lines of an aligned block
-   become separate lines that wrap; what still doesn't fit scrolls sideways. */
-.getgo-math-whole, .getgo-math-lines > span { display: block; }
-.getgo-math-lines, .getgo-math-block.is-stacked > .getgo-math-whole { display: none; }
-.getgo-math-block.is-stacked > .getgo-math-lines { display: block; margin-block: 1em; }
-.getgo-math-lines .katex-display { margin-block: 0.3em; }
-.getgo-math-lines .katex-display, .getgo-math-lines .katex-display > .katex { text-align: left; }
-.getgo-math-block.is-overflowing { overflow-x: auto; overflow-y: hidden; }
+/* A formula too wide for its box is fitted by fittedMath: shrunk to one line, or
+   rebuilt so it wraps in more places. It never scrolls. */
+.getgo-math-whole { display: block; }
+.getgo-math-line { display: block; }
+.getgo-math-line .katex-display { margin-block: 0.3em; }
+.getgo-math-line .katex-display, .getgo-math-line .katex-display > .katex { text-align: left; }
+.getgo-math-line .katex-base:has(.mfrac) { margin-block: 0.2em; }
+.is-one-line .katex .katex-html { white-space: nowrap; }
 .getgo-math-wrap .katex-display > .katex,
 .getgo-math-wrap .katex-html { white-space: normal; }
 .getgo-math-wrap .katex-html > .base {
@@ -16075,6 +16117,7 @@ body {
   :where(.question-surface) td { border-color: #f1f5f9; }
   .question-surface td strong { color: inherit; }
   .question-surface .icon-button { color: #64748b; border-color: #e2e8f0; background: white; }
+  .question-surface .question-test-order-head > button { color: #334155; }
   .question-surface .schema-select {
     --select-text: #1e293b;
     --select-bg: #fff;

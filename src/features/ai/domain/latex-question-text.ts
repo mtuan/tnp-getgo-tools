@@ -49,14 +49,33 @@ function difference(original: string, updated: string): Message {
     vi: `chữ, số hoặc ký hiệu bị thay đổi (“${from}” thành “${to}”, đã bỏ khoảng trắng)` };
 }
 
+/** The question is about digits, so letters written together can be one number: abc is $\\overline{abc}$, not a × b × c. */
+const aboutDigits = (texts: string[]) => texts.some(text => /\bdigits?\b|chữ số/i.test(text));
+
+/**
+ * Leaves out the bars a conversion added over a number written with letters. A PDF's text has no bars, so $\\overline{abc}$
+ * is stored as "abc". A bar that was there already must stay.
+ */
+function withoutAddedBars(original: string, updated: string): string {
+  const bar = /\\overline\s*\{\s*((?=[A-Za-z0-9\s]*[A-Za-z])[A-Za-z0-9](?:\s*[A-Za-z0-9])+)\s*\}/g;
+  const plain = (group: string) => group.replace(/\s/g, "");
+  const kept = [...original.matchAll(bar)].map(match => plain(match[1]!));
+  return updated.replace(bar, (whole, group: string) => {
+    const index = kept.indexOf(plain(group));
+    if (index < 0) return `{${group}}`;
+    kept.splice(index, 1);
+    return whole;
+  });
+}
+
 /**
  * Compares a LaTeX conversion with the original text. Everything outside a replaced image must keep its content; where
  * an image was, only new LaTeX may stand. `bodyImageRemoved` also allows LaTeX on a line of its own anywhere, because a
  * body image has no position in the text.
  */
-export function checkLatexText(originalText: string, updatedText: string, options: { bodyImageRemoved?: boolean } = {}): LatexTextCheck {
+export function checkLatexText(originalText: string, updatedText: string, options: { bodyImageRemoved?: boolean; digitNumbers?: boolean } = {}): LatexTextCheck {
   // A picture-only choice is a bare reference; read it like an image inside text.
-  const [original, updated] = [originalText, updatedText].map(text => /^\s*asset:\S+\s*$/.test(text) ? `![Choice](${text.trim()})` : text) as [string, string];
+  const [original, updated] = [originalText, options.digitNumbers ? withoutAddedBars(originalText, updatedText) : updatedText].map(text => /^\s*asset:\S+\s*$/.test(text) ? `![Choice](${text.trim()})` : text) as [string, string];
   const kept = new Set(inlinePaths(updated));
   const before = inlinePaths(original);
   const replaced = [...new Set(before.filter(image => !kept.has(image)))];
@@ -104,7 +123,7 @@ export function checkLatexText(originalText: string, updatedText: string, option
     ? { en: "an image was removed without LaTeX in its place", vi: "hình bị xóa mà không có LaTeX thay thế" }
     : { en: "the text around the new LaTeX is not the original text, or the image's content is not in LaTeX",
       vi: "phần chữ quanh LaTeX mới không giống đề gốc, hoặc nội dung hình chưa được viết bằng LaTeX" });
-  const withoutBody = options.bodyImageRemoved ? checkLatexText(original, updated) : undefined;
+  const withoutBody = options.bodyImageRemoved ? checkLatexText(original, updated, { digitNumbers: options.digitNumbers }) : undefined;
   return { replaced, addsBodyLatex: Boolean(withoutBody?.problem) };
 }
 
@@ -120,8 +139,9 @@ const imageNames = (paths: string[]) => paths.map(image => image.split("/").at(-
 export function checkLatexFields(fields: LatexTextField[], removedBody: string[], locale?: unknown) {
   const message = (value: Message) => locale === "vi" ? value.vi : value.en;
   const refused = new Map<string, Message>();
+  const digitNumbers = aboutDigits(fields.map(field => field.original));
   const checks = new Map(fields.map(field => [field.id, checkLatexText(field.original, field.updated,
-    { bodyImageRemoved: removedBody.length > 0 && Boolean(field.language) })]));
+    { digitNumbers, bodyImageRemoved: removedBody.length > 0 && Boolean(field.language) })]));
   for (const { id } of fields) {
     const problem = checks.get(id)!.problem;
     if (problem) refused.set(id, problem);
@@ -149,17 +169,21 @@ export function checkLatexFields(fields: LatexTextField[], removedBody: string[]
   /** Images the question's wording no longer shows; an image list must not show them either. */
   const replacedWording = [...new Set([...(bodyKept ? [] : removedBody), ...replacedIn(wording)])];
   const replaced = [...new Set([...replacedWording, ...replacedIn(fields)])];
-  const notes = [
+  /** Only what was refused; `notes` also names replaced images. */
+  const reasons = [
     ...fields.filter(field => refused.has(field.id)).map(field => message({
       en: `Not changed: ${field.label}, because ${refused.get(field.id)!.en}.`,
       vi: `Không đổi: ${field.label}, vì ${refused.get(field.id)!.vi}.` })),
     ...(bodyKept ? [message({ en: `Image kept: ${imageNames(removedBody)}, because its LaTeX is not in every language's text.`,
       vi: `Giữ lại hình: ${imageNames(removedBody)}, vì LaTeX của hình chưa có trong đề ở mọi ngôn ngữ.` })] : []),
+  ];
+  const notes = [
+    ...reasons,
     ...(replaced.length ? [message({
       en: `Image replaced by LaTeX: ${imageNames(replaced)}. Compare the new LaTeX with the PDF. The image file is kept, and after saving you can undo this from the question's review history.`,
       vi: `Đã thay hình bằng LaTeX: ${imageNames(replaced)}. Hãy so sánh LaTeX mới với PDF. Tệp hình vẫn được giữ, và sau khi lưu có thể hoàn tác trong lịch sử duyệt của câu hỏi.` })] : []),
   ];
-  return { refused: new Set(refused.keys()), replaced, replacedWording, bodyKept, notes };
+  return { refused: new Set(refused.keys()), replaced, replacedWording, bodyKept, notes, reasons };
 }
 
 /** `latexImages` for a result that replaced images: the body image list without them, when it changes. */
@@ -180,7 +204,7 @@ const bodyPaths = (value: unknown) => (Array.isArray(value) ? value : []).filter
 type Revision = NonNullable<StaticQuestionAnswerResult["revision"]>;
 
 /** keepQuestionText for a free AI edit whose message asks for LaTeX. */
-export function keepLatexRevision(question: QuizQuestionRecord, revision: Revision, locale?: unknown): { revision: Revision; notes: string[] } & Pick<StaticQuestionAnswerResult, "latexImages"> {
+export function keepLatexRevision(question: QuizQuestionRecord, revision: Revision, locale?: unknown): { revision: Revision; notes: string[]; reasons: string[] } & Pick<StaticQuestionAnswerResult, "latexImages"> {
   const fields = [...wordingField(question, "text_en", revision.textEn), ...wordingField(question, "text_vn", revision.textVi)];
   const choices = (question.answer as { choices?: Record<string, unknown> } | undefined)?.choices ?? {};
   for (const { key, value } of revision.choices) {
@@ -188,14 +212,14 @@ export function keepLatexRevision(question: QuizQuestionRecord, revision: Revisi
     if (typeof original === "string" && original !== value) fields.push({ id: `choices.${key}`, label: `choice ${key}`, original, updated: value });
   }
   const samePictures = (field: LatexTextField) => field.language || !/asset:/.test(field.original) || field.original === field.updated;
-  if (fields.every(field => samePictures(field) && sameQuestionContent(field.original, field.updated))) return { revision, notes: [] };
+  if (fields.every(field => samePictures(field) && sameQuestionContent(field.original, field.updated))) return { revision, notes: [], reasons: [] };
   const left = revision.bodyImages ? bodyPaths(revision.bodyImages) : undefined;
   const check = checkLatexFields(fields, left ? bodyPaths(question.image_datas).filter(image => !left.includes(image)) : [], locale);
   const text = (id: string, updated: string) => check.refused.has(id) ? textOf(question[id]) : updated;
   const next = { ...revision, textEn: text("text_en", revision.textEn), textVi: text("text_vn", revision.textVi),
     choices: revision.choices.filter(choice => !check.refused.has(`choices.${choice.key}`)),
     ...(check.bodyKept ? { bodyImages: null } : {}) };
-  return { revision: next, notes: check.notes, ...latexImagesResult(question, check, next.bodyImages ?? question.image_datas) };
+  return { revision: next, notes: check.notes, reasons: check.reasons, ...latexImagesResult(question, check, next.bodyImages ?? question.image_datas) };
 }
 
 /** keepPatchedQuestionText for a dynamic conversation whose message asks for LaTeX: a refused text also keeps its images. */

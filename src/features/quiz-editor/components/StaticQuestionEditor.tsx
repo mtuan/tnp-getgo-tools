@@ -1,7 +1,7 @@
-import { answerText } from "@tnp/getgo-logics/domain";
+import { answerText, isOrderAnswer } from "@tnp/getgo-logics/domain";
 import { useEffect, useState } from "react";
 import { Plus, Zap } from "lucide-react";
-import { answerTypeDefinitions, staticAnswerType } from "../../../features/quiz-editor/domain/answer-types";
+import { answerTypeDefinitions, staticAnswerType, type StaticAnswerType } from "../../../features/quiz-editor/domain/answer-types";
 import type {
   AppSettings,
   ContestQuizQuestionRecord,
@@ -67,7 +67,9 @@ export function StaticQuestionEditor({
     !Array.isArray(record.explanation)
       ? (record.explanation as Record<string, unknown>)
       : {};
-  const answerType = staticAnswerType(
+  // A new pick-in-order answer is stored once its items are complete.
+  const [startingOrder, setStartingOrder] = useState(false);
+  const answerType: StaticAnswerType = startingOrder || isOrderAnswer(answer) ? "order" : staticAnswerType(
     answer.type,
     Boolean(answer.choices && Object.keys(answer.choices).length),
   );
@@ -162,6 +164,8 @@ export function StaticQuestionEditor({
           ? copy.answerTypeNested
           : definition.id === "multiple_answer"
             ? copy.answerTypeMultiple
+          : definition.id === "order"
+            ? copy.answerTypeOrder
             : definition.id === "image"
               ? copy.answerTypeImage
               : copy.answerTypeChoice,
@@ -198,6 +202,9 @@ export function StaticQuestionEditor({
     }
     if (name === "answer_type") {
       if (value === answerType) return;
+      setStartingOrder(value === "order");
+      if (value === "order") return;
+      const kept = isOrderAnswer(answer) ? { ...answer, options: undefined } : answer;
       if (value === "image") {
         const picture = Array.isArray(explanation.images) ? explanation.images[0] : undefined;
         onChange({ ...record, answer: { type: "image", correct: typeof picture === "string" ? picture : "" } });
@@ -212,7 +219,7 @@ export function StaticQuestionEditor({
         answer:
           value === "choice"
             ? {
-                ...answer,
+                ...kept,
                 type: "choice",
                 correct: "",
                 choices:
@@ -224,7 +231,7 @@ export function StaticQuestionEditor({
               }
             : value === "multiple_input"
               ? {
-                  ...answer,
+                  ...kept,
                   type: "multiple_input",
                   verify: undefined,
                   correct: Array.isArray(answer.correct) && answer.correct.length >= 2 ? answer.correct : ["", ""],
@@ -238,7 +245,7 @@ export function StaticQuestionEditor({
                 }
             : value === "multiple_answer"
               ? {
-                  ...answer,
+                  ...kept,
                   type: "multiple_answer",
                   correct: Array.isArray(answer.correct) ? answer.correct : firstCorrect ? [firstCorrect] : [],
                   choices: undefined,
@@ -247,7 +254,7 @@ export function StaticQuestionEditor({
                   orderRequired: false,
                 }
             : {
-                ...answer,
+                ...kept,
                 type: "input",
                 correct: firstCorrect,
                 choices: undefined,
@@ -323,6 +330,8 @@ export function StaticQuestionEditor({
                 ? copy.answerNestedDescription
               : answerType === "multiple_answer"
                 ? copy.answerMultipleDescription
+              : answerType === "order"
+                ? copy.answerOrderDescription
               : answerType === "image"
                 ? copy.answerImageDescription
               : copy.answerChoiceDescription
@@ -339,7 +348,7 @@ export function StaticQuestionEditor({
             <AnswerDetails
               answer={{
                 ...answer,
-                type: answerType,
+                type: answerType === "order" ? answer.type : answerType,
                 ...(answerType === "input"
                   ? {
                       inputType:

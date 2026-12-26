@@ -17,6 +17,7 @@ import { discoverTopicAiTargets, eligibleTopicAiTargets, quizAiTarget, runQuizAi
 import { isAiServiceUnavailableError } from "./ai-service-availability.js"
 import { createJobAiRuntime } from "./ai-job-cli-providers.js"
 import { AutoResumeTimers, autoResumeAdoptWindowMs, liveUsageLimitResumeAt, usageLimitResumeAt } from "./usage-limit-auto-resume.js"
+import type { RejectedHandOff } from "./rejected-hand-off.js"
 import type { DynamicPreviewValidator } from "./dynamic-preview-validation.js"
 import { answerVerificationContext, refreshAnswerVerificationRoutes, runAnswerVerification, storedAnswerVerificationRequest, type AnswerVerificationRequest } from "./answer-verification-jobs.js"
 import { detectContextsContext, runDetectContexts, storedDetectContextsRequest, type DetectContextsRequest } from "./detect-contexts-jobs.js"
@@ -34,6 +35,8 @@ export class AiMigrationJobManager {
   private loadPromise: Promise<void> | null = null
   private persistChain: Promise<void> = Promise.resolve()
   private readonly autoResumeTimers = new AutoResumeTimers(id => this.autoResume(id))
+  /** Set by the app: passes a refused result to the question's own AI conversation. */
+  handOffRejected?: (item: RejectedHandOff) => Promise<void>
   constructor(
     private readonly userDataPath: string,
     private readonly aiConfiguration: LocalAiConfiguration,
@@ -529,7 +532,8 @@ export class AiMigrationJobManager {
     const { service, createCliProvider } = createJobAiRuntime(job,
       provider ? { ...this.aiConfiguration, cliProvider: () => provider } : this.aiConfiguration,
       () => this.persistJob(job))
-    const runtime: AiMigrationRuntime = { service, cancelled: false, paused: false }
+    const runtime: AiMigrationRuntime = { service, cancelled: false, paused: false,
+      handOffRejected: async item => this.handOffRejected?.({ ...item, jobId: job.id }) }
     this.runtimes.set(job.id, runtime); job.status = "running"; job.startedAt = new Date().toISOString(); await this.persistJob(job)
     try {
       const dependencies = {

@@ -6,6 +6,7 @@ import test, { type TestContext } from "node:test";
 import { blindAnswer, checkAgrees, needsAnswerCheck, type AnswerCheck } from "../src/features/ai/domain/answer-checks.js";
 import { answerCheckContext, parseAnswerCheckRequest, runAnswerChecks } from "../src/features/ai/main/answer-check-jobs.js";
 import { applyAnswerVersion, loadQuizAnswerChecks } from "../src/features/ai/main/answer-check-store.js";
+import { RejectedProposalError } from "../src/features/ai/domain/rejected-proposal.js";
 import type { AiMigrationRuntime } from "../src/features/ai/main/ai-migration-runner.js";
 import type { AiMigrationJob } from "../src/shared/domain/models.js";
 
@@ -15,6 +16,19 @@ const check = (value: string, extra: Partial<AnswerCheck> = {}): AnswerCheck => 
 test("the answer sent to be solved holds nothing that gives the answer away", () => {
   assert.deepEqual(blindAnswer({ type: "multiple_answer", correct: ["2", "3"], separator: ",", orderRequired: true, verify: { source: "x" }, hint: "2" }),
     { type: "multiple_answer", separator: ",", orderRequired: true, answerCount: 2 });
+});
+
+test("items to pick in order are sent without their order or how many are right", () => {
+  const answer = { type: "multiple_answer", correct: ["c", "Option 2"], orderRequired: true, inputType: "text",
+    options: [{ value: "c", text_en: "c" }, { value: "Option 2", text_en: "$a^2$" }, { value: "b", text_en: "b" }] };
+  const blind = blindAnswer(answer);
+  assert.deepEqual(blind.items, { "#1": "$a^2$", "#2": "b", "#3": "c" });
+  assert.deepEqual(Object.keys(blind), ["type", "items", "answerFormat"]);
+  assert.ok(checkAgrees(answer, check("#3, #1")));
+  assert.ok(checkAgrees(answer, check("c, a^2")));
+  assert.ok(!checkAgrees(answer, check("#1, #3")));
+  assert.ok(!checkAgrees(answer, check("#3, #1, #2")));
+  assert.ok(!checkAgrees(answer, check("#3, x")));
 });
 
 test("answers agree by value, not by format", () => {
@@ -60,6 +74,22 @@ test("answers of several values agree when only their format differs", () => {
   ]) assert.ok(!agrees(left, right), `${left} ≠ ${right}`);
 });
 
+test("an order that cannot matter is not another answer, and one that can matter is", () => {
+  const agrees = (correct: unknown, value: string, answer = {}) => checkAgrees({ correct, ...answer }, check(value));
+  for (const [left, right] of [
+    ["10 + 58 + 32, 20 + 36 + 44", "32 + 58 + 10, 44 + 36 + 20"], ["1 + 2 = 3", "2 + 1"],
+    ["x = 3, y = 10 and x = 6, y = 5", "x = 6, y = 5 and x = 3, y = 10"], ["x = 1, x = 2", "x = 2; x = 1"],
+  ]) assert.ok(agrees(left, right) && agrees(right, left), `${left} = ${right}`);
+  for (const [left, right] of [
+    ["10 + 58, 20 + 36", "20 + 36, 10 + 58"], ["10 + 58", "10 + 57"], ["5 - 3", "3 - 5"], ["3 × 4", "4 × 3"],
+    ["x = 3, y = 10 and x = 6, y = 5", "x = 3, y = 5 and x = 6, y = 10"], ["(3, 10), (6, 5)", "(6, 5), (3, 10)"], ["5, 3", "3, 5"],
+  ]) assert.ok(!agrees(left, right), `${left} ≠ ${right}`);
+  const labelled = { a: "11", b: "12" };
+  for (const value of ["a) 11; b) 12", "a = 11, b = 12", "11; 12"]) assert.ok(agrees(labelled, value), value);
+  for (const value of ["a) 12; b) 11", "11", "12, 11"]) assert.ok(!agrees(labelled, value), value);
+  assert.ok(!agrees(["4", "6"], "6, 4", { type: "multiple_input" }), "several inputs are marked by position");
+});
+
 /** Per job, the answer an explanation ends on instead of the one given. */
 const contradictions: Record<string, Record<string, string>> = { "job-c1": { q1: "105", q2: "20" }, "job-c2": { q1: "105" } };
 
@@ -88,7 +118,7 @@ async function fixture(t: TestContext) {
     await fs.rename(`${file(id)}.tmp`, file(id));
   };
   const target = { topicId: "topic-a", quizId: "paper", title: "Paper" };
-  const run = async (id: string, answers: Record<string, string>, whileSolving?: () => Promise<unknown>, doubts: Record<string, string> = {}, silent: string[] = []) => {
+  const run = async (id: string, answers: Record<string, string>, whileSolving?: () => Promise<unknown>, doubts: Record<string, string> = {}, silent: string[] = [], results: Record<string, unknown> = {}) => {
     const asked: string[] = [];
     const job = { id, scope: "check-answers", context: answerCheckContext(parseAnswerCheckRequest({ title: "T", route: "", provider: "claude-code", quizzes: [target] })),
       processed: 0, succeeded: 0, failed: 0, errors: [] } as unknown as AiMigrationJob;
@@ -99,6 +129,8 @@ async function fixture(t: TestContext) {
       const question = input.question.text_en.split(" ")[1];
       asked.push(question);
       if (question === "q2") await whileSolving?.();
+      if (results[question] instanceof Error) throw results[question];
+      if (results[question]) return { correctChoice: "", correctValue: "", explanation: { en: "new", vi: "mới" }, model: "claude-code-cli", ...results[question] };
       if (!answers[question]) return { verdict: "needs_review", aiResponse: "Figure missing", correctChoice: "", correctValue: "", explanation: { en: "", vi: "" }, model: "claude-code-cli" };
       return { correctChoice: "", correctValue: answers[question], explanation: stated[question] ? { en: `The answer is ${stated[question]}.`, vi: "" } : silent.includes(question) ? { en: "", vi: " " } : { en: `new ${question}`, vi: `mới ${question}` }, ...(doubts[question] ? { doubt: doubts[question] } : {}), model: "claude-code-cli" };
     } };
@@ -387,4 +419,54 @@ test("the options of an earlier question are found in its review history", async
     previous: { correct: "A", explanation: { en: "old", vi: "" } }, correctChoice: "B", correctValue: "12" }] }));
   assert.deepEqual((await loadQuizAnswerChecks(root, target))[0].versions.slice(1).map(version => version.option),
     [{ key: "B", was: "12", now: "10" }, { key: "A", was: "10", now: "12" }]);
+});
+
+test("a result the question can't take is kept with its reason and never used, reviewed or not", async t => {
+  const refused = (result: Record<string, unknown>) => new RejectedProposalError("refused", { reasons: ["refused"], result: { correctChoice: "", model: "m", ...result } as never });
+  const choices = { type: "text_choice", choices: { A: "7", B: "15" }, correct: "A" };
+  const cases: Array<[string, Record<string, unknown>, unknown, string]> = [
+    ["option", choices, { correctValue: "20" }, "20"],
+    ["option", choices, { correctChoice: "F", correctValue: "20" }, "F"],
+    ["answer", choices, { correctValue: " " }, ""],
+    ["values", { type: "input", correct: { a: "11", b: "12" } }, { correctValue: "11" }, "11"],
+    ["explanation", { type: "input", correct: "7" }, refused({ correctValue: "7", explanation: { en: "a", vi: "b" } }), "7"],
+    ["incomplete", { type: "input", correct: "7" }, refused({ correctValue: "15", explanation: { en: "a", vi: "" } }), "15"],
+  ];
+  for (const [problem, answer, result, shown] of cases) for (const reviewed of [true, false]) {
+    const { root, target, read, write, run } = await fixture(t);
+    await write("q1", { ...await read("q1"), answer, status: reviewed ? "reviewed" : "pending", reviewStages: { static: reviewed, dynamic: reviewed } });
+    const before = await read("q1");
+    const { job } = await run("job-1", { q2: "7" }, undefined, {}, [], { q1: result });
+    assert.deepEqual(await read("q1"), before, problem);
+    const entry = (await loadQuizAnswerChecks(root, target))[0];
+    const version = entry.versions[1];
+    assert.deepEqual([version.outcome, version.problem, version.answer, version.applicable, entry.needsReview, entry.changedAnswer],
+      ["unusable", problem, shown, false, false, false], problem);
+    assert.ok(version.explanation.en, problem);
+    assert.equal((job.context.checkCounts as { unusable: number }).unusable, 1);
+    await assert.rejects(applyAnswerVersion(root, target, "q1", version.id, entry.revision), /can't be used/);
+    assert.deepEqual((await run("job-2", { q1: "7" }, undefined, {}, [], { q1: result })).asked, ["q1"], "the next run tries again");
+  }
+});
+
+test("a question whose newest answer differs stays highlighted after its review, until a check agrees", async t => {
+  const { root, target, read, write, run } = await fixture(t);
+  const changed = async () => (await loadQuizAnswerChecks(root, target)).map(entry => entry.changedAnswer);
+  await run("job-1", { q1: "15", q2: "15" }, undefined, { q1: "Unclear" });
+  assert.deepEqual(await changed(), [true, true], "suggested and replaced");
+  await write("q2", { ...await read("q2"), status: "reviewed", reviewStages: { static: true, dynamic: true } });
+  assert.deepEqual(await changed(), [true, true]);
+  await run("job-2", { q2: "15" });
+  assert.deepEqual(await changed(), [true, false], "an unsolved run says nothing about the answer");
+  await run("job-3", { q1: "7.0" });
+  assert.deepEqual(await changed(), [false, false]);
+});
+
+test("labelled and separate inputs get every value of a new answer", async t => {
+  const { read, write, run } = await fixture(t);
+  await write("q1", { ...await read("q1"), answer: { type: "input", correct: { a: "11", b: "12" } } });
+  await write("q2", { ...await read("q2"), answer: { type: "multiple_input", inputs: [{ correct: "4", label_en: "Figure 1" }, { correct: "6" }], correct: ["4", "6"] } });
+  await run("job-1", { q1: "a) 11; b) 13", q2: "4, 7" });
+  assert.deepEqual((await read("q1")).answer.correct, { a: "11", b: "13" });
+  assert.deepEqual((await read("q2")).answer, { type: "multiple_input", inputs: [{ correct: "4", label_en: "Figure 1" }, { correct: "7" }], correct: ["4", "7"] });
 });

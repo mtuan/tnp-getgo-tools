@@ -1,5 +1,8 @@
+import { answerText, isOrderAnswer, labelledAnswers } from "@tnp/getgo-logics/domain"
+import { orderItemKeys, orderValuesFromText } from "../../quiz-editor/domain/order-answer-text.js"
 import { answerContradiction, type AnswerContradiction } from "./answer-contradiction.js"
 import { sameAnswer } from "./answer-agreement.js"
+import { sameSolutions, sameSums } from "./answer-equivalence.js"
 import { improperFractions, sameNumberList } from "./answer-number-lists.js"
 
 /**
@@ -8,9 +11,14 @@ import { improperFractions, sameNumberList } from "./answer-number-lists.js"
  * own replacement, and no person has reviewed the answer. `replaced`: another answer, and the question got it.
  * `suggested`: another answer the AI has a doubt about, on a reviewed question, only kept for a person to decide.
  * `contradicted`: the explanation reaches another answer than the one given with it, so the result is only kept.
+ * `unusable`: nothing the question can store, or an incomplete solution; only kept, with its `problem`.
  * `kept`: the question was edited meanwhile, so nothing was applied.
  */
-export type AnswerCheckOutcome = "agrees" | "applied" | "updated" | "replaced" | "suggested" | "contradicted" | "kept" | "unsolved"
+export type AnswerCheckOutcome = "agrees" | "applied" | "updated" | "replaced" | "suggested" | "contradicted" | "unusable" | "kept" | "unsolved"
+
+/** Why a solution can't be used: no answer, an option the question doesn't have, values that don't fit it, an explanation
+ * that does not reach the answer, or a missing explanation. */
+export type AnswerCheckProblem = "answer" | "option" | "values" | "explanation" | "incomplete"
 
 /** Outcomes of checks saved under earlier rules. None of them changed the answer or explanation. */
 export type EarlierAnswerCheckOutcome = "held" | "unsure" | "unconfirmed"
@@ -39,6 +47,8 @@ export interface AnswerCheck {
   doubt?: string
   /** Set when the explanation ends on another answer than the one given with it. */
   contradiction?: AnswerContradiction
+  /** Set when the outcome is `unusable`. */
+  problem?: AnswerCheckProblem
 }
 
 export interface AnswerCheckFile { schemaVersion: 1; questionId: string; checks: AnswerCheck[] }
@@ -59,6 +69,7 @@ export interface AnswerVersionView {
   note?: string
   doubt?: string
   contradiction?: AnswerContradiction
+  problem?: AnswerCheckProblem
   /** Whether its answer is the current one. */
   agrees: boolean
   /** Whether it can be applied: it is solved, fits the question as it is now, and is not already in use. */
@@ -73,8 +84,9 @@ export interface AnswerVersionView {
 
 /** `needsReview`: a check changed its answer or explanation, or found another answer, and the question is not reviewed since.
  * `suggestion`: the newest solution is another answer the AI has a doubt about, and the question still has its own.
+ * `changedAnswer`: the newest check with a usable answer gave another one than the question had then. It stays after a review.
  * `revision`: changes with the question, so a version is only applied to the question the person saw. */
-export interface AnswerCheckEntry { questionId: string; needsReview: boolean; suggestion: boolean; revision: string; versions: AnswerVersionView[] }
+export interface AnswerCheckEntry { questionId: string; needsReview: boolean; suggestion: boolean; changedAnswer: boolean; revision: string; versions: AnswerVersionView[] }
 
 type Answer = Record<string, unknown>
 
@@ -82,6 +94,12 @@ const visibleAnswerFields = ["type", "inputType", "choices", "unit", "orderRequi
 
 /** The answer field as the learner sees it. An allow-list, because `correct` and `verify` both give the answer away. */
 export function blindAnswer(answer: Answer): Answer {
+  if (isOrderAnswer(answer)) return {
+    type: "pick_in_order",
+    items: Object.fromEntries(Object.entries(orderItemKeys(answer)).map(([key, { value, text_en, text_vn }]) =>
+      [key, text_en && text_vn ? { en: text_en, vi: text_vn } : text_en || text_vn || value])),
+    answerFormat: 'The learner picks items in the right order, and some items may not be needed. Give correctValue as the item keys in order, such as "#2, #1". In the explanation, name the items by their text, not their key.',
+  }
   return {
     ...Object.fromEntries(visibleAnswerFields.filter(key => answer[key] !== undefined).map(key => [key, answer[key]])),
     ...(Array.isArray(answer.correct) ? { answerCount: answer.correct.length } : {}),
@@ -108,18 +126,40 @@ export function sameValue(left: string, right: string) {
   return first !== undefined && second !== undefined && Math.abs(first - second) < 1e-9
 }
 
+/** Whether two answers to one input are the same, also when they only differ in an order that cannot matter. */
+const sameInput = (left: string, right: string) => sameValue(left, right) || sameNumberList(left, right)
+  || sameSums(left, right, sameValue) || sameSolutions(left, right, sameValue)
+
+/** The values an AI wrote for an answer stored by label, `{ a: "11", b: "12" }`, or undefined when they don't fit its labels. */
+export function labelledValues(correct: unknown, written: string): Record<string, unknown> | undefined {
+  if (!correct || typeof correct !== "object" || Array.isArray(correct)) return undefined
+  const saved = Object.entries(correct as Answer)
+  const labelled = labelledAnswers(written)?.map(({ label, value }) => [label.replace(/\s*=$/, ""), value] as const)
+  // Plain values are in the order of the labels.
+  const values = labelled ? saved.map(([key]) => labelled.find(([label]) => label.toLowerCase() === key.toLowerCase())?.[1])
+    : written.split(/\s*;\s*|\s*,\s+/).filter(Boolean)
+  if (values.length !== saved.length || (labelled && labelled.length !== saved.length) || values.some(value => !value)) return undefined
+  if (saved.some(([, value], index) => typeof value === "number" && !Number.isFinite(Number(values[index])))) return undefined
+  return Object.fromEntries(saved.map(([key, value], index) => [key, typeof value === "number" ? Number(values[index]) : values[index]]))
+}
+
 /** Whether a check reached the saved answer. Only the values count, not their format (1/2 and 0.5, "21 cm" and 21). */
 export function checkAgrees(answer: Answer, check: Pick<AnswerCheck, "correctChoice" | "correctValue">) {
   const { correct } = answer
   if (correct === undefined || correct === null || correct === "") return false
+  if (isOrderAnswer(answer) && Array.isArray(correct)) {
+    const values = orderValuesFromText(answer, check.correctChoice || check.correctValue)
+    return JSON.stringify(values) === JSON.stringify(correct.map(String))
+  }
   if (Array.isArray(correct)) {
     const parts = answerParts(answer, check.correctChoice || check.correctValue)
     const saved = correct.map(String)
     if (parts.length !== saved.length) return false
-    if (answer.orderRequired === true) return saved.every((value, index) => sameValue(value, parts[index]))
+    // Several inputs are marked by position.
+    if (answer.orderRequired === true || answer.type === "multiple_input") return saved.every((value, index) => sameInput(value, parts[index]))
     const left = [...parts]
     return saved.every(value => {
-      const index = left.findIndex(part => sameValue(value, part))
+      const index = left.findIndex(part => sameInput(value, part))
       if (index < 0) return false
       left.splice(index, 1)
       return true
@@ -127,7 +167,11 @@ export function checkAgrees(answer: Answer, check: Pick<AnswerCheck, "correctCho
   }
   if (answer.choices && typeof answer.choices === "object")
     return check.correctChoice.trim().toLowerCase() === String(correct).trim().toLowerCase()
-  return sameValue(check.correctValue, String(correct)) || sameNumberList(check.correctValue, String(correct))
+  if (typeof correct === "object") {
+    const values = labelledValues(correct, check.correctValue)
+    return Boolean(values) && Object.entries(correct).every(([key, value]) => sameInput(String(values![key]), String(value)))
+  }
+  return sameInput(check.correctValue, String(correct))
 }
 
 /**
@@ -141,7 +185,8 @@ export function needsAnswerCheck(answer: Answer, contentHash: string, checks: re
 }
 
 /** An answer as short text: a choice key, a value, or the parts of a several-part answer. */
-export function answerLabel(correct: unknown) {
+export function answerLabel(correct: unknown): string {
   if (correct === undefined || correct === null) return ""
-  return Array.isArray(correct) ? correct.map(String).join(", ") : String(correct)
+  if (Array.isArray(correct)) return correct.map(value => answerLabel(value)).join(", ")
+  return typeof correct === "object" ? answerText(correct) : String(correct)
 }

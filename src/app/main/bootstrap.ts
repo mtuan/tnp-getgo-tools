@@ -518,6 +518,7 @@ app.whenReady().then(async () => {
     createDynamicPreviewValidator(ipcMain, () => mainWindow?.webContents));
   const dynamicQuestionAiJobs = new DynamicQuestionAiJobManager(app.getPath("userData"), aiConfiguration(),
     repositoryRoot, createDynamicPreviewValidator(ipcMain, () => mainWindow?.webContents));
+  aiMigrationJobs.handOffRejected = item => dynamicQuestionAiJobs.handOffRejected(item);
   const publishJobs = new PublishJobManager(app.getPath("userData"));
   const webDeploymentJobs = new WebDeploymentJobManager(
     app.getPath("userData"),

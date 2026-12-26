@@ -1,10 +1,12 @@
 import { answerChoices, answerVersionFit, versionBlockedMessages } from "../domain/answer-version-fit.js"
 import { answerContradiction } from "../domain/answer-contradiction.js"
+import { isOrderAnswer } from "@tnp/getgo-logics/domain"
 import { randomUUID } from "node:crypto"
 import { promises as fs } from "node:fs"
 import path from "node:path"
 import { currentQuizBuilderApiVersion, type ContestQuizQuestionRecord, type QuizQuestionRecord, type StaticQuestionAnswerResult } from "../../../shared/domain/models.js"
 import { applyAiAnswer } from "../../quiz-editor/domain/apply-ai-answer.js"
+import { orderValuesFromText } from "../../quiz-editor/domain/order-answer-text.js"
 import { resetDynamicCode } from "../../quiz-editor/domain/dynamic-starter.js"
 import { questionHasDynamicParams } from "../../quiz-editor/domain/question-dynamics.js"
 import { contentValuesEqual } from "../../quiz-editor/domain/question-comparison.js"
@@ -13,8 +15,8 @@ import { staticReviewSnapshot } from "../../topics/domain/static-review-history.
 import { withGroupedContentV3 } from "../../topics/repository/content-source.js"
 import { contentQuizDirectory, loadContentV2Question, loadContentV2Quiz, loadContentV2Topic, saveContentV2Question } from "../../topics/repository/content-v2-repository.js"
 import {
-  answerLabel, answerParts, blindAnswer, checkAgrees,
-  type AnswerCheck, type AnswerCheckEntry, type AnswerCheckFile, type AnswerCheckOutcome, type AnswerVersion, type AnswerVersionView,
+  answerLabel, answerParts, blindAnswer, checkAgrees, labelledValues,
+  type AnswerCheck, type AnswerCheckEntry, type AnswerCheckFile, type AnswerCheckOutcome, type AnswerCheckProblem, type AnswerVersion, type AnswerVersionView,
 } from "../domain/answer-checks.js"
 import { questionRecord, quizQuestions, type AnswerVerificationTarget } from "./answer-verification-jobs.js"
 import { compileDynamicQuestion } from "./dynamic-question-compiler.js"
@@ -95,9 +97,12 @@ const isStaticReviewed = (question: CompetitionQuestionV2) => question.reviewSta
 
 /** The question with another answer and explanations. */
 function questionWithVersion(question: CompetitionQuestionV2, version: AnswerVersion): CompetitionQuestionV2 {
+  const inputs = question.answer.inputs as Array<Record<string, unknown>> | undefined
+  const values = Array.isArray(version.correct) && inputs?.length === version.correct.length ? version.correct : undefined
   return {
     ...question,
-    answer: { ...question.answer, correct: version.correct },
+    // Each of several inputs also holds its own value.
+    answer: { ...question.answer, correct: version.correct, ...(inputs && values ? { inputs: inputs.map((input, index) => ({ ...input, correct: values[index] })) } : {}) },
     explanation: { ...question.explanation, ...version.explanation } as CompetitionQuestionV2["explanation"],
   }
 }
@@ -108,12 +113,23 @@ function solvedVersion(question: CompetitionQuestionV2, solution: Pick<AnswerChe
   const { correct } = question.answer
   const explanation = { en: solution.explanation.en, vi: solution.explanation.vi }
   if (checkAgrees(question.answer, solution)) return { correct, explanation }
+  if (isOrderAnswer(question.answer)) {
+    const values = orderValuesFromText(question.answer, correctChoice || correctValue)
+    if (!values) throw new Error(`AI returned “${correctChoice || correctValue}”, which is not made of the question's items.`)
+    return { correct: values, explanation }
+  }
   if (Array.isArray(correct)) {
     const parts = answerParts(question.answer, correctChoice || correctValue)
+    if (correct.some(value => value && typeof value === "object")) throw new Error("AI can't fill in this kind of answer.")
     if (parts.length !== correct.length) throw new Error(`The question needs ${correct.length} values, but AI returned ${parts.length}.`)
     const numeric = correct.every(value => typeof value === "number")
     if (numeric && !parts.every(part => Number.isFinite(Number(part)))) throw new Error("AI returned values that are not numbers.")
     return { correct: numeric ? parts.map(Number) : parts, explanation }
+  }
+  if (correct && typeof correct === "object") {
+    const values = labelledValues(correct, correctValue)
+    if (!values) throw new Error(`AI returned “${correctValue}”, which does not fit the question's inputs.`)
+    return { correct: values, explanation }
   }
   const applied = applyAiAnswer(questionRecord(question) as ContestQuizQuestionRecord, { correctChoice, correctValue, explanation, model })
   return { correct: (applied.answer as Record<string, unknown>).correct, explanation }
@@ -158,8 +174,16 @@ function questionWithSolution(question: CompetitionQuestionV2, result: StaticQue
 const isFullyReviewed = (question: CompetitionQuestionV2) => isStaticReviewed(question)
   && (!question.dynamic || (question.reviewStages?.dynamic ?? question.status === "reviewed"))
 
-function checkOutcome(question: CompetitionQuestionV2, unchanged: boolean, contentHash: string, checks: readonly AnswerCheck[], result: StaticQuestionAnswerResult): AnswerCheckOutcome {
+/** Why the question that was solved can't take a solution. `refused`: the solver itself found it incomplete or inconsistent. */
+function solutionProblem(question: CompetitionQuestionV2, result: StaticQuestionAnswerResult, refused: boolean): AnswerCheckProblem | undefined {
+  if (!result.correctChoice.trim() && !result.correctValue.trim()) return "answer"
+  if (refused) return result.explanation.en?.trim() && result.explanation.vi?.trim() ? "explanation" : "incomplete"
+  try { solvedVersion(question, result) } catch { return answerChoices(question.answer) ? "option" : "values" }
+}
+
+function checkOutcome(question: CompetitionQuestionV2, unchanged: boolean, contentHash: string, checks: readonly AnswerCheck[], result: StaticQuestionAnswerResult, problem?: AnswerCheckProblem): AnswerCheckOutcome {
   if (result.verdict === "needs_review") return "unsolved"
+  if (problem) return "unusable"
   if (answerContradiction(question.answer, result)) return "contradicted"
   const same = checkAgrees(question.answer, result)
   if (same && isFullyReviewed(question)) return "agrees"
@@ -173,17 +197,19 @@ function checkOutcome(question: CompetitionQuestionV2, unchanged: boolean, conte
 
 /** The outcomes that gave the question the check's answer or explanation. */
 const appliedOutcomes: readonly AnswerCheck["outcome"][] = ["replaced", "applied", "updated"]
+/** The outcomes of a check whose answer was not the question's. The answers are still compared, as older checks were stricter about format. */
+const differentOutcomes: readonly AnswerCheck["outcome"][] = ["replaced", "suggested", "held", "unsure"]
 const doubtNotePrefix = "Check answers:"
 
 /**
  * Keeps a run's solution and acts on it. On a fully reviewed question, the same answer changes nothing, and another answer
- * with a doubt is only kept as a suggestion. A solution whose explanation reaches another answer than its own is only kept,
- * on any question. Any other solution
+ * with a doubt is only kept as a suggestion. A solution whose explanation reaches another answer than its own, or that the
+ * question can't take, is only kept, on any question. Any other solution
  * gives the question its answer and explanations and sends static and dynamic back to unreviewed; saving records the old
  * version in the static review history, where a person compares the two and can undo. A dynamic version without
  * parameters is rebuilt from static; one with parameters keeps its content. A doubt is shown in the static panel's note.
  */
-export function saveAnswerCheck(root: string, target: AnswerCheckTarget, solved: CheckedQuestion, jobId: string, result: StaticQuestionAnswerResult) {
+export function saveAnswerCheck(root: string, target: AnswerCheckTarget, solved: CheckedQuestion, jobId: string, result: StaticQuestionAnswerResult, refused = false) {
   const questionId = solved.question.id
   return withQuizWriteLock(target.topicId, target.quizId, () => withGroupedContentV3(root, async () => {
     const latest = await loadContentV2Question(root, target.topicId, target.quizId, questionId)
@@ -193,8 +219,8 @@ export function saveAnswerCheck(root: string, target: AnswerCheckTarget, solved:
     const unchanged = contentHash === solved.contentHash
       && contentValuesEqual(staticReviewSnapshot(solved.question), staticReviewSnapshot(latest))
       && contentValuesEqual(solved.question.dynamic, latest.dynamic)
-    const outcome = checkOutcome(latest, unchanged, contentHash, checks, result)
-    // Built first, so a solution that does not fit the question fails before anything is saved.
+    const problem = result.verdict === "needs_review" ? undefined : solutionProblem(solved.question, result, refused)
+    const outcome = checkOutcome(latest, unchanged, contentHash, checks, result, problem)
     if (appliedOutcomes.includes(outcome)) {
       const next = await withFixedDynamicReset(questionWithSolution(latest, result))
       const doubt = result.doubt?.replace(/\s+/g, " ").trim()
@@ -209,6 +235,7 @@ export function saveAnswerCheck(root: string, target: AnswerCheckTarget, solved:
       ...(result.aiResponse ? { note: result.aiResponse } : {}),
       ...(result.doubt ? { doubt: result.doubt } : {}),
       ...(contradiction ? { contradiction } : {}),
+      ...(problem ? { problem } : {}),
     }])
   }))
 }
@@ -234,7 +261,7 @@ function checkVersion(loaded: CheckedQuestion, check: AnswerCheck, previous: boo
   const key = check.correctChoice.trim()
   // Read with the options of that time: under changed options, a sound explanation can look like a contradiction.
   const asked = !outdated ? question.answer : { ...question.answer, choices: choices ?? (key ? { [key]: check.correctValue } : undefined) }
-  const contradiction = previous || check.outcome === "unsolved" ? undefined : check.contradiction ?? answerContradiction(asked, check)
+  const contradiction = previous || check.outcome === "unsolved" || check.outcome === "unusable" ? undefined : check.contradiction ?? answerContradiction(asked, check)
   let version: AnswerVersion | undefined
   try { version = previous ? check.previous : solvedVersion(question, check) } catch { /* It does not fit; the reason is found below. */ }
   const fit = answerVersionFit(question.answer, check, { correct: version ? version.correct : key, previous }, { outdated, choices })
@@ -249,24 +276,27 @@ function answerCheckEntry(loaded: CheckedQuestion): AnswerCheckEntry {
     const solved = check.outcome !== "unsolved"
     const shared = (previous: boolean) => {
       const { outdated, contradiction, blocked, option, version } = checkVersion(loaded, check, previous)
-      const usable = (previous || solved) && !contradiction
+      const usable = previous || (solved && !contradiction && check.outcome !== "unusable")
       return { number: index + 1, checkedAt: check.checkedAt, outdated, ...(contradiction ? { contradiction } : {}),
         ...(usable && blocked ? { blocked } : {}), ...(usable && option ? { option } : {}),
         applicable: Boolean(usable && version && !sameVersion(version, current)) }
     }
     return [{
-      ...shared(false), id: check.id, kind: "check", outcome: check.outcome, model: check.model, answer: solved ? check.correctChoice || check.correctValue : "",
-      explanation: check.explanation, ...(check.note ? { note: check.note } : {}), ...(check.doubt ? { doubt: check.doubt } : {}),
+      ...shared(false), id: check.id, kind: "check", outcome: check.outcome, model: check.model, answer: solved ? check.correctChoice.trim() || check.correctValue.trim() : "",
+      explanation: check.explanation, ...(check.note ? { note: check.note } : {}), ...(check.doubt ? { doubt: check.doubt } : {}), ...(check.problem ? { problem: check.problem } : {}),
       agrees: solved && checkAgrees(question.answer, check),
     }, ...(appliedOutcomes.includes(check.outcome) ? [{
       ...shared(true), id: `${check.id}-previous`, kind: "previous" as const, answer: answerLabel(check.previous.correct),
       explanation: check.previous.explanation, agrees: contentValuesEqual(check.previous.correct, current.correct),
     }] : [])]
   })
-  const newest = checks.filter(check => check.contentHash === contentHash && !["unsolved", "contradicted"].includes(check.outcome)).at(-1)
+  const newest = checks.filter(check => check.contentHash === contentHash && !["unsolved", "contradicted", "unusable"].includes(check.outcome)).at(-1)
+  const answered = checks.filter(check => !["unsolved", "contradicted", "unusable", "kept"].includes(check.outcome)).at(-1)
   return {
     questionId: question.id,
     revision: questionRevision(loaded),
+    changedAnswer: Boolean(answered && differentOutcomes.includes(answered.outcome)
+      && !checkAgrees({ ...question.answer, ...(answered.choices ? { choices: answered.choices } : {}), correct: answered.previous.correct }, answered)),
     suggestion: newest?.outcome === "suggested" && !checkAgrees(question.answer, newest),
     needsReview: !isStaticReviewed(question)
       && checks.some(check => [...appliedOutcomes, "suggested", "held", "unsure"].includes(check.outcome) && check.contentHash === contentHash),
@@ -296,6 +326,7 @@ export function applyAnswerVersion(root: string, target: AnswerCheckTarget, ques
     const loaded = await loadCheckedQuestion(root, target, question)
     const check = loaded.checks.find(item => item.id === versionId || `${item.id}-previous` === versionId)
     if (!check || (check.id === versionId && check.outcome === "unsolved")) throw new Error("This version was not found.")
+    if (check.id === versionId && check.outcome === "unusable") throw new Error("This result can't be used.")
     if (questionRevision(loaded) !== revision) throw new Error("The question changed while this page was open. Check the newest version and try again.")
     const { contradiction, blocked, version } = checkVersion(loaded, check, check.id !== versionId)
     if (contradiction) throw new Error("This version's explanation reaches another answer, so it can't be used.")
