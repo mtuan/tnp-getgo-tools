@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
-import { createExtraction, renderPdfPages, renderSourceFigures, resolveQuizSourcePdfPath } from "../../topics/main/pdf-source-extraction.js";
+import { createExtraction, extractionWatermarkNotes, renderPdfPages, renderSourceFigures, resolveQuizSourcePdfPath } from "../../topics/main/pdf-source-extraction.js";
 import { contentTopicsRoot, groupedQuizQuestionsRoute } from "../../topics/repository/content-source.js";
 import type { CliAiProvider } from "./cli-ai-provider.js";
 import { v3QuizTitle } from "../domain/v3-quiz-identity.js";
@@ -18,8 +18,10 @@ import { validatePdfDraftQuiz, verifyPdfDraftSource } from "./pdf-draft-validati
 import { folderManifest } from "../../topics/domain/content-v3-folder-manifest.js";
 import type { trackPdfImport } from "./pdf-import-progress.js";
 import { checkpointSourceMatches, copyVerifiedSourceExtraction, pdfImportCheckpoint } from "./pdf-import-checkpoints.js";
+import { isOptionPictureLabel, splitsOptionSheet } from "../domain/option-picture-label.js";
 import { recoverPdfBitmapArtwork } from "./pdf-bitmap-artwork.js";
 import { generatePdfAiOutput, normalizePdfQuestions } from "./pdf-ai-generation.js";
+import { splitPrintedMarks } from "../../topics/domain/printed-marks.js";
 import { normalizeImportedStaticQuestions } from "./pdf-static-normalize.js";
 import { pdfContextProperties, pdfContextsInstruction, printImportedContexts, writePdfImportContexts, type PdfContextRow, type PlacedPdfQuestion } from "./pdf-import-contexts.js";
 const exec = promisify(execFile);
@@ -81,6 +83,7 @@ export async function reimportPdfQuiz(
       } else {
         await progress.start("extract");
         if (!reused) await createExtraction(root, pdf, extraction);
+        for (const note of await extractionWatermarkNotes(extraction)) await progress.update(note);
       }
     }
     if (extractComplete) await progress.reuse("extract", "Reused the completed source extraction checkpoint.");
@@ -308,7 +311,7 @@ export async function reimportPdfQuiz(
     if (artwork.merged || artwork.choices)
       await progress.update(`Recovered ${artwork.choices} picture choices and grouped ${artwork.merged} tiled bitmap figures from the source layout.`);
     if (!scannedPages.length) {
-      const recovered = await recoverPastedPageArtwork(root, pdf, extraction, staging, questions, extracted, codex, progress);
+      const recovered = await recoverPastedPageArtwork(root, pdf, extraction, staging, questions, extracted, document.pages, codex, progress);
       if (recovered) await progress.update(`Cropped ${recovered} missing pictures from the rendered PDF pages.`);
       const tiled = await mergeTouchingTiles(root, pdf, extraction, staging, questions, extracted, document.pages);
       if (tiled) await progress.update(`Joined ${tiled} pictures that the PDF splits into strips or tiles.`);
@@ -578,7 +581,7 @@ export async function reimportPdfQuiz(
       const feedbackIssues = importFeedbackIssues(warnings, correct);
       await write(path.join(stagedQuiz, "questions", questionId + ".json"), {
         schemaVersion: 2, id: questionId, order, type: "competition-question", status: "draft",
-        category: row.category, text,
+        category: row.category, text, ...splitPrintedMarks(text),
         assets: [...images.values()].filter(asset => !choiceImages.has(asset) && !inlineChoiceImages.has(asset) && !(englishInlineImages.has(asset) && (!row.textVi || vietnameseInlineImages.has(asset)))),
         answer: row.choices.length ? { type: choiceImages.size ? "image_choice" : "text_choice", choices, correct, ...(otherChoiceKey ? { otherChoiceKey } : {}) } : { type: "input", correct },
         ...(feedbackIssues.length ? { feedback: { issues: feedbackIssues, note: warnings.join(" ") || "Source answer unavailable or uncertain.", updatedAt: new Date().toISOString() } } : {}),
@@ -597,7 +600,7 @@ export async function reimportPdfQuiz(
     }
     for (const warning of contexts.warnings) await progress.update(warning);
     if (contexts.written.length) {
-      for (const note of await printImportedContexts({ directory: stagedQuiz, pdf, mapping, contextIds: contexts.written.map(context => context.id),
+      for (const note of await printImportedContexts({ root, directory: stagedQuiz, pdf, mapping, contextIds: contexts.written.map(context => context.id),
         questionIds: placed.map(question => question.questionId),
         generate: request => generatePdfAiOutput(codex, request, "Locating shared contexts", progress) })) await progress.update(note);
       if (cancelled()) throw new Error("PDF import cancelled.");
@@ -681,17 +684,29 @@ export async function reimportPdfQuiz(
  * Some PDFs paste a page's artwork (or the whole page) as one bitmap, with the text layered on top. Its pictures
  * cannot be mapped to elements, so questions end up with blank picture choices or a missing figure. This asks the
  * AI to locate each missing picture on the rendered page, crops it from the PDF, and maps the crop.
+ * It also splits one picture that holds every option when the printed options only say "Hình A", "Hình B" and so on.
  */
 async function recoverPastedPageArtwork(
   root: string, pdf: string, extraction: string, staging: string, rows: Row[], extracted: Element[],
-  codex: CliAiProvider, progress: Progress,
+  documentPages: Array<{ number: number; width?: number; height?: number }>, codex: CliAiProvider, progress: Progress,
 ) {
   const byId = new Map(extracted.map(element => [element.id, element]));
   const usable = (id: string) => {
     const element = byId.get(id);
     return Boolean(element && element.type !== "image" || element?.asset && element.role !== "bitmap-fragment" && element.role !== "bitmap-group");
   };
-  const gaps = rows.flatMap(row => {
+  const optionSheet = (row: Row) => {
+    const named = row.choices.map((_, index) => String.fromCharCode(65 + index)).filter(key => key !== row.otherChoiceKey);
+    if (named.length < 2 || !named.every(key => isOptionPictureLabel(row.choices[key.charCodeAt(0) - 65], key))) return undefined;
+    const pictures = row.elementIds.map(id => byId.get(id)).filter(element => element?.type === "image" && usable(element.id));
+    return !row.figures.length && pictures.length === 1 && pictures[0]?.page && pictures[0].bbox?.length === 4
+      && !row.text.includes(`image:${pictures[0].id}`) && !row.textVi.includes(`image:${pictures[0].id}`)
+      ? { element: pictures[0], page: pictures[0].page, bbox: pictures[0].bbox, choices: named } : undefined;
+  };
+  type Gap = { row: Row; page: number; body: boolean; broken: string[]; choices: string[]; sheet: ReturnType<typeof optionSheet> };
+  const gaps = rows.flatMap((row): Gap[] => {
+    const sheet = optionSheet(row);
+    if (sheet) return [{ row, page: sheet.page, body: true, broken: [], choices: sheet.choices, sheet }];
     const page = row.elementIds.map(id => byId.get(id)).find(element => element?.type === "text")?.page;
     if (!page) return [];
     // Drop inline markers that point at a missing element, a strip of a pasted bitmap, or the whole pasted bitmap.
@@ -715,18 +730,18 @@ async function recoverPastedPageArtwork(
       && element.bbox[1] < bottom && element.bbox[3] > top);
     const body = broken.length > 0 || (!hasBody && !pictureChoices
       && ((onPastedBitmap && choices.length === 0) || /\b(?:picture|shown|diagram|figure|see)\b/i.test(row.text)));
-    return choices.length || body ? [{ row, page, body, broken, choices }] : [];
+    return choices.length || body ? [{ row, page, body, broken, choices, sheet: undefined }] : [];
   });
   if (!gaps.length) return 0;
   const pages = await renderPdfPages(pdf, [...new Set(gaps.map(gap => gap.page))], path.join(staging, "page-renders"));
   const response = await generatePdfAiOutput(codex, {
     promptCacheKey: "getgo-pdf-pasted-artwork-regions",
-    systemPrompt: "Each attached image is one rendered PDF page, listed in pages with its page number. For each listed question, find the requested pictures on its page: the picture next to each requested option letter (A)–(E), and, when body is true, the question's own figure if it has one: a diagram, map, chart, picture, or a drawn expression such as empty boxes with operation signs in or next to the question text. Many questions have no figure; then return nothing for the body. Return tight bounds as [left, top, right, bottom] on a 0–1000 scale of that page's width and height, measured from the top-left. Include the whole picture and its own labels; exclude the option letter, the question text, and neighbouring pictures. Use choice as the option letter, or an empty string for the body figure. Leave out anything you cannot find with confidence. Do not write files.",
+    systemPrompt: "Each attached image is one rendered PDF page, listed in pages with its page number. For each listed question, find the requested pictures on its page: the picture next to each requested option letter (A)–(E), and, when body is true, the question's own figure if it has one: a diagram, map, chart, picture, or a drawn expression such as empty boxes with operation signs in or next to the question text. Many questions have no figure; then return nothing for the body. When optionsInOnePicture is true, all options are drawn in one picture: return each option's own drawing without its letter or letter badge, and as the body only the part of that picture that is not an option, if there is one. Return tight bounds as [left, top, right, bottom] on a 0–1000 scale of that page's width and height, measured from the top-left. Include the whole picture and its own labels; exclude the option letter, the question text, and neighbouring pictures. Use choice as the option letter, or an empty string for the body figure. Leave out anything you cannot find with confidence. Do not write files.",
     payload: {
       task: "map-pasted-page-artwork", currentDate: new Date().toISOString().slice(0, 10),
       administratorInstructions: "Locate only the requested pictures.",
       context: { sourceOnly: true, pages: [...pages].map(([page, file]) => ({ page, file: path.basename(file) })),
-        questions: gaps.map(({ row, page, body, choices }) => ({ number: row.number, page, text: row.text.slice(0, 400), body, choices })),
+        questions: gaps.map(({ row, page, body, choices, sheet }) => ({ number: row.number, page, text: row.text.slice(0, 400), body, choices, optionsInOnePicture: Boolean(sheet) })),
         imagePaths: [...pages.values()] },
     },
     outputSchema: { type: "object", additionalProperties: false, required: ["questions"], properties: {
@@ -744,17 +759,33 @@ async function recoverPastedPageArtwork(
     .map((region, index) => ({ ...region, key: `q${gap.row.number}-pasted-${region.choice || "body"}-${index}`, gap })));
   // One region per choice and one body figure per question; a body figure may not cover that question's choice pictures.
   const overlaps = (a: number[], b: number[]) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
-  const unique = regions.filter((region, index) => regions.findIndex(other => other.gap === region.gap && other.choice === region.choice) === index
+  const located = regions.filter((region, index) => regions.findIndex(other => other.gap === region.gap && other.choice === region.choice) === index
     && (region.choice || !regions.some(other => other.gap === region.gap && other.choice
       && overlaps(region.bbox, other.bbox) > 0.3 * (other.bbox[2] - other.bbox[0]) * (other.bbox[3] - other.bbox[1]))));
+  // A picture with all options is only split as a whole; otherwise the question keeps it as it is.
+  const unsplit = new Set(gaps.filter(gap => {
+    const { sheet, choices, page } = gap;
+    if (!sheet) return false;
+    const size = documentPages.find(item => item.number === page);
+    const own = located.filter(region => region.gap === gap);
+    const boxes = own.filter(region => region.choice).map(({ bbox: [x0, y0, x1, y1] }) =>
+      [x0 * (size?.width ?? 0) / 1000, y0 * (size?.height ?? 0) / 1000, x1 * (size?.width ?? 0) / 1000, y1 * (size?.height ?? 0) / 1000]);
+    return boxes.length !== choices.length || !splitsOptionSheet(sheet.bbox, boxes, own.some(region => !region.choice));
+  }));
+  const unique = located.filter(region => !unsplit.has(region.gap));
+  if (unsplit.size) await progress.update(`The options of question ${[...unsplit].map(gap => gap.row.number).join(", ")} are drawn in one picture that could not be split. Use /extract-option-images there.`);
   if (!unique.length) return 0;
   const file = path.join(staging, "pasted-regions.json");
   await write(file, unique.map(({ key, page, bbox, choice }) => ({ key, page, bbox, choice })));
   const rendered = await renderSourceFigures(root, pdf, extraction, file, true).catch(() => []);
+  const crop = (region: (typeof unique)[number]) => rendered.find(result => result.anchor === region.key)?.element;
   let count = 0;
   for (const region of unique) {
-    const element = rendered.find(result => result.anchor === region.key)?.element;
-    if (!element) continue;
+    const element = crop(region);
+    const { sheet } = region.gap;
+    if (!element || (sheet && unique.some(other => other.gap === region.gap && !crop(other)))) continue;
+    // The crops replace the picture they were cut from.
+    if (sheet) region.gap.row.elementIds = region.gap.row.elementIds.filter(id => id !== sheet.element.id);
     extracted.push(element as Element);
     const { row, broken } = region.gap;
     row.elementIds.push(element.id);

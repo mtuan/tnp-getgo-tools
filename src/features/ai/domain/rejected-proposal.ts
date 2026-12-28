@@ -3,6 +3,7 @@ import type { ContestQuizQuestionRecord, DynamicQuestionAiJob, RejectedAiProposa
 import { applyAiAnswer } from "../../quiz-editor/domain/apply-ai-answer.js";
 import { contentValuesEqual, valueDifferences, type QuestionContentDifference } from "../../quiz-editor/domain/question-comparison.js";
 import { questionTextContent, textOf } from "./keep-question-text.js";
+import { aboutDigits, checkLatexText } from "./latex-question-text.js";
 
 /** A check stopped a complete result. The job fails, and a person can still apply `rejected`. */
 export class RejectedProposalError extends Error {
@@ -26,17 +27,33 @@ const sameField = (left: unknown, right: unknown) => contentValuesEqual(left, ri
 
 /** True when the words, numbers or symbols of the question or a choice differ, not only their format. */
 export function changesQuestionWording(before: ContestQuizQuestionRecord, after: ContestQuizQuestionRecord): boolean {
+  const digitNumbers = aboutDigits([textOf(before.text_en), textOf(before.text_vn)]);
   const differs = (left: unknown, right: unknown) => {
-    const original = textOf(left);
-    return Boolean(original.trim()) && questionTextContent(original, true) !== questionTextContent(textOf(right), true);
+    const [original, updated] = [textOf(left), textOf(right)];
+    if (!original.trim() || questionTextContent(original, true) === questionTextContent(updated, true)) return false;
+    // Bars over letters are format too; the content of a replaced image is not.
+    const check = checkLatexText(original, updated, { digitNumbers });
+    return Boolean(check.problem) || check.replaced.length > 0;
   };
   const [old, next] = [before, after].map(question => object(object(question.answer).choices));
   return differs(before.text_en, after.text_en) || differs(before.text_vn, after.text_vn)
     || Object.keys(old).some(key => differs(String(old[key] ?? ""), String(next[key] ?? "")));
 }
 
+/** The reasons in one line: without the excerpts, and with the fields that have the same cause together. */
+export function shortReasons(reasons: string[]): string {
+  const fields = new Map<string, string[]>();
+  for (const reason of reasons) {
+    const [, start, field, cause] = /^(Not changed: |Không đổi: )(.+?)(, (?:because|vì) .+)$/su.exec(reason.replace(/ \(“.*”[^)]*\)/su, "")) ?? [];
+    const key = start ? `${start}\n${cause}` : reason;
+    fields.set(key, [...fields.get(key) ?? [], ...(field ? [field] : [])]);
+  }
+  return [...fields].map(([key, names]) => names.length ? key.replace("\n", names.join(", ")) : key).join(" ");
+}
+
 /** What applying a rejected proposal would do to a question. */
 export interface RejectedChanges {
+  before: ContestQuizQuestionRecord;
   /** The question with the whole proposal, marked for review. */
   proposed: ContestQuizQuestionRecord;
   /** Before (dynamicValue) and after (staticValue), per field. Empty when the question already has it all. */
@@ -46,6 +63,7 @@ export interface RejectedChanges {
 
 export function rejectedChanges(before: ContestQuizQuestionRecord, after: ContestQuizQuestionRecord): RejectedChanges {
   return {
+    before,
     proposed: { ...after, reviewStages: { static: false, dynamic: Boolean(after.reviewStages?.dynamic) } },
     differences: valueDifferences("", content(before), content(after)),
     changesWording: changesQuestionWording(before, after),

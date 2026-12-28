@@ -5,6 +5,7 @@ import * as ui from "../../../../shared/ui";
 import { withImageReferenceChanged, imageReferenceAt, type EditableImageTarget } from "../../domain/question-image-edit";
 import { questionService, type GeneratedQuestion } from "../../../quiz-editor/components/question-service";
 import { withTrailingEmptyInlineChoice } from "../../../quiz-editor/domain/inline-choice-editor";
+import { toggleCorrectChoiceKey } from "../../../quiz-editor/domain/choice-keys";
 import { editInlineCorrectAnswer } from "../../../quiz-editor/domain/inline-correct-answer";
 import { InputAnswerDialog } from "../../../quiz-editor/components/InputAnswerDialog";
 import { editInlineQuestionText } from "../../../quiz-editor/domain/inline-question-text";
@@ -22,6 +23,8 @@ export type InlineQuestionEditorCopy = {
   imageActions: string;
   addImage: string;
   setCorrectChoice: string;
+  addCorrectChoice: string;
+  removeCorrectChoice: string;
   setOtherChoice: string;
   clearOtherChoice: string;
   chooseImage: string;
@@ -270,6 +273,9 @@ export function QuestionInlinePreviewEditor({
   const setCorrectChoice = (label: string) => setDraft((current) => current
     ? { ...current, answer: { ...answerOf(current), correct: label } }
     : current);
+  const toggleCorrectChoice = (label: string) => setDraft((current) => current
+    ? { ...current, answer: toggleCorrectChoiceKey(answerOf(current), label) }
+    : current);
   const updateCorrectAnswer = (value: string | string[], partIndex?: number) => setDraft((current) => current
     ? { ...current, answer: editInlineCorrectAnswer(answerOf(current), value, partIndex) }
     : current);
@@ -301,6 +307,7 @@ export function QuestionInlinePreviewEditor({
         onExplanationChange: updateExplanation,
         onChoiceChange: updateChoice,
         onSetCorrectChoice: setCorrectChoice,
+        onToggleCorrectChoice: toggleCorrectChoice,
         // A Dynamic answer is computed by its generator, so it stays read-only here.
         onCorrectAnswerChange: preserveDynamicLogic ? undefined : updateCorrectAnswer,
         onEditAnswer: preserveDynamicLogic ? undefined : () => setEditingAnswer(true),

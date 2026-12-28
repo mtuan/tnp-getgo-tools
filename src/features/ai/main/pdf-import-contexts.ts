@@ -123,7 +123,8 @@ export async function writePdfImportContexts(
  * Replaces the text of the imported contexts by the context as printed (see quiz-context-crops.ts) and saves them.
  * A picture that the crop already shows leaves its question, and its elements leave the question's `mapping` entry.
  */
-export async function printImportedContexts({ directory, pdf, mapping, contextIds, questionIds, generate }: {
+export async function printImportedContexts({ root, directory, pdf, mapping, contextIds, questionIds, generate }: {
+  root: string;
   directory: string;
   pdf: string;
   mapping: SourceMapping[];
@@ -135,7 +136,7 @@ export async function printImportedContexts({ directory, pdf, mapping, contextId
   const fileOf = (id: string) => path.join(directory, "questions", `${id}.json`);
   const load = (ids: readonly string[]) => Promise.all(ids.map(async id => JSON.parse(await fs.readFile(fileOf(id), "utf8")) as Stored));
   const [contexts, questions] = await Promise.all([load(contextIds), load(questionIds)]);
-  const printed = await showContextsAsPrinted({ directory, pdf, mapping, contexts, questions, generate });
+  const printed = await showContextsAsPrinted({ root, directory, pdf, mapping, contexts, questions, generate });
   const { pages } = JSON.parse(await fs.readFile(path.join(directory, "source-extract", "document.json"), "utf8")) as {
     pages: Array<{ elements: Array<{ id: string; asset?: string | null }> }>;
   };

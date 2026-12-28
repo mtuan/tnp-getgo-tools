@@ -115,6 +115,8 @@ export type CompareCopy = {
   imageActions: string;
   addImage: string;
   setCorrectChoice: string;
+  addCorrectChoice: string;
+  removeCorrectChoice: string;
   setOtherChoice: string;
   clearOtherChoice: string;
   chooseExtractedImage: string;
@@ -197,6 +199,7 @@ export function QuizCompareTab({
   onToggleReviewed,
   onSaveSyncIgnored,
   onSaveStaticQuestion,
+  onReloadStaticQuestion,
   onSaveDynamicQuestion,
   onSaveReflectedQuestion,
   onSaveAiInstruction,
@@ -222,6 +225,7 @@ export function QuizCompareTab({
   /** Saves a question marked, or no longer marked, "ignore when syncing"; its review stays as it is. */
   onSaveSyncIgnored?: (record: ContestQuizQuestionRecord) => Promise<void>;
   onSaveStaticQuestion: (record: ContestQuizQuestionRecord) => Promise<void>;
+  onReloadStaticQuestion: (record: ContestQuizQuestionRecord) => Promise<void>;
   onSaveDynamicQuestion: (record: ContestQuizQuestionRecord, original: GeneratedQuestion, edited: ContestQuizQuestionRecord) => Promise<void>;
   onSaveReflectedQuestion: (record: ContestQuizQuestionRecord) => Promise<void>;
   onSaveAiInstruction: (record: ContestQuizQuestionRecord) => Promise<void>;
@@ -496,6 +500,7 @@ export function QuizCompareTab({
                   reviewDisabled={pendingReview !== null}
                   onToggleReviewed={(advance) => void toggleReviewed(item.record, "static", advance)}
                   onSave={onSaveStaticQuestion}
+                  onReload={() => onReloadStaticQuestion(item.record)}
                   searchAction={staticSearchAction && (onPreview => staticSearchAction(item.record, onPreview))}
                   onLocateQuestion={() => {
                     const card = Array.from(staticList.current?.children ?? []).find(

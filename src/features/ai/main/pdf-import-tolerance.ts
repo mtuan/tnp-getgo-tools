@@ -1,4 +1,5 @@
 import { pdfArtworkDisplaySize } from "../../topics/domain/pdf-display-geometry.js";
+import { withoutMarkLabels } from "../../topics/domain/printed-marks.js";
 import { formatImageAssetReference } from "../../../shared/domain/image-asset-reference.js";
 
 export type ScanRegion = { page: number; bbox: number[]; choice: string };
@@ -27,9 +28,10 @@ export function pdfTranscriptionMatches(body: string, choices: string[], source:
   const normalize = (text: string) => text.normalize("NFKC").replace(/[‘’]/g, "'")
     // Hyphens are dropped on both sides: PDF lines break words as "back-" + "wards".
     .replace(/[“”]/g, '"').replace(/[-\u00ad\u2010\u2011]/g, "").replace(/\s+/g, "");
-  const raw = normalize(source);
+  // Printed marks are saved as metadata, not in the question text, so neither side is compared with them.
+  const raw = normalize(withoutMarkLabels(source));
   const figures = /image:p\d+-[a-z0-9_-]+|!\[[^\]]*\]\([^)]*\)/gi;
-  const chunks = body.split(figures).map(normalize).filter(Boolean);
+  const chunks = withoutMarkLabels(body).split(figures).map(normalize).filter(Boolean);
   if (!raw || !chunks.length) return false;
   const firstNumber = /(?:^|\n)\s*(?:[A-Z])?(\d{1,3})[.)]\s/i.exec(source)?.[1];
   if (number !== undefined && firstNumber !== undefined && Number(firstNumber) !== number) return false;

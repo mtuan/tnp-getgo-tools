@@ -224,7 +224,7 @@ test("v2 topics owns its landing route and detailed workspace", () => {
   assert.match(staticReview, /discardInlineEdit/);
   assert.match(staticReview, /saveInlineEdit/);
   assert.doesNotMatch(staticReview, /name: "updateText", type: "toggle"/);
-  assert.match(staticReview, /canSubmit=\{Boolean\(aiOptions\.solveQuestion \|\| aiOptions\.updateText \|\| aiOptions\.fixImages \|\| commandText\.trim\(\) \|\| attachments\.length\)\}/);
+  assert.match(staticReview, /Boolean\(aiOptions\?\.solveQuestion \|\| aiOptions\?\.updateText \|\| aiOptions\?\.fixImages \|\| text\.trim\(\) \|\| attachments\.length\)/);
   assert.match(staticReview, /const reviseText = updateText === true \|\| \(!solveQuestion && !fixImages && Boolean\(instructions\)\)/);
   assert.match(staticReview, /setAiOptions\(\{ comment: "" \}\)/);
   assert.match(staticReview, /<QuestionAiConversation/);

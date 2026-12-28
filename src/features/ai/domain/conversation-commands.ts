@@ -7,6 +7,8 @@ export type ConversationCommand = {
   description: { en: string; vi: string };
   instruction: string;
   imageAction?: ConversationImageAction;
+  /** The new images go into the saved question as soon as the job succeeds, instead of into a draft. */
+  savesImages?: true;
   /** The AI may use only the question record and its attached images: no skills, source PDF, repository files or commands. */
   questionDataOnly?: boolean;
 };
@@ -82,11 +84,19 @@ export const staticLatexCommand: ConversationCommand = {
   questionDataOnly: true,
 };
 
+/** Done by Tools itself from the source PDF, without AI. */
+export const removeWatermarkCommand: ConversationCommand = {
+  name: "/remove-watermark",
+  description: { en: "Remove the PDF page watermark from the question's images", vi: "Xóa dấu mờ của trang PDF khỏi các hình của câu hỏi" },
+  instruction: "",
+  savesImages: true,
+};
+
 export const conversationCommands: readonly ConversationCommand[] = [{
   name: "/set-answer",
   description: {
-    en: "Set the correct choice by letter, e.g. /set-answer C",
-    vi: "Đặt phương án đúng theo chữ cái, ví dụ /set-answer C",
+    en: "Set the correct choice by letter, e.g. /set-answer C, or C, D for several",
+    vi: "Đặt phương án đúng theo chữ cái, ví dụ /set-answer C, hoặc C, D nếu có nhiều đáp án",
   },
   instruction: "",
 }, fixStaticQuestionCommand, verifyStaticAnswerCommand, useTableCommand, staticLatexCommand, {
@@ -103,6 +113,7 @@ export const conversationCommands: readonly ConversationCommand[] = [{
     vi: "Trích xuất toàn bộ hình trong đề thành một ảnh",
   },
   imageAction: "combine-body",
+  savesImages: true,
   instruction: "Extract all artwork belonging to the question body as exactly one source-faithful image. Keep the relative positions, spacing, and all diagram labels. Use a tight union of the verified source artwork; if unrelated content intervenes, compose the artwork layers on a shared canvas at their original positions. Exclude the question number, prose, and answer options. Replace the old body figures instead of appending another copy. If the artwork is embedded in the question text, update the inline references so the combined figure appears only once per language. Leave choices untouched.",
 }, {
   name: "/extract-option-images",
@@ -111,7 +122,8 @@ export const conversationCommands: readonly ConversationCommand[] = [{
     vi: "Trích xuất riêng từng hình của phương án, bỏ ký hiệu A, B, C…",
   },
   imageAction: "split-choices",
-  instruction: "Inspect the source layout and extract one tight image per illustrated answer option. Map each image to its original letter, even with multi-row or multi-column options. Exclude the printed choice markers such as (A), B., C, and any other option's artwork. Preserve labels that are part of the diagram. Use a bare asset reference for an image-only option and Markdown inline artwork for mixed text/image options, retaining their text. Leave text-only choices and catch-all choices intact. Where a combined choice sheet is currently displayed, remove or replace it in the body or choices so it no longer appears; retain all genuine question-body artwork. Do not report success if any illustrated option is missing or shares the combined asset.",
+  savesImages: true,
+  instruction: "Inspect the source layout and extract one tight image per illustrated answer option. Map each image to its original letter, even with multi-row or multi-column options. Exclude the printed choice markers such as (A), B., C, and any other option's artwork. Preserve labels that are part of the diagram. Use a bare asset reference for an image-only option and Markdown inline artwork for mixed text/image options, retaining their text. Leave text-only choices and catch-all choices intact. Where a combined choice sheet is currently displayed, remove or replace it in the body or choices so it no longer appears; retain all genuine question-body artwork. When an option holds only its letter because its text is printed inside a picture, return that printed text for the option exactly as in the source, without the letter, and crop the picture without the options. Do not report success if any illustrated option is missing or shares the combined asset.",
 }, {
   name: "/re-extract-images",
   description: {
@@ -119,7 +131,8 @@ export const conversationCommands: readonly ConversationCommand[] = [{
     vi: "Trích xuất lại toàn bộ hình trong đề và các phương án từ PDF gốc",
   },
   imageAction: "re-extract",
-  instruction: "Re-extract all artwork for this question and its answer options from the original source PDF, including figures that are missing, clipped, or already displayed. Verify each existing figure against the source; reuse its asset only when it is already an exact, complete extraction. Keep each logical body figure intact, combining its source layers, and retain its original order and inline position where applicable. Extract one tight image per illustrated option and map it to its original letter. Exclude printed option markers, unrelated text, and stray marks while retaining labels that belong to the artwork. Remove obsolete or combined option sheets from the draft and retain text-only and catch-all choices. Preserve all wording, answers, and explanations. If any artwork cannot be matched reliably, preserve it and identify it in the reply.",
+  savesImages: true,
+  instruction: "Re-extract all artwork for this question and its answer options from the original source PDF, including figures that are missing, clipped, or already displayed. Verify each existing figure against the source; reuse its asset only when it is already an exact, complete extraction. Keep each logical body figure intact, combining its source layers, and retain its original order and inline position where applicable. Extract one tight image per illustrated option and map it to its original letter. Exclude printed option markers, unrelated text, and stray marks while retaining labels that belong to the artwork. Remove obsolete or combined option sheets from the draft and retain text-only and catch-all choices. When an option holds only its letter because its text is printed inside a picture, return that printed text for the option exactly as in the source, without the letter, and crop the picture without the options. Preserve all wording, answers, and explanations. If any artwork cannot be matched reliably, preserve it and identify it in the reply.",
 }, {
   name: "/clean-image",
   description: {
@@ -127,8 +140,9 @@ export const conversationCommands: readonly ConversationCommand[] = [{
     vi: "Xóa nét thừa trong hình. Có thể ghi thêm vị trí cần làm sạch",
   },
   imageAction: "clean",
+  savesImages: true,
   instruction: "Remove stray marks left over from extraction in the question or option artwork. Text after the command specifies the location or target (for example, at the bottom or at the sides); follow that guidance. Without a location, inspect the lower-left corner first, then other image edges for clear remnants. Check the source to distinguish stray marks from meaningful labels, symbols, outlines and artwork. Re-extract with tighter verified bounds or omit unrelated layers; for scanned art, remove just the confirmed stray region if tighter cropping would cut real artwork. Do not redraw, translate, or remove meaningful content. Replace only affected references, and do not overwrite originals.",
-}];
+}, removeWatermarkCommand];
 
 export function findConversationCommand(message: string): ConversationCommand | undefined {
   const token = message.trim().split(/\s/, 1)[0];
@@ -138,7 +152,7 @@ export function findConversationCommand(message: string): ConversationCommand | 
 export const contextArtworkCommands = conversationCommands.filter(command =>
   command.imageAction && command.imageAction !== "split-choices");
 
-export const contextConversationCommands = [...contextArtworkCommands, useTableCommand, staticLatexCommand];
+export const contextConversationCommands = [...contextArtworkCommands, removeWatermarkCommand, useTableCommand, staticLatexCommand];
 
 export function findContextConversationCommand(message: string): ConversationCommand | undefined {
   const command = findConversationCommand(message);

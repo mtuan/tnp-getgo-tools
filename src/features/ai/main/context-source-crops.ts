@@ -70,6 +70,9 @@ export async function renderGridPages(pdf: string, pages: readonly number[], fol
 // Vectors stay sharp at 200 dpi; the cap keeps a full page at a size a phone can load.
 const cropScript = `
 import json, sys, fitz
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[4])
+from watermark import clean_page
 
 def settle(page, box):
     # Moves each edge that cuts through ink to the nearest clear gap: outwards, unless the ink barely enters the crop.
@@ -97,7 +100,7 @@ def settle(page, box):
 
 pdf, folder = fitz.open(sys.argv[1]), sys.argv[2]
 for item in json.loads(sys.argv[3]):
-    page = pdf[item["page"] - 1]
+    page = clean_page(pdf[item["page"] - 1])
     item["box"] = settle(page, item["box"])
     clip = fitz.Rect(item["box"])
     scale = min(200 / 72, 2200 / max(clip.width, clip.height))
@@ -110,13 +113,13 @@ for item in json.loads(sys.argv[3]):
     print(json.dumps(item["box"]))
 `
 
-/** Cuts the regions out of the PDF into `assets`; returns each region's picture reference, in order. */
-export async function renderContextCrops(pdf: string, regions: readonly CropRegion[], assets: string, scanWidths: ReadonlyMap<number, number>) {
+/** Cuts the regions out of the PDF, without its page watermark, into `assets`; returns each region's picture reference, in order. */
+export async function renderContextCrops(root: string, pdf: string, regions: readonly CropRegion[], assets: string, scanWidths: ReadonlyMap<number, number>) {
   if (!regions.length) return []
   const folder = await fs.mkdtemp(path.join(path.dirname(assets), ".context-crops-"))
   try {
     const { stdout } = await exec(await findPython(), ["-I", "-W", "ignore", "-c", cropScript, pdf, folder,
-      JSON.stringify(regions.map(({ page, box }, index) => ({ key: `crop-${index}`, page, box })))], { timeout: 60_000 })
+      JSON.stringify(regions.map(({ page, box }, index) => ({ key: `crop-${index}`, page, box }))), path.join(root, "tools", "pdf-source-extractor")], { timeout: 60_000 })
     const boxes = stdout.trim().split("\n").map(line => JSON.parse(line) as Box)
     const files = await fs.readdir(folder)
     await fs.mkdir(assets, { recursive: true })
@@ -137,7 +140,9 @@ export async function renderContextCrops(pdf: string, regions: readonly CropRegi
  * Finds each context on its PDF pages and cuts it out as printed, one picture per page region. A context the AI cannot
  * locate cleanly is left out of the result and keeps its text.
  */
-export async function cropContextsFromSource({ pdf, pages, assets, contexts, questionBoxes, generate }: {
+export async function cropContextsFromSource({ root, pdf, pages, assets, contexts, questionBoxes, generate }: {
+  /** The quiz repository, which holds the PDF tools. */
+  root: string
   pdf: string
   pages: readonly SourcePage[]
   assets: string
@@ -178,7 +183,7 @@ export async function cropContextsFromSource({ pdf, pages, assets, contexts, que
       const crops = regions as CropRegion[]
       // Always cut out, even when a picture already covers the area: a PDF's own picture is often only the background,
       // with the words and bubbles printed over it.
-      const references = await renderContextCrops(pdf, crops, assets, scanWidths)
+      const references = await renderContextCrops(root, pdf, crops, assets, scanWidths)
       result.set(context.id, { regions: crops,
         images: [...new Set([...references, ...context.images.filter(reference => !cropShowsPicture(reference, crops, pages))])] })
     }

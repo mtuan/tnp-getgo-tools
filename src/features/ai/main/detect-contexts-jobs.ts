@@ -202,7 +202,7 @@ async function detectQuizContexts(
   const directory = await withGroupedContentV3(root, async () => contentQuizDirectory(root, target.topicId, target.quizId))
   const linkedTo = new Map(planned.flatMap(plan => plan.updates.map(update => [update.question.id, plan] as const)))
   const printed = await showContextsAsPrinted({
-    directory, generate: codex.generate.bind(codex),
+    root, directory, generate: codex.generate.bind(codex),
     contexts: planned.map(({ id, context }) => ({ id, assets: context.images,
       text: { en: context.text_en.trim(), ...(context.text_vn.trim() ? { vi: context.text_vn.trim() } : {}) } })),
     questions: candidates.map(question => {

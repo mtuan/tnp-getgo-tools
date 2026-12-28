@@ -64,7 +64,8 @@ export function questionTextContent(source: string, latex = false): string {
     .replace(/(?<=\d)\s*[xX]\s*(?=\d)/g, "×").replace(/√\s*\(([^()]*)\)/g, "√$1")
     // Spaces are format, except the one that keeps two numbers apart.
     .replace(/(\d)\s+(?=\d)/g, "$1\u0000").replace(/\s+/g, "").replace(/\u0000/g, " ");
-  return latex ? plain.replace(/⋯/g, "…").replace(/\.*…[.…]*/g, "…").replace(/∛/g, "√[3]").replace(/∜/g, "√[4]").replace(/\*/g, "×").replace(/_{2,}/g, "_") : plain;
+  // PDFs store look-alikes of the operators that LaTeX typesets: ∗ is \ast, ∶ a colon, ⋅ and ∙ \cdot, ∘ \circ.
+  return latex ? plain.replace(/∗/g, "*").replace(/∶/g, ":").replace(/[⋅∙]/g, "·").replace(/∘/g, "°").replace(/⋯/g, "…").replace(/\.*…[.…]*/g, "…").replace(/∛/g, "√[3]").replace(/∜/g, "√[4]").replace(/\*/g, "×").replace(/_{2,}/g, "_") : plain;
 }
 
 /** True when two versions of a question text differ in format only. */

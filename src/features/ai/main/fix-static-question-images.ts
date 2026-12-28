@@ -9,7 +9,7 @@ import { formatImageAssetReference } from "../../../shared/domain/image-asset-re
 import type { DynamicQuestionAiJobInput, StaticQuestionAnswerResult } from "../../../shared/domain/models.js";
 import { loadContentV2Question, contentTopicDirectory } from "../../topics/repository/content-v2-repository.js";
 import { withContentDataset } from "../../topics/repository/content-source.js";
-import { createExtraction, renderSourceFigures, resolveQuizSourcePdfPath } from "../../topics/main/pdf-source-extraction.js";
+import { createExtraction, extractionWatermarkNotes, renderSourceFigures, resolveQuizSourcePdfPath } from "../../topics/main/pdf-source-extraction.js";
 import { v2StaticQuestionEditRoute } from "../../v2/domain/v2-static-question-route.js";
 import { normalizedSourceImageCrop, sourceImageDisplaySize } from "../domain/source-image-crop.js";
 import type { CliAiProvider } from "./cli-ai-provider.js";
@@ -41,6 +41,7 @@ export async function fixStaticQuestionImages(
     const extraction = path.join(staging, "extraction");
     log("Extracting source PDF artwork for the selected question.");
     await createExtraction(root, pdf, extraction);
+    for (const note of await extractionWatermarkNotes(extraction)) log(note);
     if (cancelled()) throw new Error("AI request cancelled.");
     const documentPath = path.join(extraction, "document.json");
     const document = JSON.parse(await fs.readFile(documentPath, "utf8")) as { pages: { number: number; width?: number; elements: SourceElement[] }[] };

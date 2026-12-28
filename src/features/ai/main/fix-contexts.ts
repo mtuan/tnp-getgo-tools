@@ -92,7 +92,7 @@ export async function saveContextFix(
  * Adds the crops to a plan: a context whose words did not change keeps the crop it has, and the others are cut out of
  * the PDF. Questions whose context gets its first picture are solved again, because they now see it.
  */
-async function withPrintedContexts(directory: string, plan: ContextFixPlan, stored: readonly CompetitionQuestionV2[], codex: CliAiProvider) {
+async function withPrintedContexts(root: string, directory: string, plan: ContextFixPlan, stored: readonly CompetitionQuestionV2[], codex: CliAiProvider) {
   const saved = new Map(stored.filter(isCompetitionContext).map(context => [context.id, context]))
   const removed = new Set(plan.removed.map(context => context.id))
   const contexts = new Map([...saved].filter(([id]) => !removed.has(id)))
@@ -106,7 +106,7 @@ async function withPrintedContexts(directory: string, plan: ContextFixPlan, stor
   for (const context of contexts.values()) if (!context.transcript) toCrop.push(context)
   const updated = new Map(plan.updates.map(update => [update.before.id, update]))
   const questions = stored.filter(question => !isCompetitionContext(question)).map(question => updated.get(question.id)?.after ?? question)
-  const printed = await showContextsAsPrinted({ directory, contexts: toCrop, questions, generate: codex.generate.bind(codex) })
+  const printed = await showContextsAsPrinted({ root, directory, contexts: toCrop, questions, generate: codex.generate.bind(codex) })
   plan.notes.push(...printed.notes)
   const unreviewed = { static: false, dynamic: false }
   for (const [id, context] of printed.contexts) contexts.set(id, { ...context, status: "pending", reviewStages: unreviewed })
@@ -162,7 +162,7 @@ export async function fixQuizContexts(
   })
   if (runtime.cancelled) return undefined
   const plan = planContextFix(questions, response.output as unknown as ProposedContexts)
-  await withPrintedContexts(directory, plan, stored, codex)
+  await withPrintedContexts(root, directory, plan, stored, codex)
   if (runtime.cancelled) return undefined
   if (plan.contexts.length || plan.updates.length || plan.removed.length) await saveContextFix(root, target, plan, stored)
   return plan

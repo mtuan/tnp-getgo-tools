@@ -140,7 +140,8 @@ export function DynamicQuestionAi({
       ? "fix"
       : "generate";
   const [instructions, setInstructions] = useState("");
-  const availableConversationCommands = dynamicConversationCommands;
+  // The chat keeps the typed text to itself, so typing never draws the editor; this holds it while the chat is closed.
+  const conversationDraft = useRef("");
   const conversationKey = `dynamic-ai-conversation:${new URL(route, "app://getgo").pathname}`;
   const isConversation = Boolean(conversation);
   const clearKey = `${conversationKey}:cleared`;
@@ -749,11 +750,11 @@ export function DynamicQuestionAi({
     <ui.Panel className="dynamic-code-ai-panel" title={editorCopy.aiConversationTitle}>
       <QuestionAiConversation
         locale={locale}
-        value={instructions}
+        draft={conversationDraft}
         history={requestHistory}
-        commands={availableConversationCommands}
+        commandsFor={() => dynamicConversationCommands}
         busy={busy}
-        canSubmit={Boolean(instructions.trim())}
+        canSubmit={text => Boolean(text.trim())}
         disabled={discardingDraft}
         stopDisabled={discardingDraft}
         placeholder={editorCopy.aiFixPlaceholder}
@@ -762,8 +763,11 @@ export function DynamicQuestionAi({
         logLabel={editorCopy.aiConversationTitle}
         scrollKey={`${turns.length}:${turns.at(-1)?.reply ?? ""}:${conversation.open}`}
         autoFocus={false}
-        onChange={setInstructions}
-        onSubmit={() => void submit()}
+        onSubmit={(text, clear) => {
+          if (requestInFlight.current || discardingDraft) return;
+          clear();
+          void submit(undefined, shouldRegenerateDynamicQuestion(mode, text), text.trim());
+        }}
         onStop={() => cancel(false)}
         messages={turns.map((turn, index) => {
             const viewJobId = turn.changedFields?.some(field => field !== "staticQuestion") ? turn.jobId : undefined;
@@ -797,7 +801,7 @@ export function DynamicQuestionAi({
                   completeRestoredTurn(job, locale === "vi" ? "Đã áp dụng bản nháp có khác biệt để xem xét." : "Applied the conflicting proposal as a draft for review.", changes);
                   setConflictingProposal(null);
                 }}>{locale === "vi" ? "Vẫn áp dụng bản nháp" : "Apply anyway"}</ui.Button>}
-              {turn.jobId && turn.reply && index === turns.length - 1 && <DynamicTurnOutcome locale={locale} jobId={turn.jobId} record={record}
+              {turn.jobId && turn.reply && index === turns.length - 1 && <DynamicTurnOutcome locale={locale} jobId={turn.jobId} record={record} manifestPath={String(context.manifestPath ?? "")}
                 disabled={busy || discardingDraft} onRetry={() => void submit(undefined, false, turn.request)}
                 onApply={(job, proposed) => {
                   onApply(withQuestionStatus(proposed, "pending"));

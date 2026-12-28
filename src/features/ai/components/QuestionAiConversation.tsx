@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ClipboardEventHandler, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ClipboardEventHandler, type MutableRefObject, type ReactNode } from "react";
 import { ArrowUp, Square } from "lucide-react";
 import type { ConversationCommand } from "../domain/conversation-commands";
 import * as ui from "../../../shared/ui";
@@ -24,8 +24,11 @@ export function QuestionAiProcessingTime({ startedAt, durationMs, running = fals
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     if (!running || !startedAt) return;
-    setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 250);
+    // Whole seconds are shown, so draw only when the second changes.
+    const started = Date.parse(startedAt);
+    const tick = () => setNow(started + Math.floor((Date.now() - started) / 1000) * 1000);
+    tick();
+    const timer = window.setInterval(tick, 250);
     return () => window.clearInterval(timer);
   }, [running, startedAt]);
   const started = startedAt ? Date.parse(startedAt) : NaN;
@@ -38,11 +41,36 @@ export function QuestionAiProcessingTime({ startedAt, durationMs, running = fals
   </div>;
 }
 
-export function QuestionAiConversation({
+type ConversationComposerProps = {
+  locale: "en" | "vi";
+  /** The commands to suggest while this text is typed. */
+  commandsFor(value: string): readonly ConversationCommandOption[];
+  history: readonly string[];
+  busy: boolean;
+  canSubmit(value: string): boolean;
+  disabled?: boolean;
+  stopDisabled?: boolean;
+  placeholder: string;
+  submitLabel: string;
+  stopLabel: string;
+  attachments?: ReactNode;
+  withinForm?: boolean;
+  autoFocus?: boolean;
+  /** Keeps the unsent text while the conversation is closed. */
+  draft?: MutableRefObject<string>;
+  /** Sends the text; `clear` empties the input once the request is accepted. */
+  onSubmit(value: string, clear: () => void): void;
+  onStop(): void;
+  onPaste?: ClipboardEventHandler<HTMLFormElement | HTMLDivElement>;
+};
+
+/**
+ * The text lives here and nowhere above, so a keystroke draws only this input: not the messages, the question card
+ * or the page behind the chat.
+ */
+function ConversationComposer({
   locale,
-  messages,
-  commands,
-  value,
+  commandsFor,
   history,
   busy,
   canSubmit,
@@ -51,52 +79,34 @@ export function QuestionAiConversation({
   placeholder,
   submitLabel,
   stopLabel,
-  logLabel,
-  scrollKey,
   attachments,
   withinForm = false,
   autoFocus = true,
-  onChange,
+  draft,
   onSubmit,
   onStop,
   onPaste,
-}: {
-  locale: "en" | "vi";
-  messages: ReactNode;
-  commands: readonly ConversationCommandOption[];
-  value: string;
-  history: readonly string[];
-  busy: boolean;
-  canSubmit: boolean;
-  disabled?: boolean;
-  stopDisabled?: boolean;
-  placeholder: string;
-  submitLabel: string;
-  stopLabel: string;
-  logLabel: string;
-  scrollKey: unknown;
-  attachments?: ReactNode;
-  withinForm?: boolean;
-  autoFocus?: boolean;
-  onChange(value: string): void;
-  onSubmit(): void;
-  onStop(): void;
-  onPaste?: ClipboardEventHandler<HTMLFormElement | HTMLDivElement>;
-}) {
+}: ConversationComposerProps) {
+  const [value, setValue] = useState(() => draft?.current ?? "");
+  const change = (next: string) => {
+    if (draft) draft.current = next;
+    setValue(next);
+  };
+  const sendable = !busy && !disabled && canSubmit(value);
+  const submit = () => { if (sendable) onSubmit(value, () => change("")); };
   const [commandsDismissed, setCommandsDismissed] = useState(false);
   const composer = useRef<HTMLFormElement | HTMLDivElement | null>(null);
-  const end = useRef<HTMLDivElement>(null);
   const suggestedCommands = !busy && !commandsDismissed && /^\/[^\s]*$/.test(value)
-    ? commands.filter(command => command.name.startsWith(value))
+    ? commandsFor(value).filter(command => command.name.startsWith(value))
     : [];
   const navigation = useConversationComposerNavigation({
     value,
     history,
     commandCount: suggestedCommands.length,
-    onValueChange: onChange,
+    onValueChange: change,
   });
   const insertCommand = (name: string) => {
-    onChange(`${name} `);
+    change(`${name} `);
     window.requestAnimationFrame(() => {
       const input = composer.current?.querySelector("textarea");
       if (!input) return;
@@ -104,18 +114,8 @@ export function QuestionAiConversation({
       input.setSelectionRange(input.value.length, input.value.length);
     });
   };
-  useEffect(() => {
-    end.current?.scrollIntoView({ block: "nearest" });
-  }, [scrollKey]);
   const FormElement = withinForm ? "div" : "form";
-  return <>
-    <ui.PanelBody className="dynamic-code-ai-log" role="log" aria-live="polite" aria-label={logLabel}>
-      <div className="question-ai-messages">
-        {messages}
-        <div ref={end} />
-      </div>
-    </ui.PanelBody>
-    <ui.PanelBody className="dynamic-code-ai-composer">
+  return <ui.PanelBody className="dynamic-code-ai-composer">
       <FormElement ref={(node: HTMLFormElement | HTMLDivElement | null) => { composer.current = node; }} className="question-ai-composer" onKeyDown={event => {
         if (!busy && event.target instanceof HTMLTextAreaElement && suggestedCommands.length) {
           if (event.key === "Escape") {
@@ -142,29 +142,48 @@ export function QuestionAiConversation({
         if (event.target instanceof HTMLTextAreaElement && event.key === "Enter"
           && !event.shiftKey && !event.nativeEvent.isComposing) {
           event.preventDefault();
-          if (canSubmit && !busy && !disabled) onSubmit();
+          submit();
         }
       }} onSubmit={event => {
         event.preventDefault();
-        if (canSubmit && !busy && !disabled) onSubmit();
+        submit();
       }} onPaste={onPaste}>
         <ConversationCommandSuggestions commands={suggestedCommands} locale={locale}
           selectedIndex={navigation.selectedCommandIndex} onSelect={insertCommand} />
         {attachments}
-        <ui.Form fields={[{ name: "instructions", type: "textarea", placeholder, maxLines: 6 }]}
+        <ui.Form fields={[{ name: "instructions", type: "textarea", placeholder, autoCompact: false, rows: 1 }]}
           values={{ instructions: value }} autoFocus={autoFocus} onChange={(_name, next) => {
             setCommandsDismissed(false);
             navigation.resetHistory();
-            onChange(String(next ?? ""));
+            change(String(next ?? ""));
           }} />
         <AiProviderPicker locale={locale} />
         <ui.Button variant="icon" type={busy || withinForm ? "button" : "submit"}
           aria-label={busy ? stopLabel : submitLabel}
           title={busy ? stopLabel : submitLabel}
           icon={busy ? <Square size={20} /> : <ArrowUp size={20} />}
-          disabled={busy ? stopDisabled : disabled || !canSubmit}
-          onClick={busy ? onStop : withinForm ? onSubmit : undefined} />
+          disabled={busy ? stopDisabled : !sendable}
+          onClick={busy ? onStop : withinForm ? submit : undefined} />
       </FormElement>
+    </ui.PanelBody>;
+}
+
+export function QuestionAiConversation({ messages, logLabel, scrollKey, ...composer }: ConversationComposerProps & {
+  messages: ReactNode;
+  logLabel: string;
+  scrollKey: unknown;
+}) {
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: "nearest" });
+  }, [scrollKey]);
+  return <>
+    <ui.PanelBody className="dynamic-code-ai-log" role="log" aria-live="polite" aria-label={logLabel}>
+      <div className="question-ai-messages">
+        {messages}
+        <div ref={end} />
+      </div>
     </ui.PanelBody>
+    <ConversationComposer {...composer} />
   </>;
 }

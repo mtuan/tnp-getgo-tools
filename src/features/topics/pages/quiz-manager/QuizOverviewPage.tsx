@@ -861,6 +861,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
             onToggleReviewed={reviewSaveActions.saveReviewed}
             onSaveSyncIgnored={isV3 && staticReview ? async record => { await saveQuestionRecords([record]); } : undefined}
             onSaveStaticQuestion={reviewSaveActions.saveStatic}
+            onReloadStaticQuestion={reviewSaveActions.reloadStatic}
             onSaveDynamicQuestion={reviewSaveActions.saveDynamic}
             onSaveReflectedQuestion={reviewSaveActions.saveReflected}
             onSaveAiInstruction={async (record) => {

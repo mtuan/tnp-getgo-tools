@@ -4,7 +4,7 @@ import { inlineImageAssetReferences } from "../domain/inline-image-asset";
 import { normalizeChoiceMarkdown } from "../domain/choice-markdown";
 import { Component, memo, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Asterisk, Check, CheckCircle2, ImageMinus, ImagePlus, Images, Pencil, RotateCcw, SlidersHorizontal, Tag, Type } from "lucide-react";
+import { Asterisk, Check, CheckCircle2, ImageMinus, ImagePlus, Images, ListChecks, Pencil, RotateCcw, SlidersHorizontal, Tag, Type } from "lucide-react";
 import {
   formatAuthoringChoice,
   type RuntimeQuestion,
@@ -43,6 +43,8 @@ export type QuestionPreviewEditor = {
     imageActions: string;
     addImage: string;
     setCorrectChoice: string;
+    addCorrectChoice: string;
+    removeCorrectChoice: string;
     setOtherChoice: string;
     clearOtherChoice: string;
     chooseImage: string;
@@ -57,6 +59,8 @@ export type QuestionPreviewEditor = {
   onExplanationChange(language: "en" | "vi", value: string): void;
   onChoiceChange(label: string, value: string): void;
   onSetCorrectChoice(label: string): void;
+  /** Adds an option to the correct ones, or takes it out, for a question with several correct options. */
+  onToggleCorrectChoice(label: string): void;
   /** Edits a typed answer; `partIndex` is set for one part of a multiple-input answer. Read-only when missing. */
   onCorrectAnswerChange?(value: string | string[], partIndex?: number): void;
   /** Opens the editor for a typed answer's inputs: labels, units, input types and lists. */
@@ -1102,6 +1106,9 @@ function QuestionPreviewContent({
                     ...(imageChoice && editor.allowChoiceStateChanges !== false ? [{ id: "change-to-value", label: editor.labels.changeChoiceToValue, icon: Type, onSelect: () => editor.onChoiceChange(label, "") }] : []),
                     ...(editor.allowChoiceStateChanges === false ? [] : [
                       { id: "correct", label: editor.labels.setCorrectChoice, icon: CheckCircle2, trailingIcon: correct.includes(label) ? Check : undefined, onSelect: () => editor.onSetCorrectChoice(label) },
+                      ...(correct.some(key => key && key !== label)
+                        ? [{ id: "also-correct", label: correct.includes(label) ? editor.labels.removeCorrectChoice : editor.labels.addCorrectChoice, icon: ListChecks, onSelect: () => editor.onToggleCorrectChoice(label) }]
+                        : []),
                       { id: "other", label: otherChoice ? editor.labels.clearOtherChoice : editor.labels.setOtherChoice, icon: Asterisk, trailingIcon: otherChoice ? Check : undefined, onSelect: () => editor.onSetOtherChoice(otherChoice ? undefined : label) },
                     ]),
                   ]}

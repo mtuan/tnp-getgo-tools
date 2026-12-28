@@ -47,9 +47,16 @@ function lineContainers(element: HTMLElement): HTMLElement[] {
   return containers;
 }
 
+/** The width inside the container's padding, with its fraction: clientWidth is a whole number, which can be too small. */
 function contentWidth(container: HTMLElement) {
   const style = getComputedStyle(container);
-  return container.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
+  const px = (value: string) => Number.parseFloat(value) || 0;
+  const padding = px(style.paddingLeft) + px(style.paddingRight);
+  const rounded = container.clientWidth - padding;
+  const exact = px(style.width)
+    - (style.boxSizing === "border-box" ? padding + px(style.borderLeftWidth) + px(style.borderRightWidth) : 0);
+  // They differ by more than the rounding when a scrollbar takes space.
+  return Math.abs(exact - rounded) <= 1 ? exact : rounded;
 }
 
 /** The HTML each formula shows now; innerHTML can't tell, because the browser rewrites it. */
@@ -73,8 +80,8 @@ function fitFormula(host: HTMLElement, container: HTMLElement, original: string,
   const available = contentWidth(container) - 1;
   if (available <= 0) return;
   const { longest, widest } = measure(host);
-  // A box that sizes to its content rounds its width down.
-  if (longest <= available + 1) return;
+  // Adding up the parts can be a hair more than a box that sizes to its content.
+  if (longest <= available + 1.1) return;
   if (available / longest >= MIN_LINE_SCALE) return show(original, available / longest, true);
   if (widest <= available) return;
   let best = { html: original, scale: available / widest };

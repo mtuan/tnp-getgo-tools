@@ -736,6 +736,8 @@ export interface StaticQuestionAnswerResult {
   latexNotes?: string[];
   imageRevision?: { body?: string[]; choices: Record<string, string>; imageOnly: boolean; inlineText?: { en?: string; vi?: string } };
   revision?: { textEn: string; textVi: string; unit: string; bodyImages?: string[] | null; choices: Array<{ key: string; value: string }> };
+  /** The picture that becomes the answer of a question answered with a drawing. Its answer type becomes image. */
+  answerImage?: string;
   correctChoice: string;
   correctValue: string;
   /** Answer checks only: what could make the answer different. Left out when the AI has no doubt. */
@@ -780,6 +782,10 @@ export interface DynamicQuestionAiJob {
   logs?: BackgroundJobLog[];
   result?: DynamicQuestionProposalResult | DynamicQuestionFixResult | StaticQuestionAnswerResult;
   draftStatus?: "pending" | "saved" | "discarded" | "superseded";
+  /** Set when an image extraction command put its new images into the saved question by itself. */
+  autoSaved?: true;
+  /** Why the result of an image extraction command stayed a draft instead of being saved. */
+  draftReason?: "question-edited" | "unplaced-images" | "option-text" | "images-removed" | "save-failed";
   /** Set while the job waits for an AI usage limit to reset; it resumes on its own at this time. */
   autoResumeAt?: string;
 }

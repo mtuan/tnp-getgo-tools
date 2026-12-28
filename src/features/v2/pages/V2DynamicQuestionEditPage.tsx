@@ -301,6 +301,20 @@ export function V2DynamicQuestionEditPage({
     }
   };
 
+  /** Shows the Static question as it is saved now, after a job changed it; unsaved Dynamic edits stay. */
+  const reloadStatic = async () => {
+    if (!routeInfo || !loaded) return;
+    const stored = await window.getgo.loadContentV2Question(routeInfo.topicId, routeInfo.quizId, loaded.stored.id, routeInfo.dataset);
+    const saved = toManagerQuestion(stored) as ContestQuizQuestionRecord;
+    setLoaded(current => current?.stored.id === stored.id ? { ...current, stored } : current);
+    setDraft(current => current && routeRef.current === route ? withQuestionStatus({
+      ...mergeStaticQuestionFields(current, saved),
+      reviewStages: { static: Boolean(saved.reviewStages?.static), dynamic: Boolean(current.reviewStages?.dynamic) },
+    }, "pending") : current);
+    onQuestionSaved?.(saved);
+    setOriginalPreviewRevision(current => current + 1);
+  };
+
   if (!routeInfo || error && (!loaded || !embedded && switchingQuestion))
     return <ui.ErrorFrame message={error ?? copy.dynamicPageLoadFailed} />;
   // While the question loads, a full page keeps its header layout with skeletons for the actions and question list.
@@ -488,6 +502,7 @@ export function V2DynamicQuestionEditPage({
       }}
       onSave={() => void save()}
       onSaveStatic={saveStatic}
+      onReloadStatic={reloadStatic}
       onResetStatic={async () => {
         const generated = await questionService.generateDynamic(draft, true, loaded.quiz.sharedCode);
         const next = structuredClone(draft);

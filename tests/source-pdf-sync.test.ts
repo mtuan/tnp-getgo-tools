@@ -156,10 +156,10 @@ test("plans undated papers into V3 without making up a year", async () => {
   assert.deepEqual(plan("undated/other-mathx-vn-1.pdf", "Tính nhanh phân số"),
     { import: { topicId: "mathx-vn-main", quizId: "mathx-vn-1", title: "Tính nhanh phân số" } });
   assert.deepEqual(plan("undated/other-mathx-vn-5-de-luyen-tap-toan-9.pdf", "TẢI 10 ĐỀ (PDF)"),
-    { import: { topicId: "mathx-vn-main", quizId: "mathx-vn-5-de-luyen-tap-toan-9", title: "MATHX-VN 5 De Luyen Tap Toan 9" } });
+    { import: { topicId: "mathx-vn-main", quizId: "mathx-vn-5-de-luyen-tap-toan-9", title: "MATHX-VN 5 De Luyen Tap Toan 9", fromFile: true } });
   // Two undated papers never count as the same slot; the second file with the same name gets its own id.
   assert.deepEqual(plan("other/other-mathx-vn-1.pdf", undefined, "other-sha"),
-    { import: { topicId: "mathx-vn-main", quizId: "mathx-vn-1-2", title: "MATHX-VN 1" } });
+    { import: { topicId: "mathx-vn-main", quizId: "mathx-vn-1-2", title: "MATHX-VN 1", fromFile: true } });
   assert.ok("skip" in planArchiveImport({ contest: "mathx-vn", site: "kangaroo-pakistan", file: "x.pdf", sha256: "x" },
     [{ topicId: "mathx-vn-main", quizId: "mathx-vn-x", title: "X", sourceSha256: "x" }], new Set()), "same PDF is still skipped");
   // A dated paper keeps its year-based id and title.
@@ -177,7 +177,7 @@ test("papers of a generic site never share a year slot; answer keys are not pape
     return result;
   };
   assert.deepEqual(plan("2026/other-mathx-vn-de-kiem-tra-cuoi-hk1-toan-5-ha-noi-2026-2027-ecd39.pdf", "TẢI ĐỀ THI (PDF)"),
-    { import: { topicId: "mathx-vn-main", quizId: "mathx-vn-de-kiem-tra-cuoi-hk1-toan-5-ha-noi-2026-2027-ecd39", title: "MATHX-VN De Kiem Tra Cuoi Hk1 Toan 5 Ha Noi 2026 2027 Ecd39" } });
+    { import: { topicId: "mathx-vn-main", quizId: "mathx-vn-de-kiem-tra-cuoi-hk1-toan-5-ha-noi-2026-2027-ecd39", title: "MATHX-VN De Kiem Tra Cuoi Hk1 Toan 5 Ha Noi 2026 2027 Ecd39", fromFile: true } });
   assert.deepEqual(plan("2026/other-mathx-vn-de-khao-sat-hsg-toan-9.pdf", "Đề khảo sát HSG Toán 9"),
     { import: { topicId: "mathx-vn-main", quizId: "mathx-vn-de-khao-sat-hsg-toan-9", title: "Đề khảo sát HSG Toán 9" } });
   assert.ok(isAnswerKeyFile("2026/other-mathx-vn-dap-an-de-on-tap-hk1-toan-8-mathx-bcf29.pdf", "TẢI ĐÁP ÁN – BIỂU ĐIỂM (PDF)", "mathx-vn"));

@@ -3,9 +3,13 @@ import { imageAssetPath } from "../../../shared/domain/image-asset-reference.js"
 import { isOrderAnswer } from "@tnp/getgo-logics/domain";
 import { normalizeQuestionText } from "@tnp/getgo-logics/quiz-builder";
 import type { ContestQuizQuestionRecord, StaticQuestionAnswerResult } from "../../../shared/domain/models.js";
+import { correctChoiceKeys } from "./choice-keys.js";
 import { orderValuesFromText } from "./order-answer-text.js";
 import { applyStaticLatexEdits, withChoiceType } from "./static-latex-fields.js";
 import { isContextQuestion } from "../../topics/domain/shared-context.js";
+
+const hasImage = (choices: Record<string, unknown>) => Object.values(choices).some(value => typeof value === "string"
+  && (/^\s*(?:asset:|data:image\/)/.test(value) || inlineImageAssetReferences(value).length > 0));
 
 export function applyAiAnswer(record: ContestQuizQuestionRecord, result: StaticQuestionAnswerResult): ContestQuizQuestionRecord {
   if (result.latexImages) {
@@ -39,7 +43,7 @@ export function applyAiAnswer(record: ContestQuizQuestionRecord, result: StaticQ
       ...(inlineText
         ? { ...(inlineText.en === undefined ? {} : { text_en: inlineText.en }), ...(inlineText.vi === undefined ? {} : { text_vn: inlineText.vi }) }
         : body === undefined ? {} : { text_en: updateInline(record.text_en), text_vn: updateInline(record.text_vn) }),
-      ...(Object.keys(replacements).length ? { answer: { ...answer, type: "image_choice", choices: { ...choices, ...replacements } } } : {}),
+      ...(Object.keys(replacements).length ? { answer: { ...answer, type: hasImage({ ...choices, ...replacements }) ? "image_choice" : "text_choice", choices: { ...choices, ...replacements } } } : {}),
     };
     return imageOnly ? updated : applyAiAnswer(updated, { ...result, imageRevision: undefined });
   }
@@ -50,11 +54,17 @@ export function applyAiAnswer(record: ContestQuizQuestionRecord, result: StaticQ
   const choices = answer.choices && typeof answer.choices === "object" && !Array.isArray(answer.choices)
     ? answer.choices as Record<string, unknown>
     : null;
+  if (result.answerImage && choices) throw new Error("A question with choices can't have a picture as its answer.");
+  const image = !choices && (result.answerImage || answer.type === "image");
   let correct: unknown;
-  if (choices) {
-    if (!result.correctChoice || !Object.hasOwn(choices, result.correctChoice))
+  if (image) {
+    // The AI also describes the picture in words. Those never replace the picture itself.
+    correct = result.answerImage || answer.correct;
+  } else if (choices) {
+    const keys = correctChoiceKeys(answer, result.correctChoice);
+    if (keys === undefined)
       throw new Error(`AI returned choice “${result.correctChoice || result.correctValue}”, which is not one of the existing choices.`);
-    correct = result.correctChoice;
+    correct = keys;
   } else if (isOrderAnswer(answer)) {
     correct = orderValuesFromText(answer, result.correctValue);
     if (!correct) throw new Error(`AI returned “${result.correctValue}”, which is not made of the question's items.`);
@@ -86,8 +96,8 @@ export function applyAiAnswer(record: ContestQuizQuestionRecord, result: StaticQ
       throw new Error(`AI returned an invalid edit for choice “${choice.key}”.`);
     }
   }
-  const revisedAnswer = withChoiceType({ ...answer, ...(updatedChoices ? { choices: updatedChoices } : {}), correct });
-  if (revision && !choices) {
+  const revisedAnswer: Record<string, unknown> = image ? { type: "image", correct } : withChoiceType({ ...answer, ...(updatedChoices ? { choices: updatedChoices } : {}), correct });
+  if (revision && !choices && !image) {
     if (revision.unit.trim()) Object.assign(revisedAnswer, { unit: revision.unit.trim() });
     else Reflect.deleteProperty(revisedAnswer, "unit");
   }

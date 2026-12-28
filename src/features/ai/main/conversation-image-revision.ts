@@ -2,6 +2,8 @@ import type { QuizQuestionRecord, StaticQuestionAnswerResult } from "../../../sh
 import { inlineImageAssetReferences } from "../../../shared/domain/inline-image-asset.js";
 import { imageAssetPath } from "../../../shared/domain/image-asset-reference.js";
 import type { ConversationImageAction } from "../domain/conversation-commands.js";
+import { isBareOptionLabel } from "../domain/option-picture-label.js";
+import { RejectedProposalError } from "../domain/rejected-proposal.js";
 
 const nullableString = { type: ["string", "null"] };
 export const conversationImageSchema = {
@@ -19,7 +21,7 @@ export const conversationImageSchema = {
     textVi: { ...nullableString, description: "Original Vietnamese question with only inline artwork added, updated, or removed. Null preserves it." },
     choices: {
       type: "array",
-      description: "Only choices with changed artwork. Use original option keys and preserve any genuine choice text.",
+      description: "Only choices with changed artwork, or whose printed text is missing. Use original option keys and preserve any genuine choice text.",
       items: {
         type: "object",
         additionalProperties: false,
@@ -44,6 +46,7 @@ export function parseConversationImageRevision(
   action: ConversationImageAction,
   response: unknown,
   model: string,
+  locale?: unknown,
 ): StaticQuestionAnswerResult {
   const result = response as {
     aiResponse?: unknown;
@@ -80,23 +83,40 @@ export function parseConversationImageRevision(
 
   const answer = question.answer as { choices?: Record<string, unknown>; otherChoiceKey?: string } | undefined;
   const extractingOptions = action === "split-choices" || action === "re-extract";
+  const refusedTexts: string[] = [];
   for (const edit of result.choices) {
     if (action === "combine-body" || !edit || typeof edit.key !== "string" || !answer?.choices
       || !Object.hasOwn(answer.choices, edit.key) || edit.key === answer.otherChoiceKey
       || Object.hasOwn(revision.choices, edit.key) || typeof edit.value !== "string"
-      || artworkReferences(edit.value).length !== 1)
+      || !edit.value.trim() || artworkReferences(edit.value).length > 1
+      || (!artworkReferences(edit.value).length && !extractingOptions))
       throw new Error("AI returned an invalid option image revision.");
     const original = answer.choices[edit.key];
     const oldText = typeof original === "string" && (assetReference.test(original) || original.startsWith("data:image/"))
       ? "" : withoutArtwork(original);
     const newText = assetReference.test(edit.value) ? "" : withoutArtwork(edit.value);
-    if (oldText !== newText && !(extractingOptions && oldText.replace(/[().]/g, "") === edit.key && !newText)) {
+    const onlyLabel = isBareOptionLabel(oldText, edit.key);
+    if (!artworkReferences(edit.value).length) {
+      if (edit.value.trim() === String(original ?? "").trim()) continue;
+      // The option's text was printed inside a picture. It may fill an option that has no content of its own yet;
+      // replacing real text or a picture is left to a person ("Apply anyway").
+      if (artworkReferences(original).length || (oldText && !onlyLabel)
+        || (typeof original === "string" && original.startsWith("data:image/"))) refusedTexts.push(edit.key);
+      revision.choices[edit.key] = edit.value.trim();
+      continue;
+    }
+    if (oldText !== newText && !(extractingOptions && onlyLabel && !newText)) {
       collectArtwork(edit.value);
       continue;
     }
     revision.choices[edit.key] = newText ? edit.value : artworkReferences(edit.value)[0];
   }
 
+  const parsed = (): StaticQuestionAnswerResult => ({ aiResponse: String(result.aiResponse).trim(), imageRevision: revision,
+    ...(availableImages.size ? { availableImages: [...availableImages.values()] } : {}),
+    correctChoice: "", correctValue: "", explanation: { en: "", vi: "" }, model });
+  // Kept with the job, so a person can still apply it.
+  const refused = (reason: string) => new RejectedProposalError(reason, { reasons: [reason], result: parsed() });
   const bodyChanged = revision.body !== undefined || Object.keys(inlineText).length > 0;
   const originalBody = Array.isArray(question.image_datas) ? question.image_datas : [];
   const body = revision.body ?? originalBody;
@@ -110,9 +130,9 @@ export function parseConversationImageRevision(
     || enReferences.length !== artworkReferences(question.text_en).length
     || viReferences.length !== artworkReferences(question.text_vn).length);
   if (invalidCombination || invalidCleanup) {
-    if (!availableImages.size) throw new Error(invalidCombination
-      ? "AI did not return exactly one combined question image."
-      : "AI added or removed a figure during image cleanup.");
+    if (!availableImages.size) throw refused(invalidCombination
+      ? locale === "vi" ? "AI không trả về đúng một hình ghép cho đề." : "AI did not return exactly one combined question image."
+      : locale === "vi" ? "AI thêm hoặc bớt hình khi làm sạch hình." : "AI added or removed a figure during image cleanup.");
     for (const reference of revision.body ?? []) collectArtwork(reference);
     collectArtwork(inlineText.en);
     collectArtwork(inlineText.vi);
@@ -126,7 +146,11 @@ export function parseConversationImageRevision(
     if (new Set(optionAssets).size !== optionAssets.length || optionAssets.some(asset => bodyAssets.has(asset)))
       throw new Error("AI reused artwork across answer options or the question body.");
   }
-  return { aiResponse: result.aiResponse.trim(), imageRevision: revision,
-    ...(availableImages.size ? { availableImages: [...availableImages.values()] } : {}),
-    correctChoice: "", correctValue: "", explanation: { en: "", vi: "" }, model };
+  if (refusedTexts.length) {
+    const keys = refusedTexts.join(", ");
+    const reason = locale === "vi" ? `AI đổi nội dung đang có của phương án ${keys} thành chữ khác.`
+      : `The AI replaced the existing content of option ${keys} with other text.`;
+    throw refused(reason);
+  }
+  return parsed();
 }

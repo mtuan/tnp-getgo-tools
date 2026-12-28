@@ -13,10 +13,11 @@ import { applyAiAnswer } from "../../../quiz-editor/domain/apply-ai-answer";
 import { QuizReviewToggle } from "./QuizReviewToggle";
 import { QuestionTestButton } from "../../../quiz-editor/components/QuestionTestButton";
 import { QuestionInlinePreviewEditor, type InlineImageChooser, type InlineQuestionEditorCopy } from "./QuestionInlinePreviewEditor";
-import { StaticQuestionAiTurns } from "./QuestionAiConversation";
+import { ImagesKeptAsDraft, StaticQuestionAiTurns } from "./QuestionAiConversation";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
 import { readPreference, writePreference } from "../../../../shared/ui/preferences";
+import { sameConversationJobs } from "../../../ai/domain/same-conversation-jobs";
 import { clearConversationCommand, clearsConversation, contextConversationCommands, conversationCommands, findContextConversationCommand } from "../../../ai/domain/conversation-commands";
 import { StaticReviewHistoryDialog } from "../../../quiz-editor/components/StaticReviewHistoryDialog";
 import { undoStaticReviewFields } from "../../../quiz-editor/domain/static-review-undo";
@@ -77,6 +78,7 @@ export function QuizStaticReviewPanel({
   reviewDisabled,
   onToggleReviewed,
   onSave,
+  onReload,
   onLocateQuestion,
   noteAction,
   searchAction,
@@ -105,6 +107,8 @@ export function QuizStaticReviewPanel({
   reviewDisabled: boolean;
   onToggleReviewed?(advanceToNextUnreviewed: boolean): void;
   onSave(record: ContestQuizQuestionRecord): Promise<void>;
+  /** Reads the saved question again, after a job saved its new images into it. */
+  onReload(): Promise<void>;
   onLocateQuestion(): void;
   noteAction?: import("react").ReactNode;
   /** Search-and-replace header action (shown while not editing inline); its preview replaces the panel's question. */
@@ -145,14 +149,28 @@ export function QuizStaticReviewPanel({
   const visibleConversationJobs = useMemo(() => conversationJobs.filter(job => Date.parse(job.createdAt) > clearedAt), [conversationJobs, clearedAt]);
   const activeConversationJob = conversationJobs.filter(job => ["queued", "running", "paused"].includes(job.status)).at(-1);
   const conversationCopy = (locale === "vi" ? vi : en).quizCompare;
+  const draftReason = draft && conversationJobs.find(job => job.id === answerJobId && job.draftStatus === "pending")?.draftReason;
   const conversationLabel = textOnly ? conversationCopy.aiConversationTitle : copy.aiAnswer;
   const pendingStaticReviewHistory = record.staticReviewHistory?.filter(entry => !entry.reviewedAt) ?? [];
   const appliedJobs = useRef(new Set<string>());
+  // Jobs seen running here: when one saves its images by itself, the question is read again.
+  const watchedJobs = useRef(new Set<string>());
+  const showSavedImages = useRef((_job: DynamicQuestionAiJob) => {});
+  showSavedImages.current = job => void onReload().then(() => {
+    const submitted = job.input.question as ContestQuizQuestionRecord;
+    // Edits made while the job ran stay open, with the new images in them.
+    setDraft(current => !current || contentValuesEqual(current, submitted) ? null
+      : applyAiAnswer(structuredClone(current), job.result as StaticQuestionAnswerResult));
+    toast.show({ title: `${questionHeading} · ${conversationCopy.aiImagesSaved}`, description: conversationCopy.aiImagesSavedDescription,
+      action: { label: copy.goToQuestion.replace("{question}", questionHeading), onSelect: onLocateQuestion } });
+  }).catch(cause => setError(cause instanceof Error ? cause.message : String(cause)));
   const [reviewHistoryOpen, setReviewHistoryOpen] = useState(false);
-  const commandText = String(aiOptions?.comment ?? "");
-  const availableConversationCommands = clearsConversation(commandText)
+  const conversationCommandsFor = (text: string) => clearsConversation(text)
     ? [] : [...(textOnly ? contextConversationCommands : conversationCommands), clearConversationCommand];
-  const canSubmitContextCommand = Boolean(findContextConversationCommand(commandText)) || clearsConversation(commandText);
+  // The chat keeps the typed text to itself, so typing never draws this card.
+  const canSubmitConversation = (text: string) => textOnly
+    ? Boolean(findContextConversationCommand(text)) || clearsConversation(text)
+    : Boolean(aiOptions?.solveQuestion || aiOptions?.updateText || aiOptions?.fixImages || text.trim() || attachments.length);
   const requestHistory = visibleConversationJobs.map(job => job.input.instructions).filter(Boolean);
   useEffect(() => {
     let active = true;
@@ -160,7 +178,12 @@ export function QuizStaticReviewPanel({
       if (!active) return;
       const matching = jobs.filter(job => job.operation === "answer" && job.input.route === aiRoute)
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-      setConversationJobs(matching);
+      // This runs every second on every card: an unchanged list is kept, so its card and chat aren't drawn again.
+      setConversationJobs(current => sameConversationJobs(current, matching) ? current : matching);
+      for (const job of matching) {
+        if (["queued", "running", "paused"].includes(job.status)) watchedJobs.current.add(job.id);
+        else if (watchedJobs.current.delete(job.id) && job.autoSaved) showSavedImages.current(job);
+      }
       const completed = matching.filter(job => job.status === "completed" && job.draftStatus === "pending" && job.result).at(-1);
       if (completed && !appliedJobs.current.has(completed.id)) {
         const next = applyAiAnswer(structuredClone(completed.input.question) as ContestQuizQuestionRecord, completed.result as StaticQuestionAnswerResult);
@@ -253,14 +276,14 @@ export function QuizStaticReviewPanel({
       setSaving(false);
     }
   };
-  const answerWithAi = async (options = aiOptions, images = attachments) => {
-    if (answering || stoppingJob || activeConversationJob || !options) return;
+  const answerWithAi = async (options: ui.FormValues, images = attachments, clearText = () => {}) => {
+    if (answering || stoppingJob || activeConversationJob) return;
     const { solveQuestion, updateText, fixImages, comment } = options;
     if (clearsConversation(String(comment ?? ""))) {
       const timestamp = Date.now();
       writePreference(clearKey, timestamp);
       setClearedAt(timestamp);
-      setAiOptions(current => current ? { ...current, comment: "" } : current);
+      clearText();
       setAttachments([]);
       setError(null);
       return;
@@ -287,7 +310,8 @@ export function QuizStaticReviewPanel({
         route: aiRoute,
         manifestPath,
       });
-      setAiOptions(current => current ? { ...current, comment: "" } : current);
+      watchedJobs.current.add(queued.id);
+      clearText();
       setAttachments([]);
       setConversationJobs(current => [...current.filter(job => job.id !== queued.id), queued]);
       const completed = await waitForAiAnswer(queued.id);
@@ -343,7 +367,8 @@ export function QuizStaticReviewPanel({
   return (
     <section className="quiz-review-panel">
       <header>
-        <h2>{heading ?? (listMode ? questionHeading : copy.staticQuestion)}{(answering || conversationJobs.some(job => ["queued", "running"].includes(job.status))) && <span className="question-ai-heading-progress" role="status" aria-label={(locale === "vi" ? vi : en).quizCompare.aiConversationWorking}><span className="mini-spinner" aria-hidden="true" /></span>}</h2>
+        <h2>{heading ?? (listMode ? questionHeading : copy.staticQuestion)}{/* Not under the open chat: a spinner there makes the blur behind the chat repaint on every frame. */}
+          {!aiOptions && (answering || conversationJobs.some(job => ["queued", "running"].includes(job.status))) && <span className="question-ai-heading-progress" role="status" aria-label={(locale === "vi" ? vi : en).quizCompare.aiConversationWorking}><span className="mini-spinner" aria-hidden="true" /></span>}</h2>
         <span className="question-preview-actions">
           {noteAction}
           {!textOnly && <QuestionTestButton locale={locale} supportedLanguages={supportedLanguages} record={draft ?? record} manifestPath={manifestPath}
@@ -382,6 +407,7 @@ export function QuizStaticReviewPanel({
       </header>
       <div ref={contentRef} className={`quiz-review-panel-content${searchPreview && !draft ? " is-search-preview" : ""}`}>
         {error && <ui.ErrorFrame message={error} />}
+        {draftReason && <ImagesKeptAsDraft locale={locale} reason={draftReason} />}
         {draft && draftHeadingBadge ? draftHeadingBadge(draft, setDraft) : headingBadge}
         {draft
           ? <QuestionInlinePreviewEditor showHeading={!listMode && !heading} hideAnswer={textOnly} draft={draft} setDraft={setDraft} manifestPath={manifestPath} hasSourcePdf={hasSourcePdf} supportedLanguages={supportedLanguages} locale={locale} copy={copy} chooseImageRef={chooseInlineImage} />
@@ -391,11 +417,10 @@ export function QuizStaticReviewPanel({
         hideFooter submitDisabled onClose={() => setAiOptions(null)} onSubmit={() => undefined}>
         <QuestionAiConversation
           locale={locale}
-          value={commandText}
           history={requestHistory}
-          commands={availableConversationCommands}
+          commandsFor={conversationCommandsFor}
           busy={answering || Boolean(activeConversationJob)}
-          canSubmit={textOnly ? canSubmitContextCommand : Boolean(aiOptions.solveQuestion || aiOptions.updateText || aiOptions.fixImages || commandText.trim() || attachments.length)}
+          canSubmit={canSubmitConversation}
           disabled={stoppingJob}
           stopDisabled={stoppingJob || !activeConversationJob}
           placeholder={textOnly ? conversationCopy.aiContextArtworkCommand : copy.aiOptionalComment}
@@ -404,8 +429,7 @@ export function QuizStaticReviewPanel({
           logLabel={copy.aiResponsePayload}
           scrollKey={`${visibleConversationJobs.length}:${visibleConversationJobs.at(-1)?.status ?? ""}`}
           withinForm
-          onChange={value => setAiOptions(current => current ? { ...current, comment: value } : current)}
-          onSubmit={() => void answerWithAi()}
+          onSubmit={(text, clear) => void answerWithAi({ ...aiOptions, comment: text }, attachments, clear)}
           onStop={() => { if (activeConversationJob) void stopConversationJob(activeConversationJob.id); }}
           onPaste={event => {
             const files = Array.from(event.clipboardData.items).filter(item => item.type.startsWith("image/"))

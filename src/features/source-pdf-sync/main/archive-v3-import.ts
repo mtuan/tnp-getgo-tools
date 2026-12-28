@@ -18,9 +18,10 @@ import { generateV3DynamicQuestions, hasCompleteV3DynamicQuestions, validateV3Dy
 import {
   archiveContestFolder, archiveLevelTitle, archiveTopicId, kangarooLevels, planArchiveImport, type ArchivePaper, type ExistingV3Quiz, type KangarooLevel,
 } from "../domain/source-pdf-sync.js";
+import { titleGrade } from "../domain/archive-quiz-name.js";
 import { archiveImportMatcher, archiveImportWithDynamic } from "../domain/source-pdf-browser.js";
 import { normalizeRound, roundOfFolder, standardRoundTitles } from "../../topics/domain/contest-rounds.js";
-import { contestTopicMetadata, roundMetadata } from "../../topics/domain/contest-metadata.js";
+import { contestTopicMetadata, levelMetadata, roundMetadata } from "../../topics/domain/contest-metadata.js";
 import { seamoXRound } from "../../topics/domain/contest-source-candidates.js";
 import { readArchive } from "./archive-papers.js";
 import { liveUsageLimitResumeAt } from "../../ai/main/usage-limit-auto-resume.js";
@@ -179,7 +180,7 @@ export async function importArchiveToV3(
   if (!archive.length) throw new Error("No archive papers match the import selection.");
   const { quizzes: existing, topics, exactSources } = await existingV3Quizzes(root);
   const takenIds = new Set(existing.map((quiz) => `${quiz.topicId}/${quiz.quizId}`));
-  const entries: Array<{ paper: ArchivePaper; absolute: string; topicId: string; quizId: string; title: string; task: DeploymentJobReportStep; staticDone?: boolean; repair?: boolean;
+  const entries: Array<{ paper: ArchivePaper; absolute: string; topicId: string; quizId: string; title: string; fromFile?: true; task: DeploymentJobReportStep; staticDone?: boolean; repair?: boolean;
     /** Set when the PDF held several exams and was split into a folder of quizzes. */
     split?: { route: string; count: number } }> = [];
   const steps: DeploymentJobReportStep[] = [];
@@ -290,6 +291,7 @@ export async function importArchiveToV3(
       const destination = path.join(directory, "quizzes", quizId);
       if (!entry.repair && await exists(destination)) throw new Error(`${path.relative(root, destination)} already exists.`);
       await note(`${entry.repair ? "Importing again from the PDF:" : "Importing"} ${paper.file} as "${title}".`);
+      if (entry.fromFile) await note(`The name comes from the file: its contest, grade and round could not be read. Rename "${title}" after the import.`);
       const order = entry.repair ? 0 : await reserveOrder(topicId, directory);
       await withGroupedContentV3(root, async () => {
         const topicDocument = JSON.parse(await fs.readFile(contentTopicManifestPath(root, topicId), "utf8"));
@@ -316,7 +318,7 @@ export async function importArchiveToV3(
           resultDataset: "v3",
           quiz: {
             schemaVersion: 2, id: quizId, topicId, type: "competition-paper", title, description: "", sharedCode: "",
-            grade: titleGrade(title) || (Array.isArray(topic.grades) && topic.grades.length ? topic.grades.join("–") : kangarooLevelGrade(paper.level)),
+            grade: titleGrade(title) || (Array.isArray(topic.grades) && topic.grades.length ? topic.grades.join("–") : kangarooLevelGrade(paper.level) || levelMetadata(paper.level ?? "").grades.join("–") || "unspecified"),
             round: "main", year: paper.year === undefined ? "" : String(paper.year), supportedLanguages: ["en", "vi"], status: "draft", order,
           } as ContentV2Quiz,
         });
@@ -427,11 +429,6 @@ export async function unresolvedArchiveStaticQuestions(directory: string) {
       || needsPdfSourceReview(question) || question.feedback?.issues.includes("missing-image")) unresolved.add(question.id);
   }
   return unresolved;
-}
-
-/** The grade a paper's title states ("… lớp 5", "Grade 4", "Class 3"); it wins over the topic's grades. "" when none. */
-export function titleGrade(title: string): string {
-  return /\b(?:lớp|lop|grade|class)\s*(\d{1,2})\b/iu.exec(title)?.[1] ?? "";
 }
 
 /** Grades of a Kangaroo level; "" for other levels, whose topic grades are used instead. */

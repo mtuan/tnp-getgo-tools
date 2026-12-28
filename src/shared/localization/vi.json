@@ -90,6 +90,7 @@
     "reviewSummary": "Tĩnh {static}, động {dynamic}, tổng {total}",
     "folderContents": "Nội dung thư mục",
     "emptyFolder": "Thư mục này đang trống.",
+    "unreadFiles": "Không đọc được {count} tệp ở đây nên bài thi hoặc câu hỏi của chúng không hiển thị. Tệp đầu tiên: {file} ({error})",
     "emptyFolderDescription": "Thêm thư mục, chủ đề hoặc bài thi để hiển thị tại đây.",
     "itemCount": "{count} mục trong thư mục này",
     "topic": "Chủ đề",
@@ -364,6 +365,9 @@
     "clearFailed": "Không thể xóa đánh giá"
   },
   "questionTest": {
+    "drawTitle": "Vẽ câu trả lời vào đây",
+    "canvasHint": "Vẽ vào đây bằng ngón tay, bút hoặc chuột",
+    "paperHint": "Đã vẽ ra giấy? Thêm hình thay thế:",
     "action": "Làm thử câu hỏi",
     "title": "Làm thử câu {number}",
     "close": "Đóng",
@@ -380,6 +384,7 @@
     "listOrder": "Nhập đúng thứ tự. Nếu hình có chữ cái, nhập theo A, B, C…",
     "listSpacedHint": "Phân tách các đáp án bằng dấu phẩy, dấu chấm phẩy, phím Enter hoặc Tab.",
     "listHint": "Phân tách các đáp án bằng dấu phẩy, dấu chấm phẩy, phím Enter hoặc phím cách.",
+    "severalChoicesHint": "Chọn tất cả đáp án đúng.",
     "orderHint": "Chạm vào các mục theo đúng thứ tự. Chạm vào một mục trong thứ tự của bạn để trả lại.",
     "correctOrder": "Thứ tự đúng",
     "yourOrder": "Thứ tự của bạn",
@@ -387,15 +392,11 @@
     "removeAnswer": "Xóa",
     "verifierError": "Hàm kiểm tra đáp án bị lỗi:",
     "notMarked": "Câu này không chấm điểm. Phụ huynh so sánh hai hình.",
-    "draw": "Vẽ",
-    "editDrawing": "Sửa hình vẽ",
     "uploadPicture": "Tải hình lên",
     "pen": "Bút",
     "eraser": "Tẩy",
     "undo": "Hoàn tác",
     "clear": "Xóa hết",
-    "cancel": "Hủy",
-    "useDrawing": "Dùng hình vẽ",
     "pictureProblems": {"not-an-image": "Hãy chọn một tệp hình.", "too-large": "Hình này quá lớn.", "unreadable": "Không mở được hình này. Hãy thử JPG hoặc PNG."}
   },
   "quizCompare": {
@@ -444,6 +445,16 @@
       "originParamsTs": "Tham số gốc"
     },
     "aiConversationDraftReady": "Đã cập nhật bản nháp AI",
+    "aiImagesSaved": "Đã lưu hình mới vào câu hỏi",
+    "aiImagesSavedDescription": "Để quay lại hình cũ, dùng nút “Xem lại thay đổi câu hỏi tĩnh” trên câu hỏi.",
+    "aiImagesDraft": "Hình mới chưa được lưu: {reason} Hãy kiểm tra bản nháp này, rồi lưu hoặc bỏ.",
+    "aiImagesDraftReasons": {
+      "question-edited": "câu hỏi có chỉnh sửa khác với bản đã lưu.",
+      "unplaced-images": "một số hình trích xuất chưa có vị trí trong câu hỏi.",
+      "option-text": "kết quả còn điền chữ của các phương án đọc từ PDF. Hãy kiểm tra trước.",
+      "images-removed": "kết quả bỏ bớt hình mà không thêm hình mới.",
+      "save-failed": "lưu không thành công. Xem chi tiết trong nhật ký công việc."
+    },
     "aiConversationRunning": "Đang xử lý…",
     "aiConversationPaused": "Tạm dừng",
     "aiDynamicResetDone": "Đã đặt lại mã động theo câu hỏi tĩnh.",
@@ -708,6 +719,8 @@
     "imageActions": "Thao tác cho hình ảnh câu hỏi {number}",
     "addImage": "Thêm hình ảnh câu hỏi",
     "setCorrectChoice": "Đặt làm đáp án đúng",
+    "addCorrectChoice": "Thêm vào các đáp án đúng",
+    "removeCorrectChoice": "Bỏ khỏi các đáp án đúng",
     "changeChoiceToValue": "Chuyển sang giá trị",
     "setOtherChoice": "Đặt làm lựa chọn khác",
     "clearOtherChoice": "Bỏ lựa chọn khác",

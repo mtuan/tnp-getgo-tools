@@ -1,3 +1,5 @@
+import { archiveQuizName } from "./archive-quiz-name.js";
+
 /** Kangaroo (IKMC) levels as used by the ikmc-main-<level> topics. */
 export const kangarooLevels = ["pre-ecolier", "ecolier", "benjamin", "cadet", "junior", "student"] as const;
 export type KangarooLevel = typeof kangarooLevels[number];
@@ -198,7 +200,7 @@ export interface ExistingV3Quiz { topicId: string; quizId: string; title: string
  * A downloaded paper that can become a V3 quiz. `contest` is its sources/ folder ("ikmc", "iksc", "iklc", …;
  * "ikmc" when absent). `level` is a Kangaroo level or any other level slug; without one the paper goes to the
  * contest's single topic. Without a year (an undated paper) it gets no year. `generic`: a file of a generic (non-contest) site. An undated or
- * generic paper takes its quiz id from its file name and its title from its link text.
+ * generic paper takes its quiz id from its file name. See archive-quiz-name for titles.
  */
 export interface ArchivePaper { contest?: string; year?: number; level?: string;
   /** The contest's round the paper is for, as contest-rounds keys it ("SEAMO X", "Final"); absent for the main round. */
@@ -253,14 +255,8 @@ function stemTitle(stem: string) {
   return stem.split("-").filter(Boolean).map(word => word[0].toUpperCase() + word.slice(1)).join(" ");
 }
 
-/** An undated or generic paper's link text as its title, unless it is only a download button ("TẢI 10 ĐỀ (PDF)", "Download"). */
-function undatedTitle(label: string | undefined) {
-  const text = label?.trim();
-  return text && !/^(tải|tai|download)\b|\(pdf\)|^pdf$/i.test(text) ? text : undefined;
-}
-
 /** `matches`: the V3 quizzes that already cover the paper. */
-export type ArchiveImportPlan = { import: { topicId: string; quizId: string; title: string } } | { skip: string; matches: ExistingV3Quiz[] };
+export type ArchiveImportPlan = { import: { topicId: string; quizId: string; title: string; /** The title is only the file name: nothing useful could be read. */ fromFile?: true } } | { skip: string; matches: ExistingV3Quiz[] };
 
 /**
  * Decides whether an archive paper becomes a new V3 quiz. Skips it when a V3 quiz already holds the same PDF,
@@ -282,13 +278,13 @@ export function planArchiveImport(paper: ArchivePaper, existing: ExistingV3Quiz[
   const sameSlot = paper.title || !slotted ? [] : existing.filter((quiz) => quiz.topicId === topicId && quiz.year === paper.year)
     .filter((quiz) => euro ? quizEdition(quiz.title) === "euro" : !otherEditions.has(quizEdition(quiz.title).split(" ")[0] ?? ""));
   if (sameSlot.length) return { skip: `V3 already has ${sameSlot.map((quiz) => `"${quiz.title}"`).join(", ")} for this level and year`, matches: sameSlot };
-  // IKMC quizzes keep their established "Benjamin 2020" titles; other contests name the contest too.
   const name = [contest === "ikmc" ? "" : contest.toUpperCase(), level ? archiveLevelTitle(level) : ""].filter(Boolean).join(" ");
   const stem = undatedStem(paper.file, contest);
-  const title = paper.title?.trim() || (slotted ? `${name} ${paper.year}${euro ? " Euro" : ""}` : undatedTitle(paper.label) ?? `${name} ${stemTitle(stem)}`).trim();
+  const fileTitle = (slotted ? `${name} ${paper.year}${euro ? " Euro" : ""}` : `${name} ${stemTitle(stem)}`).trim();
+  const named = archiveQuizName(paper, existing.filter(quiz => quiz.topicId === topicId).map(quiz => quiz.title), fileTitle);
   const base = [contest, level, slotted ? String(paper.year) : stem].filter(Boolean).join("-") + (euro ? "-euro" : "");
   let quizId = base;
   for (let suffix = 2; takenIds.has(`${topicId}/${quizId}`); suffix += 1) quizId = `${base}-${suffix}`;
   takenIds.add(`${topicId}/${quizId}`);
-  return { import: { topicId, quizId, title } };
+  return { import: { topicId, quizId, ...named } };
 }

@@ -7,7 +7,7 @@ import test from "node:test";
 import { solveStaticQuestion } from "../src/features/ai/main/local-ai.js";
 import type { CliAiProvider } from "../src/features/ai/main/cli-ai-provider.js";
 import { checkLatexProposal } from "../src/features/ai/domain/latex-proposal.js";
-import { previewRejectedProposal, RejectedProposalError } from "../src/features/ai/domain/rejected-proposal.js";
+import { previewRejectedProposal, RejectedProposalError, shortReasons } from "../src/features/ai/domain/rejected-proposal.js";
 import type { ContestQuizQuestionRecord, DynamicQuestionAiJob, StaticQuestionAnswerResult } from "../src/shared/domain/models.js";
 
 // The job manager loads code that uses Electron, which plain Node does not have.
@@ -31,6 +31,18 @@ test("a LaTeX conversion may put the bar over a number written with letters", ()
   assert.equal(latex(question, barred.replace("198", "189")).latexRevision.length, 0);
 });
 
+test("a LaTeX conversion may typeset the look-alike symbols a PDF stored", () => {
+  const record = (text: string) => ({ ...question, text_en: text, text_vn: "" }) as ContestQuizQuestionRecord;
+  const accepted = (original: string, updated: string) => latex(record(original), updated).latexRevision.length === 1;
+  const bars = "The 4-digit number a\u0305b\u0305b\u0305a\u0305 is such that a\u0305b\u0305 is prime where a ≠ b.";
+  assert.ok(accepted(bars, "The 4-digit number $\\overline{abba}$ is such that $\\overline{ab}$ is prime where $a \\ne b$."));
+  assert.ok(accepted(bars, bars.replace("a ≠ b", "$a \\ne b$")));
+  assert.ok(!accepted(bars, "The 4-digit number $abba$ is such that $ab$ is prime where $a \\ne b$."));
+  assert.ok(accepted("5∗2 = 5 + 55\nFind 8∗5.", "$5 \\ast 2 = 5 + 55$\nFind $8 \\ast 5$."));
+  assert.ok(!accepted("Find 8∗5.", "Find $8 + 5$."));
+  assert.ok(accepted("The ratio is 2∶3.", "The ratio is $2:3$."));
+});
+
 const job = (result: StaticQuestionAnswerResult) => {
   const { rejected, ...accepted } = result;
   return { input: { question }, result: accepted, rejected } as unknown as DynamicQuestionAiJob;
@@ -47,6 +59,18 @@ test("a refused edit can be applied, shows a change of wording and asks for a ne
   assert.equal(previewRejectedProposal(refused, { ...question, text_en: "Edited later." } as ContestQuizQuestionRecord), "stale");
   assert.equal(previewRejectedProposal(refused, changes.proposed), undefined);
   assert.equal(previewRejectedProposal(job({ ...base, latexRevision: [] }), question), undefined);
+});
+
+test("a format change that an older check refused does not warn about the wording, and its reason is short", () => {
+  const record = { ...question, text_en: "5∗2 = 5 + 55\n= 60.\nFind 8∗5.", text_vn: "Tính 8∗5." } as ContestQuizQuestionRecord;
+  const refused = { ...job({ ...base, rejected: { reasons: [], result: { ...base, latexRevision: [
+    { id: "text_en", text: "$$\n\\begin{aligned}\n5 \\ast 2 &= 5 + 55 \\\\\n&= 60.\n\\end{aligned}\n$$\nFind $8 \\ast 5$." }] } } }), input: { question: record } } as unknown as DynamicQuestionAiJob;
+  const changes = previewRejectedProposal(refused, record);
+  assert.ok(changes && changes !== "stale");
+  assert.equal(changes.changesWording, false);
+  assert.equal(shortReasons(["English text", "Vietnamese text"].map(field =>
+    `Not changed: ${field}, because its words, numbers or symbols changed (“8∗5” became “8×5”, spaces left out).`)),
+    "Not changed: English text, Vietnamese text, because its words, numbers or symbols changed.");
 });
 
 test("an edit with an unknown image is never offered", () => {

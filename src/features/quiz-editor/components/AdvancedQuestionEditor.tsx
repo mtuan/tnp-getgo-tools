@@ -168,6 +168,7 @@ export function AdvancedQuestionEditor({
   onChange,
   onSave,
   onSaveStatic,
+  onReloadStatic,
   onResetStatic,
   onSavePanelNote,
   onToggleStaticReviewed,
@@ -199,6 +200,7 @@ export function AdvancedQuestionEditor({
   onChange(record: ContestQuizQuestionRecord): void;
   onSave(): void;
   onSaveStatic?(record: ContestQuizQuestionRecord): Promise<void>;
+  onReloadStatic?(): Promise<void>;
   onResetStatic?(): Promise<void>;
   onSavePanelNote?(stage: "static" | "dynamic", note: string): Promise<void>;
   onToggleStaticReviewed?(): void;
@@ -819,7 +821,7 @@ export function AdvancedQuestionEditor({
                   {onSavePanelNote && <QuestionPanelNote locale={locale}
                     value={record.aiInstruction?.panelNotes?.static} onSave={note => onSavePanelNote("static", note)} />}
                 </>}
-                onSave={onSaveStatic} onLocateQuestion={() => undefined} />
+                onSave={onSaveStatic} onReload={async () => onReloadStatic?.()} onLocateQuestion={() => undefined} />
             </div>
           : <div className="advanced-question-static-sidebar">
               <Panel className="question-preview-panel" title={compareCopy.staticPanel}>

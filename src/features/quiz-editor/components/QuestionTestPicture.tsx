@@ -17,7 +17,8 @@ export function QuestionTestPicture({ answer, correct, finished, manifestPath, c
   onChange(answer: string): void;
 }) {
   const file = useRef<HTMLInputElement>(null);
-  const [drawing, setDrawing] = useState(false);
+  /** The sheet and the picture it starts with; an uploaded picture starts another one. */
+  const [sheet, setSheet] = useState({ id: 0, background: answer || undefined });
   const [error, setError] = useState("");
   if (finished) return <>
     <p className="question-test-picture-note">{copy.notMarked}</p>
@@ -26,60 +27,67 @@ export function QuestionTestPicture({ answer, correct, finished, manifestPath, c
       <figure><figcaption>{copy.correctAnswer}</figcaption><PreviewValue manifestPath={manifestPath} value={correct} alt={copy.correctAnswer} /></figure>
     </div>
   </>;
-  if (drawing) return <DrawingArea background={answer || undefined} copy={copy} onCancel={() => setDrawing(false)}
-    onDone={picture => { onChange(picture); setDrawing(false); }} />;
   const upload = async (picture: File | undefined) => {
     if (!picture) return;
     setError("");
     try {
-      onChange(await answerImageFromFile(picture));
+      const background = await answerImageFromFile(picture);
+      setSheet(current => ({ id: current.id + 1, background }));
+      onChange(background);
     } catch (cause) {
       console.error("[GetGo Tools][Question test][picture failed]", cause);
       setError(copy.pictureProblems[cause instanceof AnswerImageError ? cause.problem : "unreadable"]);
     }
   };
-  return <div className="question-test-picture">
-    {answer && <img src={answer} alt={copy.yourAnswer} />}
-    <div>
-      <Button icon={<Pencil />} onClick={() => setDrawing(true)}>{answer ? copy.editDrawing : copy.draw}</Button>
-      <Button icon={<Upload />} onClick={() => file.current?.click()}>{copy.uploadPicture}</Button>
-      {answer && <Button color="danger" icon={<Trash2 />} onClick={() => onChange("")}>{copy.removeAnswer}</Button>}
+  return <section className="question-test-picture" aria-label={copy.drawTitle}>
+    <strong><Pencil size={18} aria-hidden="true" />{copy.drawTitle}</strong>
+    <DrawingArea key={sheet.id} background={sheet.background} copy={copy} onChange={onChange} />
+    <div className="question-test-picture-paper">
+      <span>{copy.paperHint}</span>
+      <Button variant="text" icon={<Upload size={16} />} onClick={() => file.current?.click()}>{copy.uploadPicture}</Button>
     </div>
     <input ref={file} type="file" accept="image/*" hidden onChange={event => {
       void upload(event.target.files?.[0]);
       event.target.value = "";
     }} />
     {error && <small className="field-error">{error}</small>}
-  </div>;
+  </section>;
 }
 
-function DrawingArea({ background, copy, onCancel, onDone }: {
-  background?: string; copy: Copy; onCancel(): void; onDone(picture: string): void;
-}) {
+/** The drawing is the answer after every stroke, so it can be submitted right away. */
+function DrawingArea({ background, copy, onChange }: { background?: string; copy: Copy; onChange(picture: string): void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const pad = useRef<DrawingPad | null>(null);
+  const answer = useRef(onChange);
   const [tool, setTool] = useState<DrawingTool>("pen");
-  const [state, setState] = useState({ changed: false, empty: true });
+  const [state, setState] = useState({ changed: false, empty: !background });
+  const [drawing, setDrawing] = useState(false);
+  useEffect(() => { answer.current = onChange; }, [onChange]);
   useEffect(() => {
     let closed = false;
-    void createDrawingPad(canvas.current!, { background, onChange: next => { if (!closed) setState(next); } }).then(created => {
+    void createDrawingPad(canvas.current!, { background, onChange: next => {
+      if (closed) return;
+      setState(next);
+      setDrawing(false);
+      // The first call only reports how the sheet starts.
+      if (pad.current) answer.current(next.empty ? "" : pad.current.toDataUrl());
+    } }).then(created => {
       if (closed) created.destroy();
       else pad.current = created;
     }).catch(cause => console.error("[GetGo Tools][Question test][drawing failed]", cause));
     return () => { closed = true; pad.current?.destroy(); pad.current = null; };
   }, [background]);
   const choose = (next: DrawingTool) => { setTool(next); pad.current?.setTool(next); };
-  return <div className="question-test-picture">
-    <div>
+  return <>
+    <div className="question-test-picture-tools">
       <Button icon={<Pencil />} aria-pressed={tool === "pen"} variant={tool === "pen" ? "solid" : undefined} onClick={() => choose("pen")}>{copy.pen}</Button>
       <Button icon={<Eraser />} aria-pressed={tool === "eraser"} variant={tool === "eraser" ? "solid" : undefined} onClick={() => choose("eraser")}>{copy.eraser}</Button>
       <Button icon={<Undo2 />} disabled={!state.changed} onClick={() => pad.current?.undo()}>{copy.undo}</Button>
       <Button icon={<Trash2 />} disabled={state.empty} onClick={() => pad.current?.clear()}>{copy.clear}</Button>
     </div>
-    <canvas ref={canvas} width={1200} height={900} aria-label={copy.draw} />
-    <div>
-      <Button onClick={onCancel}>{copy.cancel}</Button>
-      <Button variant="solid" disabled={state.empty} onClick={() => pad.current && onDone(pad.current.toDataUrl())}>{copy.useDrawing}</Button>
+    <div className="question-test-picture-sheet">
+      <canvas ref={canvas} width={1200} height={750} aria-label={copy.drawTitle} onPointerDown={() => setDrawing(true)} />
+      {state.empty && !drawing && <span aria-hidden="true"><Pencil size={30} />{copy.canvasHint}</span>}
     </div>
-  </div>;
+  </>;
 }

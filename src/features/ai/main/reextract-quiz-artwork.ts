@@ -5,7 +5,7 @@ import path from "node:path";
 import { formatImageAssetReference, imageAssetPath } from "../../../shared/domain/image-asset-reference.js";
 import { competitionQuestionV2Schema, type CompetitionQuestionV2 } from "../../topics/domain/content-v2.js";
 import { pdfArtworkDisplaySize, scannedPageWidths } from "../../topics/domain/pdf-display-geometry.js";
-import { createExtraction, renderSourceFigures, resolveQuizSourcePdfPath } from "../../topics/main/pdf-source-extraction.js";
+import { createExtraction, extractionWatermarkNotes, renderSourceFigures, resolveQuizSourcePdfPath } from "../../topics/main/pdf-source-extraction.js";
 import { readSourceAssetRegistry, type RegisteredSourceAsset } from "../../topics/main/source-asset-registry.js";
 import { contentQuizManifestPath, invalidateQuizPublished, loadContentV2Quiz, loadContentV2Topic, saveContentV2Question } from "../../topics/repository/content-v2-repository.js";
 import { backupQuizNormalization } from "../../topics/repository/content-v3-normalization-backup.js";
@@ -226,6 +226,7 @@ export async function reextractQuizArtwork(
         await fs.copyFile(pdf, stagedPdf);
         await log("Extracting the entire source PDF.");
         await createExtraction(repository, stagedPdf, extraction);
+        for (const note of await extractionWatermarkNotes(extraction)) await log(note);
       } else {
         await log("Checking question and choice images against the existing source extraction.");
       }

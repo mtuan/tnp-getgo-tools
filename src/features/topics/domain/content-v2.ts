@@ -455,6 +455,8 @@ export const competitionQuestionV2Schema = z.object({
     after: competitionStaticReviewSnapshotSchema,
   })).optional(),
   category: z.string().optional(),
+  /** The marks printed for the question, kept out of its text (see printed-marks.ts). */
+  marks: z.number().positive().optional(),
   aiInstruction: z.object({
     panelNotes: z.object({ static: z.string().optional(), dynamic: z.string().optional() }).optional(),
     text: z.string().trim().min(1).optional(),
@@ -739,12 +741,14 @@ export function sanitizeContentV2Question(
     sourceContent: _sourceContent,
     transcript: _transcript,
     syncIgnored: _syncIgnored,
+    marks: _marks,
     ...runtime
   } = contentV2QuestionSchema.parse(record) as ContentV2Question & {
     aiInstruction?: unknown;
     dynamicValidation?: unknown;
     transcript?: unknown;
     syncIgnored?: unknown;
+    marks?: unknown;
     feedback?: unknown;
     reviewStages?: unknown;
     staticReviewHistory?: unknown;

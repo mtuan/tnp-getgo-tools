@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { archiveTopicId, planArchiveImport } from "../src/features/source-pdf-sync/domain/source-pdf-sync.js";
 import { readArchive } from "../src/features/source-pdf-sync/main/archive-papers.js";
+import { titleGrade } from "../src/features/source-pdf-sync/domain/archive-quiz-name.js";
 import { ensureTopic } from "../src/features/source-pdf-sync/main/archive-v3-import.js";
 import { placeInContestArchive } from "../src/features/topics/repository/contest-source-import.js";
 
@@ -73,4 +74,35 @@ test("a round's missing topic is made in its round folder, named like those besi
     const national = await ensureTopic(root, { contest: "seamo", level: "paper-c", site: "kangaroo-pakistan", file: "f.pdf", sha256: "c" }, "seamo-main-paper-c", topics);
     assert.equal(path.relative(seamo, national), path.join("National Round", "seamo-main-paper-c"));
   } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test("a paper's title gives one grade or a range of grades", () => {
+  assert.equal(titleGrade("Tong-hop-de-thi-AMC-khoi-3-4.pdf"), "3–4");
+  assert.equal(titleGrade("amc_lop_5-_6_2017-UP.pdf"), "5–6");
+  assert.equal(titleGrade("Tong-hop-de-thi-ITMC-khoi-2-1.pdf"), "2");
+  assert.equal(titleGrade("Đề thi TIMO lớp 5"), "5");
+  assert.equal(titleGrade("PAPER C 2018"), "");
+});
+
+test("an imported paper is named by grade, year, round and country, not by its file", () => {
+  const existing: Array<{ topicId: string; quizId: string; title: string }> = [];
+  const taken = new Set<string>();
+  const name = (contest: string, level: string | undefined, year: number | undefined, label: string, round?: string) => {
+    const plan = planArchiveImport({ contest, level, year, label, round, generic: true, site: "kangaroo-pakistan", file: `sources/${contest}/${label}`, sha256: `${existing.length}` }, existing, taken);
+    assert.ok("import" in plan);
+    existing.push(plan.import);
+    return plan.import.title + (plan.import.fromFile ? " [file]" : "");
+  };
+  assert.equal(name("amc", "grade-3", 2004, "Tong-hop-de-thi-AMC-khoi-3-4.pdf"), "Grade 3–4 2004 Main Round Australia");
+  assert.equal(name("timo", "grade-4", 2020, "a.pdf", "Heat"), "Grade 4 2020 Heat Round");
+  assert.equal(name("timo", "grade-4", 2020, "b.pdf", "Heat"), "Grade 4 2020 Heat Round Paper 2");
+  assert.equal(name("asmo", "grade-2", undefined, "ASMO_2.pdf"), "Grade 2");
+  assert.equal(name("itmc", "grade-3", 2018, "ITMC 3 Pre-NE.pdf"), "Grade 3 2018 Pre-NE");
+  // Contests with a consistent pattern of their own keep it.
+  assert.equal(name("seamo", "paper-c", 2021, "Tong-hop-de-thi-Seamo-C.pdf"), "PAPER C 2021");
+  assert.equal(name("seamo", "x-paper-c", 2021, "x.pdf"), "PAPER C 2021 X");
+  assert.equal(name("ikmc", "benjamin", 2024, "x.pdf"), "Benjamin 2024");
+  // A mixed collection: the file name says the contest and grade, or nothing useful.
+  assert.equal(name("codemath-vn", undefined, 2015, "SASMO_lop_4_2015.pdf"), "Grade 4 2015 SASMO");
+  assert.equal(name("codemath-vn", undefined, undefined, "aimo-so-tay-lop-2.pdf").endsWith("[file]"), true);
 });

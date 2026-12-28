@@ -90,6 +90,7 @@
     "reviewSummary": "Static {static}, dynamic {dynamic}, total {total}",
     "folderContents": "Folder contents",
     "emptyFolder": "This folder is empty.",
+    "unreadFiles": "{count} files here could not be read, so their quizzes or questions are not shown. First: {file} ({error})",
     "emptyFolderDescription": "Add a folder, topic, or quiz to see it here.",
     "itemCount": "{count} items in this folder",
     "topic": "Topic",
@@ -365,6 +366,9 @@
     "clearFailed": "Could not clear reviews"
   },
   "questionTest": {
+    "drawTitle": "Draw your answer here",
+    "canvasHint": "Draw here with your finger, a pen or the mouse",
+    "paperHint": "Drawn on paper? Add a picture instead:",
     "action": "Test question",
     "title": "Test question {number}",
     "close": "Close",
@@ -381,6 +385,7 @@
     "listOrder": "Order matters. If the picture has letters, follow A, B, C…",
     "listSpacedHint": "Separate answers with a comma, semicolon, Enter, or Tab.",
     "listHint": "Separate answers with a comma, semicolon, Enter, or Space.",
+    "severalChoicesHint": "Choose all the correct answers.",
     "orderHint": "Tap the items in the right order. Tap an item in your order to put it back.",
     "correctOrder": "Correct order",
     "yourOrder": "Your order",
@@ -388,15 +393,11 @@
     "removeAnswer": "Remove",
     "verifierError": "The answer verifier failed:",
     "notMarked": "This question is not marked. A parent compares the two pictures.",
-    "draw": "Draw",
-    "editDrawing": "Edit drawing",
     "uploadPicture": "Upload a picture",
     "pen": "Pen",
     "eraser": "Eraser",
     "undo": "Undo",
     "clear": "Clear",
-    "cancel": "Cancel",
-    "useDrawing": "Use drawing",
     "pictureProblems": {"not-an-image": "Choose a picture file.", "too-large": "This picture is too large.", "unreadable": "This picture could not be opened. Try a JPG or PNG."}
   },
   "quizCompare": {
@@ -446,6 +447,16 @@
       "originParamsTs": "Original parameters"
     },
     "aiConversationDraftReady": "AI draft updated",
+    "aiImagesSaved": "New images saved to the question",
+    "aiImagesSavedDescription": "To go back to the old images, use Review static changes (the history icon) on the question.",
+    "aiImagesDraft": "The new images are not saved yet: {reason} Check this draft, then save or discard it.",
+    "aiImagesDraftReasons": {
+      "question-edited": "the question has other edits that the saved version does not.",
+      "unplaced-images": "some extracted images have no place in the question yet.",
+      "option-text": "the result also fills in option text read from the PDF. Check it first.",
+      "images-removed": "the result removes images without adding new ones.",
+      "save-failed": "saving them failed. The job log has the details."
+    },
     "aiConversationRunning": "Running…",
     "aiConversationPaused": "Paused",
     "aiDynamicResetDone": "Dynamic code reset to the static question.",
@@ -709,6 +720,8 @@
     "imageActions": "Question image {number} actions",
     "addImage": "Add question image",
     "setCorrectChoice": "Set as correct choice",
+    "addCorrectChoice": "Add as a correct choice",
+    "removeCorrectChoice": "Remove from correct choices",
     "changeChoiceToValue": "Change to value",
     "setOtherChoice": "Set as other choice",
     "clearOtherChoice": "Clear other choice",

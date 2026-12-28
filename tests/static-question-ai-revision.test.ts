@@ -6,6 +6,9 @@ import { onDemandValidationPolicy, withOnDemandValidationPolicy } from "../src/f
 import { applyAiAnswer } from "../src/features/quiz-editor/domain/apply-ai-answer.js";
 import { contextArtworkCommands, dynamicConversationCommands, findContextConversationCommand, findConversationCommand, staticRevisionInstruction } from "../src/features/ai/domain/conversation-commands.js";
 import { setStaticAnswer } from "../src/features/ai/domain/set-static-answer.js";
+import { RejectedProposalError } from "../src/features/ai/domain/rejected-proposal.js";
+import { toggleCorrectChoiceKey } from "../src/features/quiz-editor/domain/choice-keys.js";
+import { splitsOptionSheet } from "../src/features/ai/domain/option-picture-label.js";
 import { parseConversationImageRevision } from "../src/features/ai/main/conversation-image-revision.js";
 
 test("spawned AI work runs broad validation only when explicitly requested", () => {
@@ -76,6 +79,13 @@ test("an explicit static answer command preserves the rest of the question", () 
   assert.equal(result.model, "getgo-set-static-answer");
   assert.deepEqual(applyAiAnswer(question, result), { ...question, answer: { ...question.answer, correct: "B" } });
   assert.throws(() => setStaticAnswer({ ...input, instructions: "/set-answer F" }), /no choice F/);
+  const several = applyAiAnswer(question, setStaticAnswer({ ...input, instructions: "/set-answer b, a" }));
+  assert.deepEqual((several.answer as { correct: unknown }).correct, ["A", "B"]);
+  assert.throws(() => setStaticAnswer({ ...input, instructions: "/set-answer A, F" }), /no choice F/);
+  // Options are added and taken out one by one; a single one left is stored as its letter again.
+  const answer = question.answer as Record<string, unknown>;
+  assert.deepEqual(toggleCorrectChoiceKey(answer, "B").correct, ["A", "B"]);
+  assert.equal(toggleCorrectChoiceKey(several.answer as Record<string, unknown>, "A").correct, "B");
 });
 
 test("the static repair command requires one consistent question-wide revision", () => {
@@ -226,6 +236,46 @@ test("the option command replaces a combined sheet and preserves text-only and m
   }, "test"), /reused artwork/);
 });
 
+test("the option command puts pictures in options that only name them, such as Hình A", () => {
+  const question = { question_no: 17, text_en: "Which shape?", image_datas: ["asset:sheet.png"],
+    answer: { type: "text_choice", correct: "", choices: { A: "Hình A", B: "Figure (B)" } } };
+  const response = { aiResponse: "Split.", bodyImages: [], textEn: null, textVi: null,
+    choices: [{ key: "A", value: "asset:a.png" }, { key: "B", value: "asset:b.png" }] };
+  const result = parseConversationImageRevision(question, "split-choices", response, "test");
+  assert.equal(result.availableImages, undefined);
+  assert.deepEqual(applyAiAnswer(question, result).answer,
+    { type: "image_choice", correct: "", choices: { A: "asset:a.png", B: "asset:b.png" } });
+  // Another option's name or other words are real content, which only a person replaces.
+  for (const A of ["Hình B", "Hình A và B", "Hình tròn"]) assert.deepEqual(parseConversationImageRevision(
+    { ...question, answer: { ...question.answer, choices: { A, B: "B" } } }, "split-choices", response, "test").availableImages, ["asset:a.png"]);
+});
+
+test("the PDF import only splits a picture of all options when nothing else in it gets lost", () => {
+  const options = [[10, 60, 40, 90], [60, 60, 90, 90]];
+  assert.equal(splitsOptionSheet([0, 50, 100, 100], options, false), true);
+  assert.equal(splitsOptionSheet([0, 0, 100, 100], options, false), false);
+  assert.equal(splitsOptionSheet([0, 0, 100, 100], options, true), true);
+  assert.equal(splitsOptionSheet([0, 50, 100, 100], [options[0], options[0]], false), false);
+  assert.equal(splitsOptionSheet([0, 50, 100, 100], [options[0], [160, 60, 190, 90]], false), false);
+});
+
+test("option text printed inside a picture fills options that only hold their letter", () => {
+  const question = { question_no: 16, text_en: "In what order?", image_datas: ["asset:sheet.png"],
+    answer: { type: "text_choice", correct: "A", choices: { A: "A", B: "(B)" } } };
+  const response = { aiResponse: "Read the options.", bodyImages: ["asset:coins.png"], textEn: null, textVi: null,
+    choices: [{ key: "A", value: "Z, V, W" }, { key: "B", value: "Y, X, Z" }] };
+  const parse = (choices: Record<string, string>, action: "re-extract" | "clean" = "re-extract") =>
+    parseConversationImageRevision({ ...question, answer: { ...question.answer, choices } }, action, response, "test");
+  const draft = applyAiAnswer(question, parse(question.answer.choices));
+  assert.deepEqual(draft.image_datas, ["asset:coins.png"]);
+  assert.deepEqual(draft.answer, { ...question.answer, choices: { A: "Z, V, W", B: "Y, X, Z" } });
+  // Text or a picture that is already there is only replaced by a person.
+  for (const B of ["V, W, X", "asset:b.png"])
+    assert.throws(() => parse({ A: "A", B }), (error: unknown) => error instanceof RejectedProposalError
+      && error.rejected.result.imageRevision?.choices.B === "Y, X, Z");
+  assert.throws(() => parse(question.answer.choices, "clean"), /invalid option image/);
+});
+
 test("cleanup forwards the direction after its command and returns an image-only proposal", async () => {
   const message = "/clean-image at the sides of option A";
   const command = findConversationCommand(message);
@@ -250,6 +300,9 @@ test("cleanup forwards the direction after its command and returns an image-only
     aiResponse: "Cleaned.", bodyImages: null, textEn: "Another question?", textVi: null, choices: [],
   }, "test");
   assert.deepEqual(applyAiAnswer(question, ignored), question);
+  assert.throws(() => parseConversationImageRevision(question, "clean", {
+    aiResponse: "Split.", bodyImages: ["asset:one.png", "asset:two.png"], textEn: null, textVi: null, choices: [],
+  }, "test"), (error: unknown) => error instanceof RejectedProposalError && error.rejected.result.imageRevision?.body?.length === 2);
 });
 
 test("keeps formula images from an ignored wording edit available for manual placement", () => {
@@ -330,4 +383,22 @@ test("a proposal missing one explanation language is requested again instead of 
   await assert.rejects(solveStaticQuestion(provider, input), /only one of the English and Vietnamese/);
   outputs = [output("", "")];
   assert.equal((await solveStaticQuestion(provider, input)).verdict, "needs_review");
+});
+
+test("an answer image from the AI becomes the question's answer and stays a picture", async () => {
+  const question = {
+    question_no: 7, text_en: "Draw the next picture.", text_vn: "Vẽ hình tiếp theo.",
+    answer: { type: "input", correct: "A cross", unit: "cm" }, explanation: { en: "Old", vi: "Cũ" },
+  };
+  const solve = (record: typeof question, answerImage: string | null) => solveStaticQuestion({ generate: async () => ({ model: "test", output: {
+    aiResponse: "Done", answerImage, correctChoice: "", correctValue: "a cross", explanation: { en: "The answer is this picture.", vi: "Đáp án là hình này." },
+    revision: { textEn: record.text_en, textVi: record.text_vn, unit: "", choices: [], bodyImages: null },
+  } }) } as unknown as CliAiProvider, { question: record, revisionInstruction: "create the answer image" });
+  const drawn = applyAiAnswer(question, await solve(question, "asset:cross.png")) as unknown as typeof question;
+  assert.deepEqual(drawn.answer, { type: "image", correct: "asset:cross.png" });
+  // A later revision without a new picture keeps the stored one.
+  assert.deepEqual(applyAiAnswer(drawn, await solve(drawn, null)).answer, drawn.answer);
+  await assert.rejects(solve(question, "cross.png"), /invalid answer image/);
+  const choices = { ...question, answer: { type: "text_choice", correct: "A", choices: { A: "1", B: "2" } } };
+  assert.throws(() => applyAiAnswer(choices, { answerImage: "asset:cross.png", correctChoice: "A", correctValue: "", explanation: { en: "", vi: "" }, model: "test" }), /question with choices/);
 });

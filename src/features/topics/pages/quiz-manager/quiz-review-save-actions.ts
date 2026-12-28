@@ -118,6 +118,11 @@ export function createQuizReviewSaveActions({
       ...record,
       reviewStages: { static: false, dynamic: false },
     }, "pending"), "static"),
+    /** Shows the question as it is saved now, after a job changed it. */
+    reloadStatic: async (shown: ContestQuizQuestionRecord) => {
+      const latest = (await loadQuestions(manifestPath)).find(({ question_no }) => String(question_no) === String(shown.question_no));
+      if (latest) reconcile(latest);
+    },
     saveDynamic: async (
       record: ContestQuizQuestionRecord,
       original: GeneratedQuestion,

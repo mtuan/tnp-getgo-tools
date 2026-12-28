@@ -127,7 +127,11 @@ export function V3FolderContentsTable({ locale, snapshot, currentPath, query, re
   // While the folder (or a topic's quizzes) loads, the table keeps its columns and shows skeleton rows.
   const loading = !snapshot || Boolean(currentTopic && currentTopic.quizCount > 0
     && !snapshot.contentV2.quizzes.some(quiz => quiz.topicId === currentTopic.id));
-  if (!loading && !allRows.length) return <ui.EmptyState icon={<FolderOpen />} title={copy.emptyFolder}
+  // A quiz whose files cannot be read is left out of the rows: say so, never show its folder as empty.
+  const unread = new Set((snapshot?.issues ?? []).map(issue => issue.path)).size;
+  const unreadBanner = unread > 0 && <ui.Banner tone="warning">{copy.unreadFiles.replace("{count}", String(unread))
+    .replace("{file}", snapshot!.issues[0].path).replace("{error}", snapshot!.issues[0].message.replace(/\s+/g, " ").slice(0, 200))}</ui.Banner>;
+  if (!loading && !allRows.length) return unreadBanner || <ui.EmptyState icon={<FolderOpen />} title={copy.emptyFolder}
     description={copy.emptyFolderDescription} />;
   const table = <ui.DataTable rows={rows} rowKey={row => `${row.kind}:${row.path}`} ariaLabel={copy.folderContents}
     loading={loading && Math.min(Math.max(currentTopic?.quizCount ?? 6, 1), 8)} loadingLabel={locale === "vi" ? "Đang tải bài thi" : "Loading quizzes"}
@@ -197,8 +201,9 @@ export function V3FolderContentsTable({ locale, snapshot, currentPath, query, re
       } },
       ...extraColumns,
     ] satisfies ui.DataColumn<V3FolderRow>[]).filter(column => !hiddenColumns.includes(column.key))} />;
-  if (!markedCount) return table;
+  if (!markedCount) return unreadBanner ? <>{unreadBanner}{table}</> : table;
   return <>
+    {unreadBanner}
     <div className="v3-folder-marks">
       <span>{copy.markedDuplicates.replace("{count}", String(markedCount))}</span>
       <ui.Toggle variant="button" checked={hideMarked} onCheckedChange={setHideMarked} ariaLabel={copy.hideDuplicates}

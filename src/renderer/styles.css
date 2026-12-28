@@ -6601,6 +6601,13 @@ tbody tr:hover {
 }
 .crud-backdrop {
   overscroll-behavior: contain;
+  /* Typing in a dialog lays out the dialog only, never the page behind it. "layout" alone does not stop at the dialog. */
+  contain: strict;
+}
+/* No blur behind the AI chat: every keystroke and spinner frame would blur the whole page again. */
+.crud-backdrop:has(> .question-ai-chat) {
+  background: #0f172a99;
+  backdrop-filter: none;
 }
 .crud-backdrop.presentation-modal {
   align-items: center;
@@ -10060,10 +10067,14 @@ body:has(.question-detail-page .advanced-question-layout.is-comparison-layout) {
 .question-test-order-row > .is-right { border-color: #10b981; color: white; background: #10b981; }
 .question-test-order-row > .is-wrong { border-color: #f43f5e; color: white; background: #f43f5e; }
 .question-test-order-row img { max-height: 96px; border-radius: 4px; background: white; }
-.question-test-picture { display: grid; gap: 10px; justify-items: start; }
-.question-test-picture > div { display: flex; flex-wrap: wrap; gap: 8px; }
-.question-test-picture > img, .question-test-picture > canvas, .question-test-pictures img { max-width: 100%; max-height: 420px; border-radius: 8px; background: white; box-shadow: 0 0 0 1px var(--theme-border); }
-.question-test-picture > canvas { cursor: crosshair; }
+.question-test-picture { display: grid; gap: 12px; padding: 14px; border: 2px solid var(--accent-200); border-radius: 14px; background: var(--accent-50); }
+.question-test-picture > strong { display: flex; align-items: center; gap: 8px; color: var(--accent-700); font-size: calc(16px + var(--interface-font-size-increase)); }
+.question-test-picture-tools, .question-test-picture-paper { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.question-test-picture-paper { color: var(--muted); }
+.question-test-picture-sheet { position: relative; justify-self: center; max-width: 100%; }
+.question-test-picture-sheet > canvas, .question-test-pictures img { max-width: 100%; max-height: min(420px, 48vh); border-radius: 8px; background: white; box-shadow: 0 0 0 1px var(--theme-border); }
+.question-test-picture-sheet > canvas { display: block; cursor: crosshair; }
+.question-test-picture-sheet > span { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 16px; color: #94a3b8; font-weight: 600; text-align: center; pointer-events: none; }
 .question-test-pictures { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .question-test-pictures > figure { display: grid; align-content: start; gap: 6px; margin: 0; font-weight: 600; }
 .question-test-picture-note { margin: 0; color: var(--muted); }
@@ -10337,6 +10348,9 @@ body:has(.question-detail-page .advanced-question-layout.is-comparison-layout) {
   line-height: 1.5;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+.question-match-values.is-rendered .question-preview-content {
+  padding: 0;
 }
 .question-match-highlight {
   padding: 1px 2px;
@@ -14020,10 +14034,13 @@ body:has(.question-detail-page .advanced-question-layout.is-comparison-layout) {
 .getgo-math-nowrap { display: inline-block; white-space: nowrap; }
 /* A formula too wide for its box is fitted by fittedMath: shrunk to one line, or
    rebuilt so it wraps in more places. It never scrolls. */
-.getgo-math-whole { display: block; }
-.getgo-math-line { display: block; }
-.getgo-math-line .katex-display { margin-block: 0.3em; }
-.getgo-math-line .katex-display, .getgo-math-line .katex-display > .katex { text-align: left; }
+.getgo-math-whole, .getgo-math-line { display: block; }
+/* A formula on its own line lines up with the text around it, about a text line's gap apart. */
+.getgo-math-block .katex-display { margin-block: 0.4em; }
+.getgo-math-block .katex-display, .getgo-math-block .katex-display > .katex { text-align: inherit; }
+.getgo-markdown-table-scroll .getgo-math-block .katex-display { margin-block: 0; text-align: center; }
+.getgo-markdown p:has(> .getgo-math-block:first-child),
+.getgo-markdown p:has(> .getgo-math-block:last-child) + p { margin-top: 0; }
 .getgo-math-line .katex-base:has(.mfrac) { margin-block: 0.2em; }
 .is-one-line .katex .katex-html { white-space: nowrap; }
 .getgo-math-wrap .katex-display > .katex,
@@ -14717,7 +14734,8 @@ body {
 .ai-provider-auto-mark { width: 100%; height: 100%; display: grid; place-items: center; font-size: 0.85em; font-weight: 700; line-height: 1; }
 .question-ai-composer > .ui-button, .question-ai-reply-actions > .ui-button { border-radius: 50%; }
 .question-ai-composer > .ui-button { grid-column: 3; grid-row: 1; justify-self: end; }
-.question-ai-composer textarea { min-height: 38px; max-height: 120px; }
+/* Grows with its text in CSS: measuring it in script laid out the whole page on every keystroke. */
+.question-ai-composer textarea { min-height: var(--ui-form-control-height); max-height: 120px; box-sizing: border-box; field-sizing: content; resize: none; }
 .question-ai-attachments { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; }
 .question-ai-attachments > div { position: relative; width: 80px; }
 .question-ai-attachments img { width: 80px; height: 64px; object-fit: contain; border-radius: 8px; }
@@ -16117,6 +16135,10 @@ body {
   :where(.question-surface) td { border-color: #f1f5f9; }
   .question-surface td strong { color: inherit; }
   .question-surface .icon-button { color: #64748b; border-color: #e2e8f0; background: white; }
+  .question-surface .secondary { color: #475569; border-color: #cbd5e1; background: white; }
+  .question-surface .secondary:hover { color: var(--accent-700); border-color: var(--accent-200); background: var(--accent-50); }
+  .question-surface .secondary.button-color-danger { color: #be123c; border-color: #fecdd3; background: #fff1f2; }
+  .question-surface .secondary.is-disabled, .question-surface .secondary.is-disabled:hover { color: #64748b; border-color: #e2e8f0; background: #f1f5f9; }
   .question-surface .question-test-order-head > button { color: #334155; }
   .question-surface .schema-select {
     --select-text: #1e293b;

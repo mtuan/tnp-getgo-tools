@@ -12,6 +12,12 @@ import { isContextQuestion } from "../../domain/shared-context";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
 
+/** Says why extracted images were not saved into the question by themselves. */
+export function ImagesKeptAsDraft({ locale, reason }: { locale: "en" | "vi"; reason: NonNullable<DynamicQuestionAiJob["draftReason"]> }) {
+  const copy = (locale === "vi" ? vi : en).quizCompare;
+  return <ui.Banner tone="warning">{copy.aiImagesDraft.replace("{reason}", copy.aiImagesDraftReasons[reason])}</ui.Banner>;
+}
+
 // Memoized: rebuilding every turn (clone, apply, preview, JSON) on each keystroke made the chat input lag.
 export const StaticQuestionAiTurns = memo(function StaticQuestionAiTurns({ locale, jobs, manifestPath, supportedLanguages, current, busy, onApplyRejected, onRetry }: {
   locale: "en" | "vi";
@@ -56,7 +62,9 @@ export const StaticQuestionAiTurns = memo(function StaticQuestionAiTurns({ local
           {job.status === "running" && <AiProviderInUse locale={locale} providers={job.aiProviders} />}
         </div> : job.status === "cancelled" ? <p role="status">{copy.aiConversationStopped}</p>
           : job.error ? <AiProviderFailureNotice locale={locale} message={job.error} /> : <p>{response || copy.aiResponseReceived}</p>}
-        {refused && <RejectedProposal locale={locale} reasons={job.rejected!.reasons} changes={refused} disabled={busy}
+        {job.autoSaved && <p role="status">{copy.aiImagesSaved}. {copy.aiImagesSavedDescription}</p>}
+        {job.draftReason && job.draftStatus === "pending" && <ImagesKeptAsDraft locale={locale} reason={job.draftReason} />}
+        {refused && <RejectedProposal locale={locale} reasons={job.rejected!.reasons} changes={refused} manifestPath={manifestPath} disabled={busy}
           onApply={proposed => onApplyRejected(job, proposed)} />}
         {job.status === "failed" && !job.rejected && index === jobs.length - 1 && <NothingToApply locale={locale} disabled={busy} onRetry={() => onRetry(job)} />}
         {!pending && durationMs !== undefined && <div className="question-ai-reply-footer">

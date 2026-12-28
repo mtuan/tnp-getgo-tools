@@ -22,3 +22,12 @@ export function protectMarkdownMath(value: string): ProtectedMarkdownMath {
     formulas,
   };
 }
+
+/**
+ * A formula on its own line already starts and ends its line. The line break written next to it would add an empty
+ * line, so it is left out of the text before (`beforeBlock`) or after (`afterBlock`) such a formula.
+ */
+export function trimBesideMathBlock(text: string, afterBlock: boolean, beforeBlock: boolean): string {
+  const start = afterBlock ? text.replace(/^[ \t]*\r?\n/, "") : text;
+  return beforeBlock ? start.replace(/\r?\n[ \t]*$/, "") : start;
+}

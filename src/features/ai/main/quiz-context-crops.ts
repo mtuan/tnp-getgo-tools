@@ -35,7 +35,9 @@ const numberOf = (id: string, index: number) => Number(id.match(/^q0*(\d+)/)?.[1
  * words move to `transcript`. Nothing is saved except the new files in `assets/`. When the PDF is missing or a context
  * cannot be cut out cleanly, it keeps its text and a note says so.
  */
-export async function showContextsAsPrinted<C extends ContextQuestion, Q extends SharedQuestion>({ directory, pdf, mapping, contexts, questions, generate }: {
+export async function showContextsAsPrinted<C extends ContextQuestion, Q extends SharedQuestion>({ root, directory, pdf, mapping, contexts, questions, generate }: {
+  /** The quiz repository, which holds the PDF tools. */
+  root: string
   /** The quiz folder, with `source-extract/` and `assets/`. */
   directory: string
   pdf?: string
@@ -61,7 +63,7 @@ export async function showContextsAsPrinted<C extends ContextQuestion, Q extends
     const usersOf = (context: C) => questions.filter(question => question.contextRef === context.id)
     const words = contexts.map(context => contextReadableText(context).en).join("\n")
     const crops = await cropContextsFromSource({
-      pdf: file, pages, assets: path.join(directory, "assets"), generate,
+      root, pdf: file, pages, assets: path.join(directory, "assets"), generate,
       contexts: contexts.map(context => ({
         id: context.id, text: contextReadableText(context).en, images: context.assets.filter(reference => !isContextCrop(reference)),
         questions: usersOf(context).map(question => numberOf(question.id, questions.indexOf(question))).sort((left, right) => left - right),

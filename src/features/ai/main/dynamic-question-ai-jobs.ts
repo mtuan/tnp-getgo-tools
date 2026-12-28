@@ -10,7 +10,7 @@ import { RejectedProposalError } from "../domain/rejected-proposal.js";
 import type { RejectedHandOff } from "./rejected-hand-off.js";
 import { setStaticAnswer } from "../domain/set-static-answer.js";
 import { validateDynamicProposalSource } from "../domain/dynamic-proposal-source-validation.js";
-import { contextConversationCommands, findConversationCommand, findDynamicConversationCommand, staticLatexCommand, staticRevisionInstruction, useTableCommand } from "../domain/conversation-commands.js";
+import { contextConversationCommands, findConversationCommand, findDynamicConversationCommand, removeWatermarkCommand, staticLatexCommand, staticRevisionInstruction, useTableCommand } from "../domain/conversation-commands.js";
 import { requestsLatex } from "../domain/latex-question-text.js";
 import { isContextQuestion } from "../../topics/domain/shared-context.js";
 import { createHash, randomUUID } from "node:crypto";
@@ -31,6 +31,8 @@ import { applyStaticQuestionChanges, validateStaticQuestionChanges } from "../..
 import type { LocalAiConfiguration } from "./local-ai.js";
 import { createJobAiRuntime } from "./ai-job-cli-providers.js";
 import { isAiCliProviderPreference } from "../../../shared/domain/ai-cli-provider.js";
+import { fillsOptionText, saveAppliedImages, saveReextractedImages, withAppliedImages, type ReextractedImagesOutcome } from "./reextracted-images.js";
+import { removeQuestionWatermark } from "./remove-watermark.js";
 import { reextractQuizArtwork } from "./reextract-quiz-artwork.js";
 import { reimportSavedPdfQuiz } from "./pdf-quiz-full-reimport.js";
 import { generateV3DynamicQuestions, validateV3DynamicQuestions } from "./content-v3-dynamic.js";
@@ -50,10 +52,9 @@ import { createV3QuizFromPdf } from "./pdf-quiz-create.js";
 import { importArchiveToV3, unresolvedArchiveStaticQuestions } from "../../source-pdf-sync/main/archive-v3-import.js";
 import { readSourceAssetRegistry } from "../../topics/main/source-asset-registry.js";
 import type { CompetitionQuestionV2 } from "../../topics/domain/content-v2.js";
-import { contentQuizManifestPath, loadContentV2Question, loadContentV2Quiz, loadContentV2Topic, saveContentV2Question } from "../../topics/repository/content-v2-repository.js";
+import { contentQuizManifestPath } from "../../topics/repository/content-v2-repository.js";
 import { contentValuesEqual } from "../../quiz-editor/domain/question-comparison.js";
 import { questionRecord, quizQuestions } from "./answer-verification-jobs.js";
-import { withQuizWriteLock } from "./quiz-write-lock.js";
 import { isAiServiceUnavailableError } from "./ai-service-availability.js";
 type ConversationCommandMatch = ReturnType<typeof findConversationCommand>;
 
@@ -374,6 +375,8 @@ export class DynamicQuestionAiJobManager {
       job.previewConflicts = undefined;
       job.resultRoute = undefined;
       job.draftStatus = undefined;
+      job.autoSaved = undefined;
+      job.draftReason = undefined;
       (job.logs ??= []).push({ timestamp: new Date().toISOString(), stream: "system", message: "Retry queued." });
       await this.persist();
       this.schedule();
@@ -567,7 +570,9 @@ export class DynamicQuestionAiJobManager {
         return;
       }
       const localAnswer = input.operation === "answer" && command?.name === "/set-answer"
-        ? setStaticAnswer(input) : undefined;
+        ? setStaticAnswer(input)
+        : input.operation === "answer" && command === removeWatermarkCommand && this.repositoryRoot
+          ? await removeQuestionWatermark(await this.repositoryRoot(), input) : undefined;
       let imageResult: StaticQuestionAnswerResult | undefined;
       if (!localAnswer && input.operation === "answer" && input.fixImages && !command?.imageAction && !formattingOnly) {
         if (!this.repositoryRoot) throw new Error("Quiz repository is unavailable.");
@@ -734,14 +739,17 @@ export class DynamicQuestionAiJobManager {
             job.previewConflicts = [...(job.previewConflicts ?? []), "The proposal makes invalid random variants, so its parameters need fixing:", ...defects];
         }
       }
-      if (job.status === "running") {
+      // While it saves, the job still runs, so the page never shows a draft of images that are about to be saved.
+      const images = job.status === "running" && command?.savesImages && input.operation === "answer"
+        ? await this.saveImages(job, input) : undefined;
+      if (job.status === "running" || images?.status === "saved") {
         job.status = "completed";
         const conversationalResult = job.result as { changes?: unknown[]; staticQuestionChanges?: unknown[] };
         const answerOnly = input.context.dynamicCodeConversation === true && input.operation === "fix"
           && conversationalResult.changes?.length === 0 && conversationalResult.staticQuestionChanges?.length === 0;
         const tableRevision = (job.result as StaticQuestionAnswerResult).tableRevision;
         const latexRevision = (job.result as StaticQuestionAnswerResult).latexRevision;
-        if (answerOnly || (tableRevision && !Object.keys(tableRevision).length) || latexRevision?.length === 0) {
+        if (answerOnly || (tableRevision && !Object.keys(tableRevision).length) || latexRevision?.length === 0 || images?.status === "unchanged") {
           await this.persist();
           return;
         }
@@ -750,6 +758,8 @@ export class DynamicQuestionAiJobManager {
             previous.draftStatus = "superseded";
         }
         job.draftStatus = "pending";
+        if (images?.status === "saved") Object.assign(job, { draftStatus: "saved", autoSaved: true });
+        if (images?.status === "draft") job.draftReason = images.reason;
       }
     } catch (cause) {
       if (!["cancelled", "paused"].includes(job.status as string)) {
@@ -772,6 +782,22 @@ export class DynamicQuestionAiJobManager {
       this.runtimes.delete(job.id);
       await this.persist();
       this.schedule();
+    }
+  }
+
+  /** Puts extracted images into the saved question. A result that can't be saved stays a draft, with the reason. */
+  private async saveImages(job: DynamicQuestionAiJob, input: DynamicQuestionAiJobInput): Promise<ReextractedImagesOutcome> {
+    const log = (message: string) => (job.logs ??= []).push({ timestamp: new Date().toISOString(), stream: "system", message });
+    try {
+      if (!this.repositoryRoot) throw new Error("Quiz repository is unavailable.");
+      const outcome = await saveReextractedImages(await this.repositoryRoot(),
+        { ...input, question: input.question as ContestQuizQuestionRecord }, job.result as StaticQuestionAnswerResult);
+      log(outcome.status === "draft" ? `The new images were kept as a draft (${outcome.reason}).`
+        : outcome.status === "saved" ? "The new images were saved into the question." : "The images did not change.");
+      return outcome;
+    } catch (cause) {
+      log(`The new images could not be saved, so they were kept as a draft. ${cause instanceof Error ? cause.message : String(cause)}`);
+      return { status: "draft", reason: "save-failed" };
     }
   }
 
@@ -821,28 +847,17 @@ export class DynamicQuestionAiJobManager {
         });
         if (cancelled()) return;
         const completed = await this.completeAnswerAssets(questionInput, input.manifestPath, answer, command) as StaticQuestionAnswerResult;
+        // Option text read from the PDF needs a person's check, and a quiz-wide run has no draft to show it in.
+        if (fillsOptionText(completed)) {
+          tally.skipped.push(before.id);
+          await log(`${before.id}: its options are printed as text inside a picture. Run /re-extract-images on the question itself to check that text.`);
+          continue;
+        }
         const applied = applyAiAnswer(record, completed);
-        const proposed: CompetitionQuestionV2 = {
-          ...before,
-          text: { ...before.text, en: applied.text_en as CompetitionQuestionV2["text"]["en"],
-            ...(applied.text_vn === undefined ? {} : { vi: applied.text_vn as CompetitionQuestionV2["text"]["en"] }) },
-          assets: applied.image_datas as CompetitionQuestionV2["assets"],
-          answer: applied.answer as CompetitionQuestionV2["answer"],
-        };
+        const proposed = withAppliedImages(before, applied);
         const snapshot = (question: CompetitionQuestionV2) => ({ text: question.text, assets: question.assets, answer: question.answer });
         if (contentValuesEqual(snapshot(before), snapshot(proposed))) { tally.unchanged += 1; continue; }
-        const saved = await withQuizWriteLock(target.topicId, target.quizId, () => withGroupedContentV3(root, async () => {
-          const latest = await loadContentV2Question(root, target.topicId, target.quizId, before.id);
-          if (!contentValuesEqual(before, latest) || latest.type !== "competition-question") return false;
-          const [topic, quiz] = await Promise.all([loadContentV2Topic(root, target.topicId), loadContentV2Quiz(root, target.topicId, target.quizId)]);
-          // Same review reset as the deterministic re-extraction: Static is checked again, Dynamic keeps its state.
-          await saveContentV2Question(root, topic, quiz, {
-            ...latest, text: proposed.text, assets: proposed.assets, answer: proposed.answer,
-            status: latest.status === "reviewed" ? "pending" : latest.status,
-            reviewStages: { static: false, dynamic: latest.reviewStages?.dynamic ?? latest.status === "reviewed" },
-          } as CompetitionQuestionV2);
-          return true;
-        }));
+        const saved = await saveAppliedImages(root, target, before.id, applied, latest => contentValuesEqual(before, latest));
         if (saved) { tally.changed += 1; await log(`${before.id}: images updated.${completed.aiResponse ? ` ${completed.aiResponse}` : ""}`); }
         else { tally.skipped.push(before.id); await log(`${before.id}: edited while its images were re-extracted, so nothing was saved.`); }
       } catch (cause) {

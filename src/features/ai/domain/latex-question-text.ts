@@ -49,8 +49,17 @@ function difference(original: string, updated: string): Message {
     vi: `chữ, số hoặc ký hiệu bị thay đổi (“${from}” thành “${to}”, đã bỏ khoảng trắng)` };
 }
 
+/** A PDF can store a bar as a combining mark after every letter (a\u0305b\u0305). Read it as the \overline{ab} it prints. */
+function withLatexBars(text: string): string {
+  const math = mathTextSourceRanges(text);
+  return text.replace(/(?:[A-Za-z0-9]\u0305)+/g, (run, offset: number) => {
+    const bar = `\\overline{${run.replace(/\u0305/g, "")}}`;
+    return math.some(({ start, end }) => offset >= start && offset < end) ? bar : `$${bar}$`;
+  });
+}
+
 /** The question is about digits, so letters written together can be one number: abc is $\\overline{abc}$, not a × b × c. */
-const aboutDigits = (texts: string[]) => texts.some(text => /\bdigits?\b|chữ số/i.test(text));
+export const aboutDigits = (texts: string[]) => texts.some(text => /\bdigits?\b|chữ số/i.test(text));
 
 /**
  * Leaves out the bars a conversion added over a number written with letters. A PDF's text has no bars, so $\\overline{abc}$
@@ -73,7 +82,8 @@ function withoutAddedBars(original: string, updated: string): string {
  * an image was, only new LaTeX may stand. `bodyImageRemoved` also allows LaTeX on a line of its own anywhere, because a
  * body image has no position in the text.
  */
-export function checkLatexText(originalText: string, updatedText: string, options: { bodyImageRemoved?: boolean; digitNumbers?: boolean } = {}): LatexTextCheck {
+export function checkLatexText(storedText: string, proposedText: string, options: { bodyImageRemoved?: boolean; digitNumbers?: boolean } = {}): LatexTextCheck {
+  const [originalText, updatedText] = [withLatexBars(storedText), withLatexBars(proposedText)];
   // A picture-only choice is a bare reference; read it like an image inside text.
   const [original, updated] = [originalText, options.digitNumbers ? withoutAddedBars(originalText, updatedText) : updatedText].map(text => /^\s*asset:\S+\s*$/.test(text) ? `![Choice](${text.trim()})` : text) as [string, string];
   const kept = new Set(inlinePaths(updated));

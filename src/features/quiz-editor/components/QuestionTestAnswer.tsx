@@ -1,6 +1,6 @@
 import { Fragment, useState, type ReactNode } from "react";
 import { Check, X } from "lucide-react";
-import { answerLabelText, answerText, checkAnswer, inputAnswerText, isOrderAnswer, localizedInputText, type MatchableQuestion } from "@tnp/getgo-logics/domain";
+import { answerLabelText, answerText, checkAnswer, choiceAnswerKeys, hasSeveralCorrectChoices, inputAnswerText, isOrderAnswer, localizedInputText, toggleChoiceAnswer, type MatchableQuestion } from "@tnp/getgo-logics/domain";
 import type { IRuntimeInputPresentation, IRuntimeQuizQuestion } from "@tnp/getgo-logics/runtime";
 import { Input } from "../../../shared/ui/Input";
 import { Select } from "../../../shared/ui/Select";
@@ -74,16 +74,20 @@ export function QuestionTestAnswer({ question, runtime, answer, phase, manifestP
     })}</div>
     {together === false && !group && <div className="question-test-result"><div className="is-right"><span>{copy.sampleAnswer} {runtime.inputParts.map(partText).join("; ")}</span><Check size={18} /></div></div>}</>;
   }
-  if (runtime.choices?.length) return <div className="question-test-choices" role="radiogroup">
+  const several = hasSeveralCorrectChoices(runtime);
+  if (runtime.choices?.length) return <div className="question-test-choices" role={several ? "group" : "radiogroup"}>
+    {several && phase !== "finished" && <small>{copy.severalChoicesHint}</small>}
     {Object.entries(question.answer.choices ?? {}).map(([label, value]) => {
       const other = label === question.answer.otherChoiceKey;
       const shown = choiceDisplayValue(other ? value : formatAuthoringChoice(question.answer, value), other ? undefined : question.answer.unit);
-      const selected = answer === label;
-      const right = phase === "finished" && runtime.correctAnswer === label;
-      const wrong = phase !== "answering" && selected && runtime.correctAnswer !== label;
-      return <button key={label} type="button" role="radio" aria-checked={selected} disabled={phase !== "answering"}
+      const selected = choiceAnswerKeys(answer).includes(label);
+      const correct = choiceAnswerKeys(runtime.correctAnswer).includes(label);
+      const right = phase === "finished" && correct;
+      // Before giving up, every picked option looks the same, so a part of the answer is not given away.
+      const wrong = selected && (phase === "wrong" || (phase === "finished" && !correct));
+      return <button key={label} type="button" role={several ? "checkbox" : "radio"} aria-checked={selected} disabled={phase !== "answering"}
         className={right ? "is-right" : wrong ? "is-wrong" : selected ? "is-selected" : undefined}
-        onClick={() => onChange(selected ? "" : label)}>
+        onClick={() => onChange(toggleChoiceAnswer(runtime, answer, label))}>
         <b>{label}</b>
         <span><PreviewValue manifestPath={manifestPath} value={shown.value} alt={label} />{shown.trailingUnit ? ` ${shown.trailingUnit}` : ""}</span>
         {wrong ? <X size={20} strokeWidth={3} /> : right || selected ? <Check size={20} strokeWidth={3} /> : null}

@@ -13,7 +13,7 @@ const outputSchema = {
   properties: {
     verdict: { type: "string", enum: ["correct", "fixed", "needs_review"] },
     reason: { type: "string", description: "Short note for the administrator: what was fixed, why a person must review it, or a one-line solution when correct." },
-    correctChoice: { type: "string", description: "Only for verdict fixed: the correct existing choice key, or an empty string for a non-choice answer. Empty for other verdicts." },
+    correctChoice: { type: "string", description: "Only for verdict fixed: the correct existing choice key, or an empty string for a non-choice answer. When question.answer has several correct keys (a list in correct, or answerCount above 1), return all of them separated by commas, such as \"C, D\". Empty for other verdicts." },
     correctValue: { type: "string", description: "Only for verdict fixed: the correct answer value as plain text, without its unit. Empty for other verdicts." },
     explanation: {
       type: "object",

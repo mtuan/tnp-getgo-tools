@@ -6,7 +6,7 @@ import remarkGfm from "remark-gfm";
 import { markdownTableBorders, formatMarkdownTables } from "./markdownTableBorders";
 import { parseMathText, sizeNestedDelimiters } from "@tnp/getgo-logics/quiz-builder";
 import { normalizeInlineFractionStyle } from "./mathFit";
-import { protectMarkdownMath, type ProtectedMarkdownMath } from "./markdownMath";
+import { protectMarkdownMath, trimBesideMathBlock, type ProtectedMarkdownMath } from "./markdownMath";
 import { DisplayMath } from "./DisplayMath";
 import { InlineMath } from "./InlineMath";
 
@@ -28,8 +28,12 @@ function MarkdownChildren({
 }: { children: ReactNode; protectedMath: ProtectedMarkdownMath; spacedLines?: boolean } & MathPresentationProps) {
   if (typeof children === "string") {
     const markerPattern = /(GETGOMATHPLACEHOLDER\d+TOKEN)/g;
-    return <>{children.split(markerPattern).filter(Boolean).map((part, index) => {
-      const formula = protectedMath.formulas.get(part);
+    const parts = children.split(markerPattern).filter(Boolean);
+    const isBlock = (part: string | undefined) => part !== undefined && protectedMath.formulas.get(part)?.inline === false;
+    return <>{parts.map((source, index) => {
+      const formula = protectedMath.formulas.get(source);
+      const part = formula ? source : trimBesideMathBlock(source, isBlock(parts[index - 1]), isBlock(parts[index + 1]));
+      if (!part) return null;
       const value = formula ? `#math:${JSON.stringify(formula)}#` : part;
       if (formula || !spacedLines || !part.includes("\n"))
         return <MathText key={index} markdown={false} nowrap={nowrap} value={value} />;
@@ -141,7 +145,10 @@ export function MathText({
   return <>{segments.map((segment, index) => {
     if (segment.type === "text") {
       if (markdown) return <MarkdownContent renderAssetImage={renderAssetImage} key={`markdown-text-${index}`} nowrap={nowrap} spacedLines={spacedLines} value={segment.value} />;
-      return <span className="getgo-text-preserve-lines" key={`text-${index}`}>{segment.value}</span>;
+      const [previous, next] = [segments[index - 1], segments[index + 1]];
+      const text = trimBesideMathBlock(segment.value,
+        previous?.type === "math" && !previous.value.inline, next?.type === "math" && !next.value.inline);
+      return <span className="getgo-text-preserve-lines" key={`text-${index}`}>{text}</span>;
     }
     if (segment.type === "markdown") {
       return <MarkdownContent renderAssetImage={renderAssetImage} key={`markdown-${index}`} nowrap={nowrap} spacedLines={spacedLines} value={segment.value.markdown} />;

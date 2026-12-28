@@ -424,7 +424,7 @@ const answerCheckFields = {
     properties: { en: { type: "string" }, vi: { type: "string" } },
   },
   correctValue: { type: "string", description: "The answer the explanation reaches, as plain text." },
-  correctChoice: { type: "string", description: "The existing choice key whose value is correctValue, or an empty string for a non-choice answer." },
+  correctChoice: { type: "string", description: "The existing choice key whose value is correctValue, or an empty string for a non-choice answer. When question.answer has several correct keys (a list in correct, or answerCount above 1), return all of them separated by commas, such as \"C, D\"." },
   doubt: { type: "string", description: "What could make the answer different, with the other possible answer; an empty string only when you are certain." },
   aiResponse: { type: "string", description: "A concise note for the administrator about the result. Keep this separate from the learner-facing solution." },
 }
@@ -449,7 +449,7 @@ export async function solveStaticQuestion(codex: CliAiProvider, input: StaticAns
         },
         outputSchema: conversationImageSchema,
       });
-      return parseConversationImageRevision(input.question, input.imageAction, response.output, response.model);
+      return parseConversationImageRevision(input.question, input.imageAction, response.output, response.model, input.context?.locale);
     }
     const revise = input.revisionInstruction !== undefined
     const latexEdit = revise && asksForLatex(input)
@@ -474,7 +474,7 @@ export async function solveStaticQuestion(codex: CliAiProvider, input: StaticAns
       outputSchema: askDoubt ? answerCheckSchema : {
         type: "object",
         additionalProperties: false,
-        required: ["aiResponse", "correctChoice", "correctValue", "explanation", ...(revise ? ["revision"] : [])],
+        required: ["aiResponse", "correctChoice", "correctValue", "explanation", ...(revise ? ["answerImage", "revision"] : [])],
         properties: {
           aiResponse: { type: "string", description: "A concise reply to the administrator's latest request explaining the proposed changes or answering their question. Use the conversation context. Keep this separate from the learner-facing solution." },
           ...(revise ? { revision: {
@@ -492,8 +492,9 @@ export async function solveStaticQuestion(codex: CliAiProvider, input: StaticAns
               },
             },
           } } : {}),
-          correctChoice: { type: "string", description: "Existing choice key, or an empty string for a non-choice answer." },
-          correctValue: { type: "string", description: "The solved answer value as plain text." },
+          ...(revise ? { answerImage: { type: ["string", "null"], description: "The asset reference (asset:filename.png) of a picture that becomes the question's answer. Set it when the administrator asks to create, set or replace the answer image of a question without choices that the student answers by drawing: create and register the picture first, then return it here, not only in the explanations. The picture shows only the finished answer. null keeps the current answer type and picture. Always null for a question with choices." } } : {}),
+          correctChoice: { type: "string", description: "Existing choice key, or an empty string for a non-choice answer. When question.answer has several correct keys (a list in correct, or answerCount above 1), return all of them separated by commas, such as \"C, D\"." },
+          correctValue: { type: "string", description: "The solved answer value as plain text. For an answer that is a picture, a short description of it, never its asset reference." },
           explanation: {
             type: "object",
             additionalProperties: false,
@@ -542,6 +543,9 @@ export async function solveStaticQuestion(codex: CliAiProvider, input: StaticAns
       || typeof revision.textVi !== "string" || !revision.textVi.trim() || typeof revision.unit !== "string" || !Array.isArray(revision.choices)
       || revision.choices.some(choice => !choice || typeof choice.key !== "string" || typeof choice.value !== "string" || !choice.value.trim())))
       throw new Error("AI returned an incomplete static question revision.")
+    const answerImage = revise && value.answerImage ? value.answerImage : undefined
+    if (answerImage !== undefined && (typeof answerImage !== "string" || !/^asset:[^\s]+$/.test(answerImage)))
+      throw new Error("AI returned an invalid answer image reference.")
     const strict = revise && revision && !latexEdit ? keepQuestionText(input.question, revision) : undefined
     const latex = revise && revision && latexEdit ? keepLatexRevision(input.question, revision, input.context?.locale) : undefined
     const text = strict ?? latex
@@ -549,6 +553,7 @@ export async function solveStaticQuestion(codex: CliAiProvider, input: StaticAns
       ...(text ? { revision: text.revision } : {}),
       ...(latex?.latexImages ? { latexImages: latex.latexImages } : {}),
       aiResponse: [reply, strict?.kept ? questionTextKeptNote(input.context?.locale) : "", ...(latex?.notes ?? [])].filter(Boolean).join("\n\n") || undefined,
+      ...(answerImage ? { answerImage } : {}),
       correctChoice: value.correctChoice.trim(),
       correctValue: value.correctValue.trim(),
       ...(askDoubt && typeof value.doubt === "string" && value.doubt.trim() ? { doubt: value.doubt.trim() } : {}),
@@ -559,7 +564,9 @@ export async function solveStaticQuestion(codex: CliAiProvider, input: StaticAns
     // A check that still disagrees with itself is returned: the job keeps such a result without using it.
     const contradictsItself = askDoubt && input.completing && answerContradiction((input.question.answer ?? {}) as Record<string, unknown>,
       { correctChoice: value.correctChoice, correctValue: value.correctValue, explanation })
-    if (!contradictsItself && [explanation.en, explanation.vi].some(text => explanationMissesAnswer(text, proposedAnswer))) {
+    // The words that describe a picture can differ from the explanation's last line.
+    const pictureAnswer = Boolean(answerImage) || (input.question.answer as { type?: unknown } | undefined)?.type === "image"
+    if (!pictureAnswer && !contradictsItself && [explanation.en, explanation.vi].some(text => explanationMissesAnswer(text, proposedAnswer))) {
       if (input.completing) {
         const message = `AI returned an explanation that does not reach its own answer ${proposedAnswer}. Run the command again.`
         throw new RejectedProposalError(message, { reasons: [message], result })

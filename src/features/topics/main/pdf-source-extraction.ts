@@ -145,6 +145,15 @@ export async function renderSourceFigures(root: string, pdf: string, extraction:
   return JSON.parse(stdout);
 }
 
+/** What an extraction did about a page watermark, for the job log. Empty when the PDF has none. */
+export async function extractionWatermarkNotes(extraction: string): Promise<string[]> {
+  const { watermark } = JSON.parse(await fs.readFile(path.join(extraction, "document.json"), "utf8")) as { watermark?: { removed?: boolean; remaining?: boolean } };
+  return [
+    ...(watermark?.removed ? ["The page watermark was left out of the cropped images."] : []),
+    ...(watermark?.remaining ? ["This PDF has a watermark or background that cannot be separated from its pages, so cropped images may still show it. Check the images."] : []),
+  ];
+}
+
 /** Renders whole PDF pages to PNG files (for the AI to locate artwork), returning page number → file. */
 export async function renderPdfPages(pdf: string, pages: number[], directory: string, dpi = 110): Promise<Map<number, string>> {
   await fs.mkdir(directory, { recursive: true });
