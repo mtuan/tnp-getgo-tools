@@ -741,14 +741,12 @@ export function sanitizeContentV2Question(
     sourceContent: _sourceContent,
     transcript: _transcript,
     syncIgnored: _syncIgnored,
-    marks: _marks,
     ...runtime
   } = contentV2QuestionSchema.parse(record) as ContentV2Question & {
     aiInstruction?: unknown;
     dynamicValidation?: unknown;
     transcript?: unknown;
     syncIgnored?: unknown;
-    marks?: unknown;
     feedback?: unknown;
     reviewStages?: unknown;
     staticReviewHistory?: unknown;

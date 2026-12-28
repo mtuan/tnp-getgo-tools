@@ -19,7 +19,9 @@ function takeMarks(text: string): { text: string; marks: number } | undefined {
   // Inside a sentence ("a goal (3 points) and a miss") the number is part of the problem.
   if (before.trim() && after.trim() && !sentenceEnd.test(before)) return undefined;
   const marks = Number(found[0]![1]!.replace(",", "."));
-  const rest = before.trim() ? before.replace(/[ \t]+$/, "") + after.replace(/^[ \t]+(?=\r?\n|$)/, "") : before + after.trimStart();
+  // A label on its own last line takes that line with it.
+  const rest = !before.trim() ? before + after.trimStart() : !after.trim() ? before.trimEnd()
+    : before.replace(/[ \t]+$/, "") + after.replace(/^[ \t]+(?=\r?\n)/, "");
   return marks > 0 && rest.trim() ? { text: rest, marks } : undefined;
 }
 
@@ -33,4 +35,23 @@ export function splitPrintedMarks(text: LocalizedText): { text: LocalizedText; m
   if (!text.vi || withoutMarkLabels(text.vi) === text.vi) return { text: { ...text, en: en.text }, marks: en.marks };
   const vi = takeMarks(text.vi);
   return vi?.marks === en.marks ? { text: { ...text, en: en.text, vi: vi.text }, marks: en.marks } : undefined;
+}
+
+/**
+ * The text of a question whose marks are already saved, without the same marks printed in it again. An editor opened
+ * before the marks moved, or an undone change, would otherwise bring the label back.
+ */
+export function withoutSavedMarks<T>(text: T, marks: number | undefined): T | LocalizedText {
+  const { en, vi } = text as { en?: unknown; vi?: unknown };
+  if (!marks || typeof en !== "string" || (vi !== undefined && typeof vi !== "string")) return text;
+  const split = splitPrintedMarks({ en, ...(vi === undefined ? {} : { vi }) });
+  return split?.marks === marks ? split.text : text;
+}
+
+/** The same for dynamic question code: drops the label where it ends a line, a string or a sentence. */
+export function codeWithoutSavedMarks(source: string, marks: number | undefined): string {
+  if (!marks) return source;
+  return source.replace(new RegExp(String.raw`[ \t]*${label}`, "giu"), (found, value: string, at: number) =>
+    Number(value.replace(",", ".")) === marks
+      && (/^[ \t]*(?:\r?\n|\\n|['"`]|$)/.test(source.slice(at + found.length)) || sentenceEnd.test(source.slice(0, at))) ? "" : found);
 }

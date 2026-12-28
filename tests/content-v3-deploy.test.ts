@@ -9,11 +9,11 @@ import { buildQuizContent, scanContentV3Tree } from "../src/features/content-v3-
 
 test("player questions keep only what the app needs", () => {
   const question = playerQuestion({
-    id: "q1", order: 1, status: "reviewed", type: "competition-question", text: { en: "Hi" }, answer: { correct: "A" },
+    id: "q1", order: 1, status: "reviewed", type: "competition-question", marks: 3, text: { en: "Hi" }, answer: { correct: "A" },
     sourceContent: { rawText: "x".repeat(1000) }, staticReviewHistory: [{}], aiFixHistory: [{}], feedback: {},
     dynamic: { compiledJs: "export default 1", quizBuilderApiVersion: 1, questionGeneratorTs: "() => 1" },
   });
-  assert.deepEqual(Object.keys(question).sort(), ["answer", "dynamic", "id", "order", "status", "text", "type"]);
+  assert.deepEqual(Object.keys(question).sort(), ["answer", "dynamic", "id", "marks", "order", "status", "text", "type"]);
   assert.deepEqual(question.dynamic, { compiledJs: "export default 1", quizBuilderApiVersion: 1 });
   assert.deepEqual(assetReferences({ assets: ["asset:a.png?size=custom"], text: "see asset:b-1.svg." }), ["a.png", "b-1.svg"]);
 });

@@ -212,10 +212,10 @@ type Outcome =
  * Same check the PDF import and dynamic sync use: the original parameters must reproduce Static exactly, question and
  * both explanations, and many random draws must give valid questions with exactly one correct answer.
  */
-async function matchesStatic(validatePreview: DynamicPreviewValidator, record: ContestQuizQuestionRecord, code: SourceCode, sharedCode: string) {
+async function matchesStatic(validatePreview: DynamicPreviewValidator, record: ContestQuizQuestionRecord, code: SourceCode, sharedCode: string, requireMovingAnswer = false) {
   const previewRecord = { ...record, answer: normalizeOtherChoiceAnswer(record.answer), authoringMode: "advanced-dynamic", advancedDynamic: code } as ContestQuizQuestionRecord
   const [content, explanation] = await Promise.all([
-    validatePreview({ record: previewRecord, quizSharedCode: sharedCode, requireExactOrigin: true }),
+    validatePreview({ record: previewRecord, quizSharedCode: sharedCode, requireExactOrigin: true, requireMovingAnswer }),
     validatePreview({ record: previewRecord, quizSharedCode: sharedCode, matchStaticExplanation: true }),
   ])
   return [...(content.status === "error" ? content.diagnostics : []), ...(explanation.status === "error" ? explanation.diagnostics : [])]
@@ -297,7 +297,7 @@ async function convertQuestion(
       current = candidate
       parameterized = questionHasDynamicParams(current)
       if (!parameterized) break
-      diagnostics = await matchesStatic(validatePreview, record, current, sharedCode)
+      diagnostics = await matchesStatic(validatePreview, record, current, sharedCode, true)
       if (diagnostics.length) continue
       // Matching Static only proves the original numbers, so the AI also solves a few random draws.
       diagnostics = await spotCheckDynamicVariants({

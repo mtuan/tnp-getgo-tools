@@ -10,11 +10,12 @@ applyColorTheme(readColorTheme())
 
 // Use the same bounded browser worker as the interactive preview.
 const randomValidationSamples = 200;
-window.getgo.onDynamicValidation?.(async ({ record, quizSharedCode, matchStaticExplanation, requireExactOrigin, sampleVariants }) => {
+window.getgo.onDynamicValidation?.(async ({ record, quizSharedCode, matchStaticExplanation, requireExactOrigin, requireMovingAnswer, sampleVariants }) => {
   const { dynamicGenerationWorkerClient } = await import("../features/quiz-editor/components/dynamic-generation-worker-client");
-  const { dynamicVariantDefects } = await import("../features/quiz-editor/domain/dynamic-variant-checks");
+  const { dynamicVariantDefects, stuckAnswerDefect } = await import("../features/quiz-editor/domain/dynamic-variant-checks");
   const diagnostics: string[] = [];
   const variants: unknown[] = [];
+  const draws: Parameters<typeof stuckAnswerDefect>[0] = [];
   // Both passes exercise many random draws, because a generator must give a valid question for every draw, not only
   // for the original numbers (/update-explanation runs only the explanation pass).
   const samples = Math.max(randomValidationSamples, sampleVariants ?? 0);
@@ -33,6 +34,7 @@ window.getgo.onDynamicValidation?.(async ({ record, quizSharedCode, matchStaticE
       if (sample > 0 && origin) {
         const defects = dynamicVariantDefects(generated.question, origin);
         if (defects.length) throw new Error(`Invalid random variant: ${defects.join("; ")}. Every draw must give a valid question with exactly one correct answer; derive the parameters from the puzzle's conditions.`);
+        if (requireMovingAnswer) draws.push(generated.question);
         if (variants.length < (sampleVariants ?? 0)) variants.push(generated.question);
       }
     } catch (error) {
@@ -41,6 +43,8 @@ window.getgo.onDynamicValidation?.(async ({ record, quizSharedCode, matchStaticE
       if (sample > 0) break;
     }
   }
+  const stuck = diagnostics.length ? undefined : stuckAnswerDefect(draws);
+  if (stuck) diagnostics.push(stuck);
   return diagnostics.length ? { status: "error", diagnostics } : { status: "passed", ...(variants.length ? { variants } : {}) };
 });
 

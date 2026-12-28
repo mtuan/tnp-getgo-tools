@@ -10,6 +10,8 @@ import { questionReviewStageIsVerified, withQuestionStatus } from "../../../quiz
 import { resetDynamicReviewDraft } from "../../../v2/pages/dynamic-review-draft";
 import { missingStaticReviewFields, staticReviewAnswerIssues } from "../../domain/static-review-missing-content";
 import { isContextQuestion } from "../../domain/shared-context";
+import type { QuestionSaveFailure } from "../../domain/question-batch-save";
+import { saveBulkReview, type BulkReviewPlan } from "./bulk-review-save";
 
 // Bumped after a bulk save so the embedded dynamic editor reloads its draft in place instead of keeping a stale one.
 let revision = 0;
@@ -32,15 +34,7 @@ export function DynamicBulkReviewRevision({ children }: { children(revision: num
 }
 
 type Copy = ReturnType<typeof copyFor>;
-type SaveMany = (records: ContestQuizQuestionRecord[]) => Promise<ContestQuizQuestionRecord[]>;
-type Skipped = { record: ContestQuizQuestionRecord; reason: string };
-type Plan = {
-  /** Every record to save, written in one batch so no question is left half-updated. */
-  reviewed: ContestQuizQuestionRecord[];
-  skipped: Skipped[];
-  staticCount: number;
-  dynamicCount: number;
-};
+type SaveMany = Parameters<typeof saveBulkReview>[1];
 type Result = { staticCount: number; dynamicCount: number; skippedCount: number };
 type Report = Result & { skipped: SkippedRow[] };
 /** A question Review all left for a person. Plain data so the last report survives closing the dialog and reloads. */
@@ -88,11 +82,11 @@ function differenceLabel(path: string, labels: Copy["quizSearchReplace"]["fields
 }
 
 async function planBulkReview(questions: ContestQuizQuestionRecord[], sharedCode: string, languages: readonly QuizSupportedLanguage[], copy: Copy,
-  staticOnly = false): Promise<Plan> {
+  staticOnly = false): Promise<BulkReviewPlan> {
   const text = copy.dynamicBulkReview;
   const labels = copy.quizSearchReplace.fields;
-  const plan: Plan = { reviewed: [], skipped: [], staticCount: 0, dynamicCount: 0 };
-  await Promise.all(questions.filter(record => !record.syncIgnored).map(async record => {
+  const plan: BulkReviewPlan = { reviewed: [], skipped: [], staticCount: 0, dynamicCount: 0 };
+  const planQuestion = async (record: ContestQuizQuestionRecord) => {
     const staticReviewed = questionReviewStageIsVerified(record, "static");
     const dynamicReviewed = questionReviewStageIsVerified(record, "dynamic");
     const context = isContextQuestion(record);
@@ -142,7 +136,10 @@ async function planBulkReview(questions: ContestQuizQuestionRecord[], sharedCode
     } catch (cause) {
       plan.skipped.push({ record, reason: errorMessage(cause) });
     }
-  }));
+  };
+  // One question that cannot be checked is reported; the others are still reviewed.
+  await Promise.all(questions.filter(record => !record.syncIgnored).map(record => planQuestion(record)
+    .catch(cause => { plan.skipped.push({ record, reason: errorMessage(cause) }); })));
   plan.reviewed.sort((a, b) => Number(a.question_no) - Number(b.question_no));
   plan.skipped.sort(byNumber);
   return plan;
@@ -155,10 +152,8 @@ async function reviewAllQuestions({ questions, sharedCode, saveMany, languages, 
   saveMany: SaveMany;
   languages: readonly QuizSupportedLanguage[];
   copy: Copy;
-}): Promise<Plan> {
-  const plan = await planBulkReview(questions, sharedCode, languages, copy, staticOnly);
-  if (plan.reviewed.length) await saveMany(plan.reviewed);
-  return plan;
+}): Promise<BulkReviewPlan> {
+  return saveBulkReview(await planBulkReview(questions, sharedCode, languages, copy, staticOnly), saveMany, questions);
 }
 
 function useBulkReviewRunner({ locale, notify, scope, storageKey, onOpen, isResolved }: {
@@ -300,7 +295,7 @@ export function TopicDynamicBulkReview({ locale, topicId, quizzes, disabled, loa
   quizzes: QuizSummary[];
   disabled?: boolean;
   loadQuestions(manifestPath: string): Promise<QuizQuestionRecord[]>;
-  saveMany(manifestPath: string, records: QuizQuestionRecord[]): Promise<QuizQuestionRecord[]>;
+  saveMany(manifestPath: string, records: QuizQuestionRecord[], onFailure?: QuestionSaveFailure): Promise<QuizQuestionRecord[]>;
   onDone(): Promise<unknown> | void;
   onOpenQuestion(quiz: QuizSummary, record: ContestQuizQuestionRecord): void;
   notify(title: string, description: string, error?: boolean): void;
@@ -326,7 +321,8 @@ export function TopicDynamicBulkReview({ locale, topicId, quizzes, disabled, loa
               const questions = await loadQuestions(quiz.manifestPath) as ContestQuizQuestionRecord[];
               const plan = await reviewAllQuestions({ questions, sharedCode: quiz.sharedCode ?? "", copy,
                 languages: quiz.supportedLanguages ?? ["en", "vi"],
-                saveMany: records => saveMany(quiz.manifestPath, records) as Promise<ContestQuizQuestionRecord[]> });
+                saveMany: (records, onFailure) => saveMany(quiz.manifestPath, records,
+                  onFailure as QuestionSaveFailure) as Promise<ContestQuizQuestionRecord[]> });
               total.staticCount += plan.staticCount;
               total.dynamicCount += plan.dynamicCount;
               total.skippedCount += plan.skipped.length;

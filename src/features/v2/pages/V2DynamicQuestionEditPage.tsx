@@ -435,13 +435,14 @@ export function V2DynamicQuestionEditPage({
       }}
       aiLeadingActions={embedded ? undefined : resetAction}
       previewBadge={previewBadge}
-      dynamicHeaderActions={embedded ? <>{resetAction}<QuizReviewToggle
+      dynamicMenuActions={embedded ? <>{syncAction}{resetAction}</> : undefined}
+      dynamicHeaderActions={embedded ? <QuizReviewToggle
         reviewed={dynamicReviewed} ignoredLabel={draft.syncIgnored ? copy.syncIgnored : undefined} pending={saving} disabled={saving || loadingQuestion}
         reviewedLabel={copy.markDynamicReviewed} pendingLabel={copy.markDynamicPending}
         onToggle={(advance) => {
           if (toggleDynamicReview(!dynamicReviewed) && !dynamicReviewed && advance) onReviewAdvance?.();
         }}
-      />{syncAction}</> : undefined}
+      /> : undefined}
       staticSyncAction={syncAction}
       aiTrailingActions={<>
         {(embedded || !aiDraftJobId) && <ui.Button
@@ -551,19 +552,16 @@ function DynamicResetAction({ embedded, copy, disabled, onReset, onError }: {
   const labels: Record<DynamicResetPart, string> = {
     question: copy.resetPartQuestion, answer: copy.resetPartAnswer, explanation: copy.resetPartExplanation,
   };
+  const openDialog = () => {
+    setParts(allResetParts());
+    setOpen(true);
+  };
   return <>
-    <ui.Button
-      variant={embedded ? "icon" : "outline"}
-      color="danger"
-      icon={<RefreshCcw size={16} />}
-      disabled={disabled}
-      title={copy.resetDynamicCodeDescription}
-      aria-label={copy.resetCodeAction}
-      onClick={() => {
-        setParts(allResetParts());
-        setOpen(true);
-      }}
-    >{embedded ? undefined : copy.resetCodeAction}</ui.Button>
+    {embedded ? <ui.ActionMenuAction color="danger" icon={<RefreshCcw size={16} />} disabled={disabled}
+      title={copy.resetDynamicCodeDescription} label={copy.resetCodeAction} onSelect={openDialog} />
+      : <ui.Button variant="outline" color="danger" icon={<RefreshCcw size={16} />} disabled={disabled}
+        title={copy.resetDynamicCodeDescription} aria-label={copy.resetCodeAction} onClick={openDialog}
+      >{copy.resetCodeAction}</ui.Button>}
     {open && <ui.DialogFrame
       presentation="modal"
       className="dynamic-reset-dialog"

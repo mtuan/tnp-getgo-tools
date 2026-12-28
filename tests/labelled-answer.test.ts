@@ -9,6 +9,7 @@ test("an answer given by label is shown and edited as one line", () => {
   assert.deepEqual(editInlineCorrectAnswer({ type: "input", correct: { a: "11", b: "12" } }, "a) 11; b) 13"),
     { type: "input", correct: { a: "11", b: "13" } });
   assert.deepEqual(editInlineCorrectAnswer({ type: "input", correct: { a: "11", b: "12" } }, "15"), { type: "input", correct: "15" });
+  assert.deepEqual(editInlineCorrectAnswer({ type: "input", correct: "", inputType: "number" }, "cột: 3, hàng: 1"), { type: "input", correct: "cột: 3, hàng: 1" });
 });
 
 test("static and dynamic answers match however the labelled answer is written", () => {

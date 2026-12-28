@@ -81,6 +81,8 @@ export function QuizStaticReviewPanel({
   onReload,
   onLocateQuestion,
   noteAction,
+  resetAction,
+  actionsInMenu = false,
   searchAction,
   headingBadge,
   draftHeadingBadge,
@@ -111,6 +113,9 @@ export function QuizStaticReviewPanel({
   onReload(): Promise<void>;
   onLocateQuestion(): void;
   noteAction?: import("react").ReactNode;
+  resetAction?: import("react").ReactNode;
+  /** Shows only the review tick and the edit actions, and puts the other header actions in a menu. */
+  actionsInMenu?: boolean;
   /** Search-and-replace header action (shown while not editing inline); its preview replaces the panel's question. */
   searchAction?(onPreview: (preview: QuestionSearchPreview | null) => void): import("react").ReactNode;
   /** Above the question text: the context question this question uses. */
@@ -364,15 +369,18 @@ export function QuizStaticReviewPanel({
       setStoppingJob(false);
     }
   };
+  const testAction = !textOnly && <QuestionTestButton locale={locale} supportedLanguages={supportedLanguages} record={draft ?? record} manifestPath={manifestPath}
+    question={draft ? questionService.loadStatic(draft).question : shownPreview.question} />;
+  const historyAction = !draft && !record.reviewStages?.static && pendingStaticReviewHistory.length > 0 && <ui.ActionMenuAction
+    color="warning" attention label={conversationCopy.staticReviewHistoryAction} icon={<History size={16} />}
+    onSelect={() => setReviewHistoryOpen(true)} />;
   return (
     <section className="quiz-review-panel">
       <header>
         <h2>{heading ?? (listMode ? questionHeading : copy.staticQuestion)}{/* Not under the open chat: a spinner there makes the blur behind the chat repaint on every frame. */}
           {!aiOptions && (answering || conversationJobs.some(job => ["queued", "running"].includes(job.status))) && <span className="question-ai-heading-progress" role="status" aria-label={(locale === "vi" ? vi : en).quizCompare.aiConversationWorking}><span className="mini-spinner" aria-hidden="true" /></span>}</h2>
         <span className="question-preview-actions">
-          {noteAction}
-          {!textOnly && <QuestionTestButton locale={locale} supportedLanguages={supportedLanguages} record={draft ?? record} manifestPath={manifestPath}
-            question={draft ? questionService.loadStatic(draft).question : shownPreview.question} />}
+          {!actionsInMenu && <>{noteAction}{testAction}</>}
           {draft ? (
             <>
               <InlineInsertHeaderAction locale={locale} chooseImage={chooseInlineImage} />
@@ -390,19 +398,15 @@ export function QuizStaticReviewPanel({
             <>
               {searchAction?.(setSearchPreview)}
               {settingsAction}
-              {!record.reviewStages?.static && pendingStaticReviewHistory.length > 0 && <ui.Button
-                variant="icon"
-                color="warning"
-                title={conversationCopy.staticReviewHistoryAction}
-                aria-label={conversationCopy.staticReviewHistoryAction}
-                icon={<History size={16} />}
-                onClick={() => setReviewHistoryOpen(true)}
-              />}
+              {!actionsInMenu && historyAction}
               {onToggleReviewed && <QuizReviewToggle reviewed={Boolean(record.reviewStages?.static)} ignoredLabel={record.syncIgnored ? conversationCopy.syncIgnored : undefined} pending={reviewPending} disabled={reviewDisabled} reviewedLabel={copy.markStaticReviewed} pendingLabel={copy.markStaticPending} onToggle={onToggleReviewed} />}
-              {syncAction}
+              {!actionsInMenu && syncAction}
               <ui.Button variant="icon" color="primary" title={copy.editQuestion} aria-label={copy.editQuestion} icon={<Pencil size={16} />} onClick={() => setDraft(structuredClone(record))} />
             </>
           )}
+          {actionsInMenu && <ui.ActionMenu iconButton label={conversationCopy.moreActions} menuClassName="question-actions-menu">
+            {testAction}{noteAction}{!draft && syncAction}{historyAction}{resetAction}
+          </ui.ActionMenu>}
         </span>
       </header>
       <div ref={contentRef} className={`quiz-review-panel-content${searchPreview && !draft ? " is-search-preview" : ""}`}>

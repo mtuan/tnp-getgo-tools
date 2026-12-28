@@ -400,6 +400,10 @@
     "pictureProblems": {"not-an-image": "Hãy chọn một tệp hình.", "too-large": "Hình này quá lớn.", "unreadable": "Không mở được hình này. Hãy thử JPG hoặc PNG."}
   },
   "quizCompare": {
+    "moreActions": "Thao tác khác",
+    "collapseAiColumn": "Thu gọn cột AI",
+    "expandAiColumn": "Mở cột AI",
+    "aiResultWaiting": "Có kết quả đang chờ",
     "syncIgnored": "Bỏ qua khi đồng bộ",
     "syncIgnoredBadge": "Bỏ qua",
     "ignoreWhenSyncing": "Bỏ qua câu này khi đồng bộ",

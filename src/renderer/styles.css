@@ -2541,6 +2541,28 @@ main {
 .ui-action-menu > button.ui-action-menu-item-danger {
   color: #be123c;
 }
+/* A state to notice: on the menu item, and on the closed menu's button. */
+.ui-action-menu-dot,
+.ui-action-menu-trigger:has(> .ui-action-menu-state.has-attention)::after,
+.ai-column-toggle.has-attention::after {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: #d97706;
+}
+.ui-action-menu-dot { margin-left: auto; }
+.ui-action-menu-trigger:has(> .ui-action-menu-state.has-attention),
+.ai-column-toggle { position: relative; }
+.ui-action-menu-trigger:has(> .ui-action-menu-state.has-attention)::after,
+.ai-column-toggle.has-attention::after {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  content: "";
+  pointer-events: none;
+}
+.ui-action-menu.question-actions-menu { width: min(280px, calc(100vw - 16px)); }
 .ui-action-menu > button.ui-action-menu-item-danger:hover:not(:disabled),
 .ui-action-menu > button.ui-action-menu-item-danger:focus-visible:not(:disabled) {
   color: #be123c;
@@ -9794,6 +9816,22 @@ body:has(.question-detail-page .advanced-question-layout.is-comparison-layout) {
 }
 .advanced-question-layout.is-comparison-layout.is-ai-view {
   grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+/* The AI column collapsed to a strip: its toggle, then the draft's discard and save buttons. */
+.advanced-question-layout.is-comparison-layout.is-ai-collapsed {
+  grid-template-columns: 40px repeat(2, minmax(0, 1fr));
+}
+.ai-column-toggle {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.is-ai-collapsed .dynamic-review-editor-header :is(.ai-generator-input-row, .ai-generator-action-group) {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: center;
+  margin-inline: 0;
 }
 .advanced-question-workspace {
   display: grid;

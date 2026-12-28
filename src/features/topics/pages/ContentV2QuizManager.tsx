@@ -14,12 +14,14 @@ import type {
   SpeechLanguageSettings,
 } from "../../../shared/domain/models";
 import { QuizManager, type QuizManagerApi } from "./QuizManager";
+import { codeWithoutSavedMarks, withoutSavedMarks } from "../domain/printed-marks";
 import { contentValuesEqual } from "../../quiz-editor/domain/question-comparison";
 import { questionService } from "../../quiz-editor/components/question-service";
 import { formatQuestionCode, normalizeDynamicCodeUnicodeEscapes } from "../../quiz-editor/domain/question-dynamics";
 import { currentQuizBuilderApiVersion } from "../../../shared/domain/models";
 import { codexQuestionGeneratorMarker, isAiCliModel } from "../../ai/domain/bulk-question-generation";
 import { reconcileQuestionReviewSummary } from "../domain/content-v2-review-summary";
+import { saveQuestionBatch } from "../domain/question-batch-save";
 
 const defaultAlphabetQuizSpeechSettings = {
   letterRate: 0.75,
@@ -304,11 +306,23 @@ export async function saveContentV2ManagerQuestion(
   return window.getgo.saveContentV2Question(topicId, quizId, await prepareContentV2ManagerQuestion(stored, question), dataset);
 }
 
+/** Keeps a printed "(5 marks)" that is already saved as metadata out of the text and the dynamic code. */
+function questionWithoutSavedMarks(question: QuizQuestionRecord, marks: number | undefined): QuizQuestionRecord {
+  if (!marks || !("text_en" in question)) return question;
+  const text = withoutSavedMarks({ en: question.text_en, vi: question.text_vn || undefined }, marks);
+  const dynamic = question.advancedDynamic;
+  return {
+    ...question, text_en: text.en, ...(text.vi === undefined ? {} : { text_vn: text.vi }),
+    ...(dynamic ? { advancedDynamic: { ...dynamic, questionGeneratorTs: codeWithoutSavedMarks(dynamic.questionGeneratorTs, marks) } } : {}),
+  } as QuizQuestionRecord;
+}
+
 async function prepareContentV2ManagerQuestion(
   stored: ContentV2Question,
   question: QuizQuestionRecord,
 ): Promise<ContentV2Question> {
-  const formattedQuestion = await formatQuestionCode(question);
+  const formattedQuestion = questionWithoutSavedMarks(await formatQuestionCode(question),
+    stored.type === "competition-question" ? stored.marks : undefined);
   const dynamic = formattedQuestion.authoringMode !== "reference"
     ? formattedQuestion.advancedDynamic
     : undefined;
@@ -466,18 +480,23 @@ export function ContentV2QuizManager(props: Props) {
         props.onSnapshotChange(latestSnapshot.current);
         return toManagerQuestion(next);
       },
-      saveQuizQuestions: async (manifestPath, questions) => {
+      saveQuizQuestions: async (manifestPath, questions, onFailure) => {
         // Prepare (format/compile) in parallel, then write serially: saves share the quiz manifest's temp file.
         const quiz = findQuiz(props.snapshot, manifestPath);
-        const prepared = await Promise.all(questions.map(async (question) => {
-          const summary = findQuestionSummary(props.snapshot, quiz.topicId, quiz.id, question.question_no);
-          const stored = await window.getgo.loadContentV2Question(quiz.topicId, quiz.id, summary.id, dataset);
-          return { stored, next: await prepareContentV2ManagerQuestion(stored, question) };
-        }));
         const saved: Array<{ stored: ContentV2Question; next: ContentV2Question }> = [];
         try {
-          for (const item of prepared)
-            saved.push({ stored: item.stored, next: await window.getgo.saveContentV2Question(quiz.topicId, quiz.id, item.next, dataset) });
+          await saveQuestionBatch({
+            records: questions,
+            onFailure,
+            prepare: async (question) => {
+              const summary = findQuestionSummary(props.snapshot, quiz.topicId, quiz.id, question.question_no);
+              const stored = await window.getgo.loadContentV2Question(quiz.topicId, quiz.id, summary.id, dataset);
+              return { stored, next: await prepareContentV2ManagerQuestion(stored, question) };
+            },
+            write: async ({ stored, next }) => {
+              saved.push({ stored, next: await window.getgo.saveContentV2Question(quiz.topicId, quiz.id, next, dataset) });
+            },
+          });
         } finally {
           latestSnapshot.current = saved.reduce((snapshot, item) =>
             reconcileQuestionReviewSummary(snapshot, quiz.topicId, quiz.id, item.stored, item.next), latestSnapshot.current);

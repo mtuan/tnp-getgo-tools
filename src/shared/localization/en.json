@@ -401,6 +401,10 @@
     "pictureProblems": {"not-an-image": "Choose a picture file.", "too-large": "This picture is too large.", "unreadable": "This picture could not be opened. Try a JPG or PNG."}
   },
   "quizCompare": {
+    "moreActions": "More actions",
+    "collapseAiColumn": "Collapse the AI column",
+    "expandAiColumn": "Open the AI column",
+    "aiResultWaiting": "Result waiting",
     "syncIgnored": "Ignored when syncing",
     "syncIgnoredBadge": "Ignored",
     "ignoreWhenSyncing": "Ignore this question when syncing",

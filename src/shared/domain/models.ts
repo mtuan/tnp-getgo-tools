@@ -319,7 +319,7 @@ export interface QuestionRecordBase extends Record<string, unknown> {
 
 /** variants: generated random questions handed back when the input asked for sampleVariants. */
 export type DynamicValidationResult = { status: "passed"; variants?: unknown[] } | { status: "error"; diagnostics: string[] };
-export type DynamicValidationInput = { record: ContestQuizQuestionRecord; quizSharedCode: string; matchStaticExplanation?: boolean; requireExactOrigin?: boolean; sampleVariants?: number };
+export type DynamicValidationInput = { record: ContestQuizQuestionRecord; quizSharedCode: string; matchStaticExplanation?: boolean; requireExactOrigin?: boolean; requireMovingAnswer?: boolean; sampleVariants?: number };
 export interface ContestQuizQuestionRecord extends QuestionRecordBase {
   dynamicValidation?: DynamicValidationResult;
   type?: "question";

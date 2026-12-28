@@ -50,6 +50,8 @@ import { QuizStaticReviewPanel } from "../../topics/pages/quiz-manager/QuizStati
 import { QuestionPanelNote } from "./QuestionPanelNote";
 import { ResetStaticQuestionAction } from "./ResetStaticQuestionAction";
 import {
+  rememberAiColumnCollapsed,
+  rememberedAiColumnCollapsed,
   rememberedDynamicEditorView,
   rememberDynamicEditorView,
 } from "../domain/dynamic-editor-view-preference";
@@ -183,6 +185,7 @@ export function AdvancedQuestionEditor({
   aiLeadingActions,
   aiTrailingActions,
   dynamicHeaderActions,
+  dynamicMenuActions,
   staticSyncAction,
   previewBadge,
   aiRoute,
@@ -215,6 +218,8 @@ export function AdvancedQuestionEditor({
   aiLeadingActions?: ReactNode;
   aiTrailingActions?: ReactNode;
   dynamicHeaderActions?: ReactNode;
+  /** ActionMenuAction components for the Dynamic card's menu. */
+  dynamicMenuActions?: ReactNode;
   /** The Static card's "ignore when syncing" action. */
   staticSyncAction?: ReactNode;
   /** Shown above the dynamic preview, such as the chip of the shared context the question uses. */
@@ -270,6 +275,12 @@ export function AdvancedQuestionEditor({
     const next = aiConversationOpen ? "code" : "ai";
     rememberDynamicEditorView(next);
     setDynamicEditorView(next);
+  };
+  const [aiColumnCollapsedChoice, setAiColumnCollapsed] = useState(rememberedAiColumnCollapsed);
+  const aiColumnCollapsed = aiConversationExclusive && aiColumnCollapsedChoice;
+  const toggleAiColumn = () => {
+    rememberAiColumnCollapsed(!aiColumnCollapsed);
+    setAiColumnCollapsed(!aiColumnCollapsed);
   };
   const [aiConversationTarget, setAiConversationTarget] = useState<HTMLDivElement | null>(null);
   const [aiHistoryOpen, setAiHistoryOpen] = useState(false);
@@ -594,6 +605,7 @@ export function AdvancedQuestionEditor({
       onDraftJobChange={onAiDraftJobChange}
       promptless={aiPromptless}
       conversation={aiPromptless ? { open: aiConversationOpen, target: aiConversationTarget, exclusive: aiConversationExclusive,
+        column: aiConversationExclusive ? { collapsed: aiColumnCollapsed, toggle: toggleAiColumn } : undefined,
         toggle: toggleAiConversation, discardDraft: onDiscardAiDraft, reviewActions: aiReviewActions } : undefined}
       leadingActions={aiLeadingActions}
       trailingActions={aiTrailingActions}
@@ -710,12 +722,12 @@ export function AdvancedQuestionEditor({
   return (
     <>
       <div
-        className={`advanced-question-layout${layout === "comparison" ? " is-comparison-layout" : ""}${aiConversationOpen ? (aiConversationExclusive ? " is-ai-view" : " has-ai-conversation") : ""}`}
+        className={`advanced-question-layout${layout === "comparison" ? " is-comparison-layout" : ""}${aiColumnCollapsed ? " is-ai-collapsed" : aiConversationOpen ? (aiConversationExclusive ? " is-ai-view" : " has-ai-conversation") : ""}`}
       >
         {aiConversationExclusive ? (
           <div className="advanced-question-workspace">
             {aiGenerator}
-            {aiConversationOpen
+            {aiColumnCollapsed ? null : aiConversationOpen
               ? <div className="advanced-question-conversation" ref={setAiConversationTarget} />
               : <div className="advanced-question-editors">{codeEditors}</div>}
           </div>
@@ -742,12 +754,6 @@ export function AdvancedQuestionEditor({
             meta={
               <span className="question-preview-actions">
                 {dynamicHeaderActions}
-                {layout === "comparison" && <QuestionTestButton locale={locale} supportedLanguages={supportedLanguages} record={record} manifestPath={manifestPath}
-                  question={preview.question}
-                  onNewVersion={record.advancedDynamic ? async () =>
-                    (await questionService.generateDynamic(latestRecordRef.current, false, quizSharedCode)).question : undefined} />}
-                {onSavePanelNote && <QuestionPanelNote locale={locale} value={record.aiInstruction?.panelNotes?.dynamic}
-                  onSave={note => onSavePanelNote("dynamic", note)} />}
                 {onFeedbackSave ? (
                   <QuestionFeedback
                     feedback={record.feedback}
@@ -769,6 +775,15 @@ export function AdvancedQuestionEditor({
                   icon={<History size={16} />}
                   onClick={() => void generate(true)}
                 />
+                {layout === "comparison" && <ui.ActionMenu iconButton label={compareCopy.moreActions} menuClassName="question-actions-menu">
+                  <QuestionTestButton locale={locale} supportedLanguages={supportedLanguages} record={record} manifestPath={manifestPath}
+                    question={preview.question}
+                    onNewVersion={record.advancedDynamic ? async () =>
+                      (await questionService.generateDynamic(latestRecordRef.current, false, quizSharedCode)).question : undefined} />
+                  {onSavePanelNote && <QuestionPanelNote locale={locale} value={record.aiInstruction?.panelNotes?.dynamic}
+                    onSave={note => onSavePanelNote("dynamic", note)} />}
+                  {dynamicMenuActions}
+                </ui.ActionMenu>}
               </span>
             }
           >
@@ -816,11 +831,10 @@ export function AdvancedQuestionEditor({
                 onToggleReviewed={onToggleStaticReviewed}
                 headingBadge={previewBadge}
                 syncAction={staticSyncAction}
-                noteAction={<>
-                  {onResetStatic && <ResetStaticQuestionAction locale={locale} disabled={staticReviewPending} onReset={onResetStatic} />}
-                  {onSavePanelNote && <QuestionPanelNote locale={locale}
-                    value={record.aiInstruction?.panelNotes?.static} onSave={note => onSavePanelNote("static", note)} />}
-                </>}
+                actionsInMenu
+                resetAction={onResetStatic && <ResetStaticQuestionAction locale={locale} disabled={staticReviewPending} onReset={onResetStatic} />}
+                noteAction={onSavePanelNote && <QuestionPanelNote locale={locale}
+                  value={record.aiInstruction?.panelNotes?.static} onSave={note => onSavePanelNote("static", note)} />}
                 onSave={onSaveStatic} onReload={async () => onReloadStatic?.()} onLocateQuestion={() => undefined} />
             </div>
           : <div className="advanced-question-static-sidebar">

@@ -43,6 +43,7 @@ import {
 } from "../domain/dynamic-ai-intent";
 import { DynamicQuestionAiProcessing, QuestionAiResultDialog } from "./QuestionAiControls";
 import { QuizCodeDiffViewer } from "./QuizCodeEditor";
+import { AiColumnToggle } from "./AiColumnToggle";
 import { PromptlessDynamicAiAction } from "./PromptlessDynamicAiAction";
 const sourceKeys = [
   "paramsGeneratorTs", "questionGeneratorTs", "explanationGeneratorTs", "originParamsTs",
@@ -120,7 +121,9 @@ export function DynamicQuestionAi({
   onHistoryOpen(): void;
   withinForm?: boolean;
   promptless?: boolean;
-  conversation?: { open: boolean; target: HTMLDivElement | null; exclusive?: boolean; toggle(): void; discardDraft?(): Promise<void>;
+  conversation?: { open: boolean; target: HTMLDivElement | null; exclusive?: boolean; toggle(): void;
+    /** Set when the AI column can collapse to a strip; the strip keeps this toolbar's toggle and trailing actions. */
+    column?: { collapsed: boolean; toggle(): void }; discardDraft?(): Promise<void>;
     reviewActions?: { reset(): Promise<boolean>; verify(): Promise<boolean> }; };
   leadingActions?: ReactNode;
   trailingActions?: ReactNode;
@@ -874,8 +877,11 @@ export function DynamicQuestionAi({
                   onChange={(event) => setInstructions(event.target.value)}
                 />}
               <span className="ai-generator-action-group">
+                {conversation?.column && <AiColumnToggle locale={locale} collapsed={conversation.column.collapsed} busy={busy}
+                  replies={turns.filter(turn => turn.reply).length} draftWaiting={Boolean(context.previousDynamicDraftJobId)}
+                  onToggle={conversation.column.toggle} />}
                 {leadingActions}
-                {conversation ? <ui.Button variant="solid" type="button"
+                {conversation?.column?.collapsed ? null : conversation ? <ui.Button variant="solid" type="button"
                   icon={conversation.exclusive && conversation.open ? <Code size={15} /> : <Sparkles size={15} />}
                   aria-expanded={conversation.open} onClick={conversation.toggle}>{conversation.exclusive && conversation.open ? editorCopy.aiCodeView : editorCopy.aiAction}</ui.Button>
                 : promptless ? <PromptlessDynamicAiAction locale={locale}

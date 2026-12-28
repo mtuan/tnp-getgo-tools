@@ -12,9 +12,9 @@ export function ResetStaticQuestionAction({ locale, disabled, onReset }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return <>
-    <ui.Button variant="icon" color="danger" icon={<RefreshCcw size={16} />}
-      title={copy.resetStaticAction} aria-label={copy.resetStaticAction} disabled={disabled || busy}
-      onClick={() => { setError(null); setOpen(true); }} />
+    <ui.ActionMenuAction color="danger" icon={<RefreshCcw size={16} />}
+      label={copy.resetStaticAction} disabled={disabled || busy}
+      onSelect={() => { setError(null); setOpen(true); }} />
     {open && <ui.DialogFrame presentation="modal" title={copy.resetStaticAction}
       busy={busy} error={error} cancelLabel={copy.cancelEdit} submitLabel={copy.resetStaticAction}
       submitColor="danger" onClose={() => setOpen(false)} onSubmit={async event => {

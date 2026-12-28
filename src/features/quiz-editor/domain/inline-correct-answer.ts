@@ -8,8 +8,8 @@ function withCorrect(target: Record<string, unknown>, value: string | string[]):
   // "a) 11; b) 12" is stored by label; each value then sets its own input type.
   const labelled = target.type === "input" ? labelledAnswers(value) : undefined;
   if (labelled) {
-    // Variables, "a = 1, b = 2", stay as written.
-    if (!labelled[0]!.label.endsWith("=")) next.correct = Object.fromEntries(labelled.map(({ label, value: part }) => [label, part]));
+    // Variables and names, "a = 1, b = 2" and "cột: 3, hàng: 1", stay as written.
+    if (labelled[0]!.label.length === 1) next.correct = Object.fromEntries(labelled.map(({ label, value: part }) => [label, part]));
     delete next.inputType;
     return next;
   }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dynamicVariantDefects } from "../src/features/quiz-editor/domain/dynamic-variant-checks.js";
+import { dynamicVariantDefects, stuckAnswerDefect } from "../src/features/quiz-editor/domain/dynamic-variant-checks.js";
 
 const origin = {
   text_en: "A safe holds 2520 coins and 252 are left.",
@@ -28,4 +28,14 @@ test("fractions, broken values and broken choice sets are reported", () => {
 test("values the original already shows are not reported", () => {
   const withHalf = { ...origin, explanation: { en: "It has 4.5 units." } };
   assert.deepEqual(dynamicVariantDefects({ ...withHalf, explanation: { en: "It has 6.5 units." } }, withHalf), []);
+});
+
+test("a varied choice question whose correct letter never moves is reported", () => {
+  const draws = (correct: (index: number) => string, choices = (index: number): Record<string, unknown> => ({ A: index, B: index + 1 })) =>
+    Array.from({ length: 40 }, (_, index) => ({ text_en: `Question ${index}`, answer: { type: "text_choice", correct: correct(index), choices: choices(index) } }));
+  assert.match(stuckAnswerDefect(draws(() => "B")) ?? "", /correct answer is B in all 40/);
+  assert.equal(stuckAnswerDefect(draws(index => "AB"[index % 2])), undefined);
+  // Letters that belong to the picture stay in place, and a fixed template has nothing to vary.
+  assert.equal(stuckAnswerDefect(draws(() => "B", () => ({ A: "in A", B: "in B" }))), undefined);
+  assert.equal(stuckAnswerDefect(draws(() => "B").map(() => draws(() => "B")[0])), undefined);
 });

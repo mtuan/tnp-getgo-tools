@@ -266,7 +266,9 @@ export async function validateV3DynamicQuestions(
     }
     const original = toRecord(question);
     const validate = (code: NonNullable<ContestQuizQuestionRecord["advancedDynamic"]>) =>
-      validatePreview({ record: { ...original, advancedDynamic: code }, quizSharedCode: quiz.sharedCode, requireExactOrigin: true });
+      validatePreview({ record: { ...original, advancedDynamic: code }, quizSharedCode: quiz.sharedCode, requireExactOrigin: true,
+        // An image question that fails is replaced by a fixed template, which would lose its variation.
+        requireMovingAnswer: !questionHasImages(original) });
     await update(`Testing ${id} with original and random parameters.`, index, files.length);
     let result = await validate(dynamic);
     if (result.status === "passed" && !dynamic.compiledJs) {

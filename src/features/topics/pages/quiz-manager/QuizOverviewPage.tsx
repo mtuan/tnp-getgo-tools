@@ -27,6 +27,7 @@ import { isBulkCodexQuestionCandidate, wasGeneratedByCurrentCodexSkill } from ".
 import { AiGeneratedIndicator } from "../../components/AiGeneratedIndicator";
 import type { QuestionEditorTab } from "../../../quiz-editor/components/QuestionEditorTabs";
 import { createQuizReviewSaveActions } from "./quiz-review-save-actions";
+import type { QuestionSaveFailure } from "../../domain/question-batch-save";
 import { PdfReimportAction } from "./PdfReimportAction";
 import { QuizAiJobs } from "../../../jobs/components/QuizAiJobs";
 import { adjacentQuestionValue } from "../../../../shared/ui/question-navigation";
@@ -159,9 +160,10 @@ export function renderQuizOverview(context: QuizOverviewContext) {
     setQuestionRecords((current: QuizOverviewContext["questionRecords"]) => current.map(question =>
       byNumber.get(String(question.question_no)) ?? question));
   };
-  const saveQuestionRecords = async (records: ContestQuizQuestionRecord[]) => {
+  const saveQuestionRecords = async (records: ContestQuizQuestionRecord[],
+    onFailure?: QuestionSaveFailure<ContestQuizQuestionRecord>) => {
     if (!managerApi.saveQuizQuestions) throw new Error("Batch question saving is unavailable.");
-    const saved = await managerApi.saveQuizQuestions(quiz.manifestPath, records);
+    const saved = await managerApi.saveQuizQuestions(quiz.manifestPath, records, onFailure);
     reconcileQuestionRecords(saved);
     return saved as ContestQuizQuestionRecord[];
   };

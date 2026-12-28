@@ -1,6 +1,7 @@
 export * from "./Accordion";
 export * from "./preferences";
 export * from "./ActionMenu";
+export * from "./ActionMenuAction";
 export * from "./AssetListField";
 export * from "./Breadcrumbs";
 export * from "./PathInput";

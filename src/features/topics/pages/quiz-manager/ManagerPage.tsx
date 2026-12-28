@@ -218,9 +218,9 @@ export function renderManagerPage(context: ManagerPageContext) {
                 quizzes={selectedContest.quizzes}
                 disabled={Boolean(buttonAction) || !managerApi.saveQuizQuestions}
                 loadQuestions={managerApi.loadQuizQuestions}
-                saveMany={async (manifestPath, records) => {
+                saveMany={async (manifestPath, records, onFailure) => {
                   if (!managerApi.saveQuizQuestions) throw new Error("Batch question saving is unavailable.");
-                  return managerApi.saveQuizQuestions(manifestPath, records);
+                  return managerApi.saveQuizQuestions(manifestPath, records, onFailure);
                 }}
                 onDone={() => managerApi.loadTopicQuizzes?.(selectedContest.id)}
                 onOpenQuestion={(quiz, record) => onRouteChange(

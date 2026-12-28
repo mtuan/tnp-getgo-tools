@@ -27,6 +27,6 @@ export function QuestionSyncButton({ locale, ignored, disabled = false, onToggle
     }
   };
   const label = ignored ? copy.includeWhenSyncing : copy.ignoreWhenSyncing;
-  return <ui.Button variant="icon" className={`quiz-sync-ignore${ignored ? " is-ignored" : ""}`} title={label} aria-label={label}
-    aria-pressed={ignored} icon={<CloudOff size={16} />} loading={saving} disabled={disabled || saving} onClick={() => void toggle()} />;
+  return <ui.ActionMenuAction color="primary" className={`quiz-sync-ignore${ignored ? " is-ignored" : ""}`} label={label}
+    attention={ignored} pressed={ignored} icon={<CloudOff size={16} />} loading={saving} disabled={disabled || saving} onSelect={() => void toggle()} />;
 }

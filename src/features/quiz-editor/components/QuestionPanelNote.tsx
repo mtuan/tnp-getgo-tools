@@ -11,8 +11,8 @@ export function QuestionPanelNote({ value = "", locale, onSave }: {
   const [error, setError] = useState<string | null>(null);
   const title = locale === "vi" ? "Ghi chú" : "Note";
   return <>
-    <ui.Button variant="icon" color={value ? "primary" : "neutral"} icon={<StickyNote size={16} />}
-      title={title} aria-label={title} onClick={() => { setNote(value); setError(null); setOpen(true); }} />
+    <ui.ActionMenuAction color={value ? "primary" : "neutral"} attention={Boolean(value)} icon={<StickyNote size={16} />}
+      label={title} onSelect={() => { setNote(value); setError(null); setOpen(true); }} />
     {open && <ui.DialogFrame presentation="modal" title={title} busy={busy} error={error}
       submitLabel={locale === "vi" ? "Lưu" : "Save"} submitDisabled={note === value} onClose={() => setOpen(false)}
       onSubmit={async event => {

@@ -10,9 +10,12 @@ import { formatQuestionCode } from "../../../quiz-editor/domain/question-dynamic
 import { copyOriginField, originStaticDifferences, replaceManagerStaticFromOrigin } from "../../../quiz-editor/domain/static-dynamic-origin";
 import { withQuestionStatus } from "../../../quiz-editor/domain/question-status";
 import { resetDynamicReviewDraft } from "../../../v2/pages/dynamic-review-draft";
+import type { QuestionSaveFailure } from "../../domain/question-batch-save";
 
 type SaveQuestion = (record: ContestQuizQuestionRecord) => Promise<ContestQuizQuestionRecord>;
-type SaveQuestions = (records: ContestQuizQuestionRecord[]) => Promise<ContestQuizQuestionRecord[]>;
+type SaveQuestions = (records: ContestQuizQuestionRecord[],
+  onFailure?: QuestionSaveFailure<ContestQuizQuestionRecord>) => Promise<ContestQuizQuestionRecord[]>;
+type Failure = { record: ContestQuizQuestionRecord; message: string };
 
 function reviewed(record: ContestQuizQuestionRecord, staticReviewed: boolean, dynamicReviewed: boolean) {
   return withQuestionStatus({
@@ -33,15 +36,20 @@ export async function acceptDynamicOrigin({ record, origin, trulyDynamic, save }
     : true));
 }
 
-/** Saves every Static checkpoint in one batch, then every reviewed result in a second batch. */
+/** Saves every Static checkpoint in one batch, then every reviewed result in a second batch. A question that fails is left out. */
 export async function acceptDynamicOriginForAll({ items, saveMany }: {
   items: Array<{ record: ContestQuizQuestionRecord; origin: RuntimeQuestion; trulyDynamic: boolean }>;
   saveMany: SaveQuestions;
 }) {
-  const checkpoints = await saveMany(items.map(item => replaceManagerStaticFromOrigin(item.record, item.origin)));
-  return saveMany(checkpoints.map((saved, index) => reviewed(saved, true, items[index].trulyDynamic
-    ? Boolean(items[index].record.reviewStages?.dynamic)
-    : true)));
+  const failures: Failure[] = [];
+  const onFailure = (record: ContestQuizQuestionRecord, message: string) => { failures.push({ record, message }); };
+  const byNumber = new Map(items.map(item => [String(item.record.question_no), item]));
+  const checkpoints = await saveMany(items.map(item => replaceManagerStaticFromOrigin(item.record, item.origin)), onFailure);
+  const saved = checkpoints.length ? await saveMany(checkpoints.map(checkpoint => {
+    const item = byNumber.get(String(checkpoint.question_no))!;
+    return reviewed(checkpoint, true, item.trulyDynamic ? Boolean(item.record.reviewStages?.dynamic) : true);
+  }), onFailure) : [];
+  return { saved, failures };
 }
 
 const remainingDifferences = (origin: RuntimeQuestion, record: ContestQuizQuestionRecord) =>
@@ -110,11 +118,14 @@ export async function acceptStaticForFixedTemplates({ records, sharedCode, saveM
 }) {
   const results = await Promise.allSettled(records.map(record => fixedTemplateRecord(record, sharedCode)));
   const ready = results.flatMap(result => result.status === "fulfilled" ? [result.value] : []);
-  const failures = results.flatMap((result, index) => result.status === "rejected" ? [{
+  const failures: Failure[] = results.flatMap((result, index) => result.status === "rejected" ? [{
     record: records[index],
     message: result.reason instanceof Error ? result.reason.message : String(result.reason),
   }] : []);
-  return { saved: ready.length ? await saveMany(ready) : [], failures };
+  const saved = ready.length
+    ? await saveMany(ready, (record, message) => { failures.push({ record, message }); })
+    : [];
+  return { saved, failures };
 }
 
 function currentSummary(record: ContestQuizQuestionRecord): NonNullable<DynamicQuestionAiJobInput["currentSummary"]> {

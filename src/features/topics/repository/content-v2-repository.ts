@@ -35,6 +35,7 @@ import {
 } from "../domain/marketplace-default-policy.js";
 import { extractContentV2InlineImageAssets } from "./content-v2-inline-assets.js";
 import { appendStaticReviewHistory } from "../domain/static-review-history.js";
+import { withoutSavedMarks } from "../domain/printed-marks.js";
 import { hasCurrentCodexSkillMarker } from "../../ai/domain/bulk-question-generation.js";
 import { questionReviewCounts } from "../domain/content-v2-review-summary.js";
 import { contextQuestionKind, contextUsage, formatQuestionRange, isContextQuestion } from "../domain/shared-context.js";
@@ -1215,6 +1216,7 @@ export async function saveContentV2Question(
   if (existing?.type && existing.type !== question.type)
     throw new Error("A question type cannot be changed after creation.");
   if (question.type === "competition-question") {
+    question = { ...question, text: withoutSavedMarks(question.text, question.marks) };
     const parsedExisting = existing ? contentV2QuestionSchema.parse(existing) : null;
     const previous = parsedExisting?.type === "competition-question" ? parsedExisting : null;
     question = appendStaticReviewHistory(previous, question);

@@ -13,6 +13,7 @@ import { originStaticDifferences } from "../../../quiz-editor/domain/static-dyna
 import { acceptDynamicField, acceptDynamicOrigin, acceptDynamicOriginForAll, acceptStaticField,
   acceptStaticForDynamicQuestion, acceptStaticForFixedTemplate, acceptStaticForFixedTemplates } from "./origin-mismatch-actions";
 import { useQuizHeaderSlot } from "./quiz-header-slot";
+import type { QuestionSaveFailure } from "../../domain/question-batch-save";
 
 type AuditItem = {
   record: ContestQuizQuestionRecord;
@@ -33,7 +34,8 @@ type Props = {
   aiContext: Record<string, unknown>;
   dynamicRoute(record: ContestQuizQuestionRecord): string;
   onSave(record: ContestQuizQuestionRecord): Promise<ContestQuizQuestionRecord>;
-  onSaveMany(records: ContestQuizQuestionRecord[]): Promise<ContestQuizQuestionRecord[]>;
+  onSaveMany(records: ContestQuizQuestionRecord[],
+    onFailure?: QuestionSaveFailure<ContestQuizQuestionRecord>): Promise<ContestQuizQuestionRecord[]>;
   onOpenQuestion(record: ContestQuizQuestionRecord): void;
   notify(title: string, description: string, error?: boolean): void;
 };
@@ -141,7 +143,7 @@ export function QuizOriginMismatchTab({ locale, manifestPath, supportedLanguages
     try {
       const result = side === "static"
         ? await acceptStaticForFixedTemplates({ records: targets.map(item => item.record), sharedCode, saveMany: onSaveMany })
-        : { saved: await acceptDynamicOriginForAll({ items: targets, saveMany: onSaveMany }), failures: [] };
+        : await acceptDynamicOriginForAll({ items: targets, saveMany: onSaveMany });
       const savedNumbers = new Set(result.saved.map(record => String(record.question_no)));
       setItems(current => current.filter(candidate => !savedNumbers.has(String(candidate.record.question_no))));
       notify(text.bulkTitle, [text.bulkApplied.replace("{applied}", String(result.saved.length))

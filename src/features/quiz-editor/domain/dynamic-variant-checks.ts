@@ -70,3 +70,21 @@ export function dynamicVariantDefects(variant: Variant, origin: Variant): string
   }
   return defects
 }
+
+// "A", "in B" or "Both (A) and (B)": the letters are part of the question, so the choices cannot move.
+const namesLetter = /(?:^|[\s(])[A-H](?=$|[\s).,])/u
+
+/**
+ * Reports a varied choice question whose correct answer has the same letter in every random draw, so that a student
+ * learns the letter instead of solving the question. Fixed templates and choices that name letters are left alone.
+ */
+export function stuckAnswerDefect(draws: Variant[]): string | undefined {
+  if (draws.length < 20) return undefined
+  const sets = draws.map(choiceSet)
+  const letter = sets[0]?.correct
+  if (typeof letter !== "string" || sets.some(set => set?.correct !== letter)) return undefined
+  if (new Set(draws.map(draw => JSON.stringify([draw.text_en, draw.text_vn, choiceSet(draw)?.choices]))).size < 2) return undefined
+  const shown = Object.values(sets[0]!.choices).map(choice => texts(choice).join(" ") || String(choice))
+  if (shown.some(choice => !choice.trim() || namesLetter.test(choice))) return undefined
+  return `The correct answer is ${letter} in all ${draws.length} random draws. Its letter must change between draws: shuffle with QB.answer.choice(correctValue, allValues) without { fixed: true }, or, when the values must stay sorted, draw how many wrong values come before the correct one. Take every letter in the explanation from the generated answer. The original parameters keep the Static order and letter.`
+}

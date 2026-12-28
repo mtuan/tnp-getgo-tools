@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useMemo, useState } from "react
 import { Check, FlaskConical, RotateCcw } from "lucide-react";
 import { checkAnswer, isMarkedQuestion } from "@tnp/getgo-logics/domain";
 import type { AppSettings, ContestQuizQuestionRecord } from "../../../shared/domain/models";
+import { ActionMenuAction } from "../../../shared/ui/ActionMenuAction";
 import { Button } from "../../../shared/ui/Button";
 import { DialogFrame } from "../../../shared/ui/DialogFrame";
 import { QuestionPreview } from "../../../shared/ui/QuestionPreview";
@@ -34,8 +35,8 @@ export function QuestionTestButton({ disabled = false, question, ...props }: Omi
   const [tested, setTested] = useState<RuntimeQuestion | null>(null);
   const close = useCallback(() => setTested(null), []);
   return <>
-    <Button variant="icon" title={copy.action} aria-label={copy.action} icon={<FlaskConical size={16} />}
-      disabled={disabled || !question} onClick={() => question && setTested(question)} />
+    <ActionMenuAction label={copy.action} icon={<FlaskConical size={16} />}
+      disabled={disabled || !question} onSelect={() => question && setTested(question)} />
     {tested && <QuestionTestDialog {...props} question={tested} onClose={close} />}
   </>;
 }

@@ -109,7 +109,7 @@ test('accepting dynamic for all questions saves checkpoints and reviewed results
   const batches: any[][] = [];
   const fixed: any = { ...staticRecord, reviewStages: { static: true, dynamic: false }, advancedDynamic: { originParamsTs: '{}' } };
   const truly: any = { ...fixed, question_no: 2, reviewStages: { static: true, dynamic: false } };
-  const saved = await acceptDynamicOriginForAll({
+  const { saved } = await acceptDynamicOriginForAll({
     items: [
       { record: fixed, origin: dynamic, trulyDynamic: false },
       { record: truly, origin: { ...dynamic, question_no: 2 }, trulyDynamic: true },

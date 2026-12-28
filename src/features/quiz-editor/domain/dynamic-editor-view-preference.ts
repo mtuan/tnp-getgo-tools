@@ -12,3 +12,14 @@ export function rememberedDynamicEditorView(fallback: DynamicEditorView): Dynami
 export function rememberDynamicEditorView(view: DynamicEditorView): void {
   writePreference(preferenceKey, view);
 }
+
+const collapsedPreferenceKey = "dynamic-ai-column-collapsed:v1";
+
+/** One choice for every question and quiz. */
+export function rememberedAiColumnCollapsed(): boolean {
+  return readPreference<unknown>(collapsedPreferenceKey, false) === true;
+}
+
+export function rememberAiColumnCollapsed(collapsed: boolean): void {
+  writePreference(collapsedPreferenceKey, collapsed);
+}

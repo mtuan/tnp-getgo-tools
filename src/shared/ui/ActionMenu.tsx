@@ -1,7 +1,8 @@
 import { ChevronDown, MoreHorizontal, type LucideIcon } from "lucide-react";
 import { createPortal } from "react-dom";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent, type MouseEvent, type ReactNode, type Ref } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type KeyboardEvent, type MouseEvent, type ReactNode, type Ref } from "react";
 import { Button, type ButtonColor, type ButtonVariant } from "./Button";
+import { ActionMenuContext } from "./ActionMenuAction";
 import { TableActionButton } from "./TableActionButton";
 import { useSelectDropdown } from "./Select";
 
@@ -37,7 +38,8 @@ const EmptyActionMenuIcon = () => <span className="ui-action-menu-icon-slot" ari
 
 export function ActionMenu({
   label = "Actions",
-  items,
+  items = [],
+  children,
   disabled = false,
   variant = "outline",
   color = "neutral",
@@ -55,7 +57,9 @@ export function ActionMenu({
   onOpen,
 }: {
   label?: string;
-  items: ActionMenuItem[];
+  items?: ActionMenuItem[];
+  /** ActionMenuAction components, listed after `items`: actions that own their state or dialog. */
+  children?: ReactNode;
   disabled?: boolean;
   variant?: ButtonVariant;
   color?: ButtonColor;
@@ -78,6 +82,19 @@ export function ActionMenu({
 }) {
   const dropdown = useSelectDropdown();
   const menuId = useId();
+  const [menuElement, setMenuElement] = useState<HTMLDivElement | null>(null);
+  const { menuRef, setOpen, triggerRef } = dropdown;
+  const attachMenu = useCallback((element: HTMLDivElement | null) => {
+    menuRef.current = element;
+    setMenuElement(element);
+  }, [menuRef]);
+  const childMenu = useMemo(() => ({
+    element: menuElement,
+    close: () => {
+      setOpen(false);
+      triggerRef.current?.focus();
+    },
+  }), [menuElement, setOpen, triggerRef]);
   const hoverTimer = useRef<number | undefined>(undefined);
   const [sideTop, setSideTop] = useState<number | null>(null);
   useEffect(() => () => window.clearTimeout(hoverTimer.current), []);
@@ -161,11 +178,12 @@ export function ActionMenu({
           <ChevronDown size={14} />
         </Button>
       )}
+      {children && <ActionMenuContext.Provider value={childMenu}>{children}</ActionMenuContext.Provider>}
       {dropdown.open &&
         createPortal(
           <div
             id={menuId}
-            ref={dropdown.menuRef}
+            ref={attachMenu}
             className={`ui-action-menu ${placement === "right" ? "ui-action-menu-side" : ""} ${menuClassName}`.trim()}
             role="menu"
             aria-label={label}

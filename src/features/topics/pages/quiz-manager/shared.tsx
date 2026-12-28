@@ -149,7 +149,9 @@ export type QuizManagerApi = Pick<
 > & {
   saveNormalizedQuestions?(manifestPath: string, changes: import("./QuizNormalizeQuestions").NormalizedQuestionChange[]):
     ReturnType<import("./QuizNormalizeQuestions").SaveNormalizedQuestions>;
-  saveQuizQuestions?(manifestPath: string, questions: QuizQuestionRecord[]): Promise<QuizQuestionRecord[]>;
+  /** With `onFailure`, a question that cannot be saved is reported there and the others are still saved. */
+  saveQuizQuestions?(manifestPath: string, questions: QuizQuestionRecord[],
+    onFailure?: import("../../domain/question-batch-save").QuestionSaveFailure): Promise<QuizQuestionRecord[]>;
   /** Adds an empty context question just before the given question (V3 competition quizzes). */
   createContextQuestion?(manifestPath: string, beforeQuestionNo: string): Promise<{
     contextId: string;

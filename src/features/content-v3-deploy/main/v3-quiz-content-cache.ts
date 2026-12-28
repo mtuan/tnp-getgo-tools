@@ -17,10 +17,10 @@ export class QuizContentCache {
 
   private async load() {
     if (this.entries) return this.entries;
-    // Entries from an older schema lack fields (the review count), so they are rebuilt.
+    // Entries from an older schema lack fields (the review count, question marks), so they are rebuilt.
     this.entries = await fs.readFile(this.file, "utf8").then((text) => {
       const stored = JSON.parse(text) as { schemaVersion?: number; entries?: Record<string, Entry> };
-      return stored.schemaVersion === 2 ? stored.entries ?? {} : {};
+      return stored.schemaVersion === 3 ? stored.entries ?? {} : {};
     }, () => ({}));
     return this.entries;
   }
@@ -44,7 +44,7 @@ export class QuizContentCache {
     if (!this.dirty || !this.entries) return;
     this.dirty = false;
     await fs.mkdir(path.dirname(this.file), { recursive: true });
-    await fs.writeFile(this.file, JSON.stringify({ schemaVersion: 2, entries: this.entries }), "utf8");
+    await fs.writeFile(this.file, JSON.stringify({ schemaVersion: 3, entries: this.entries }), "utf8");
   }
 
   private async fingerprint(directory: string) {
