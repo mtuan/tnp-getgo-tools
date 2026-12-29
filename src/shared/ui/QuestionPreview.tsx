@@ -4,13 +4,13 @@ import { inlineImageAssetReferences } from "../domain/inline-image-asset";
 import { normalizeChoiceMarkdown } from "../domain/choice-markdown";
 import { Component, memo, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Asterisk, Check, CheckCircle2, ImageMinus, ImagePlus, Images, ListChecks, Pencil, RotateCcw, SlidersHorizontal, Tag, Type } from "lucide-react";
+import { Asterisk, Check, CheckCircle2, ImageMinus, ImagePlus, Images, Languages, ListChecks, Pencil, RotateCcw, SlidersHorizontal, Tag, Type } from "lucide-react";
 import {
   formatAuthoringChoice,
   type RuntimeQuestion,
 } from "../../features/quiz-editor/components/question-service";
 import { mathTextSourceRanges, QuizValueSerializer } from "@tnp/getgo-logics/quiz-builder";
-import { choiceDisplayValue, displayQuestionValue } from "../../features/quiz-editor/domain/question-value-display";
+import { choiceDisplayValue, displayQuestionValue, secondChoiceText } from "../../features/quiz-editor/domain/question-value-display";
 import { MathText } from "./MathText";
 import { InlineMarkdownTable } from "./InlineMarkdownTable";
 import { InlineLatex } from "./InlineLatex";
@@ -50,6 +50,9 @@ export type QuestionPreviewEditor = {
     clearOtherChoice: string;
     chooseImage: string;
     changeChoiceToValue: string;
+    vietnameseChoiceLabel?: string;
+    addVietnameseChoice?: string;
+    removeVietnameseChoice?: string;
     deleteImage: string;
     editImageLabel: string;
     insertInlineImage?: string;
@@ -59,6 +62,8 @@ export type QuestionPreviewEditor = {
   onQuestionTextChange(language: "en" | "vi", value: string): void;
   onExplanationChange(language: "en" | "vi", value: string): void;
   onChoiceChange(label: string, value: string): void;
+  /** The Vietnamese text of an option; undefined removes it, so the option reads the same in both languages. */
+  onVietnameseChoiceChange?(label: string, value: string | undefined): void;
   onSetCorrectChoice(label: string): void;
   /** Adds an option to the correct ones, or takes it out, for a question with several correct options. */
   onToggleCorrectChoice(label: string): void;
@@ -1122,6 +1127,10 @@ function QuestionPreviewContent({
               const choiceValue = typeof authoredChoice === "string" && !imageChoice ? normalizeChoiceMarkdown(authoredChoice) : authoredChoice;
               const unit = otherChoice ? undefined : question.answer.unit;
               const displayChoice = choiceDisplayValue(choiceValue, unit);
+              const storedVietnamese = showVietnamese ? question.answer.choices_vn?.[label] : undefined;
+              const editsVietnamese = Boolean(editableChoice && editor!.onVietnameseChoiceChange && editor!.labels.vietnameseChoiceLabel);
+              const secondChoice = showVietnamese ? secondChoiceText(question.answer, label) : undefined;
+              const onlyVietnamese = !editor && !showEnglish && secondChoice;
               return (
               <div
                 className={[correct.includes(label) ? "is-correct" : "", otherChoice ? "is-other-choice" : ""].filter(Boolean).join(" ")}
@@ -1134,10 +1143,21 @@ function QuestionPreviewContent({
                   onChange={(next) => editor!.onChoiceChange(label, next)}
                   renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />}
                   renderInlineImage={(reference, alt, update) => <InlineImageChipContent manifestPath={manifestPath} reference={reference} alt={alt} editor={editor!} update={update} />}
-                /> : <>
+                /> : onlyVietnamese ? <PreviewValue manifestPath={manifestPath} value={secondChoice} alt={`Choice ${label}`} /> : <>
                   <PreviewValue manifestPath={manifestPath} value={displayChoice.value} alt={`Choice ${label}`} onImageClick={onImageClick} imageActionLabel={imageActionLabel} />
                   {displayChoice.trailingUnit ? ` ${displayChoice.trailingUnit}` : ""}
-                </>}{editableChoice && unit && <span className="question-preview-choice-unit"> {String(unit)}</span>}</div>
+                </>}{editableChoice && unit && <span className="question-preview-choice-unit"> {String(unit)}</span>}
+                  {editsVietnamese ? storedVietnamese !== undefined && <InlineEditableText
+                    className="question-preview-translation question-preview-choice-translation"
+                    locale="vi"
+                    value={storedVietnamese}
+                    label={editor!.labels.vietnameseChoiceLabel!.replace("{label}", label)}
+                    onChange={(next) => editor!.onVietnameseChoiceChange!(label, next)}
+                    renderAssetImage={(reference, alt) => <PreviewAsset manifestPath={manifestPath} value={reference} alt={alt} inline />}
+                    renderInlineImage={(reference, alt, update) => <InlineImageChipContent manifestPath={manifestPath} reference={reference} alt={alt} editor={editor!} update={update} />}
+                  /> : !onlyVietnamese && secondChoice && <div className="question-preview-translation question-preview-choice-translation">
+                    <PreviewValue manifestPath={manifestPath} value={secondChoice} alt={`Choice ${label}`} />
+                  </div>}</div>
                 {showChoiceMenu && editor && <ActionMenu
                   iconOnly
                   variant="icon"
@@ -1154,6 +1174,11 @@ function QuestionPreviewContent({
                       ? [{ id: "reset-image-size", label: editor.labels.resetImageSize, icon: RotateCcw, onSelect: () => editor.onResetImageSize?.({ kind: "choice", label }) }]
                       : []),
                     ...(imageChoice && editor.allowChoiceStateChanges !== false ? [{ id: "change-to-value", label: editor.labels.changeChoiceToValue, icon: Type, onSelect: () => editor.onChoiceChange(label, "") }] : []),
+                    ...(editsVietnamese && editor.allowChoiceStateChanges !== false && editor.labels.addVietnameseChoice && editor.labels.removeVietnameseChoice
+                      ? [storedVietnamese === undefined
+                        ? { id: "add-vietnamese", label: editor.labels.addVietnameseChoice, icon: Languages, onSelect: () => editor.onVietnameseChoiceChange!(label, "") }
+                        : { id: "remove-vietnamese", label: editor.labels.removeVietnameseChoice, icon: Languages, onSelect: () => editor.onVietnameseChoiceChange!(label, undefined) }]
+                      : []),
                     ...(editor.allowChoiceStateChanges === false ? [] : [
                       { id: "correct", label: editor.labels.setCorrectChoice, icon: CheckCircle2, trailingIcon: correct.includes(label) ? Check : undefined, onSelect: () => editor.onSetCorrectChoice(label) },
                       ...(correct.some(key => key && key !== label)

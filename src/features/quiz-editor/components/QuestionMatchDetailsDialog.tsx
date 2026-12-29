@@ -26,6 +26,8 @@ export type MatchDetailsCopy = MatchCopy & {
   comparisonCorrectAnswer: string;
   comparisonOtherChoice: string;
   comparisonChoice: string;
+  comparisonVietnameseChoice: string;
+  comparisonVietnameseChoices: string;
   comparisonAnswerField: string;
   comparisonEmptyValue: string;
   comparisonDynamicOnly: string;
@@ -53,6 +55,9 @@ export function differenceLabel(path: string, copy: MatchDetailsCopy): string {
   if (path === "answer.otherChoiceKey") return copy.comparisonOtherChoice;
   if (path.startsWith("answer.choices."))
     return copy.comparisonChoice.replace("{choice}", path.slice("answer.choices.".length));
+  if (path === "answer.choices_vn") return copy.comparisonVietnameseChoices;
+  if (path.startsWith("answer.choices_vn."))
+    return copy.comparisonVietnameseChoice.replace("{choice}", path.slice("answer.choices_vn.".length));
   return copy.comparisonAnswerField.replace("{field}", path.replace(/^answer\./, ""));
 }
 
@@ -107,7 +112,7 @@ function DifferenceRow({ difference, copy, onFix, busy, pathLabel, actionIcon, n
   const parts = questionTextDiff(dynamicValue, staticValue, newSide);
   const markdownValue = renderMarkdown && (difference.path === "text_en" || difference.path === "text_vn"
     || difference.path === "explanation.en" || difference.path === "explanation.vi"
-    || difference.path.startsWith("answer.choices."));
+    || /^answer\.choices(?:_vn)?\./.test(difference.path));
   const sides = staticFirst ? ["static", "dynamic"] as const : ["dynamic", "static"] as const;
   const label = pathLabel?.(difference.path) ?? differenceLabel(difference.path, copy);
   return <article className="question-match-difference">

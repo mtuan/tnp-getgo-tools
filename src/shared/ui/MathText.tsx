@@ -38,12 +38,12 @@ function MarkdownChildren({
       const formula = protectedMath.formulas.get(source);
       const part = formula ? source : trimBesideMathBlock(source, isBlock(parts[index - 1]), isBlock(parts[index + 1]));
       if (!part) return null;
-      const value = formula ? `#math:${JSON.stringify(formula)}#` : part;
-      if (formula || !spacedLines || !part.includes("\n"))
-        return <MathText key={index} markdown={false} nowrap={nowrap} value={value} />;
+      if (formula) return <MathText key={index} markdown={false} nowrap={nowrap} value={`#math:${JSON.stringify(formula)}#`} />;
+      // All formulas are placeholders by now, and Markdown has turned "\$" into "$": reading it again would find false ones.
+      if (!spacedLines || !part.includes("\n")) return <span className="getgo-text-preserve-lines" key={index}>{part}</span>;
       const lines = part.split("\n");
       return <Fragment key={index}>{lines.map((line, lineIndex) => <Fragment key={lineIndex}>
-        {line && <MathText markdown={false} nowrap={nowrap} value={line} />}
+        {line && <span className="getgo-text-preserve-lines">{line}</span>}
         {lineIndex < lines.length - 1 && <><br /><span aria-hidden="true" className="getgo-line-gap" /></>}
       </Fragment>)}</Fragment>;
     })}</>;

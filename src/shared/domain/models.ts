@@ -680,7 +680,7 @@ export type AiMigrationJobStatus =
   "queued" | "running" | "paused" | "completed" | "cancelled" | "failed";
 export interface AiMigrationJob {
   id: string;
-  scope?: "quiz" | "topic" | "all-topics" | "verify-answers" | "convert-dynamic" | "detect-contexts" | "convert-latex" | "check-answers";
+  scope?: "quiz" | "topic" | "all-topics" | "verify-answers" | "convert-dynamic" | "detect-contexts" | "convert-latex" | "translate-choices" | "fix-symbols" | "check-answers";
   contestId: string;
   quizId: string;
   quizTitle: string;
@@ -737,7 +737,7 @@ export interface StaticQuestionAnswerResult {
   /** What a LaTeX conversion refused or replaced, also part of aiResponse. */
   latexNotes?: string[];
   imageRevision?: { body?: string[]; choices: Record<string, string>; imageOnly: boolean; inlineText?: { en?: string; vi?: string } };
-  revision?: { textEn: string; textVi: string; unit: string; bodyImages?: string[] | null; choices: Array<{ key: string; value: string }> };
+  revision?: { textEn: string; textVi: string; unit: string; bodyImages?: string[] | null; choices: Array<{ key: string; value: string }>; choicesVi?: Array<{ key: string; value: string }> };
   /** The picture that becomes the answer of a question answered with a drawing. Its answer type becomes image. */
   answerImage?: string;
   correctChoice: string;
@@ -1455,6 +1455,20 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   }): Promise<AiMigrationJob>;
   /** Queues a job formatting the math in every question of the chosen V3 quizzes as LaTeX; changed questions become unreviewed. */
   startConvertLatexJob(input: {
+    title: string;
+    route: string;
+    provider: "auto" | "codex" | "claude-code";
+    quizzes: Array<{ topicId: string; quizId: string; title: string }>;
+  }): Promise<AiMigrationJob>;
+  /** Queues a job correcting wrong letters, signs and formulas from the PDF pages; reviewed questions are never changed. */
+  startFixSymbolsJob(input: {
+    title: string;
+    route: string;
+    provider: "auto" | "codex" | "claude-code";
+    quizzes: Array<{ topicId: string; quizId: string; title: string }>;
+  }): Promise<AiMigrationJob>;
+  /** Queues a job giving the answer options of the chosen V3 quizzes their Vietnamese text; changed questions become unreviewed. */
+  startTranslateChoicesJob(input: {
     title: string;
     route: string;
     provider: "auto" | "codex" | "claude-code";

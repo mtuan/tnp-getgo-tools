@@ -1,3 +1,4 @@
+import { withCleanVietnameseChoices } from "../domain/vietnamese-choices.js";
 import { promises as fs } from "node:fs";
 import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
@@ -445,7 +446,7 @@ export async function saveQuizQuestion(
     ? {
         ...question,
         answer: {
-          ...answer,
+          ...withCleanVietnameseChoices(answer),
           choices: populatedChoices,
           ...(typeof answer.otherChoiceKey === "string" && populatedChoices && answer.otherChoiceKey in populatedChoices
             ? { otherChoiceKey: answer.otherChoiceKey }

@@ -4,6 +4,7 @@ export interface EditableAnswer extends Record<string, unknown> {
   type: string
   correct: unknown
   choices?: Record<string, unknown>
+  choices_vn?: Record<string, string>
   inputs?: Array<IQuizInputPresentation & {
     question_en?: string
     question_vn?: string

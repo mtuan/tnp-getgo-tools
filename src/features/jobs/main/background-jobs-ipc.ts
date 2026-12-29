@@ -22,6 +22,8 @@ import { dynamicConversionCounts, hasDynamicConversionRedo } from "../../ai/main
 import { detectContextsCounts } from "../../ai/main/detect-contexts-jobs.js";
 import { answerCheckCounts } from "../../ai/main/answer-check-jobs.js";
 import { convertLatexCounts } from "../../ai/main/convert-latex-jobs.js";
+import { fixSymbolsCounts } from "../../ai/main/fix-symbols-jobs.js";
+import { translateChoicesCounts } from "../../ai/main/translate-choices-jobs.js";
 import { withGroupedContentV3 } from "../../topics/repository/content-source.js";
 import { contentTopicDirectory } from "../../topics/repository/content-v2-repository.js";
 import { archiveImportJobDescription, folderSelectionKey, parseArchiveImportRequest } from "../../source-pdf-sync/domain/source-pdf-browser.js";
@@ -168,6 +170,48 @@ export function registerBackgroundJobsIpc(
           ...(job.startedAt ? [{ timestamp: job.startedAt, stream: "system" as const, message: "LaTeX conversion started." }] : []),
           ...job.errors.map(error => ({ timestamp: job.finishedAt ?? job.startedAt ?? job.createdAt, stream: "stderr" as const, message: `${error.questionNo}: ${error.message}` })),
           ...(job.finishedAt ? [{ timestamp: job.finishedAt, stream: "system" as const, message: `LaTeX conversion ${job.status}.` }] : []),
+        ],
+      };
+    })() : job.scope === "fix-symbols" ? (() => {
+      const counts = fixSymbolsCounts(job);
+      const settings = (job.context.fixSymbols ?? {}) as { route?: string };
+      return {
+        id: job.id, kind: "ai-migrate" as const,
+        name: `Fix wrong symbols · ${job.quizTitle}`,
+        description: `${job.processed}/${job.total} quizzes · ${counts.corrected} corrected · ${counts.answersChanged} answers changed · ${counts.unchanged} match the page · ${counts.reviewed} already reviewed, not changed · ${counts.dynamicUpdated} dynamic updated · ${counts.dynamicFailed} dynamic not updated · ${counts.failed} failed`,
+        status: job.status, completed: job.processed, total: job.total,
+        progressLabel: job.currentQuestion ?? `${job.processed}/${job.total}`,
+        createdAt: job.createdAt, startedAt: job.startedAt, finishedAt: job.finishedAt,
+        route: typeof settings.route === "string" && settings.route ? settings.route : undefined,
+        cancellable: ["queued", "running", "paused"].includes(job.status),
+        retryable: ["failed", "cancelled"].includes(job.status), error: job.errors.at(-1)?.message, aiProviders: job.aiProviders,
+        report: createAiQuestionJobReport(job),
+        logs: [
+          { timestamp: job.createdAt, stream: "system" as const, message: "Symbol fix queued." },
+          ...(job.startedAt ? [{ timestamp: job.startedAt, stream: "system" as const, message: "Symbol fix started." }] : []),
+          ...job.errors.map(error => ({ timestamp: job.finishedAt ?? job.startedAt ?? job.createdAt, stream: "stderr" as const, message: `${error.questionNo}: ${error.message}` })),
+          ...(job.finishedAt ? [{ timestamp: job.finishedAt, stream: "system" as const, message: `Symbol fix ${job.status}.` }] : []),
+        ],
+      };
+    })() : job.scope === "translate-choices" ? (() => {
+      const counts = translateChoicesCounts(job);
+      const settings = (job.context.translateChoices ?? {}) as { route?: string };
+      return {
+        id: job.id, kind: "ai-migrate" as const,
+        name: `Translate answer options · ${job.quizTitle}`,
+        description: `${job.processed}/${job.total} quizzes · ${counts.translated} translated · ${counts.unchanged} need nothing · ${counts.vietnameseOnly} in Vietnamese only · ${counts.dynamicUpdated} dynamic updated · ${counts.dynamicFailed} dynamic not updated · ${counts.failed} failed`,
+        status: job.status, completed: job.processed, total: job.total,
+        progressLabel: job.currentQuestion ?? `${job.processed}/${job.total}`,
+        createdAt: job.createdAt, startedAt: job.startedAt, finishedAt: job.finishedAt,
+        route: typeof settings.route === "string" && settings.route ? settings.route : undefined,
+        cancellable: ["queued", "running", "paused"].includes(job.status),
+        retryable: ["failed", "cancelled"].includes(job.status), error: job.errors.at(-1)?.message, aiProviders: job.aiProviders,
+        report: createAiQuestionJobReport(job),
+        logs: [
+          { timestamp: job.createdAt, stream: "system" as const, message: "Option translation queued." },
+          ...(job.startedAt ? [{ timestamp: job.startedAt, stream: "system" as const, message: "Option translation started." }] : []),
+          ...job.errors.map(error => ({ timestamp: job.finishedAt ?? job.startedAt ?? job.createdAt, stream: "stderr" as const, message: `${error.questionNo}: ${error.message}` })),
+          ...(job.finishedAt ? [{ timestamp: job.finishedAt, stream: "system" as const, message: `Option translation ${job.status}.` }] : []),
         ],
       };
     })() : job.scope === "detect-contexts" ? (() => {

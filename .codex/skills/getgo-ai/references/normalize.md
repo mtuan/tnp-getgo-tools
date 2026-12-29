@@ -7,7 +7,7 @@ GetGo Tools also has a rule-based Normalize (no AI, `src/features/quiz-editor/do
 - Soft PDF line wraps joined; structural lines kept (list items, `A.` options, headings, tables, number grids, lines starting with an image or display math, equations).
 - No repeated blank lines; one blank line only where Markdown needs it.
 - Normal punctuation spacing; no repeated spaces outside math, tables, number grids and intentional answer blanks such as `(     )`.
-- Choices removed from the Vietnamese stem when they duplicate the structured choices.
+- Choices printed under the Vietnamese stem moved out of it: Vietnamese words go to `answer.choices_vn`, repeated values are dropped.
 - No raw `image:p1-image-4` source markers and no references to images that do not exist.
 - A figure shared by every choice or duplicated in the stem is kept once.
 

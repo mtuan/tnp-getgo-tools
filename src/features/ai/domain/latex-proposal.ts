@@ -20,7 +20,7 @@ export const removedBodyImagesSchema = {
 };
 
 const fieldLabel = (id: string) => id.replace(/^text_en/, "English text").replace(/^text_vn/, "Vietnamese text")
-  .replace(/^choices\./, "choice ").replace("explanation.en", "English explanation").replace("explanation.vi", "Vietnamese explanation")
+  .replace(/^choices\./, "choice ").replace(/^choices_vn\./, "Vietnamese choice ").replace("explanation.en", "English explanation").replace("explanation.vi", "Vietnamese explanation")
   .replace(/ text\.(\d+)$/, (_, line: string) => ` text, line ${Number(line) + 1}`);
 
 /** Checks a proposal against the question and keeps the edits that only change presentation. */

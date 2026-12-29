@@ -27,7 +27,8 @@ function collectProcess(child: ChildProcessWithoutNullStreams, timeoutMs: number
     let stderr = "";
     let timedOut = false;
     const timer = setTimeout(() => { timedOut = true; child.kill("SIGTERM"); }, timeoutMs);
-    child.stdout.on("data", (chunk: Buffer) => onStdout?.(chunk.toString()));
+    // Whole characters only: a chunk can end in the middle of a Vietnamese letter.
+    child.stdout.setEncoding("utf8").on("data", (chunk: string) => onStdout?.(chunk));
     child.stderr.on("data", (chunk: Buffer) => { if (stderr.length < outputLimit) stderr += chunk.toString(); });
     child.on("error", (cause) => { clearTimeout(timer); reject(new Error(`${label} could not start: ${cause.message}`, { cause })); });
     child.on("close", (code, signal) => {

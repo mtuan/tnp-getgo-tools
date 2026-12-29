@@ -2,6 +2,7 @@ import { groupedAnswers, isItemAnswer, isTimeAnswer, labelledAnswers, QUIZ_INPUT
 import { createHash } from "node:crypto";
 import { QUIZ_ANSWER_TYPES, type IQuizAnswer } from "@tnp/getgo-logics";
 import type { QuizQuestionRecord } from "../../../shared/domain/models.js";
+import { withCleanVietnameseChoices } from "../../quiz-editor/domain/vietnamese-choices.js";
 import { sanitizeVietnamesePronunciationQuestion } from "../../quiz-editor/domain/pronunciation-safety.js";
 
 const quizAnswerTypes = new Set<string>([...QUIZ_ANSWER_TYPES, "multiple_answer"]);
@@ -23,6 +24,7 @@ export interface PublishedContestQuestion {
     orderRequired?: boolean;
     separator?: string;
     choices?: Record<string, string | number | Record<string, unknown>>;
+    choices_vn?: Record<string, string>;
     inputs?: Array<IQuizInputPresentation & {
       question_en?: string;
       question_vn?: string;
@@ -216,6 +218,13 @@ export function sanitizePublishedQuestion(
     result.answer.choices = structuredClone(
       plainRecord(answer.choices, `Question ${questionNo} answer.choices`),
     ) as PublishedContestQuestion["answer"]["choices"];
+  if (answer.choices_vn !== undefined) {
+    const vietnamese = plainRecord(answer.choices_vn, `Question ${questionNo} answer.choices_vn`);
+    if (!Object.values(vietnamese).every(value => typeof value === "string"))
+      throw new Error(`Question ${questionNo} answer.choices_vn is invalid.`);
+    const { choices_vn } = withCleanVietnameseChoices({ choices: answer.choices, choices_vn: vietnamese as Record<string, string> });
+    if (choices_vn) result.answer.choices_vn = choices_vn;
+  }
   if (answer.format !== undefined) {
     const format = plainRecord(
       answer.format,

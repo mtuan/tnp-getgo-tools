@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { questionSaveErrorMessage, saveQuestionBatch } from "../src/features/topics/domain/question-batch-save";
-import { saveBulkReview } from "../src/features/topics/pages/quiz-manager/bulk-review-save";
+import { recheckedRows, saveBulkReview } from "../src/features/topics/pages/quiz-manager/bulk-review-save";
 import { acceptDynamicOriginForAll } from "../src/features/topics/pages/quiz-manager/origin-mismatch-actions";
 
 const question = (question_no: number, reviewed = false): any =>
@@ -40,4 +40,11 @@ test("schema errors read as one line", () => {
   assert.equal(questionSaveErrorMessage(new Error(
     `Error invoking remote method 'content-v2:question:save': ZodError: ${JSON.stringify([{ path: ["text", "en"], message: "Required" }], null, 2)}`)),
   "text.en: Required");
+});
+
+test("a reopened report drops fixed questions and shows current reasons", () => {
+  const row = (number: string, reason: string) => ({ key: number, label: `Question ${number}`, reason, questionNo: number });
+  const broken = { key: "quiz", label: "Quiz", reason: "Not readable" };
+  assert.deepEqual(recheckedRows([row("10", "Old"), row("11", "Old"), broken], [{ record: question(11), reason: "New" }]),
+    [row("11", "New"), broken]);
 });

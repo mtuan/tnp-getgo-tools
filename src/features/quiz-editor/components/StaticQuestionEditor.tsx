@@ -244,6 +244,7 @@ export function StaticQuestionEditor({
                   verify: undefined,
                   correct: Array.isArray(answer.correct) && answer.correct.length >= 2 ? answer.correct : ["", ""],
                   choices: undefined,
+                  choices_vn: undefined,
                   inputs: answer.inputs && answer.inputs.length >= 2
                     ? answer.inputs
                     : [
@@ -257,6 +258,7 @@ export function StaticQuestionEditor({
                   type: "multiple_answer",
                   correct: Array.isArray(answer.correct) ? answer.correct : firstCorrect ? [firstCorrect] : [],
                   choices: undefined,
+                  choices_vn: undefined,
                   inputs: undefined,
                   inputType: "number",
                   orderRequired: false,
@@ -266,6 +268,7 @@ export function StaticQuestionEditor({
                 type: "input",
                 correct: firstCorrect,
                 choices: undefined,
+                choices_vn: undefined,
                 inputs: undefined,
                 verify: undefined,
                 inputType:
@@ -294,6 +297,7 @@ export function StaticQuestionEditor({
         ...answer,
         type: "multiple_input",
         choices: undefined,
+        choices_vn: undefined,
         correct: [...correct, ""],
       inputs: [...inputs, {
         question_en: "",

@@ -10,6 +10,19 @@ export type BulkReviewPlan = {
   dynamicCount: number;
 };
 
+/** A question Review all left for a person. Plain data so the last report survives closing the dialog and reloads. */
+export type SkippedRow = { key: string; label: string; reason: string; quizKey?: string; questionNo?: string };
+
+/** The rows of a saved report that a new check of the same questions still skips, with their current reasons. */
+export function recheckedRows(rows: SkippedRow[], skipped: BulkReviewPlan["skipped"]): SkippedRow[] {
+  const reasons = new Map(skipped.map(({ record, reason }) => [String(record.question_no), reason]));
+  return rows.flatMap(row => {
+    if (row.questionNo === undefined) return [row];
+    const reason = reasons.get(row.questionNo);
+    return reason === undefined ? [] : [{ ...row, reason }];
+  });
+}
+
 /** Saves the planned reviews. A question that cannot be saved moves to `skipped` with its reason and is not counted. */
 export async function saveBulkReview(
   plan: BulkReviewPlan,

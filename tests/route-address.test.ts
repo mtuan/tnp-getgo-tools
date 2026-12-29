@@ -14,6 +14,11 @@ test("unwraps quotes and getgo-tools links", () => {
   assert.equal(routeFromAddress(`getgo-tools://${route}`), route);
 });
 
+test("reads &amp; as &, also when escaped twice", () => {
+  assert.equal(routeFromAddress(` ${route.replace("&", "&amp;")} `), route);
+  assert.equal(routeFromAddress(route.replace("&", "&amp;amp;")), route);
+});
+
 test("leaves an empty address empty", () => {
   assert.equal(routeFromAddress("  "), "");
 });

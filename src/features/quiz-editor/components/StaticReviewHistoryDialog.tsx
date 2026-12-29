@@ -23,6 +23,9 @@ function fieldLabel(path: string, copy: typeof en.quizCompare): string {
   if (path === "answer.otherChoiceKey") return copy.comparisonOtherChoice;
   if (path.startsWith("answer.choices."))
     return copy.comparisonChoice.replace("{choice}", path.slice("answer.choices.".length));
+  if (path === "answer.choices_vn") return copy.comparisonVietnameseChoices;
+  if (path.startsWith("answer.choices_vn."))
+    return copy.comparisonVietnameseChoice.replace("{choice}", path.slice("answer.choices_vn.".length));
   return copy.comparisonAnswerField.replace("{field}", path.replace(/^answer\./, ""));
 }
 

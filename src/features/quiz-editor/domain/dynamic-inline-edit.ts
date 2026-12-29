@@ -212,7 +212,7 @@ function rewritePropertyText(source: string, property: string, rendered: unknown
   return `${source.slice(0, literal.start)}${replacement}${source.slice(literal.end + 1)}`;
 }
 
-function replaceExactStringLiteral(source: string, before: string, after: string): { source: string; replacements: number } {
+export function replaceExactStringLiteral(source: string, before: string, after: string): { source: string; replacements: number } {
   let output = "";
   let cursor = 0;
   let replacements = 0;
@@ -390,6 +390,19 @@ export async function applyDynamicInlineEdits(
       .map((field) => replaceExactStringLiteral(field, before, value));
     if (!replacements.some((replacement) => replacement.replacements))
       throw new DynamicInlineLogicEditError();
+    [paramsGeneratorTs, questionGeneratorTs, originParamsTs] =
+      replacements.map((replacement) => replacement.source) as [string, string, string];
+  }
+
+  const currentVietnamese = recordValue(currentAnswer.choices_vn);
+  const editedVietnamese = recordValue(editedAnswer.choices_vn);
+  for (const key of hasOriginAnswerFixture ? [] : new Set([...Object.keys(currentVietnamese), ...Object.keys(editedVietnamese)])) {
+    const before = currentVietnamese[key], value = editedVietnamese[key];
+    if (equal(before, value)) continue;
+    if (typeof before !== "string" || typeof value !== "string" || !value.trim()) throw new DynamicInlineLogicEditError();
+    const replacements = [paramsGeneratorTs, questionGeneratorTs, originParamsTs]
+      .map((field) => replaceExactStringLiteral(field, before, value));
+    if (!replacements.some((replacement) => replacement.replacements)) throw new DynamicInlineLogicEditError();
     [paramsGeneratorTs, questionGeneratorTs, originParamsTs] =
       replacements.map((replacement) => replacement.source) as [string, string, string];
   }

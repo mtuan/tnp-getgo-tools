@@ -6,6 +6,7 @@ import type { ContestQuizQuestionRecord, StaticQuestionAnswerResult } from "../.
 import { typedOptionLetter } from "../../ai/domain/option-picture-label.js";
 import { correctChoiceKeys } from "./choice-keys.js";
 import { orderValuesFromText } from "./order-answer-text.js";
+import { vietnameseChoicesOf, withCleanVietnameseChoices } from "./vietnamese-choices.js";
 import { applyStaticLatexEdits, withChoiceType } from "./static-latex-fields.js";
 import { isContextQuestion } from "../../topics/domain/shared-context.js";
 
@@ -99,7 +100,12 @@ export function applyAiAnswer(record: ContestQuizQuestionRecord, result: StaticQ
       throw new Error(`AI returned an invalid edit for choice “${choice.key}”.`);
     }
   }
-  const revisedAnswer: Record<string, unknown> = image ? { type: "image", correct } : withChoiceType({ ...answer, ...(updatedChoices ? { choices: updatedChoices } : {}), correct });
+  // An option with new English words keeps its Vietnamese text only when the AI gave one that goes with it.
+  const vietnamese = Object.fromEntries((revision?.choicesVi ?? []).filter(choice => choice.value.trim() && choices && Object.hasOwn(choices, choice.key))
+    .map(choice => [choice.key, choice.value.trim()]));
+  const keptVietnamese = Object.fromEntries(Object.entries(vietnameseChoicesOf(answer))
+    .filter(([key]) => !updatedChoices || updatedChoices[key] === choices?.[key]));
+  const revisedAnswer: Record<string, unknown> = image ? { type: "image", correct } : withChoiceType({ ...answer, ...(updatedChoices ? { choices: updatedChoices, choices_vn: { ...keptVietnamese, ...vietnamese } } : {}), correct });
   if (revision && !choices && !image) {
     if (revision.unit.trim()) Object.assign(revisedAnswer, { unit: revision.unit.trim() });
     else Reflect.deleteProperty(revisedAnswer, "unit");
@@ -108,7 +114,7 @@ export function applyAiAnswer(record: ContestQuizQuestionRecord, result: StaticQ
     ...record,
     ...(Array.isArray(revision?.bodyImages) ? { image_datas: revision.bodyImages } : {}),
     ...(revision ? { text_en: normalizeQuestionText(revision.textEn.trim()), text_vn: normalizeQuestionText(revision.textVi.trim()) } : {}),
-    answer: revisedAnswer,
+    answer: withCleanVietnameseChoices(revisedAnswer),
     explanation: { ...currentExplanation, en: result.explanation.en, vi: result.explanation.vi },
   };
 }

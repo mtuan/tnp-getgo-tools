@@ -36,6 +36,10 @@ export function staticLatexFields(question: ContestQuizQuestionRecord) {
     for (const [key, text] of Object.entries(choices)) {
       add(`choices.${key}`, text, value => { choices[key] = value; }, true);
     }
+    const vietnamese = asObject(asObject(question.answer).choices_vn);
+    for (const [key, text] of Object.entries(vietnamese)) {
+      add(`choices_vn.${key}`, text, value => { vietnamese[key] = value; });
+    }
   }
   return fields;
 }

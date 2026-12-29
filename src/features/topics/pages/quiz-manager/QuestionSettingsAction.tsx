@@ -80,7 +80,7 @@ export function QuestionSettingsAction({
     }
   };
   return <>
-    <ui.Button variant="icon" title={copy.settings} aria-label={copy.settings} icon={<Settings size={16} />} disabled={disabled} onClick={open} />
+    <ui.ActionMenuAction label={copy.settings} icon={<Settings size={16} />} disabled={disabled} onSelect={open} />
     {values && <ui.DialogFrame presentation="modal" title={copy.settingsTitle.replace("{number}", String(record.question_no))}
       busy={busy} error={error} onClose={() => setValues(null)} onSubmit={() => void submit()}>
       <ui.Form autoFocus={false} values={values} onChange={(name, value) => setValues(current => current ? { ...current, [name]: value } : current)} fields={[{ boxed: true, fields: [

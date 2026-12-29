@@ -94,6 +94,7 @@ export function ActionMenu({
       setOpen(false);
       triggerRef.current?.focus();
     },
+    triggerRef,
   }), [menuElement, setOpen, triggerRef]);
   const hoverTimer = useRef<number | undefined>(undefined);
   const [sideTop, setSideTop] = useState<number | null>(null);

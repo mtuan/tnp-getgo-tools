@@ -257,6 +257,31 @@ test("a question printed only in Vietnamese is translated into English before it
   assert.equal(q1.explanation.vi, "- 2 × 3 = 6.\n- 6 + 4 = 10.\n\nĐáp án là 10.");
 });
 
+test("PDF import keeps English options and saves their Vietnamese text separately", async t => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "getgo-pdf-choices-"));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  await fs.mkdir(path.join(directory, "questions"));
+  const file = path.join(directory, "questions", "q1.json");
+  const choices = { A: "3 red apples", B: "4", C: "None of the above" };
+  const run = async (value: string, englishChoices = false) => {
+    await fs.writeFile(file, JSON.stringify({ id: "q1", text: { en: "What is left?" }, answer: { type: "text_choice", correct: "", choices }, assets: [] }));
+    const provider = { async generate(request: Parameters<Parameters<typeof normalizePdfQuestions>[2]["generate"]>[0]) {
+      const { optionsToTranslate } = (request.payload.context as { question: { optionsToTranslate?: string[] } }).question;
+      assert.deepEqual(optionsToTranslate, englishChoices ? undefined : ["A"]);
+      return { output: { correct: "A", solvable: true, unresolvedReason: "", vi: "Còn lại gì?", choicesVi: optionsToTranslate ? [{ key: "A", value }] : [],
+        explanationEn: "Count 3 red apples.", explanationVi: "Đếm được 3 quả táo đỏ." } };
+    } };
+    await normalizePdfQuestions(directory, ["q1"], provider as unknown as Parameters<typeof normalizePdfQuestions>[2], () => false,
+      { activity() {}, async update() {} } as unknown as Parameters<typeof normalizePdfQuestions>[4], undefined, { grade: "2", englishChoices });
+    const answer = JSON.parse(await fs.readFile(file, "utf8")).answer;
+    assert.deepEqual(answer.choices, choices);
+    return answer.choices_vn;
+  };
+  assert.deepEqual(await run("3 quả táo đỏ"), { A: "3 quả táo đỏ", C: "Không có đáp án nào đúng" });
+  assert.equal(await run("4 quả táo đỏ"), undefined);
+  assert.equal(await run("3 quả táo đỏ", true), undefined);
+});
+
 test("an import reports skipped question numbers and pages it could not read", () => {
   const scan = { number: 1, elements: [{ id: "p1-scan", type: "image", role: "scanned-page" }] };
   const unread = { number: 2, elements: [{ id: "p2-drawing-1", type: "drawing" }] };

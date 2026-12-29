@@ -56,9 +56,12 @@ export function resolveSourceImageMarkers(record: ContestQuizQuestionRecord, ass
   const draft: ContestQuizQuestionRecord = structuredClone(record);
   draft.text_en = resolve(draft.text_en, "Figure") as typeof draft.text_en;
   draft.text_vn = resolve(draft.text_vn, "Hình") as typeof draft.text_vn;
-  const answer = draft.answer as { choices?: Record<string, unknown> } | undefined;
+  const answer = draft.answer as { choices?: Record<string, unknown>; choices_vn?: Record<string, unknown> } | undefined;
   if (answer?.choices && typeof answer.choices === "object" && !Array.isArray(answer.choices)) {
     answer.choices = Object.fromEntries(Object.entries(answer.choices).map(([label, value]) => [label, resolve(value, "Figure")]));
+  }
+  if (answer?.choices_vn && typeof answer.choices_vn === "object" && !Array.isArray(answer.choices_vn)) {
+    answer.choices_vn = Object.fromEntries(Object.entries(answer.choices_vn).map(([label, value]) => [label, resolve(value, "Hình")]));
   }
   if (draft.explanation && typeof draft.explanation === "object" && !Array.isArray(draft.explanation)) {
     const explanation = draft.explanation as Record<string, unknown>;

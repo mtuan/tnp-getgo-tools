@@ -582,6 +582,12 @@
     "comparisonCorrectAnswer": "Correct answer",
     "comparisonOtherChoice": "Other-choice marker",
     "comparisonChoice": "Choice {choice}",
+    "comparisonVietnameseChoice": "Vietnamese for choice {choice}",
+    "comparisonVietnameseChoices": "Vietnamese choices",
+    "vietnameseChoiceLabel": "Choice {label} in Vietnamese",
+    "addVietnameseChoice": "Add Vietnamese text",
+    "removeVietnameseChoice": "Remove Vietnamese text",
+    "vietnameseChoiceColumn": "Vietnamese",
     "comparisonAnswerField": "Answer: {field}",
     "comparisonEmptyValue": "Not set",
     "comparisonDynamicOnly": "Only in Dynamic",
@@ -2527,7 +2533,11 @@
     "topicButton": "Review all quizzes",
     "topicProgress": "Quiz {current}/{total}: {quiz}",
     "topicConfirm": "Review all quizzes in this topic?",
-    "skippedReopen": "Show {count} questions that need manual review"
+    "skippedReopen": "Show {count} questions that need manual review",
+    "rechecking": "Checking the questions again",
+    "recheckedTitle": "No questions left on the list",
+    "recheckedDescription": "They were checked again and none of them needs manual review now.",
+    "recheckFailed": "Could not check the questions again"
   },
   "quizNormalize": {
     "fillMissing": {
@@ -2563,6 +2573,13 @@
     "fixSection": "Fix",
     "aiSection": "AI",
     "reimportSource": "Re-import source",
+    "fixSymbols": {
+      "action": "Fix wrong symbols",
+      "help": "Compares each question that is not reviewed with its PDF page and corrects wrong letters, signs and formulas.",
+      "queued": "Symbol fix added to Jobs",
+      "failed": "Could not queue the symbol fix. Try again.",
+      "unavailable": "Restart GetGo Tools to enable this."
+    },
     "fixContexts": {
       "action": "Fix context questions",
       "help": "Compares the shared passages and pictures with the source, then adds, corrects and links context questions. Changed questions go back to unreviewed.",
@@ -2605,7 +2622,7 @@
     "apply": "Apply",
     "cancel": "Cancel",
     "options": {
-      "vietnameseOptions": "Remove duplicate choices from Vietnamese prompts",
+      "vietnameseOptions": "Move choices out of Vietnamese prompts",
       "lineBreaks": "Clean up line breaks and blank lines",
       "spacing": "Normalize punctuation and spaces",
       "sharedFigure": "Move shared trailing figures out of the prompts",

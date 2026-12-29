@@ -1,4 +1,5 @@
-import { withoutVietnameseOptions } from "./vietnamese-prompt-options.js";
+import { vietnameseChoicesOf } from "./vietnamese-choices.js";
+import { vietnameseChoicesInPrompt, withoutVietnameseOptions } from "./vietnamese-prompt-options.js";
 import type { ContestQuizQuestionRecord } from "../../../shared/domain/models.js";
 import { inlineImageAssetReferences } from "../../../shared/domain/inline-image-asset.js";
 import { imageAssetPath } from "../../../shared/domain/image-asset-reference.js";
@@ -184,7 +185,11 @@ export function normalizeQuestionDraft(record: ContestQuizQuestionRecord, rules 
   const text = (value: unknown, options?: { lineWraps?: boolean }) =>
     typeof value === "string" && !isImageValue(value) ? normalizeQuestionText(value, { lineWraps: rules.lineBreaks && options?.lineWraps !== false, spacing: rules.spacing }) : value;
   const choices = (next.answer as { choices?: Record<string, unknown> } | undefined)?.choices;
-  if (rules.vietnameseOptions) next.text_vn = withoutVietnameseOptions(next.text_vn, next.text_en, choices) ?? next.text_vn;
+  if (rules.vietnameseOptions) {
+    const printed = vietnameseChoicesInPrompt(next.text_vn, next.text_en, choices);
+    if (Object.keys(printed).length) next.answer = { ...(next.answer as Record<string, unknown>), choices_vn: { ...printed, ...vietnameseChoicesOf(next.answer) } };
+    next.text_vn = withoutVietnameseOptions(next.text_vn, next.text_en, choices) ?? next.text_vn;
+  }
   next.text_en = text(next.text_en);
   next.text_vn = text(next.text_vn);
   if (rules.sharedFigure) normalizeTrailingFigure(next);
@@ -205,13 +210,16 @@ export function normalizeQuestionDraft(record: ContestQuizQuestionRecord, rules 
   }
   const answer = next.answer;
   if (answer && typeof answer === "object" && !Array.isArray(answer)) {
+    const choiceText = (value: unknown) => {
+      const next = text(value, { lineWraps: false });
+      return rules.spacing && typeof next === "string" && !isImageValue(next) ? normalizeChoiceMarkdown(next) : next;
+    };
+    const vietnamese = Object.entries(vietnameseChoicesOf(answer));
+    if (vietnamese.length) (answer as Record<string, unknown>).choices_vn = Object.fromEntries(vietnamese.map(([label, value]) => [label, choiceText(value)]));
     const choices = (answer as Record<string, unknown>).choices;
     if (choices && typeof choices === "object" && !Array.isArray(choices)) {
       (answer as Record<string, unknown>).choices = Object.fromEntries(Object.entries(choices as Record<string, unknown>)
-        .map(([label, value]) => {
-          const next = text(value, { lineWraps: false });
-          return [label, rules.spacing && typeof next === "string" && !isImageValue(next) ? normalizeChoiceMarkdown(next) : next];
-        }));
+        .map(([label, value]) => [label, choiceText(value)]));
     }
   }
   return next;

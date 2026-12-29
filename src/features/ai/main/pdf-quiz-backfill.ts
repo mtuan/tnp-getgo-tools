@@ -99,7 +99,9 @@ export async function backfillSavedPdfQuiz(
       await fs.writeFile(path.join(staging, "questions", name), JSON.stringify({ ...question, text, explanation: undefined }));
     }
     await normalizePdfQuestions(staging, solvable.map(({ question }) => question.id), codex, cancelled, progress, path.join(directory, "assets"),
-      { grade: quiz.grade, topicGrades: (topic as { grades?: unknown[] }).grades });
+      { grade: quiz.grade, topicGrades: (topic as { grades?: unknown[] }).grades,
+        // This only fills missing text, answers and explanations; saved options are not touched.
+        englishChoices: true });
     await progress.done("Finished solving and translating.");
     await progress.start("validate");
     ready();

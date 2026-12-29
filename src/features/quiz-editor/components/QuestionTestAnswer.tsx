@@ -6,7 +6,7 @@ import { Input } from "../../../shared/ui/Input";
 import { Select } from "../../../shared/ui/Select";
 import { PreviewValue } from "../../../shared/ui/QuestionPreview";
 import { parseImageAssetReference } from "../../../shared/domain/image-asset-reference";
-import { choiceDisplayValue } from "../domain/question-value-display";
+import { choiceDisplayValue, secondChoiceText } from "../domain/question-value-display";
 import { OrderTestAnswer } from "./OrderTestAnswer";
 import { PickTestAnswer } from "./PickTestAnswer";
 import { TestChoiceGrid } from "./TestChoiceGrid";
@@ -87,6 +87,7 @@ export function QuestionTestAnswer({ question, runtime, answer, phase, manifestP
     {({ sideBySide, pictureScale }) => Object.entries(question.answer.choices ?? {}).map(([label, value]) => {
       const other = label === question.answer.otherChoiceKey;
       const shown = choiceDisplayValue(other ? value : formatAuthoringChoice(question.answer, value), other ? undefined : question.answer.unit);
+      const vietnamese = secondChoiceText(question.answer, label);
       const picture = runtime.choices!.some(choice => choice.id === label && isPictureChoice(choice));
       const selected = choiceAnswerKeys(answer).includes(label);
       const correct = choiceAnswerKeys(runtime.correctAnswer).includes(label);
@@ -101,7 +102,8 @@ export function QuestionTestAnswer({ question, runtime, answer, phase, manifestP
         onClick={() => onChange(toggleChoiceAnswer(runtime, answer, label))}>
         {under ? <span className="question-test-choice-letter"><b>{label}</b>{mark}</span> : <b>{label}</b>}
         <span data-choice-content={picture ? "picture" : "text"} style={picture && pictureScale < 1 ? { zoom: pictureScale } : undefined}>
-          <PreviewValue manifestPath={manifestPath} value={shown.value} alt={label} />{shown.trailingUnit ? ` ${shown.trailingUnit}` : ""}</span>
+          <PreviewValue manifestPath={manifestPath} value={shown.value} alt={label} />{shown.trailingUnit ? ` ${shown.trailingUnit}` : ""}
+          {vietnamese && <div className="question-preview-translation"><PreviewValue manifestPath={manifestPath} value={vietnamese} alt={label} /></div>}</span>
         {!under && mark}
       </button>;
     })}

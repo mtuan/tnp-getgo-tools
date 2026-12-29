@@ -1,4 +1,4 @@
-import { answerText, labelledAnswers } from "@tnp/getgo-logics/domain"
+import { answerText, choiceContents, labelledAnswers } from "@tnp/getgo-logics/domain"
 import { inlineImageAssetReferences } from "../../../shared/domain/inline-image-asset.js"
 
 interface FractionLike {
@@ -45,4 +45,16 @@ export function choiceDisplayValue(value: unknown, unit?: string): { value: unkn
     return { value: `${displayQuestionValue(value)} ${unit}` }
   }
   return { value, trailingUnit: unit }
+}
+
+/** The Vietnamese line under an option when both languages show, as in the app; undefined when it would repeat the English one. */
+export function secondChoiceText(answer: { [key: string]: unknown; choices?: Record<string, unknown>; choices_vn?: Record<string, string>; unit?: string }, label: string): string | undefined {
+  const textVn = answer.choices_vn?.[label]
+  if (!textVn) return undefined
+  const value = answer.choices?.[label]
+  const other = label === answer.otherChoiceKey
+  const unit = other ? undefined : answer.unit
+  const unitVn = other || typeof answer.unit_vn !== "string" ? undefined : answer.unit_vn
+  const second = choiceContents({ text: typeof value === "string" ? value : undefined, value, unit, textVn, unitVn }, "both")[1]
+  return second && [displayQuestionValue(second.text ?? second.value), second.unit].filter(Boolean).join(" ")
 }

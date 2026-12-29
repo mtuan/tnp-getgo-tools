@@ -281,8 +281,8 @@ export class CodexCliAiProvider {
         }
       };
       const outputPoll = setInterval(() => void finishFromOutput(), outputPollIntervalMs);
-      child.stdout.on("data", (chunk: Buffer) => {
-        const text = chunk.toString();
+      // Whole characters only: a chunk can end in the middle of a Vietnamese letter.
+      child.stdout.setEncoding("utf8").on("data", (text: string) => {
         if (stdout.length < outputLimit) stdout += text;
         if (!settled && events.push(text)) void finishFromOutput();
       });

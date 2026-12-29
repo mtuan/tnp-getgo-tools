@@ -141,7 +141,8 @@ export class ClaudeCodeCliAiProvider {
       let stderr = "";
       let timedOut = false;
       const timer = setTimeout(() => { timedOut = true; child.kill("SIGTERM"); }, timeoutMs);
-      child.stdout.on("data", (chunk: Buffer) => events.push(chunk.toString()));
+      // Whole characters only: a chunk can end in the middle of a Vietnamese letter.
+      child.stdout.setEncoding("utf8").on("data", (chunk: string) => events.push(chunk));
       child.stderr.on("data", (chunk: Buffer) => { if (stderr.length < outputLimit) stderr += chunk.toString(); });
       child.on("error", cause => reject(new Error(`Claude Code CLI could not start: ${cause.message}`, { cause })));
       child.on("close", (code, signal) => {

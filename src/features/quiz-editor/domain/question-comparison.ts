@@ -15,6 +15,7 @@ export interface ComparableQuestion {
     type: string;
     correct: string | number | string[] | Record<string, string>;
     choices?: Record<string, unknown>;
+    choices_vn?: Record<string, string>;
     otherChoiceKey?: string;
     inputType?: string;
     solutionRequired?: boolean;
@@ -105,6 +106,7 @@ function comparableAnswer(
     // An answer given by label is the same stored as { a, b } or written "a) …; b) …".
     correct: normalizedValue(labelled ? answerText(answer.correct, labelled) : answer.correct, normalizeText),
     ...(choices ? { choices } : {}),
+    ...(answer.choices_vn && Object.keys(answer.choices_vn).length ? { choices_vn: normalizedValue(answer.choices_vn, normalizeText) } : {}),
     ...(answer.otherChoiceKey ? { otherChoiceKey: answer.otherChoiceKey } : {}),
     ...(type === "multiple_answer"
       ? { separator: answer.separator || ";" }
@@ -242,7 +244,7 @@ export function questionContentMatchResult(
 ): QuestionContentMatchResult {
   const differences = questionContentDifferences(dynamicQuestion, staticQuestion, formatChoice);
   const exact = {
-    english: !differences.some(({ path }) => path !== "text_vn" && path !== "explanation.vi"),
+    english: !differences.some(({ path }) => path !== "text_vn" && path !== "explanation.vi" && !path.startsWith("answer.choices_vn")),
     vietnamese: !differences.some(({ path }) => path !== "text_en" && path !== "explanation.en"),
   };
   if (!differences.length || differences.some(({ path }) => path.startsWith("explanation"))) return exact;

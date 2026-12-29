@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from "react"
 import { EditTable, type EditColumnDef } from "../../../../shared/ui/EditTable"
 import { Form, FormControl, type FormSchema } from "../../../../shared/ui/Form"
 import { QuestionAssetInput } from "../../../../shared/ui/QuestionAssetInput"
+import en from "../../../../shared/localization/en.json"
+import vi from "../../../../shared/localization/vi.json"
 import type { AnswerDetailsProps } from "./types"
 
-interface ChoiceRow extends Record<string, unknown> { label: string; type: "value" | "image" | "other"; value: unknown; correct: boolean }
+interface ChoiceRow extends Record<string, unknown> { label: string; type: "value" | "image" | "other"; value: unknown; valueVn?: string; correct: boolean }
 const correctKeys = (correct: unknown) => new Set(Array.isArray(correct) ? correct.map(String) : correct == null || correct === "" ? [] : [String(correct)])
 const emptyChoiceRows = (): ChoiceRow[] => ["A", "B", "C", "D", "E"].map(label => ({ label, type: "value", value: "", correct: false }))
 const withTrailingEmptyChoice = (rows: ChoiceRow[]): ChoiceRow[] => {
@@ -21,6 +23,7 @@ const withTrailingEmptyChoice = (rows: ChoiceRow[]): ChoiceRow[] => {
 
 const answerSignature = (answer: AnswerDetailsProps["answer"]): string => JSON.stringify({
   choices: answer.choices ?? {},
+  choices_vn: answer.choices_vn ?? {},
   correct: answer.correct,
   otherChoiceKey: answer.otherChoiceKey,
 })
@@ -33,6 +36,7 @@ const rowsFromAnswer = (answer: AnswerDetailsProps["answer"]): ChoiceRow[] => {
         label,
         type: answer.otherChoiceKey === label ? "other" : typeof value === "string" && value.startsWith("asset:") ? "image" : "value",
         value,
+        valueVn: answer.choices_vn?.[label] ?? "",
         correct: correct.has(label),
       })))
     : emptyChoiceRows()
@@ -44,7 +48,7 @@ const columns: EditColumnDef<ChoiceRow>[] = [
   { key: "value", dataKey: "value", title: "Value", field: { name: "value", type: "text" } },
 ]
 
-export function ChoiceAnswerDetails({ answer, onChange, manifestPath, questionNo }: AnswerDetailsProps) {
+export function ChoiceAnswerDetails({ answer, onChange, manifestPath, questionNo, locale = "en", supportedLanguages = ["en", "vi"] }: AnswerDetailsProps) {
   const [rows, setRows] = useState<ChoiceRow[]>(() => rowsFromAnswer(answer))
   const lastEmittedSignature = useRef(answerSignature(answer))
   useEffect(() => {
@@ -59,7 +63,8 @@ export function ChoiceAnswerDetails({ answer, onChange, manifestPath, questionNo
     const populated = visibleRows.filter(row => String(row.value ?? "").trim() !== "")
     const selected = populated.filter(row => row.correct).map(row => row.label)
     const otherChoiceKey = populated.find(row => row.type === "other")?.label
-    const nextAnswer = { ...answer, type: "choice", inputs: undefined, verify: undefined, choices: Object.fromEntries(populated.map(row => [row.label, row.value])), correct: selected.length > 1 ? selected : selected[0] ?? "" }
+    const vietnamese = Object.fromEntries(populated.filter(row => row.type !== "image" && row.valueVn?.trim()).map(row => [row.label, row.valueVn!]))
+    const nextAnswer = { ...answer, choices_vn: Object.keys(vietnamese).length ? vietnamese : undefined, type: "choice", inputs: undefined, verify: undefined, choices: Object.fromEntries(populated.map(row => [row.label, row.value])), correct: selected.length > 1 ? selected : selected[0] ?? "" }
     if (otherChoiceKey) nextAnswer.otherChoiceKey = otherChoiceKey
     else delete nextAnswer.otherChoiceKey
     lastEmittedSignature.current = answerSignature(nextAnswer)
@@ -93,6 +98,12 @@ export function ChoiceAnswerDetails({ answer, onChange, manifestPath, questionNo
             <FormControl field={{ name: "value", type: "text" }} values={row} onChange={(_name, value) => change("value", value)} />
           </div>,
     },
+    ...(supportedLanguages.includes("vi") && supportedLanguages.includes("en") ? [{
+      key: "valueVn", dataKey: "valueVn", title: (locale === "vi" ? vi : en).quizCompare.vietnameseChoiceColumn,
+      field: { name: "valueVn", type: "text" },
+      renderEdit: ({ row, onChange: change }) => row.type === "image" ? null
+        : <FormControl field={{ name: "valueVn", type: "text" }} values={row} onChange={(_name, value) => change("valueVn", value)} />,
+    } satisfies EditColumnDef<ChoiceRow>] : []),
   ]
   const fields: FormSchema[] = [
     { name: "fixed", label: "Fixed order", helper: "Keep options in the displayed order instead of allowing them to be shuffled.", type: "toggle" },

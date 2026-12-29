@@ -834,7 +834,6 @@ export function AdvancedQuestionEditor({
                 onToggleReviewed={onToggleStaticReviewed}
                 headingBadge={previewBadge}
                 syncAction={staticSyncAction}
-                actionsInMenu
                 resetAction={onResetStatic && <ResetStaticQuestionAction locale={locale} disabled={staticReviewPending} onReset={onResetStatic} />}
                 noteAction={onSavePanelNote && <QuestionPanelNote locale={locale}
                   value={record.aiInstruction?.panelNotes?.static} onSave={note => onSavePanelNote("static", note)} />}

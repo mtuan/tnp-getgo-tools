@@ -483,8 +483,7 @@ export function QuestionSearchReplace({ locale, record, disabled, dirty, dirtyCo
   const [scope, setScope] = useState<Record<Stage, boolean>>({ static: true, dynamic: true });
   const label = text.titleQuestion.replace("{question}", questionLabel.replace("{number}", String(record.question_no)));
   return <ui.Popover label={label} width={400} className="quiz-search-replace-popover-frame" avoid={avoidQuestionPanel} persistent trigger={props =>
-    <ui.Button {...props} variant="icon" icon={<Replace size={16} />} title={text.buttonQuestion}
-      aria-label={text.buttonQuestion} disabled={disabled} />
+    <ui.ActionMenuAction popover={props} label={text.buttonQuestion} icon={<Replace size={16} />} disabled={disabled} onSelect={props.onClick} />
   }>{({ close }) => <QuestionSearchReplaceForm text={text} record={record} options={options}
     update={patch => setOptions(current => ({ ...current, ...patch }))} scope={scope} setScope={setScope}
     dirty={dirty} dirtyConfirm={dirtyConfirm} saveMany={saveMany} notify={notify} onPreview={onPreview} close={() => close(true)} />}</ui.Popover>;

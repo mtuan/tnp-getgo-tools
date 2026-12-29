@@ -351,6 +351,12 @@ export function renderQuizOverview(context: QuizOverviewContext) {
                     provider: isAiCliProviderPreference(settings.aiCliProvider) ? settings.aiCliProvider : "auto",
                     quizzes: [{ topicId: quiz.contest, quizId: quiz.id, title: quiz.title }] });
                 } : undefined}
+                queueFixSymbols={"startFixSymbolsJob" in window.getgo ? async () => {
+                  const settings = await window.getgo.getSettings();
+                  await window.getgo.startFixSymbolsJob({ title: quiz.title, route: quizReviewRoute,
+                    provider: isAiCliProviderPreference(settings.aiCliProvider) ? settings.aiCliProvider : "auto",
+                    quizzes: [{ topicId: quiz.contest, quizId: quiz.id, title: quiz.title }] });
+                } : undefined}
                 listAssets={async () => (await window.getgo.listQuizPickerAssets(quiz.manifestPath)).map(image => image.id)}
                 splitExams={"splitQuizByExam" in window.getgo ? { manifestPath: quiz.manifestPath, done: async result => {
                   toast.show({ title: (locale === "vi" ? vi : en).quizNormalize.splitExams.done.replace("{count}", String(result.quizzes.length)),
@@ -375,6 +381,12 @@ export function renderQuizOverview(context: QuizOverviewContext) {
                 disabled={(quizTab === "dynamic" && dynamicReviewBusy) || sourceLoading}
                 dirty={quizTab === "dynamic" && dynamicReviewDirty}
                 dirtyConfirm={compareCopy.dynamicNavigateUnsaved}
+                loadQuestions={async () => {
+                  const records = await managerApi.loadQuizQuestions(quiz.manifestPath) as ContestQuizQuestionRecord[];
+                  // Show what was checked, but keep questions that are being edited on the page.
+                  reconcileQuestionRecords(records.filter(record => !normalizationTargets.hasOpenEdits(String(record.question_no))));
+                  return records;
+                }}
                 saveMany={saveQuestionRecords}
                 onOpenQuestion={record => {
                   const index = questions.findIndex(question => String(question.number) === String(record.question_no));
@@ -410,7 +422,7 @@ export function renderQuizOverview(context: QuizOverviewContext) {
               const index = findQuestionIndexByRouteKey(questions.map(question => question.record), number);
               if (index >= 0) selectReviewQuestion(index);
             }} /><QuestionNavigator
-              keyboardNavigation={quizTab === "dynamic"}
+              keyboardNavigation
               value={String(compareQuestionIndex)}
               items={questions.map((question, index) => ({ question, index }))
                 .filter(({ index }) => !skipsContexts || !isContextAt(index))

@@ -51,7 +51,7 @@ export function originFieldLocation(path: string): string[] {
   const [head, first, second] = path.split(".");
   if (head === "images") return ["image_datas"];
   if (head === "answer") {
-    if (first === "choices" && second) return ["answer", "choices", second];
+    if ((first === "choices" || first === "choices_vn") && second) return ["answer", first, second];
     return first && first !== "type" ? ["answer", first] : ["answer"];
   }
   if (head === "explanation") return first ? ["explanation", first] : ["explanation"];

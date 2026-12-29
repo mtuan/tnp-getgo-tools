@@ -83,7 +83,6 @@ export function QuizStaticReviewPanel({
   onLocateQuestion,
   noteAction,
   resetAction,
-  actionsInMenu = false,
   searchAction,
   headingBadge,
   draftHeadingBadge,
@@ -115,8 +114,6 @@ export function QuizStaticReviewPanel({
   onLocateQuestion(): void;
   noteAction?: import("react").ReactNode;
   resetAction?: import("react").ReactNode;
-  /** Shows only the review tick and the edit actions, and puts the other header actions in a menu. */
-  actionsInMenu?: boolean;
   /** Search-and-replace header action (shown while not editing inline); its preview replaces the panel's question. */
   searchAction?(onPreview: (preview: QuestionSearchPreview | null) => void): import("react").ReactNode;
   /** Above the question text: the context question this question uses. */
@@ -376,13 +373,16 @@ export function QuizStaticReviewPanel({
   const historyAction = !draft && !record.reviewStages?.static && pendingStaticReviewHistory.length > 0 && <ui.ActionMenuAction
     color="warning" attention label={conversationCopy.staticReviewHistoryAction} icon={<History size={16} />}
     onSelect={() => setReviewHistoryOpen(true)} />;
+  const shownSearchAction = !draft && searchAction?.(setSearchPreview);
+  // Only the review tick and the edit actions stay in the header; a context question being edited has nothing else.
+  const hasMenuActions = Boolean(testAction || noteAction || resetAction || historyAction || shownSearchAction
+    || (!draft && (settingsAction || syncAction)));
   return (
     <section className="quiz-review-panel">
       <header>
         <h2>{heading ?? (listMode ? numberedHeading : copy.staticQuestion)}{/* Not under the open chat: a spinner there makes the blur behind the chat repaint on every frame. */}
           {!aiOptions && (answering || conversationJobs.some(job => ["queued", "running"].includes(job.status))) && <span className="question-ai-heading-progress" role="status" aria-label={(locale === "vi" ? vi : en).quizCompare.aiConversationWorking}><span className="mini-spinner" aria-hidden="true" /></span>}</h2>
         <span className="question-preview-actions">
-          {!actionsInMenu && <>{noteAction}{testAction}</>}
           {draft ? (
             <>
               <InlineInsertHeaderAction locale={locale} chooseImage={chooseInlineImage} />
@@ -398,16 +398,12 @@ export function QuizStaticReviewPanel({
             </>
           ) : (
             <>
-              {searchAction?.(setSearchPreview)}
-              {settingsAction}
-              {!actionsInMenu && historyAction}
               {onToggleReviewed && <QuizReviewToggle reviewed={Boolean(record.reviewStages?.static)} ignoredLabel={record.syncIgnored ? conversationCopy.syncIgnored : undefined} pending={reviewPending} disabled={reviewDisabled} reviewedLabel={copy.markStaticReviewed} pendingLabel={copy.markStaticPending} onToggle={onToggleReviewed} />}
-              {!actionsInMenu && syncAction}
               <ui.Button variant="icon" color="primary" title={copy.editQuestion} aria-label={copy.editQuestion} icon={<Pencil size={16} />} onClick={() => setDraft(structuredClone(record))} />
             </>
           )}
-          {actionsInMenu && <ui.ActionMenu iconButton label={conversationCopy.moreActions} menuClassName="question-actions-menu">
-            {testAction}{noteAction}{!draft && syncAction}{historyAction}{resetAction}
+          {hasMenuActions && <ui.ActionMenu iconButton label={conversationCopy.moreActions} menuClassName="question-actions-menu">
+            {testAction}{shownSearchAction}{!draft && settingsAction}{noteAction}{!draft && syncAction}{historyAction}{resetAction}
           </ui.ActionMenu>}
         </span>
       </header>

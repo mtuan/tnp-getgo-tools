@@ -24,8 +24,8 @@ const moduleFiles: Record<AiSkillModule, string[]> = {
  */
 export function aiSkillModulesFor(promptCacheKey: string, options: { questionDataOnly?: boolean } = {}): AiSkillModule[] {
   const key = promptCacheKey;
-  if (/^getgo-(pdf-reimport|pdf-scan|pdf-pasted|detect-contexts|static-revision-image)/.test(key)) return ["import"];
-  if (/^getgo-(pdf-solve|pdf-context-translate|static-answer-verify|check-question-answers)/.test(key)) return ["solve"];
+  if (/^getgo-(pdf-reimport|pdf-symbols|pdf-scan|pdf-pasted|detect-contexts|static-revision-image)/.test(key)) return ["import"];
+  if (/^getgo-(pdf-solve|pdf-context-translate|static-answer-verify|check-question-answers|translate-choices)/.test(key)) return ["solve"];
   if (/^getgo-answer-check/.test(key)) return ["answer-check"];
   if (/^getgo-static-(answer|revision)/.test(key)) return options.questionDataOnly ? ["solve"] : ["solve", "import"];
   if (/^getgo-format-static/.test(key)) return ["normalize"];

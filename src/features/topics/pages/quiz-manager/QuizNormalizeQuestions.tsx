@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { BookOpenText, BrushCleaning, FileUp, Languages, ScanLine, Sigma, Sparkles, SquareSplitHorizontal, Wrench } from "lucide-react";
+import { BookOpenText, BrushCleaning, FileUp, Languages, ScanLine, ScanSearch, Sigma, Sparkles, SquareSplitHorizontal, Wrench } from "lucide-react";
 import type { AppSettings, ContestQuizQuestionRecord } from "../../../../shared/domain/models";
 import en from "../../../../shared/localization/en.json";
 import vi from "../../../../shared/localization/vi.json";
@@ -63,7 +63,7 @@ export function useQuizNormalizationTarget(targets: QuizNormalizationTargets | u
   useLayoutEffect(() => targets?.register(number, () => current.current()), [targets, number]);
 }
 
-export function QuizNormalizeQuestions({ targets, locale, questions, sharedCode, disabled, saveMany, reviewTab, queueArtwork, queueConvertLatex, queueConvertDynamic, queueFixContexts, queueFillMissing, listAssets, splitExams }: {
+export function QuizNormalizeQuestions({ targets, locale, questions, sharedCode, disabled, saveMany, reviewTab, queueArtwork, queueConvertLatex, queueConvertDynamic, queueFixContexts, queueFixSymbols, queueFillMissing, listAssets, splitExams }: {
   targets: QuizNormalizationTargets;
   locale: AppSettings["locale"];
   questions: ContestQuizQuestionRecord[];
@@ -77,6 +77,8 @@ export function QuizNormalizeQuestions({ targets, locale, questions, sharedCode,
   queueConvertDynamic?: () => Promise<void>;
   /** Queues the job that corrects this quiz's context questions from its source. */
   queueFixContexts?: () => Promise<void>;
+  /** Queues the job that corrects wrong letters, signs and formulas from the PDF pages. */
+  queueFixSymbols?: () => Promise<void>;
   /** Queues the job that translates the language the PDF did not print, then fills missing answers and explanations. */
   queueFillMissing?: () => Promise<void>;
   /** File names under the quiz's assets folder, as used after `asset:`. */
@@ -223,6 +225,20 @@ export function QuizNormalizeQuestions({ targets, locale, questions, sharedCode,
     }
   }
 
+  async function queueSymbols() {
+    if (!queueFixSymbols || disabled || busy || queuing || !ready) return;
+    setQueuing(true);
+    try {
+      await queueFixSymbols();
+      toast.show({ title: copy.fixSymbols.queued, job: true });
+    } catch (cause) {
+      console.error("Unable to queue the symbol fix", cause);
+      toast.show({ title: copy.fixSymbols.failed, variant: "error" });
+    } finally {
+      setQueuing(false);
+    }
+  }
+
   return <>
     <ui.ActionMenu compact color="primary" label={copy.fix} triggerIcon={<Wrench size={16} />} menuClassName="quiz-fix-menu"
       // Splitting stays available while editors are still loading: repeated numbers keep some editors from registering.
@@ -238,6 +254,9 @@ export function QuizNormalizeQuestions({ targets, locale, questions, sharedCode,
         { id: "reimport", label: copy.reimportSource, icon: FileUp, disabled: !queueArtwork || !ready,
           description: queueArtwork ? copy.reimportHelp : copy.artworkUnavailable,
           onSelect: () => void queueImageRepair("reimport") },
+        { id: "fix-symbols", label: copy.fixSymbols.action, icon: ScanSearch, disabled: !queueFixSymbols || !ready,
+          description: queueFixSymbols ? copy.fixSymbols.help : copy.fixSymbols.unavailable,
+          onSelect: () => void queueSymbols() },
         { id: "fill-missing", label: copy.fillMissing.action, icon: Languages, disabled: !queueFillMissing || !ready,
           description: queueFillMissing ? copy.fillMissing.help : copy.artworkUnavailable,
           onSelect: () => void queueFill() },

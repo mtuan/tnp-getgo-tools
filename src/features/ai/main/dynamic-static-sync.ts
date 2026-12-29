@@ -51,6 +51,8 @@ export async function syncDynamicWithStatic(input: {
   imagePaths: string[]
   /** True when the answer changed, not only the explanation. */
   answerChanged?: boolean
+  /** Code to start from instead of the saved one, such as a small edit made by a script. Saved without the AI when it reproduces Static. */
+  startFrom?: (dynamic: NonNullable<CompetitionQuestionV2["dynamic"]>) => Promise<NonNullable<CompetitionQuestionV2["dynamic"]>>
   /** Resumes one Codex session under this key across questions, so the skill and helper code are read once. */
   sessionKey?: string
 }): Promise<DynamicSyncOutcome> {
@@ -86,6 +88,12 @@ export async function syncDynamicWithStatic(input: {
   let current = dynamic
   let diagnostics: string[] = []
   let changed = false
+  if (input.startFrom) {
+    current = await input.startFrom(dynamic)
+    changed = !contentValuesEqual(current, dynamic)
+    diagnostics = await check(current)
+    if (!diagnostics.length) return changed ? save(current, "Updated the options of the dynamic version.") : { status: "already-matches" }
+  }
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const fix = await input.service.fixDynamicQuestion({
       originalQuestion: record,

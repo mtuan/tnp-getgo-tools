@@ -11,7 +11,7 @@ import { resetDynamicReviewDraft } from "../../../v2/pages/dynamic-review-draft"
 import { missingStaticReviewFields, staticReviewAnswerIssues } from "../../domain/static-review-missing-content";
 import { isContextQuestion } from "../../domain/shared-context";
 import type { QuestionSaveFailure } from "../../domain/question-batch-save";
-import { saveBulkReview, type BulkReviewPlan } from "./bulk-review-save";
+import { recheckedRows, saveBulkReview, type BulkReviewPlan, type SkippedRow } from "./bulk-review-save";
 
 // Bumped after a bulk save so the embedded dynamic editor reloads its draft in place instead of keeping a stale one.
 let revision = 0;
@@ -37,8 +37,6 @@ type Copy = ReturnType<typeof copyFor>;
 type SaveMany = Parameters<typeof saveBulkReview>[1];
 type Result = { staticCount: number; dynamicCount: number; skippedCount: number };
 type Report = Result & { skipped: SkippedRow[] };
-/** A question Review all left for a person. Plain data so the last report survives closing the dialog and reloads. */
-type SkippedRow = { key: string; label: string; reason: string; quizKey?: string; questionNo?: string };
 
 const reportStorageKey = (key: string) => `getgo:bulk-review-report:${key}`;
 function loadReport(key: string): Report | null {
@@ -156,7 +154,7 @@ async function reviewAllQuestions({ questions, sharedCode, saveMany, languages, 
   return saveBulkReview(await planBulkReview(questions, sharedCode, languages, copy, staticOnly), saveMany, questions);
 }
 
-function useBulkReviewRunner({ locale, notify, scope, storageKey, onOpen, isResolved }: {
+function useBulkReviewRunner({ locale, notify, scope, storageKey, onOpen, isResolved, recheck }: {
   locale: AppSettings["locale"];
   notify: Props["notify"];
   scope: "quiz" | "topic";
@@ -165,11 +163,14 @@ function useBulkReviewRunner({ locale, notify, scope, storageKey, onOpen, isReso
   onOpen(row: SkippedRow): void;
   /** Rows that are now fixed drop out of the saved report. */
   isResolved?(row: SkippedRow): boolean;
+  /** Checks the rows against the stored questions again and returns the ones that still need a person. */
+  recheck(rows: SkippedRow[]): Promise<SkippedRow[]>;
 }) {
   const text = copyFor(locale).dynamicBulkReview;
   const [busy, setBusy] = useState<string | null>(null);
   const [saved, setSaved] = useState<{ key: string; report: Report | null }>(() => ({ key: storageKey, report: loadReport(storageKey) }));
   const [open, setOpen] = useState(false);
+  const [rechecking, setRechecking] = useState(false);
   if (saved.key !== storageKey) {
     setSaved({ key: storageKey, report: loadReport(storageKey) });
     setOpen(false);
@@ -194,14 +195,32 @@ function useBulkReviewRunner({ locale, notify, scope, storageKey, onOpen, isReso
       setBusy(null);
     }
   };
+  // The questions may have been fixed since the report was saved, so it is never shown again without a new check.
+  const reopen = async () => {
+    setRechecking(true);
+    setBusy("");
+    try {
+      const skipped = await recheck(pending);
+      const report = saved.report && skipped.length ? { ...saved.report, skippedCount: skipped.length, skipped } : null;
+      saveReport(storageKey, report);
+      setSaved({ key: storageKey, report });
+      setOpen(Boolean(report));
+      if (!report) notify(text.recheckedTitle, text.recheckedDescription);
+    } catch (cause) {
+      notify(text.recheckFailed, errorMessage(cause), true);
+    } finally {
+      setRechecking(false);
+      setBusy(null);
+    }
+  };
   const reopenLabel = text.skippedReopen.replace("{count}", String(pending.length));
   const view = <>
     {pending.length > 0 && <ui.Button variant="icon" color="neutral" className="quiz-ai-jobs-trigger"
       icon={<ClipboardList size={17} />} title={reopenLabel} aria-label={reopenLabel}
-      disabled={busy !== null} onClick={() => setOpen(true)}>
+      disabled={busy !== null} onClick={() => void reopen()}>
       <span className="quiz-ai-jobs-badge quiz-bulk-review-badge" aria-hidden="true">{pending.length}</span>
     </ui.Button>}
-    <ui.ProcessingOverlay open={busy !== null} title={text.processing} description={busy || undefined} showElapsed />
+    <ui.ProcessingOverlay open={busy !== null} title={rechecking ? text.rechecking : text.processing} description={busy || undefined} showElapsed />
     {busy === null && open && pending.length > 0 && <ui.DialogFrame presentation="modal"
       title={text.skippedTitle}
       description={text.skippedDescription.replace("{count}", String(pending.length))}
@@ -231,6 +250,8 @@ type Props = {
   disabled?: boolean;
   dirty?: boolean;
   dirtyConfirm: string;
+  /** Reads the questions from their files: the ones on the page may be older than an edit made outside it. */
+  loadQuestions(): Promise<ContestQuizQuestionRecord[]>;
   saveMany: SaveMany;
   /** Identifies the quiz, so its last report can be reopened later. */
   storageKey: string;
@@ -241,8 +262,10 @@ type Props = {
 };
 
 /** Review action shared by the Static and Dynamic quiz tabs. */
-export function QuizDynamicBulkReview({ locale, questions, sharedCode, staticLanguages, disabled, dirty, dirtyConfirm, saveMany,
+export function QuizDynamicBulkReview({ locale, questions, sharedCode, staticLanguages, disabled, dirty, dirtyConfirm,
+  loadQuestions, saveMany,
   storageKey, onOpenQuestion, notify, staticOnly = false }: Props) {
+  const copy = copyFor(locale);
   const byNumber = new Map(questions.map(record => [String(record.question_no), record]));
   const { text, busy, run, view } = useBulkReviewRunner({ locale, notify, scope: "quiz",
     // The Static tab keeps its own report, so it doesn't replace the Dynamic tab's.
@@ -257,8 +280,12 @@ export function QuizDynamicBulkReview({ locale, questions, sharedCode, staticLan
       return !record || record.syncIgnored === true || (isContextQuestion(record) && !missingStaticReviewFields(record, staticLanguages).length)
         || (questionReviewStageIsVerified(record, "static")
         && (staticOnly || questionReviewStageIsVerified(record, "dynamic")));
+    },
+    recheck: async rows => {
+      const numbers = new Set(rows.map(row => row.questionNo));
+      const current = (await loadQuestions()).filter(record => numbers.has(String(record.question_no)));
+      return recheckedRows(rows, (await planBulkReview(current, sharedCode, staticLanguages, copy, staticOnly)).skipped);
     } });
-  const copy = copyFor(locale);
   const questionLabel = copy.quizCompare.questionLabel;
   return <>
     <ui.Button variant="icon" color="neutral" icon={<Check size={17} />} title={text.button} aria-label={text.button}
@@ -266,7 +293,7 @@ export function QuizDynamicBulkReview({ locale, questions, sharedCode, staticLan
         if (dirty && !window.confirm(dirtyConfirm)) return;
         void run(async () => {
           try {
-            const plan = await reviewAllQuestions({ questions, sharedCode, saveMany, languages: staticLanguages, copy, staticOnly });
+            const plan = await reviewAllQuestions({ questions: await loadQuestions(), sharedCode, saveMany, languages: staticLanguages, copy, staticOnly });
             return {
               staticCount: plan.staticCount,
               dynamicCount: plan.dynamicCount,
@@ -300,12 +327,31 @@ export function TopicDynamicBulkReview({ locale, topicId, quizzes, disabled, loa
   onOpenQuestion(quiz: QuizSummary, record: ContestQuizQuestionRecord): void;
   notify(title: string, description: string, error?: boolean): void;
 }) {
+  const copy = copyFor(locale);
   const { text, busy, run, view } = useBulkReviewRunner({ locale, notify, scope: "topic", storageKey: `topic:${topicId}`,
     onOpen: row => {
       const quiz = quizzes.find(item => item.key === row.quizKey);
       if (quiz && row.questionNo !== undefined) onOpenQuestion(quiz, { question_no: row.questionNo } as unknown as ContestQuizQuestionRecord);
+    },
+    recheck: async rows => {
+      const current: SkippedRow[] = [];
+      for (const quizKey of new Set(rows.map(row => row.quizKey))) {
+        const quiz = quizzes.find(item => item.key === quizKey);
+        if (!quiz) continue;
+        const own = rows.filter(row => row.quizKey === quizKey);
+        const numbers = new Set(own.map(row => row.questionNo));
+        try {
+          const records = (await loadQuestions(quiz.manifestPath) as ContestQuizQuestionRecord[])
+            .filter(record => numbers.has(String(record.question_no)));
+          current.push(...recheckedRows(own, (await planBulkReview(records, quiz.sharedCode ?? "",
+            quiz.supportedLanguages ?? ["en", "vi"], copy)).skipped));
+        } catch (cause) {
+          // A quiz that cannot be read keeps its rows, so the other quizzes can still be checked.
+          current.push(...own.map(row => ({ ...row, reason: errorMessage(cause) })));
+        }
+      }
+      return current;
     } });
-  const copy = copyFor(locale);
   const questionLabel = copy.quizCompare.questionLabel;
   const targets = quizzes.filter(quiz => quiz.type === "contest");
   return <>

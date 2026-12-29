@@ -67,6 +67,8 @@ export type CompareCopy = {
   comparisonCorrectAnswer: string;
   comparisonOtherChoice: string;
   comparisonChoice: string;
+  comparisonVietnameseChoice: string;
+  comparisonVietnameseChoices: string;
   comparisonAnswerField: string;
   comparisonEmptyValue: string;
   comparisonDynamicOnly: string;
@@ -123,6 +125,9 @@ export type CompareCopy = {
   chooseImage: string;
   uploadImage: string;
   changeChoiceToValue: string;
+  vietnameseChoiceLabel: string;
+  addVietnameseChoice: string;
+  removeVietnameseChoice: string;
   deleteImage: string;
   imageUploadFailed: string;
   editImageLabel: string;

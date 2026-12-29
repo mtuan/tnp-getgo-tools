@@ -32,6 +32,7 @@ export interface RuntimeQuestion extends Record<string, unknown> {
     orderRequired?: boolean;
     separator?: string;
     choices?: Record<string, unknown>;
+    choices_vn?: Record<string, string>;
     inputs?: Array<InputPresentation & {
       question_en?: string;
       question_vn?: string;
@@ -549,11 +550,14 @@ class QuestionService {
       ).map(String),
     );
     const choices: Record<string, unknown> = {};
+    const vietnamese: Record<string, string> = {};
     const correctLabels: string[] = [];
     let otherChoiceKey: string | undefined;
     ordered.forEach(([sourceLabel, value], index) => {
       const label = String.fromCharCode(65 + index);
       choices[label] = value;
+      const translated = sourceAnswer.choices_vn?.[sourceLabel];
+      if (translated) vietnamese[label] = translated;
       if (correct.has(sourceLabel)) correctLabels.push(label);
       if (sourceAnswer.otherChoiceKey === sourceLabel) otherChoiceKey = label;
     });
@@ -561,6 +565,7 @@ class QuestionService {
       ...sourceAnswer,
       type: answerType,
       choices,
+      ...(sourceAnswer.choices_vn ? { choices_vn: vietnamese } : {}),
       correct: Array.isArray(sourceAnswer.correct)
         ? correctLabels
         : (correctLabels[0] ?? ""),

@@ -23,6 +23,7 @@ import { keepLatexPatches, keepLatexRevision, latexQuestionTextRule, requestsLat
 import { RejectedProposalError } from "../domain/rejected-proposal.js"
 import { verifyStaticAnswer } from "./static-answer-verification.js"
 import { formatStaticQuestionLatex } from "./conversation-latex-revision.js"
+import { checkQuestionSymbols, type SymbolCheckInput } from "./fix-symbols-request.js"
 import { formatStaticQuestionTable } from "./conversation-table-revision.js"
 
 const FAST_GENERATION_PROMPT = `You generate a GetGo QuizBuilder dynamic question from the supplied saved question. Preserve its meaning, correct answer, locales, and original values while introducing only safe, useful variation.
@@ -381,6 +382,42 @@ export class LocalAiService {
     })
     return z.object({ defects: z.array(z.string()).length(questions.length) }).parse(response.output).defects
   }
+
+  /** Compares saved questions with pictures of their PDF pages. */
+  checkQuestionSymbols(input: SymbolCheckInput) { return checkQuestionSymbols(this.cliProvider, input) }
+
+  /** The Vietnamese text of a question's options. The rules are in the getgo-ai skill (`choices_vn`). */
+  async translateChoices(input: { question: QuizQuestionRecord; translate: string[]; split: string[]; imagePaths?: string[]; problems?: string[] }) {
+    const { question, translate, split, imagePaths = [], problems = [] } = input
+    const item = (properties: string[]) => ({ type: "array", items: { type: "object", additionalProperties: false, required: properties,
+      properties: Object.fromEntries(properties.map(name => [name, { type: "string" }])) } })
+    const response = await this.cliProvider.generate({
+      promptCacheKey: "getgo-translate-choices-v1",
+      systemPrompt: [
+        "Give the answer options of this quiz question their Vietnamese text, following the choices_vn rules.",
+        "translations: one entry for each letter in context.translate, with vi, the option in Vietnamese. Read the question in both languages first and use the words of the Vietnamese question. A name or word that reads the same in Vietnamese is returned unchanged.",
+        "splits: one entry for each letter in context.split. That option already has both languages: cut it into en and vi without changing, adding or leaving out a word.",
+        "Do not solve the question, and do not change its text or its English options.",
+      ].join(" "),
+      payload: {
+        task: "translate-choices",
+        currentDate: new Date().toISOString().slice(0, 10),
+        administratorInstructions: problems.length ? `Your previous reply could not be used: ${problems.join(" ")}` : "",
+        context: {
+          sourceOnly: true, imagePaths, translate, split,
+          question: { text_en: question.text_en, text_vn: question.text_vn, choices: (question.answer as { choices?: unknown } | undefined)?.choices },
+        },
+      },
+      outputSchema: {
+        type: "object", additionalProperties: false, required: ["translations", "splits"],
+        properties: { translations: item(["key", "vi"]), splits: item(["key", "en", "vi"]) },
+      },
+    })
+    return z.object({
+      translations: z.array(z.object({ key: z.string(), vi: z.string() })),
+      splits: z.array(z.object({ key: z.string(), en: z.string(), vi: z.string() })),
+    }).parse(response.output)
+  }
 }
 
 /** KaTeX errors in the learner-facing text of a static question or of a static AI draft. */
@@ -478,7 +515,7 @@ export async function solveStaticQuestion(codex: CliAiProvider, input: StaticAns
         properties: {
           aiResponse: { type: "string", description: "A concise reply to the administrator's latest request explaining the proposed changes or answering their question. Use the conversation context. Keep this separate from the learner-facing solution." },
           ...(revise ? { revision: {
-            type: "object", additionalProperties: false, required: ["textEn", "textVi", "unit", "choices", "bodyImages"],
+            type: "object", additionalProperties: false, required: ["textEn", "textVi", "unit", "choices", "choicesVi", "bodyImages"],
             properties: {
               bodyImages: { type: ["array", "null"], items: { type: "string" }, description: "Complete ordered replacement set of question body asset references when changing images; null preserves existing images. Use [] only to remove all body images. Return the actual change here, not just in aiResponse." },
               textEn: { type: "string" },
@@ -486,6 +523,13 @@ export async function solveStaticQuestion(codex: CliAiProvider, input: StaticAns
               unit: { type: "string" },
               choices: {
                 type: "array", items: {
+                  type: "object", additionalProperties: false, required: ["key", "value"],
+                  properties: { key: { type: "string" }, value: { type: "string" } },
+                },
+              },
+              choicesVi: {
+                type: "array", description: "Vietnamese text of options (answer.choices_vn), only for options that you changed here or when the administrator asks for Vietnamese options; otherwise []. Never for numbers, formulas, pictures or names.",
+                items: {
                   type: "object", additionalProperties: false, required: ["key", "value"],
                   properties: { key: { type: "string" }, value: { type: "string" } },
                 },
@@ -541,7 +585,9 @@ export async function solveStaticQuestion(codex: CliAiProvider, input: StaticAns
       throw new Error("AI returned invalid body image references.")
     if (revise && (!revision || typeof revision.textEn !== "string" || !revision.textEn.trim()
       || typeof revision.textVi !== "string" || !revision.textVi.trim() || typeof revision.unit !== "string" || !Array.isArray(revision.choices)
-      || revision.choices.some(choice => !choice || typeof choice.key !== "string" || typeof choice.value !== "string" || !choice.value.trim())))
+      || revision.choices.some(choice => !choice || typeof choice.key !== "string" || typeof choice.value !== "string" || !choice.value.trim())
+      || (revision.choicesVi !== undefined && (!Array.isArray(revision.choicesVi)
+        || revision.choicesVi.some(choice => !choice || typeof choice.key !== "string" || typeof choice.value !== "string")))))
       throw new Error("AI returned an incomplete static question revision.")
     const answerImage = revise && value.answerImage ? value.answerImage : undefined
     if (answerImage !== undefined && (typeof answerImage !== "string" || !/^asset:[^\s]+$/.test(answerImage)))

@@ -6,6 +6,7 @@ import * as ui from "../../../../shared/ui";
 import { withImageReferenceChanged, imageReferenceAt, type EditableImageTarget } from "../../domain/question-image-edit";
 import { questionService, type GeneratedQuestion } from "../../../quiz-editor/components/question-service";
 import { withTrailingEmptyInlineChoice } from "../../../quiz-editor/domain/inline-choice-editor";
+import { withVietnameseChoice } from "../../../quiz-editor/domain/vietnamese-choices";
 import { toggleCorrectChoiceKey } from "../../../quiz-editor/domain/choice-keys";
 import { editInlineCorrectAnswer } from "../../../quiz-editor/domain/inline-correct-answer";
 import { useInlineWrittenAnswer } from "../../../quiz-editor/components/useInlineWrittenAnswer";
@@ -32,6 +33,9 @@ export type InlineQuestionEditorCopy = {
   chooseImage: string;
   uploadImage: string;
   changeChoiceToValue: string;
+  vietnameseChoiceLabel: string;
+  addVietnameseChoice: string;
+  removeVietnameseChoice: string;
   deleteImage: string;
   editImageLabel: string;
   insertInlineImage: string;
@@ -174,8 +178,12 @@ export function QuestionInlinePreviewEditor({
     const type = !preserveDynamicLogic && (answer.type === "text_choice" || answer.type === "image_choice")
       ? Object.values(updatedChoices).some(isImageChoiceValue) ? "image_choice" : "text_choice"
       : answer.type;
-    return { ...current, answer: { ...answer, type, choices: updatedChoices } };
+    const next = { ...answer, type, choices: updatedChoices };
+    return { ...current, answer: isImageChoiceValue(value) ? withVietnameseChoice(next, label, undefined) : next };
   });
+  const updateVietnameseChoice = (label: string, value: string | undefined) => setDraft((current) => current
+    ? { ...current, answer: withVietnameseChoice(answerOf(current), label, value) }
+    : current);
   const updateQuestionImage = (index: number, value: string) => setDraft((current) => {
     if (!current) return current;
     const images = Array.isArray(current.image_datas) ? [...current.image_datas] : [];
@@ -310,6 +318,7 @@ export function QuestionInlinePreviewEditor({
         onQuestionTextChange: updateText,
         onExplanationChange: updateExplanation,
         onChoiceChange: updateChoice,
+        onVietnameseChoiceChange: updateVietnameseChoice,
         onSetCorrectChoice: setCorrectChoice,
         onToggleCorrectChoice: toggleCorrectChoice,
         // A Dynamic answer is computed by its generator, so it stays read-only here.

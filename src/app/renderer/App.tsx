@@ -579,7 +579,8 @@ export function App() {
     });
     if (nextRoute === currentRoute && !options?.reopen) {
       console.info("[GetGo Tools][Navigation] route unchanged", { currentRoute, nextRoute });
-      setRouteDraft(nextRoute);
+      // Pages report their unchanged route on every redraw, also while the user types in the address field:
+      // the draft must stay as typed here.
       return;
     }
     if (
@@ -846,6 +847,7 @@ export function App() {
           // Open a typed route from its URL, including query-only changes to
           // pages that keep their own tab and question selection.
           goToRoute(address, { reopen: normalizedRoute(address) !== currentRoute });
+          setRouteDraft(normalizedRoute(address));
           const active = document.activeElement;
           if (active instanceof HTMLInputElement && event.currentTarget.contains(active)) active.blur();
         }}>

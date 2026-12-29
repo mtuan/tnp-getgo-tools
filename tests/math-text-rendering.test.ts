@@ -27,6 +27,11 @@ test("Markdown explanations render loose and nested lists without recursive wrap
         assert.ok(html.includes(conclusion.split(' **')[0]));
         assert.ok(html.length < 5000);
       }
+      const dollars = renderToStaticMarkup(createElement(MathText, {
+        markdown: true, value: 'The letters !, #, \\\\$, % and &. Which number does \\\\$ stand for?',
+      }));
+      assert.ok(!dollars.includes('katex'));
+      assert.equal(dollars.replace(/<[^>]+>/g, '').trim(), 'The letters !, #, $, % and &amp;. Which number does $ stand for?');
       const nested = renderToStaticMarkup(createElement(MathText, {
         markdown: true, value: '- Parent\\n\\n  - Nested **value** $x+1$\\n\\n  End.',
       }));

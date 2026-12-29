@@ -4,6 +4,7 @@ import { formatAuthoringChoice, questionService, type RuntimeQuestion } from "..
 import { defaultQuestionNormalization, normalizeQuestionDraft } from "./normalize-question";
 import { contentValuesEqual } from "./question-comparison";
 import { formatQuestionCode, questionHasDynamicParams } from "./question-dynamics";
+import { vietnameseChoicesOf } from "./vietnamese-choices";
 import { withoutVietnameseOptions } from "./vietnamese-prompt-options";
 import { originStaticDifferences, replaceManagerStaticFromOrigin } from "./static-dynamic-origin";
 
@@ -54,9 +55,11 @@ export async function normalizeQuestionWithDynamic(record: ContestQuizQuestionRe
       target.image_datas = draft.image_datas;
     }
     // Keep the authored answers and category. Question normalization never re-selects an answer.
-    target.answer = origin.answer;
+    // Options found under the Vietnamese text are the exception: the dynamic version must show them too.
+    const movedChoices = !Object.keys(vietnameseChoicesOf(record.answer)).length && Object.keys(vietnameseChoicesOf(draft.answer)).length > 0;
+    target.answer = movedChoices ? { ...origin.answer as object, choices_vn: vietnameseChoicesOf(draft.answer) } : origin.answer;
     const changes = ["text_en", "text_vn", "image_datas", "explanation"] as const;
-    if (changes.every(field => contentValuesEqual(target[field], origin[field])))
+    if (!movedChoices && changes.every(field => contentValuesEqual(target[field], origin[field])))
       return { draft, dynamicNeedsReview: imagesDiffer };
     if (questionHasDynamicParams(dynamic)) {
       const trimmed = rules.vietnameseOptions ? await trimDynamicVietnameseOptions(record, original, sharedCode) : undefined;
@@ -64,7 +67,7 @@ export async function normalizeQuestionWithDynamic(record: ContestQuizQuestionRe
       const { dynamicValidation: _validation, ...next } = draft;
       const trimmedOrigin = replaceManagerStaticFromOrigin(record, trimmed.generated);
       const remaining = changes.some(field => !contentValuesEqual(target[field], trimmedOrigin[field]));
-      return { draft: { ...next, advancedDynamic: trimmed.candidate.advancedDynamic }, dynamicNeedsReview: remaining || imagesDiffer };
+      return { draft: { ...next, advancedDynamic: trimmed.candidate.advancedDynamic }, dynamicNeedsReview: remaining || imagesDiffer || movedChoices };
     }
 
     const { advancedDynamic: _previous, ...fixedRecord } = target;

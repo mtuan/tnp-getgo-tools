@@ -391,6 +391,10 @@ const api: DesktopApi = {
     ipcRenderer.invoke("ai-migration:detect-contexts:start", input),
   startConvertLatexJob: (input) =>
     ipcRenderer.invoke("ai-migration:convert-latex:start", input),
+  startFixSymbolsJob: (input) =>
+    ipcRenderer.invoke("ai-migration:fix-symbols:start", input),
+  startTranslateChoicesJob: (input) =>
+    ipcRenderer.invoke("ai-migration:translate-choices:start", input),
   startAnswerCheckJob: (input) =>
     ipcRenderer.invoke("ai-migration:check-answers:start", input),
   loadQuizAnswerChecks: (input) => ipcRenderer.invoke("answer-checks:load", input),

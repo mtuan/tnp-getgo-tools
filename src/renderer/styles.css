@@ -12499,6 +12499,20 @@ body:has(.question-detail-page .advanced-question-layout.is-comparison-layout) {
   flex: 1 1 auto;
   line-height: 1.6;
 }
+.question-preview-choice-translation {
+  line-height: 1.4;
+}
+.question-preview.is-editing .question-preview-choice-value {
+  flex-wrap: wrap;
+}
+.question-preview.is-editing .question-preview-choice-value > .question-preview-inline-editable.question-preview-choice-translation {
+  flex: 1 0 100%;
+  color: var(--muted);
+}
+.question-test-choices .question-preview-translation {
+  color: inherit;
+  opacity: 0.8;
+}
 .question-preview-choice-unit {
   flex: 0 0 auto;
 }

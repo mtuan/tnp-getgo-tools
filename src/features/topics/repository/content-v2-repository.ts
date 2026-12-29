@@ -1,3 +1,4 @@
+import { withCleanVietnameseChoices } from "../../quiz-editor/domain/vietnamese-choices.js";
 import { inlineImageAssetReferences } from "../../../shared/domain/inline-image-asset.js";
 import { promises as fs } from "node:fs";
 import { createHash } from "node:crypto";
@@ -1216,7 +1217,7 @@ export async function saveContentV2Question(
   if (existing?.type && existing.type !== question.type)
     throw new Error("A question type cannot be changed after creation.");
   if (question.type === "competition-question") {
-    question = { ...question, text: withoutSavedMarks(question.text, question.marks) };
+    question = { ...question, text: withoutSavedMarks(question.text, question.marks), answer: withCleanVietnameseChoices(question.answer) };
     const parsedExisting = existing ? contentV2QuestionSchema.parse(existing) : null;
     const previous = parsedExisting?.type === "competition-question" ? parsedExisting : null;
     question = appendStaticReviewHistory(previous, question);

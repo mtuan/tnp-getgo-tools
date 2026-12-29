@@ -13,6 +13,7 @@ import type { CliAiProvider } from "./cli-ai-provider.js";
 import { latexEditsSchema, removedBodyImagesSchema, type LatexProposal } from "../domain/latex-proposal.js";
 import { latexMathRule, latexQuestionTextRule } from "../domain/latex-question-text.js";
 import { labelledLatexRenderErrors } from "../domain/latex-render-check.js";
+import { planVietnameseChoices, vietnameseChoiceProblems, withPlannedChoices } from "../../quiz-editor/domain/vietnamese-choices.js";
 import { applyPdfLatex } from "./pdf-latex-conversion.js";
 import { loadAiSharedContext, sharedContextImageReferences } from "./question-shared-context.js";
 
@@ -55,12 +56,13 @@ export async function generatePdfAiOutput(
 
 
 /** Who the explanations are written for. */
-export interface PdfLearnerContext { grade?: string; topicGrades?: readonly unknown[] }
+export interface PdfLearnerContext { grade?: string; topicGrades?: readonly unknown[]; /** An English-language contest: options are not translated. */ englishChoices?: boolean }
 
-type Enrichment = { correct: string; solvable: boolean; unresolvedReason: string; vi: string; explanationEn: string; explanationVi: string; latexEdits?: LatexProposal["edits"]; removedBodyImages?: string[] };
+type Enrichment = { correct: string; solvable: boolean; unresolvedReason: string; vi: string; explanationEn: string; explanationVi: string; choicesVi?: Array<{ key: string; value: string }>; latexEdits?: LatexProposal["edits"]; removedBodyImages?: string[] };
 const string = { type: "string" };
 const enrichmentProperties = {
   correct: string, solvable: { type: "boolean" }, unresolvedReason: string, vi: string, explanationEn: string, explanationVi: string,
+  choicesVi: { type: "array", items: { type: "object", additionalProperties: false, required: ["key", "value"], properties: { key: string, value: string } } },
 };
 /** Asked for in the same request, so an import needs no extra AI call for LaTeX. */
 const latexProperties = { ...enrichmentProperties, latexEdits: latexEditsSchema, removedBodyImages: removedBodyImagesSchema };
@@ -83,7 +85,8 @@ const enrichmentPrompt = (learners: string, latex: boolean) => [
   "3. solvable: false only when a figure or wording the question needs is missing or unreadable. Then leave correct and the explanations empty, still translate the question (step 5), and say what is missing in unresolvedReason. Otherwise unresolvedReason is empty.",
   `4. explanationEn and explanationVi: worked solutions for ${learners}. Follow the Explanations rules of the GetGo skill, including their layout. ${latex ? "Write the math in LaTeX, following the math rule in step 6." : "Use plain symbols such as ×, ÷, > for arithmetic, and LaTeX ($...$) only for fractions, powers and roots."} The conclusion line gives the answer the steps have just reached, the same as correct. The Vietnamese explanation has the same steps as the English one, in natural Vietnamese for the same age.`,
   "Explanations are shown to students: never mention the PDF, source, transcription, answer key, AI, or your confidence.",
-  "5. vi: the Vietnamese question text. If printed Vietnamese is supplied, return it unchanged. Otherwise translate the English question text faithfully and naturally for the same learners: same numbers, names, units, conditions and line breaks. Copy every Markdown image ![..](asset:...) exactly, in the same place. Translate only the question text: never add the answer choices, option letters, the answer or a solution. Do not translate the choices.",
+  "5. vi: the Vietnamese question text. If printed Vietnamese is supplied, return it unchanged. Otherwise translate the English question text faithfully and naturally for the same learners: same numbers, names, units, conditions and line breaks. Copy every Markdown image ![..](asset:...) exactly, in the same place. Translate only the question text here: never add the answer choices, option letters, the answer or a solution.",
+  "choicesVi: the Vietnamese text of each option listed in question.optionsToTranslate, as { key, value }, following the choices_vn rules. Keep numbers and pictures as they are. When you also return a LaTeX edit for that option, write the same LaTeX here. Return [] when the list is missing or empty.",
   ...(latex ? [
     "6. latexEdits: the question's own math in LaTeX. question.latexFields lists the fields: text_en, text_vn, choices.A and so on, and context.text_en and context.text_vn for the shared context when they are listed. Return one edit with the field's id and its complete new text for each field that has math outside LaTeX or a picture of text or formulas, and [] when there is none. text_vn is the Vietnamese question text, whether it was printed or is your own translation in vi. Everywhere else in this reply (vi, correct) keep the text as it was given, not as LaTeX. removedBodyImages lists the references in question.bodyImages and question.contextBodyImages that your edits replaced. When unsure about a picture, keep it.",
     latexMathRule,
@@ -211,6 +214,8 @@ export async function normalizePdfQuestions(
     const convertsContext = Boolean(sharedContext && contextOwners.get(sharedContext.id) === id);
     const contextFields = convertsContext ? { "context.text_en": sharedContext!.text_en, ...(sharedContext!.text_vn ? { "context.text_vn": sharedContext!.text_vn } : {}) } : {};
     let latexProposal: LatexProposal | undefined;
+    const optionPlan = learner?.englishChoices ? { kind: "done" as const } : planVietnameseChoices(question.answer, printedVi);
+    let choicesVi: Array<{ key: string; value: string }> = [];
     const issues: string[] = [];
     const official = question.answer.correct ?? "";
     // The AI's own answer when it differs from the official one. The question is then solved again without the
@@ -238,6 +243,7 @@ export async function normalizePdfQuestions(
                   sourceLanguage: vietnameseSource.has(id) ? "vi" : "en",
                   answerType: choices ? "multiple-choice" : "input",
                   ...(choices ? { choices } : {}),
+                  ...(optionPlan.kind === "ai" && optionPlan.translate.length ? { optionsToTranslate: optionPlan.translate } : {}),
                   ...(official && !disputed ? { officialAnswer: official } : {}),
                   images: images.map(({ role, file }) => ({ role, file })),
                   ...(latex ? {
@@ -258,6 +264,7 @@ export async function normalizePdfQuestions(
         }
         const problems: string[] = [];
         if (latex && Array.isArray(output.latexEdits)) latexProposal = { edits: output.latexEdits, removedBodyImages: output.removedBodyImages };
+        if (Array.isArray(output.choicesVi)) choicesVi = output.choicesVi;
         const own = output.correct?.trim().replace(/^\(?([A-Z])[.)]?$/, "$1") || "";
         const disagrees = Boolean(official && own && output.solvable && (!choices || Object.hasOwn(choices, own)) && !sameAnswer(own, official));
         if (disagrees && !disputed) {
@@ -324,6 +331,14 @@ export async function normalizePdfQuestions(
       const result = applyPdfLatex(converted, { edits: own, removedBodyImages: latexProposal.removedBodyImages });
       converted = result.question;
       issues.push(...result.notes.map(note => note.replace(/\.$/, "")));
+    }
+    if (optionPlan.kind !== "done") {
+      // Options that need a person or the folder job stay as printed. Checked against the final English text, with its LaTeX.
+      const translated = Object.fromEntries(choicesVi.map(({ key, value }) => [key, value]));
+      const usable = optionPlan.kind === "ready" || !vietnameseChoiceProblems(converted.answer, optionPlan,
+        { translations: choicesVi.map(({ key, value }) => ({ key, vi: value })), splits: [] }).length;
+      if (usable) converted = { ...converted, answer: withPlannedChoices(converted.answer, { choices: optionPlan.choices, choices_vn: { ...optionPlan.choices_vn, ...translated } }) };
+      else progress.activity(`${id}: the Vietnamese options were not usable, so the options stay in English.`);
     }
     const explanation = keepExplanation ? question.explanation
       : result.explanation ? { ...result.explanation, images: question.explanation?.images ?? [] } : question.explanation;

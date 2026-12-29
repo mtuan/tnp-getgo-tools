@@ -11,6 +11,8 @@ import { parseDynamicConversionRequest } from "./dynamic-conversion-jobs.js";
 import { parseDetectContextsRequest } from "./detect-contexts-jobs.js";
 import { registerAnswerChecksIpc } from "./answer-checks-ipc.js";
 import { parseConvertLatexRequest } from "./convert-latex-jobs.js";
+import { parseFixSymbolsRequest } from "./fix-symbols-jobs.js";
+import { parseTranslateChoicesRequest } from "./translate-choices-jobs.js";
 
 async function run<T>(operation: "generate" | "fix", action: () => Promise<T>): Promise<T> {
   try { return await action(); }
@@ -146,6 +148,10 @@ export function registerAiIpc(ipcMain: IpcMain, localAi: LocalAiService, jobs: A
   registerAnswerChecksIpc(ipcMain, jobs, repositoryRoot);
   ipcMain.handle("ai-migration:convert-latex:start", (_event, input: unknown) =>
     jobs.startConvertLatex(parseConvertLatexRequest(input)));
+  ipcMain.handle("ai-migration:fix-symbols:start", (_event, input: unknown) =>
+    jobs.startFixSymbols(parseFixSymbolsRequest(input)));
+  ipcMain.handle("ai-migration:translate-choices:start", (_event, input: unknown) =>
+    jobs.startTranslateChoices(parseTranslateChoicesRequest(input)));
   ipcMain.handle("ai-migration:convert-dynamic:start", (_event, input: unknown) =>
     jobs.startDynamicConversion(parseDynamicConversionRequest(input)));
   ipcMain.handle("ai-migration:list", () => jobs.list());

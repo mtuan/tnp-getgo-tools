@@ -23,6 +23,8 @@ import { answerVerificationContext, refreshAnswerVerificationRoutes, runAnswerVe
 import { detectContextsContext, runDetectContexts, storedDetectContextsRequest, type DetectContextsRequest } from "./detect-contexts-jobs.js"
 import { answerCheckContext, runAnswerChecks, storedAnswerCheckRequest, type AnswerCheckRequest } from "./answer-check-jobs.js"
 import { convertLatexContext, runConvertLatex, storedConvertLatexRequest, type ConvertLatexRequest } from "./convert-latex-jobs.js"
+import { fixSymbolsContext, runFixSymbols, storedFixSymbolsRequest, type FixSymbolsRequest } from "./fix-symbols-jobs.js"
+import { runTranslateChoices, storedTranslateChoicesRequest, translateChoicesContext, type TranslateChoicesRequest } from "./translate-choices-jobs.js"
 import { dynamicConversionContext, dynamicConversionRetryRequest, hasDynamicConversionRedo, refreshDynamicConversionRoutes, runDynamicConversion, storedDynamicConversionRequest, type DynamicConversionRequest } from "./dynamic-conversion-jobs.js"
 import { overlappingConversionHandled } from "./dynamic-conversion-coordination.js"
 
@@ -91,7 +93,7 @@ export class AiMigrationJobManager {
   }
 
   private jobArtifactPath(job: AiMigrationJob) {
-    if (job.scope === "verify-answers" || job.scope === "convert-dynamic" || job.scope === "detect-contexts" || job.scope === "convert-latex" || job.scope === "check-answers") return null
+    if (job.scope === "verify-answers" || job.scope === "convert-dynamic" || job.scope === "detect-contexts" || job.scope === "convert-latex" || job.scope === "translate-choices" || job.scope === "fix-symbols" || job.scope === "check-answers") return null
     if (job.scope === "all-topics") return path.join(job.manifestPath, "ai-migration-all-topics-job.json")
     return path.join(
       path.dirname(job.manifestPath),
@@ -359,6 +361,46 @@ export class AiMigrationJobManager {
     return structuredClone(job)
   }
 
+  /** Queues one job that corrects wrong symbols in the chosen V3 quizzes from their PDF pages, or returns the one already active for them. */
+  async startFixSymbols(request: FixSymbolsRequest) {
+    await this.ensureLoaded()
+    if (!this.repositoryRoot) throw new Error("The content repository is not available.")
+    const scopeOf = (quizzes: FixSymbolsRequest["quizzes"]) => quizzes.map(quiz => `${quiz.topicId}/${quiz.quizId}`).sort().join("|")
+    const active = this.jobs.find(job => job.scope === "fix-symbols" && ["queued", "running", "paused"].includes(job.status)
+      && scopeOf(storedFixSymbolsRequest(job).quizzes) === scopeOf(request.quizzes))
+    if (active) return structuredClone(active)
+    const root = await this.repositoryRoot()
+    const job: AiMigrationJob = {
+      id: randomUUID(), scope: "fix-symbols", contestId: request.quizzes[0].topicId, quizId: "", quizTitle: request.title,
+      manifestPath: path.join(root, "content-v3"),
+      context: fixSymbolsContext(request),
+      status: "queued", total: request.quizzes.length, processed: 0, succeeded: 0, failed: 0,
+      skippedImages: 0, skippedVerified: 0, errors: [], createdAt: new Date().toISOString(),
+    }
+    this.jobs.unshift(job)
+    await this.persistJob(job)
+    this.schedule()
+    return structuredClone(job)
+  }
+
+  /** Queues one job that gives the answer options of the chosen V3 quizzes their Vietnamese text. */
+  async startTranslateChoices(request: TranslateChoicesRequest) {
+    await this.ensureLoaded()
+    if (!this.repositoryRoot) throw new Error("The content repository is not available.")
+    const root = await this.repositoryRoot()
+    const job: AiMigrationJob = {
+      id: randomUUID(), scope: "translate-choices", contestId: request.quizzes[0].topicId, quizId: "", quizTitle: request.title,
+      manifestPath: path.join(root, "content-v3"),
+      context: translateChoicesContext(request),
+      status: "queued", total: request.quizzes.length, processed: 0, succeeded: 0, failed: 0,
+      skippedImages: 0, skippedVerified: 0, errors: [], createdAt: new Date().toISOString(),
+    }
+    this.jobs.unshift(job)
+    await this.persistJob(job)
+    this.schedule()
+    return structuredClone(job)
+  }
+
   /** Queues one job that solves every question of the chosen V3 quizzes again and saves each solution as a check. */
   async startAnswerChecks(request: AnswerCheckRequest) {
     await this.ensureLoaded()
@@ -441,6 +483,8 @@ export class AiMigrationJobManager {
     else if (job.scope === "detect-contexts") await this.startDetectContexts(storedDetectContextsRequest(job))
     else if (job.scope === "check-answers") await this.startAnswerChecks(storedAnswerCheckRequest(job))
     else if (job.scope === "convert-latex") await this.startConvertLatex(storedConvertLatexRequest(job))
+    else if (job.scope === "fix-symbols") await this.startFixSymbols(storedFixSymbolsRequest(job))
+    else if (job.scope === "translate-choices") await this.startTranslateChoices(storedTranslateChoicesRequest(job))
     else if (job.scope === "convert-dynamic") await this.startDynamicConversion(dynamicConversionRetryRequest(job))
     else if (job.scope === "all-topics") {
       const topics = Array.isArray(job.context.topics) ? job.context.topics : []
@@ -528,7 +572,9 @@ export class AiMigrationJobManager {
       : job.scope === "convert-dynamic" ? storedDynamicConversionRequest(job).provider
       : job.scope === "detect-contexts" ? storedDetectContextsRequest(job).provider
       : job.scope === "check-answers" ? storedAnswerCheckRequest(job).provider
-      : job.scope === "convert-latex" ? storedConvertLatexRequest(job).provider : undefined
+      : job.scope === "convert-latex" ? storedConvertLatexRequest(job).provider
+      : job.scope === "fix-symbols" ? storedFixSymbolsRequest(job).provider
+      : job.scope === "translate-choices" ? storedTranslateChoicesRequest(job).provider : undefined
     const { service, createCliProvider } = createJobAiRuntime(job,
       provider ? { ...this.aiConfiguration, cliProvider: () => provider } : this.aiConfiguration,
       () => this.persistJob(job))
@@ -549,6 +595,10 @@ export class AiMigrationJobManager {
         await runAnswerChecks(job, runtime, await this.repositoryRoot!(), dependencies.persist)
       else if (job.scope === "convert-latex")
         await runConvertLatex(job, runtime, await this.repositoryRoot!(), dependencies.persist, this.validatePreview)
+      else if (job.scope === "fix-symbols")
+        await runFixSymbols(job, runtime, await this.repositoryRoot!(), dependencies.persist, this.validatePreview)
+      else if (job.scope === "translate-choices")
+        await runTranslateChoices(job, runtime, await this.repositoryRoot!(), dependencies.persist, this.validatePreview)
       else if (job.scope === "detect-contexts")
         await runDetectContexts(job, runtime, await this.repositoryRoot!(), createCliProvider(), dependencies.persist, this.validatePreview)
       else if (job.scope === "verify-answers")

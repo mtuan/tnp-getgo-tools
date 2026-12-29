@@ -14,7 +14,7 @@ Create reviewable GetGo content from a PDF without treating page screenshots as 
    npm run extract:pdf -- <source.pdf> <quiz-directory>/source-extract
    ```
 
-4. Inspect `source-extract/document.json`. It is the source of truth for page text, positioned text lines, embedded images, vector bounding boxes, and hashes. Full vector commands are retained compactly in `source-extract/drawings.json.gz` and referenced by manifest index.
+4. Inspect `source-extract/document.json`. It is the source for page text (checked against the page picture, see "The page picture decides"), positioned text lines, embedded images, vector bounding boxes, and hashes. Full vector commands are retained compactly in `source-extract/drawings.json.gz` and referenced by manifest index.
 5. For a tiled scan, use the reconstructed `scanned-page` image for transcription and page provenance. Map tight artwork regions for body figures and individual choices. The scan renderer creates those crops from the PDF, so neither scan strips nor whole pages belong in quiz image fields. Transcribe question wording and choices verbatim. Do not summarize, simplify, modernize, or silently correct the source. Put interpretation and derived mathematics only in answers or explanations.
 6. Prefer original embedded image assets from `source-extract/assets/`. Copy the matching source image into the quiz `assets/` directory without resizing, recompressing, or page cropping. Verify the copied file hash equals the extracted element hash.
 7. The source extractor pre-renders confidently isolated vector figures as image elements. Prefer mapping those existing image IDs directly to the question or choice and retain their `derivedFrom` provenance. For remaining figures that require grouping, do not use a page screenshot or manually guessed crop when an embedded image element exists. For a genuine vector-only figure, preserve all drawing element IDs first; render a figure only from the union of those verified vector bounds, with explicit padding and no unrelated text. In automated imports, return a separate figure group per body figure or image choice, listing a drawing ID first and including every visible label that belongs to the figure (including numbers and question marks). For mixed artwork, include any mapped bitmap layers that form part of the figure in the same group. Keep an embedded bitmap that already contains the complete figure as its own asset. A body picture is often printed as several separate embedded bitmaps (icons, animals, objects or tiles, touching or not) with drawn frames, lines and labels between them; that is one figure. Return every bitmap, drawing and label ID of it together in one figure group so it is saved as one image, exactly as `/combine-question-image` would produce: the tight union of its artwork with relative positions, spacing and labels kept. Split body artwork into separate figures only where a line of question prose sits between the parts, or where a figure is printed inside a sentence. Never list the pieces of one picture as separate body images. The repository figure renderer uses those IDs to save a PNG, retain the original drawing IDs as provenance, and flag ambiguous or overlapping regions for review.
@@ -48,6 +48,26 @@ The goal is every figure complete, correct and in the right place: body figures,
 - **Registered:** every new or repaired asset is registered in `source-extract/derived-assets.json` (a JSON array of `{ id, page, asset, width, height, displayWidth, displayHeight, sha256, sourceElementIds }`; append, never wrap) with its own display size at the 96/72 scale.
 - **Never** placeholders, invented file names, drawing IDs in learner text, or asking the author to extract artwork. If artwork cannot be matched reliably, keep what exists and say which figure needs review.
 
+## The page picture decides
+
+A PDF's stored text can differ from what the page prints. Common cases: italic math letters stored as other characters (`ABCD` stored as `-./0`, `X` and `Y` as `<` and `=`, `m` as `8`, `S` as `9`, `a` and `b` as `B` and `D`, `²` as `;`), and formulas that are not stored at all ("Find ." for "Find m + n.").
+
+- When a page picture is attached, compare every question, choice, unit and answer with it. Check single letters, digits, exponents, signs and gaps in particular. Where the stored text and the picture differ, transcribe what the picture shows, still verbatim: this corrects the PDF's stored text, never the paper's wording.
+- Where they agree, copy the stored characters, so the transcription can be checked against them.
+- Write a formula that the stored text lacks or breaks up as LaTeX in `$...$`, including formulas in choices. Use a picture for a choice only when it shows a real figure, not a formula.
+- Still map the question's text elements, also when their stored text is wrong.
+- Never guess a symbol from the mathematics. If the picture is unreadable too, keep the stored text and name the place in the mismatch note.
+
+## Correcting symbols
+
+For the job that compares saved questions with their pages (Fix wrong symbols). The saved text was copied from the PDF's stored text, so it has the errors listed above.
+
+- Compare every field of each question with the page: text, choices and units, then the translation and both explanations, which repeat the same wrong symbols.
+- Correct only symbols: letters, digits, exponents, signs, units, formulas that are missing or broken, and words with unreadable characters. Never change, add or remove any other word, and never improve wording, spacing or layout.
+- The translation and the explanations use the same corrected symbol as the printed text. When the translation describes the wrong symbol ("số thay cho dấu !"), say what the paper says instead ("giá trị của x").
+- Keep the way the question already writes its math (plain or LaTeX). Use LaTeX for a restored formula that needs typesetting.
+- A label inside a figure is evidence for the letter meant in the text, not something to correct.
+
 ## Transcribe first, then enrich with AI
 
 The import has six goals, in this order: parse the PDF, extract each question's data (text, images, choices, printed answer), assemble it into the GetGo question structure (English and Vietnamese text, body image list, inline images, picture choices, explanation text and images), solve and explain it, translate it, then make a Dynamic version when that is safe.
@@ -58,7 +78,7 @@ The import has six goals, in this order: parse the PDF, extract each question's 
 - The solve request also returns the question's math as LaTeX (`latexEdits`), with pictures that show only text or formulas transcribed in the text, choices and shared context. Transcription itself stays verbatim, so the result can be checked against it. Real figures stay images, and the original picture files are kept.
 - Save every valid part of the reply. A valid answer is an existing choice letter, or a value for an input question. When the AI's answer differs from the printed one, the question is solved again without the printed answer: if both solutions agree, their answer and explanation are saved; otherwise the printed answer is kept, without an explanation that contradicts it. Each case is flagged as a possible wrong answer, with the values in the feedback note. Never discard a translation, answer or explanation because a second AI pass disliked its wording; fix format deterministically instead (exact final answer line, stripped choice blocks, restored inline image references).
 - Retry a question once when its answer is not a valid choice, an explanation is empty, or the translation lost an inline image. After that, save what is valid and record what is missing in the feedback note. A question the AI reports as unsolvable (missing or unreadable figure) keeps an empty answer and is flagged for review.
-- Translate the question text only. Do not translate the choices, and never append the choices, the answer or a solution to the Vietnamese text.
+- Translate the question text, and return the Vietnamese text of the options listed in `optionsToTranslate` in their own field (`choicesVi`). Never append the choices, the answer or a solution to the Vietnamese text.
 - A source-review flag triggers investigation and never excludes the question from solving or translation. Source element IDs such as `p2-image-5` in a warning are not a missing image. Words broken across PDF lines with a hyphen ("back-" + "wards") still match the transcription.
 - Before retrying a question whose answer depends on artwork, repair the artwork mapping first. Compare the body figures and each choice letter against the PDF, verify the saved asset references in both locales, then rerun the solver with those verified figures.
 
