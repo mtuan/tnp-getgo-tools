@@ -32,28 +32,28 @@
   "IKLC/Main Round/iklc-main-pre-ecolier/quizzes/iklc-pre-ecolier-2023": {
     "kind": "quiz",
     "id": "iklc-pre-ecolier-2023",
-    "hash": "c41e9a4bea596178c3855f65",
-    "content": "getgo-content-v3/quizzes/iklc-pre-ecolier-2023/7cf3c73fe39b485358f0.json",
+    "hash": "7fc3441c41472f85a0266786",
+    "content": "getgo-content-v3/quizzes/iklc-pre-ecolier-2023/c77230f01c3e42a144d4.json",
     "questions": 24,
-    "deployedAt": "2026-12-29T05:18:54.934Z",
+    "deployedAt": "2026-12-29T15:06:13.961Z",
     "deployedFrom": "Tuans-MacBook-Pro-2"
   },
   "IKLC/Main Round/iklc-main-pre-ecolier/quizzes/iklc-pre-ecolier-2024": {
     "kind": "quiz",
     "id": "iklc-pre-ecolier-2024",
-    "hash": "2bbc9d13d4be9f6764320c53",
-    "content": "getgo-content-v3/quizzes/iklc-pre-ecolier-2024/51172ab14740e7fa1a2e.json",
+    "hash": "e59685d1e9dfee49cc884554",
+    "content": "getgo-content-v3/quizzes/iklc-pre-ecolier-2024/54dd42b045890159a810.json",
     "questions": 24,
-    "deployedAt": "2026-12-29T05:18:54.934Z",
+    "deployedAt": "2026-12-29T15:06:13.961Z",
     "deployedFrom": "Tuans-MacBook-Pro-2"
   },
   "IKLC/Main Round/iklc-main-pre-ecolier/quizzes/iklc-pre-ecolier-2025": {
     "kind": "quiz",
     "id": "iklc-pre-ecolier-2025",
-    "hash": "e9f54b2d9fdea03e0fc07bce",
-    "content": "getgo-content-v3/quizzes/iklc-pre-ecolier-2025/912aebe47587ddfae279.json",
+    "hash": "5a594b1a7d2429a4c887321e",
+    "content": "getgo-content-v3/quizzes/iklc-pre-ecolier-2025/75b08b7afeb344855019.json",
     "questions": 24,
-    "deployedAt": "2026-12-29T05:18:54.934Z",
+    "deployedAt": "2026-12-29T15:06:13.961Z",
     "deployedFrom": "Tuans-MacBook-Pro-2"
   }
 }
