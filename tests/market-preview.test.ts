@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { chosenMarketPlace, groupMarketTopics, isMarketVisible, lastPublished, marketPlace, marketQuizAccess, nextMarketContest, reviewedContests, shortRoundName, topicsUnderOtherContests, type MarketTopic } from "../src/features/market-preview/domain/market-catalog";
-import { readMarketQuizzes, readMarketTopics } from "../src/features/market-preview/main/market-preview-service";
+import { readMarketQuizzes, readMarketTopics, readMarketV3 } from "../src/features/market-preview/main/market-preview-service";
 import { firestoreFields } from "../src/features/content-v3-deploy/main/v3-remote-catalog";
 import { localMarket } from "../src/features/market-preview/main/local-market-service";
 import { marketFolder, marketRedirect, marketRoute } from "../src/features/market-preview/domain/market-routes";
@@ -61,6 +61,26 @@ test("a quiz's own access wins over its topic's", async () => {
   assert.deepEqual(quizzes.map((quiz) => [quiz.id, quiz.access]), [["q1", "free"], ["q2", "subscription"]]);
   assert.equal(marketQuizAccess({ access: "paid" }, "free"), "paid");
   assert.equal(isMarketVisible(undefined), false);
+});
+
+test("a contest V3 has comes from V3 alone, any other from the older catalog", async () => {
+  const entry = (folderId: string, title: string, extra = {}) => ({ folderId, hidden: false, contentPath: "x.json", questionCount: 15, fields: { title, year: "2020" }, ...extra });
+  const v3Topic = (type: string, extra = {}) => ({ parentId: "seamo", hidden: false, fields: { contestId: "seamo", title: "New", grades: [3], marketplace: { state: "unlisted", experimental: true, pricing: { type } } }, ...extra });
+  const read = firestore({
+    "/getgo-marketplace-topics": { "seamo-old": { state: "listed" }, timo: { state: "listed" }, "seamo-b": { ratingCount: 1 } },
+    "/getgo-content-v2/catalog/topics": { "seamo-old": { quizIds: ["o"] }, timo: { contestId: "timo", quizIds: ["t"] } },
+    "/getgo-marketplace-topics/seamo-b/quizzes": { q1: { title: "Old", marketplace: { state: "hidden", pricing: { type: "paid" } } }, gone: { title: "Gone", marketplace: { state: "listed" } } },
+    "/getgo-content-v3/catalog/folders": {
+      seamo: { parentId: null, hidden: false, fields: {} }, "seamo-b": v3Topic("free"), "seamo-lock": v3Topic("subscription"), "seamo-paid": v3Topic("paid"),
+      "seamo-empty": v3Topic("free"), "seamo-hidden": v3Topic("free", { hidden: true }),
+    },
+    "/getgo-content-v3/catalog/quizzes": { q1: entry("seamo-b", "New 1"), q2: entry("seamo-b", "New 2"), q3: entry("seamo-b", "No", { hidden: true }), l: entry("seamo-lock", "L"), p: entry("seamo-paid", "P"), h: entry("seamo-hidden", "H") },
+  });
+  const v3 = await readMarketV3(read);
+  assert.deepEqual((await readMarketTopics(read, v3)).map((item) => [item.id, item.access, item.quizCount]), [["seamo-b", "free", 2], ["seamo-lock", "subscription", 1], ["timo", "free", 1]]);
+  assert.deepEqual((await readMarketQuizzes(read, "seamo-b", "free", v3)).map((quiz) => [quiz.id, quiz.title, quiz.access]), [["q1", "New 1", "free"], ["q2", "New 2", "free"]]);
+  assert.equal((await readMarketV3(async () => new Response("", { status: 403 }))).folders.size, 0, "no V3 where students cannot read it");
+  await assert.rejects(readMarketV3(async () => new Response("", { status: 500 })));
 });
 
 test("a published quiz's preview is a crumb below its contest and grade", () => {

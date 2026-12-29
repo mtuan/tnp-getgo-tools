@@ -1,5 +1,5 @@
-import { answerText, isOrderAnswer, labelledAnswers } from "@tnp/getgo-logics/domain"
-import { orderItemKeys, orderValuesFromText } from "../../quiz-editor/domain/order-answer-text.js"
+import { answerText, groupedAnswers, isItemAnswer, isPickAnswer, labelledAnswers } from "@tnp/getgo-logics/domain"
+import { orderItemKeys, orderValuesFromText, pickedInOrder } from "../../quiz-editor/domain/order-answer-text.js"
 import { answerContradiction, type AnswerContradiction } from "./answer-contradiction.js"
 import { sameAnswer } from "./answer-agreement.js"
 import { sameSolutions, sameSums } from "./answer-equivalence.js"
@@ -92,15 +92,26 @@ type Answer = Record<string, unknown>
 
 const visibleAnswerFields = ["type", "inputType", "choices", "unit", "orderRequired", "separator"]
 
+/** The groups of an answer with several labelled groups, such as two pairs of x and y. */
+function answerGroups(answer: Answer) {
+  const groups = answer.type === "multiple_input" && Array.isArray(answer.inputs) ? answer.inputs.map(part => groupedAnswers((part as Answer).correct)) : []
+  return groups.length && groups.every(group => group !== undefined) ? groups : undefined
+}
+
 /** The answer field as the learner sees it. An allow-list, because `correct` and `verify` both give the answer away. */
 export function blindAnswer(answer: Answer): Answer {
-  if (isOrderAnswer(answer)) return {
-    type: "pick_in_order",
+  if (isItemAnswer(answer)) return {
+    type: isPickAnswer(answer) ? "pick_all_right_items" : "pick_in_order",
     items: Object.fromEntries(Object.entries(orderItemKeys(answer)).map(([key, { value, text_en, text_vn }]) =>
       [key, text_en && text_vn ? { en: text_en, vi: text_vn } : text_en || text_vn || value])),
-    answerFormat: 'The learner picks items in the right order, and some items may not be needed. Give correctValue as the item keys in order, such as "#2, #1". In the explanation, name the items by their text, not their key.',
+    answerFormat: isPickAnswer(answer)
+      ? 'The learner picks every right item, in any order. Give correctValue as the keys of all right items, such as "#2, #1". In the explanation, name the items by their text, not their key.'
+      : 'The learner picks items in the right order, and some items may not be needed. Give correctValue as the item keys in order, such as "#2, #1". In the explanation, name the items by their text, not their key.',
   }
+  const groups = answerGroups(answer)
+  const group = groups?.[0]?.map(({ label }) => `${label} …`).join(", ")
   return {
+    ...(groups ? { answerFormat: `Give correctValue as ${groups.length} groups: "${groups.map(() => group).join("; ")}".` } : {}),
     ...Object.fromEntries(visibleAnswerFields.filter(key => answer[key] !== undefined).map(key => [key, answer[key]])),
     ...(Array.isArray(answer.correct) ? { answerCount: answer.correct.length } : {}),
   }
@@ -147,9 +158,23 @@ export function labelledValues(correct: unknown, written: string): Record<string
 export function checkAgrees(answer: Answer, check: Pick<AnswerCheck, "correctChoice" | "correctValue">) {
   const { correct } = answer
   if (correct === undefined || correct === null || correct === "") return false
-  if (isOrderAnswer(answer) && Array.isArray(correct)) {
+  if (isItemAnswer(answer) && Array.isArray(correct)) {
     const values = orderValuesFromText(answer, check.correctChoice || check.correctValue)
-    return JSON.stringify(values) === JSON.stringify(correct.map(String))
+    const saved = correct.map(String)
+    return JSON.stringify(values) === JSON.stringify(isPickAnswer(answer) ? pickedInOrder(answer, saved) : saved)
+  }
+  const groups = answerGroups(answer)
+  if (groups) {
+    // "x = 6, y = 5 and x = 3, y = 10" or "(6, 5), (3, 10)": only the numbers count, group by group.
+    const written = check.correctValue.match(/-?\d+(?:[./]\d+)?/g) ?? []
+    const size = groups[0]!.length
+    const left = groups.map((_, index) => written.slice(index * size, (index + 1) * size))
+    return written.length === size * groups.length && groups.every(group => {
+      const index = left.findIndex(values => group.every(({ value }, item) => sameValue(value, values[item]!)))
+      if (index < 0 || (answer.anyOrder !== true && index > 0)) return false
+      left.splice(index, 1)
+      return true
+    })
   }
   if (Array.isArray(correct)) {
     const parts = answerParts(answer, check.correctChoice || check.correctValue)

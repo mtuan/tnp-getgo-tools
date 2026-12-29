@@ -148,3 +148,9 @@ test("a choice is never a list and keeps its pictures with the word before them"
   assert.equal(normalizeChoiceMarkdown("2 + 3"), "2 + 3");
   assert.equal(normalizeChoiceMarkdown(normalizeChoiceMarkdown("+ for ![x](asset:a.png)")), "\\+ for\u00a0![x](asset:a.png)");
 });
+
+test("spaces between two prices are cleaned up like other text", async () => {
+  const { collapseRepeatedSpaces } = await import("../src/features/quiz-editor/domain/normalize-question.js");
+  assert.equal(collapseRepeatedSpaces("4 pens for $ 5.35 . Pam bought  1 eraser and 2 pens for $ 2.35."), "4 pens for $ 5.35 . Pam bought 1 eraser and 2 pens for $ 2.35.");
+  assert.equal(collapseRepeatedSpaces("Find  $5 +  3$ now."), "Find $5 +  3$ now.");
+});

@@ -50,7 +50,7 @@ export class ContentV3DeployService {
 
   private async scan(): Promise<LocalCatalog> {
     const root = path.join(await this.dependencies.repositoryRoot(), "content-v3");
-    const catalog = await scanContentV3Tree(root, (directory, quizId) => this.contentCache.summary(directory, quizId));
+    const catalog = await scanContentV3Tree(root, (directory, quizId, sharedCode) => this.contentCache.summary(directory, quizId, sharedCode));
     await this.contentCache.save();
     return catalog;
   }
@@ -63,8 +63,8 @@ export class ContentV3DeployService {
   /** Local content against the deploy state in git (this computer's and the remote branch's). Never reads Firebase. */
   async state(target: ContentV3DeployTarget): Promise<ContentV3DeployState> {
     const client = this.client(target);
-    await this.git.fetch();
-    const [{ projectId }, user, catalog, known] = await Promise.all([client.target(), client.signedInUser().catch(() => null), this.scan(), this.git.read(target)]);
+    // The fetch takes a second or two of network time, so it runs while the local files are checked.
+    const [{ projectId }, user, catalog, known] = await Promise.all([client.target(), client.signedInUser().catch(() => null), this.scan(), this.git.fetch().then(() => this.git.read(target))]);
     return this.view(target, projectId, user?.email ?? null, catalog, known, await this.records.read(projectId));
   }
 

@@ -1,3 +1,4 @@
+import { isTimeAnswer, normalizedTimeAnswer } from "@tnp/getgo-logics/domain";
 import { conclusionParts } from "./answer-conclusion.js";
 
 const comparable = (answer: string) => answer.normalize("NFKC").toLowerCase()
@@ -9,6 +10,8 @@ const comparable = (answer: string) => answer.normalize("NFKC").toLowerCase()
 export function sameAnswer(left: string, right: string) {
   const [a, b] = [comparable(left), comparable(right)];
   if (a === b) return true;
+  // A picked time is stored as "20:05", while an explanation may write "8:05 p.m.".
+  if (isTimeAnswer(left) && isTimeAnswer(right)) return normalizedTimeAnswer(left) === normalizedTimeAnswer(right);
   const value = (text: string) => /^(-?\d+(?:[./]\d+)?)([^\d./:,;=+*×÷-]*)$/u.exec(text);
   const [first, second] = [value(a), value(b)];
   return Boolean(first && second && first[1] === second[1] && (!first[2] || !second[2]));

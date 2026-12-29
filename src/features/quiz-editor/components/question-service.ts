@@ -35,7 +35,7 @@ export interface RuntimeQuestion extends Record<string, unknown> {
     inputs?: Array<InputPresentation & {
       question_en?: string;
       question_vn?: string;
-      correct?: string | string[];
+      correct?: string | string[] | Record<string, string>;
       type?: "input" | "multiple_answer";
       inputType?: QuizInputType;
       orderRequired?: boolean;
@@ -48,6 +48,7 @@ export interface RuntimeQuestion extends Record<string, unknown> {
     fixed?: boolean;
     format?: unknown;
     verify?: unknown;
+    anyOrder?: boolean;
   };
 }
 
@@ -152,7 +153,8 @@ export function createAuthoringQuizBuilder(): QuizBuilder {
       ...result,
       inputs: result.inputs.map((part, index) => ({
         ...part,
-        correct: String(part.correct ?? result.correct[index] ?? ""),
+        // A list stays a list; as one text, its right answer would be blank for the student.
+        correct: Array.isArray(part.correct) ? part.correct : String(part.correct ?? result.correct[index] ?? ""),
       })),
     };
   };

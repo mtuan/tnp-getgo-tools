@@ -71,3 +71,13 @@ test("protects a math token that omits the optional trailing hash", () => {
     inline: true,
   });
 });
+
+test("shows signs that belong to the content, and keeps real lists", () => {
+  const shown: Array<[string, string]> = [
+    ["+", "\\+"], ["-", "\\-"], ["*", "\\*"], ["#", "\\#"], ["+ 5", "\\+ 5"], ["- 5", "\\- 5"], ["> 5", "\\> 5"],
+    ["- x + 2", "\\- x + 2"], ["12\n+ 45\n+ 3", "12\n\\+ 45\n\\+ 3"], ["45\n- 23", "45\n\\- 23"], ["13\n-\n13", "13\n\\-\n13"],
+  ];
+  for (const [value, markdown] of shown) assert.equal(protectMarkdownMath(value).markdown, markdown);
+  const kept = ["−", "-5", "- 3 + 19 = 22\n- 4 pairs", "- Only step", "- One\n  + 2 pens\n  + 3 pens", "* item", "# Title", "# 5", "> a real quote", "**5**", "2 + 3"];
+  for (const value of kept) assert.equal(protectMarkdownMath(value).markdown, value);
+});

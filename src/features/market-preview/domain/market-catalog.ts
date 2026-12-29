@@ -85,19 +85,19 @@ export function isMarketVisible(value: unknown): boolean {
   return entry?.featured === true || entry?.listed === true;
 }
 
-const isAccess = (value: unknown): value is MarketAccess => value === "free" || value === "subscription" || value === "paid";
+export const isMarketAccess = (value: unknown): value is MarketAccess => value === "free" || value === "subscription" || value === "paid";
 
 export function marketAccess(value: unknown, inherited: MarketAccess = "free"): MarketAccess {
   const entry = record(value);
-  if (isAccess(entry?.access)) return entry.access;
+  if (isMarketAccess(entry?.access)) return entry.access;
   const type = record(entry?.pricing)?.type;
-  return isAccess(type) ? type : inherited;
+  return isMarketAccess(type) ? type : inherited;
 }
 
 /** A quiz's own marketplace info decides; its generated access field counts only when it has none. */
 export function marketQuizAccess(quiz: JsonRecord, inherited: MarketAccess): MarketAccess {
   if (record(quiz.marketplace)) return marketAccess(quiz.marketplace, inherited);
-  return isAccess(quiz.access) ? quiz.access : inherited;
+  return isMarketAccess(quiz.access) ? quiz.access : inherited;
 }
 
 /** Contests in the app's order, with their logo in the renderer's icons/contests folder. */

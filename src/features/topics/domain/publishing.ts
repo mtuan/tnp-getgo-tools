@@ -1,4 +1,4 @@
-import { isOrderAnswer, labelledAnswers, QUIZ_INPUT_TYPES, type IQuizInputOption, type IQuizInputPresentation, type QuizInputType } from "@tnp/getgo-logics/domain";
+import { groupedAnswers, isItemAnswer, isTimeAnswer, labelledAnswers, QUIZ_INPUT_TYPES, QUIZ_TIME_FORMATS, type IQuizInputOption, type IQuizInputPresentation, type QuizInputType, type QuizTimeFormat } from "@tnp/getgo-logics/domain";
 import { createHash } from "node:crypto";
 import { QUIZ_ANSWER_TYPES, type IQuizAnswer } from "@tnp/getgo-logics";
 import type { QuizQuestionRecord } from "../../../shared/domain/models.js";
@@ -16,6 +16,8 @@ export interface PublishedContestQuestion {
   answer: IQuizInputPresentation & {
     type: IQuizAnswer["type"];
     correct: string | number | string[] | Record<string, string>;
+    prompt_en?: string;
+    prompt_vn?: string;
     inputType?: QuizInputType;
     solutionRequired?: boolean;
     orderRequired?: boolean;
@@ -25,13 +27,15 @@ export interface PublishedContestQuestion {
       question_en?: string;
       question_vn?: string;
       type?: "input" | "multiple_answer";
-      correct?: string | string[];
+      correct?: string | string[] | Record<string, string>;
       inputType?: QuizInputType;
       orderRequired?: boolean;
       separator?: string;
       unit?: string;
       solutionRequired?: boolean;
     }>;
+    /** Each input's right answer counts in any of the inputs. */
+    anyOrder?: boolean;
     unit?: string;
     otherChoiceKey?: string;
     fixed?: boolean;
@@ -106,11 +110,17 @@ function inputPresentation(input: Record<string, unknown>, correct: unknown, fie
     if (value !== undefined && typeof value !== "string") throw new Error(`${field} ${key} is invalid.`);
     if (value) result[key] = value;
   }
-  const order = isOrderAnswer(input);
+  if (input.inputType === "time") {
+    if (typeof correct !== "string" || !isTimeAnswer(correct)) throw new Error(`${field} correct answer is not a time such as 08:30.`);
+    if (input.timeFormat !== undefined && !QUIZ_TIME_FORMATS.includes(input.timeFormat as QuizTimeFormat)) throw new Error(`${field} timeFormat is invalid.`);
+    if (input.timeFormat === "12h") result.timeFormat = "12h";
+    return result;
+  }
+  const order = isItemAnswer(input);
   if (input.inputType !== "dropdown" && !order) return result;
   const options = input.options as IQuizInputOption[] | undefined;
   if (!Array.isArray(options) || options.length < 2 || !options.every(option => option && typeof option.value === "string" && option.value.trim()))
-    throw new Error(`${field} ${order ? "pick in order" : "dropdown"} requires at least two options.`);
+    throw new Error(`${field} ${order ? "pick from items" : "dropdown"} requires at least two options.`);
   if (!(Array.isArray(correct) ? correct : [correct]).every(value => options.some(option => option.value === String(value))))
     throw new Error(`${field} correct answer is not one of its options.`);
   result.options = options.map(({ value, text_en, text_vn }) => ({ value, ...(text_en ? { text_en } : {}), ...(text_vn ? { text_vn } : {}) }));
@@ -223,6 +233,10 @@ export function sanitizePublishedQuestion(
       throw new Error(`Question ${questionNo} answer.inputType is invalid.`);
     result.answer.inputType = answer.inputType as QuizInputType;
   }
+  for (const key of ["prompt_en", "prompt_vn"] as const) {
+    if (answer[key] !== undefined && typeof answer[key] !== "string") throw new Error(`Question ${questionNo} answer.${key} is invalid.`);
+    if (answer[key]) result.answer[key] = answer[key] as string;
+  }
   if (answer.solutionRequired !== undefined) {
     if (typeof answer.solutionRequired !== "boolean")
       throw new Error(`Question ${questionNo} answer.solutionRequired is invalid.`);
@@ -248,17 +262,22 @@ export function sanitizePublishedQuestion(
     result.answer.inputs = answer.inputs.map((rawPart, index) => {
       const part = plainRecord(rawPart, `Question ${questionNo} answer.inputs[${index}]`);
       const labelled = [part.label_en, part.label_vn].some(label => typeof label === "string" && label.trim());
-      if (part.question_en === undefined ? !labelled : typeof part.question_en !== "string" || (!part.question_en.trim() && !labelled))
+      const partCorrect = part.correct ?? correct[index] ?? "";
+      const group = groupedAnswers(partCorrect);
+      // A group shows its own labels, "x =" and "y =", and lists in any order need none to tell them apart.
+      const needsLabel = !labelled && !group && answer.anyOrder !== true && !Array.isArray(partCorrect);
+      if (part.question_en === undefined ? needsLabel : typeof part.question_en !== "string" || (!part.question_en.trim() && needsLabel))
         throw new Error(`Question ${questionNo} input part ${index + 1} requires question_en or a label.`);
       if (part.question_vn !== undefined && typeof part.question_vn !== "string")
         throw new Error(`Question ${questionNo} input part ${index + 1} question_vn is invalid.`);
       const partType = part.type === undefined ? "input" : String(part.type);
       if (!['input', 'multiple_answer'].includes(partType))
         throw new Error(`Question ${questionNo} input part ${index + 1} type is invalid.`);
-      const partCorrect = part.correct ?? correct[index] ?? "";
       if (partType === "multiple_answer" && (!Array.isArray(partCorrect) || !partCorrect.length || !partCorrect.every(value => typeof value === "string")))
         throw new Error(`Question ${questionNo} input part ${index + 1} multiple answers require at least one correct value.`);
-      if (partType === "input" && typeof partCorrect !== "string" && typeof partCorrect !== "number")
+      if (group && (partType !== "input" || group.some(({ value }) => !value) || Object.values(partCorrect).some(value => typeof value === "object")))
+        throw new Error(`Question ${questionNo} input part ${index + 1} needs a value for each label.`);
+      if (partType === "input" && !group && typeof partCorrect !== "string" && typeof partCorrect !== "number")
         throw new Error(`Question ${questionNo} input part ${index + 1} correct answer is invalid.`);
       if (part.inputType !== undefined && !QUIZ_INPUT_TYPES.includes(part.inputType as QuizInputType))
         throw new Error(`Question ${questionNo} input part ${index + 1} inputType is invalid.`);
@@ -274,7 +293,8 @@ export function sanitizePublishedQuestion(
         ...(typeof part.question_en === "string" ? { question_en: part.question_en } : {}),
         ...(typeof part.question_vn === "string" && part.question_vn ? { question_vn: part.question_vn } : {}),
         ...(partType === "multiple_answer" ? { type: "multiple_answer" as const } : {}),
-        correct: Array.isArray(partCorrect) ? [...partCorrect] : String(partCorrect),
+        correct: Array.isArray(partCorrect) ? [...partCorrect]
+          : group ? Object.fromEntries(Object.entries(partCorrect).map(([label, value]) => [label, String(value)])) : String(partCorrect),
         ...(typeof part.inputType === "string" ? { inputType: part.inputType as QuizInputType } : {}),
         ...(partType === "multiple_answer" && part.orderRequired === true ? { orderRequired: true } : {}),
         ...(partType === "multiple_answer" && typeof part.separator === "string" && part.separator ? { separator: part.separator } : {}),
@@ -284,9 +304,14 @@ export function sanitizePublishedQuestion(
       };
     });
   }
+  if (answer.anyOrder !== undefined) {
+    if (answer.type !== "multiple_input" || typeof answer.anyOrder !== "boolean")
+      throw new Error(`Question ${questionNo} answer.anyOrder is invalid.`);
+    if (answer.anyOrder) result.answer.anyOrder = true;
+  }
   if (answer.verify !== undefined) {
     const verify = plainRecord(answer.verify, `Question ${questionNo} answer.verify`);
-    if (answer.type !== "multiple_answer" || verify.$type !== "function" || typeof verify.source !== "string" || !verify.source.trim())
+    if (!["multiple_answer", "multiple_input"].includes(String(answer.type)) || verify.$type !== "function" || typeof verify.source !== "string" || !verify.source.trim())
       throw new Error(`Question ${questionNo} answer.verify is invalid.`);
     result.answer.verify = { $type: "function", source: verify.source };
   }

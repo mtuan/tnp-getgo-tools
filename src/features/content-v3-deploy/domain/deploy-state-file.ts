@@ -30,6 +30,21 @@ export function mergeStateFiles(files: DeployStateFile[]): DeployStateFile {
   return merged;
 }
 
+/**
+ * Keeps one entry per folder or quiz: the newest. An item moved to another content folder is synced under its new
+ * path while its old path is still listed; Firebase holds one document per ID, so only the last write counts.
+ */
+export function newestEntryPerItem(entries: Iterable<[string, DeployStateEntry]>): Map<string, DeployStateEntry> {
+  const all = [...entries];
+  const newest = new Map<string, [string, DeployStateEntry]>();
+  for (const item of all) {
+    const id = `${item[1].kind}:${item[1].id}`;
+    const current = newest.get(id);
+    if (!current || current[1].deployedAt < item[1].deployedAt) newest.set(id, item);
+  }
+  return new Map(all.filter((item) => newest.get(`${item[1].kind}:${item[1].id}`) === item));
+}
+
 /** Deploy hashes by catalog ID, for status. */
 export function hashesById(entries: Iterable<[string, DeployStateEntry]>) {
   const folders: Record<string, string> = {};

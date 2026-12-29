@@ -1,3 +1,4 @@
+import { QuestionHeading } from "./QuestionHeading";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, Copy, History, RotateCcw, Zap } from "lucide-react";
 import { QuizTsService } from "@tnp/getgo-logics/authoring";
@@ -42,7 +43,7 @@ import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
 import { editorModelUri } from "../domain/editor-model-uri";
 import { questionContentMatchResult, questionContentDifferences } from "../domain/question-comparison";
-import { applyDynamicInlineEdits } from "../domain/dynamic-inline-edit";
+import { applyDynamicInlineEdits, dynamicContentIsFixed, setDynamicExplanationImages } from "../domain/dynamic-inline-edit";
 import { QuestionTestButton } from "./QuestionTestButton";
 import { QuestionMatchIndicator } from "./QuestionMatchIndicator";
 import { QuestionMatchDetailsDialog } from "./QuestionMatchDetailsDialog";
@@ -370,6 +371,7 @@ export function AdvancedQuestionEditor({
       /* Incomplete TypeScript is normal while typing; the next edit or blur retries. */
     }
   };
+  const generateButton = ui.useGenerateShortcut();
   const generate = async (original = false) => {
     const generation = ++previewGenerationRef.current;
     const startedAt = performance.now();
@@ -761,9 +763,10 @@ export function AdvancedQuestionEditor({
                   />
                 ) : null}
                 <Button
+                  ref={generateButton}
                   variant="icon"
                   className={hasDynamicParams ? "dynamic-preview-generate is-active" : undefined}
-                  title={compareCopy.generateQuestion}
+                  title={ui.withGenerateShortcut(compareCopy.generateQuestion)}
                   aria-label={compareCopy.generateQuestion}
                   icon={<Zap size={16} />}
                   onClick={() => void generate()}
@@ -793,7 +796,7 @@ export function AdvancedQuestionEditor({
             {(() => {
               const shown = <Preview
                 heading={layout === "comparison"
-                  ? compareCopy.questionLabel.replace("{number}", String(record.question_no))
+                  ? <QuestionHeading number={record.question_no} question={record} locale={locale} />
                   : undefined}
                 question={preview.question}
                 supportedLanguages={supportedLanguages}
@@ -852,6 +855,7 @@ export function AdvancedQuestionEditor({
       )}
       {comparisonOpen && originalContentMatch && <QuestionMatchDetailsDialog
         onFix={async difference => {
+          let imagesMayVary = false;
           try {
             const original = await questionService.generateDynamic(record, true, quizSharedCode);
             const edited = structuredClone(original.question) as unknown as ContestQuizQuestionRecord;
@@ -864,7 +868,19 @@ export function AdvancedQuestionEditor({
             }
             const key = path.at(-1)!;
             target[key] = structuredClone(source[key]);
-            const candidate = await applyDynamicInlineEdits(record, original, edited);
+            let candidate: ContestQuizQuestionRecord;
+            if (difference.path === "explanation.images") {
+              const images = (source[key] ?? []) as string[];
+              if (images.length) {
+                // The static picture shows the original numbers, so it only suits a question whose versions are all alike.
+                const versions = [];
+                for (let i = 0; i < 8; i++)
+                  versions.push((await questionService.generateDynamic(record, false, quizSharedCode)).question);
+                imagesMayVary = !dynamicContentIsFixed(original.question, versions);
+                if (imagesMayVary) throw new Error();
+              }
+              candidate = await setDynamicExplanationImages(record, images);
+            } else candidate = await applyDynamicInlineEdits(record, original, edited);
             const generated = await questionService.generateDynamic(candidate, true, quizSharedCode);
             const before = questionContentDifferences(original.question, staticQuestion, formatAuthoringChoice);
             const after = questionContentDifferences(generated.question, staticQuestion, formatAuthoringChoice);
@@ -876,7 +892,7 @@ export function AdvancedQuestionEditor({
             latestRecordRef.current = candidate;
             await generate(true);
           } catch {
-            throw new Error(compareCopy.comparisonFixFailed);
+            throw new Error(imagesMayVary ? compareCopy.comparisonFixImagesVary : compareCopy.comparisonFixFailed);
           }
         }}
         dynamicQuestion={preview.question}

@@ -49,6 +49,10 @@ const ownFiles = new Set(["assets", "questions", "resources", "source-extract", 
 const hash = (value: string | Buffer, length = 24) => createHash("sha256").update(value).digest("hex").slice(0, length);
 const exists = (file: string) => fs.access(file).then(() => true, () => false);
 const readJson = async (file: string) => JSON.parse(await fs.readFile(file, "utf8")) as JsonRecord;
+/** The quiz's shared helper code: the only part of its manifest that goes into the player JSON. */
+const sharedCodeOf = (node: Node) => String(node?.fields.sharedCode ?? "");
+/** Quizzes checked at the same time: each check reads many small files, so one at a time is mostly waiting. */
+const parallelQuizzes = 8;
 const slug = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "folder";
 
 export function localizedTitle(fields: JsonRecord, fallback: string): string {
@@ -80,12 +84,14 @@ async function folderNode(directory: string): Promise<Node> {
 /**
  * Reads the folder tree under content-v3. A folder with a topic manifest keeps its manifest ID and metadata; a plain
  * folder (such as a contest family without a manifest yet) becomes a folder named after its path. `quizzes/`
- * containers are transparent. Quiz content is not read here; see `QuizContentCache`.
+ * containers are transparent. Quiz content is not read here; see `QuizContentCache`. `quizContent` runs for several
+ * quizzes at a time, in no fixed order; the catalog keeps the folder order.
  */
-export async function scanContentV3Tree(root: string, quizContent: (directory: string, quizId: string) => Promise<BuiltQuizSummary>): Promise<LocalCatalog> {
+export async function scanContentV3Tree(root: string, quizContent: (directory: string, quizId: string, sharedCode: string) => Promise<BuiltQuizSummary>): Promise<LocalCatalog> {
   const catalog: LocalCatalog = { folders: [], quizzes: [], problems: [] };
   const folderIds = new Set<string>();
   const quizIds = new Map<string, string>();
+  const found: Array<{ id: string; folderId: string | null; relative: string; directory: string; name: string; node: NonNullable<Node> }> = [];
   async function walk(directory: string, parentId: string | null): Promise<void> {
     const relative = path.relative(root, directory).split(path.sep).join("/");
     const name = path.basename(directory);
@@ -98,18 +104,7 @@ export async function scanContentV3Tree(root: string, quizContent: (directory: s
       if (!/^[a-z0-9][a-z0-9_-]*$/.test(id)) { catalog.problems.push(`${relative}: the quiz has no valid ID.`); return; }
       if (quizIds.has(id)) { catalog.problems.push(`${relative}: quiz ID “${id}” is also used by ${quizIds.get(id)}.`); return; }
       quizIds.set(id, relative);
-      const summary = await quizContent(directory, id);
-      const document: JsonRecord = {
-        id, folderId: parentId, path: relative, access: "public",
-        fields: node.fields, configuration: node.configuration,
-        questionCount: summary.questionCount, contentHash: summary.contentHash, contentBytes: summary.contentBytes,
-        contentPath: contentV3Paths.quizContent(id, summary.contentHash),
-      };
-      catalog.quizzes.push({
-        id, folderId: parentId, path: relative, directory, title: localizedTitle(node.fields, name),
-        questionCount: summary.questionCount, contentBytes: summary.contentBytes, contentHash: summary.contentHash,
-        reviewedCount: summary.reviewedCount, missingAssets: summary.missingAssets, document, deployHash: hash(JSON.stringify(document)),
-      });
+      found.push({ id, folderId: parentId, relative, directory, name, node });
       return;
     }
     if (relative && name !== "quizzes") {
@@ -150,6 +145,29 @@ export async function scanContentV3Tree(root: string, quizContent: (directory: s
     for (const child of children) await walk(path.join(directory, child), childParent);
   }
   await walk(root, null);
+  const summaries = new Array<BuiltQuizSummary>(found.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(parallelQuizzes, found.length) }, async () => {
+    while (next < found.length) {
+      const index = next++;
+      const quiz = found[index];
+      summaries[index] = await quizContent(quiz.directory, quiz.id, sharedCodeOf(quiz.node));
+    }
+  }));
+  catalog.quizzes = found.map(({ id, folderId, relative, directory, name, node }, index): LocalQuiz => {
+    const summary = summaries[index];
+    const document: JsonRecord = {
+      id, folderId, path: relative, access: "public",
+      fields: node.fields, configuration: node.configuration,
+      questionCount: summary.questionCount, contentHash: summary.contentHash, contentBytes: summary.contentBytes,
+      contentPath: contentV3Paths.quizContent(id, summary.contentHash),
+    };
+    return {
+      id, folderId, path: relative, directory, title: localizedTitle(node.fields, name),
+      questionCount: summary.questionCount, contentBytes: summary.contentBytes, contentHash: summary.contentHash,
+      reviewedCount: summary.reviewedCount, missingAssets: summary.missingAssets, document, deployHash: hash(JSON.stringify(document)),
+    };
+  });
   return catalog;
 }
 
@@ -197,7 +215,7 @@ export async function buildQuizContent(directory: string, quizId: string): Promi
     });
     if (inline) inlined.set(name, `data:${assetContentType(path.extname(name))};base64,${data.toString("base64")}`);
   }
-  const sharedCode = String((await folderNode(directory))?.fields.sharedCode ?? "");
+  const sharedCode = sharedCodeOf(await folderNode(directory));
   const payload: QuizPlayerContent = {
     schemaVersion: 1,
     quizId,

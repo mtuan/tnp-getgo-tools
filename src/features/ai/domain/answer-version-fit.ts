@@ -1,4 +1,4 @@
-import { isOrderAnswer, type IQuizInputOption } from "@tnp/getgo-logics/domain"
+import { isItemAnswer, type IQuizInputOption } from "@tnp/getgo-logics/domain"
 import { imageAssetPath } from "../../../shared/domain/image-asset-reference.js"
 import { sameValue, type AnswerCheck, type AnswerVersionView } from "./answer-checks.js"
 
@@ -31,7 +31,7 @@ export function answerVersionFit(answer: Answer, check: Pick<AnswerCheck, "corre
   const now = answerChoices(answer)
   if (asked.outdated && Boolean(now) !== Boolean(asked.choices ?? check.correctChoice.trim())) return { blocked: "type" }
   if (!now) {
-    if (isOrderAnswer(answer)) {
+    if (isItemAnswer(answer)) {
       const items = (answer.options as IQuizInputOption[]).map(option => option.value)
       return Array.isArray(version.correct) && version.correct.every(value => items.includes(String(value))) ? {} : { blocked: "values" }
     }

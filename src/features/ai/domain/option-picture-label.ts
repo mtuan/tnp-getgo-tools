@@ -9,6 +9,16 @@ export const isBareOptionLabel = (text: string, key: string) =>
   text.replace(/[().]/g, "") === key || isOptionPictureLabel(text, key);
 
 /**
+ * The option letter that a typed answer such as "C" or "(C)" stands for. A paper whose options are all printed inside
+ * one picture is stored that way, without options of its own. Undefined for any other answer.
+ */
+export function typedOptionLetter(answer: unknown): string | undefined {
+  const { type, choices, correct } = (answer ?? {}) as { type?: unknown; choices?: unknown; correct?: unknown };
+  return type === "input" && !choices && typeof correct === "string"
+    ? /^\(?([A-H])[).]?$/.exec(correct.trim())?.[1] : undefined;
+}
+
+/**
  * True when the option regions split a picture that holds all options: each lies in the picture, none covers another,
  * and no large part of the picture is left out unless it has a region of its own. Boxes are [left, top, right, bottom].
  */

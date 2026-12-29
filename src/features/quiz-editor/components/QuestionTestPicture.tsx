@@ -40,7 +40,6 @@ export function QuestionTestPicture({ answer, correct, finished, manifestPath, c
     }
   };
   return <section className="question-test-picture" aria-label={copy.drawTitle}>
-    <strong><Pencil size={18} aria-hidden="true" />{copy.drawTitle}</strong>
     <DrawingArea key={sheet.id} background={sheet.background} copy={copy} onChange={onChange} />
     <div className="question-test-picture-paper">
       <span>{copy.paperHint}</span>

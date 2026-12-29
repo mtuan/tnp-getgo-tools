@@ -4,9 +4,10 @@ import { emptyOrderItem, type OrderItemDraft } from "../domain/input-answer-draf
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
 
-/** The items of a pick-in-order answer. The ticked rows, from top to bottom, are the right order. */
-export function OrderItemsTable({ items, languages, locale, markdown, onChange }: {
+/** The items an answer is picked from. The ticked rows are right; when the order counts, from top to bottom. */
+export function OrderItemsTable({ items, ordered, languages, locale, markdown, onChange }: {
   items: OrderItemDraft[];
+  ordered: boolean;
   languages: Array<"en" | "vi">;
   locale: "en" | "vi";
   /** A Markdown field for one text of an item. */
@@ -18,11 +19,11 @@ export function OrderItemsTable({ items, languages, locale, markdown, onChange }
     ariaLabel={copy.items}
     rows={items}
     columns={[
-      { key: "used", dataKey: "used", title: copy.itemPosition, width: 84, field: { name: "used", type: "checkbox" },
+      { key: "used", dataKey: "used", title: ordered ? copy.itemPosition : copy.right, width: 84, field: { name: "used", type: "checkbox" },
         renderEdit: ({ row, rowIndex, onChange: change }) => <span className="order-item-used">
           <input type="checkbox" checked={row.used} aria-label={copy.useItem.replace("{number}", String(rowIndex + 1))}
             onChange={event => change("used", event.target.checked)} />
-          {row.used && <b>{items.slice(0, rowIndex + 1).filter(item => item.used).length}</b>}
+          {ordered && row.used && <b>{items.slice(0, rowIndex + 1).filter(item => item.used).length}</b>}
         </span> },
       ...languages.map(language => {
         const key = language === "en" ? "textEn" as const : "textVn" as const;

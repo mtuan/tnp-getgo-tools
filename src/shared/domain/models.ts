@@ -321,6 +321,8 @@ export interface QuestionRecordBase extends Record<string, unknown> {
 export type DynamicValidationResult = { status: "passed"; variants?: unknown[] } | { status: "error"; diagnostics: string[] };
 export type DynamicValidationInput = { record: ContestQuizQuestionRecord; quizSharedCode: string; matchStaticExplanation?: boolean; requireExactOrigin?: boolean; requireMovingAnswer?: boolean; sampleVariants?: number };
 export interface ContestQuizQuestionRecord extends QuestionRecordBase {
+  /** The marks printed for the question. Only shown here: a save keeps the stored ones. */
+  marks?: number;
   dynamicValidation?: DynamicValidationResult;
   type?: "question";
   reviewStages?: {

@@ -1,3 +1,4 @@
+import { QuestionHeading } from "../../../quiz-editor/components/QuestionHeading";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { History, Pencil, RefreshCcw, RefreshCw, Save, SlidersHorizontal, Sparkles, X, Zap } from "lucide-react";
 import { QuestionDynamicHistoryButton } from "./QuestionDynamicHistoryButton";
@@ -196,6 +197,7 @@ export function QuizDynamicReviewPanel({ locale, record, generated, staticQuesti
     ? questionContentMatchResult(draftPreview.question, staticQuestion, formatAuthoringChoice)
     : draftPreview ? null : matchResult;
   const anyBusy = Boolean(busyMode) || saving;
+  const generateButton = ui.useGenerateShortcut();
   const savedInstruction = record.aiInstruction?.text?.trim() ?? "";
   const savedIgnoreImage = Boolean(record.aiInstruction?.ignoreImage);
   const savedFixTranslation = Boolean(record.aiInstruction?.fixTranslation);
@@ -304,13 +306,13 @@ export function QuizDynamicReviewPanel({ locale, record, generated, staticQuesti
           <ui.Button variant="icon" color="primary" title={copy.saveInlineEdit} aria-label={copy.saveInlineEdit} icon={<Save size={16} />} loading={saving} disabled={!inlineDirty} onClick={() => void saveInline()} />
         </> : codeDraft ? <>
           <ui.Button variant="icon" title={copy.generateOriginal} aria-label={copy.generateOriginal} icon={<History size={16} />} loading={busyMode === "original"} disabled={anyBusy} onClick={() => void previewDraft(codeDraft, "original")} />
-          <ui.Button variant="icon" title={copy.generateQuestion} aria-label={copy.generateQuestion} icon={<Zap size={16} />} loading={busyMode === "dynamic"} disabled={anyBusy} onClick={() => void previewDraft(codeDraft, "dynamic")} />
+          <ui.Button ref={generateButton} variant="icon" title={ui.withGenerateShortcut(copy.generateQuestion)} aria-label={copy.generateQuestion} icon={<Zap size={16} />} loading={busyMode === "dynamic"} disabled={anyBusy} onClick={() => void previewDraft(codeDraft, "dynamic")} />
           <ui.Button variant="icon" title={copy.discardDynamicEdit} aria-label={copy.discardDynamicEdit} icon={<X size={16} />} disabled={anyBusy} onClick={() => void discardCodeDraft()} />
           <ui.Button variant="icon" color="primary" title={copy.saveDynamicEdit} aria-label={copy.saveDynamicEdit} icon={<Save size={16} />} loading={saving} disabled={anyBusy || !draftPreview} onClick={() => void saveCodeDraft()} />
         </> : <>
           <QuizReviewToggle reviewed={Boolean(record.reviewStages?.dynamic)} pending={reviewPending} disabled={reviewDisabled} reviewedLabel={copy.markDynamicReviewed} pendingLabel={copy.markDynamicPending} onToggle={onToggleReviewed} />
           <ui.Button variant="icon" title={copy.generateOriginal} aria-label={copy.generateOriginal} icon={<History size={16} />} loading={busyMode === "original"} disabled={anyBusy} onClick={() => void previewDraft(record, "original")} />
-          <ui.Button variant="icon" title={copy.generateQuestion} aria-label={copy.generateQuestion} icon={<Zap size={16} />} loading={busyMode === "dynamic"} disabled={anyBusy} onClick={() => void previewDraft(record, "dynamic")} />
+          <ui.Button ref={generateButton} variant="icon" title={ui.withGenerateShortcut(copy.generateQuestion)} aria-label={copy.generateQuestion} icon={<Zap size={16} />} loading={busyMode === "dynamic"} disabled={anyBusy} onClick={() => void previewDraft(record, "dynamic")} />
           <ui.ActionMenu compact label={copy.editAction} triggerIcon={<Pencil size={16} />} disabled={anyBusy} items={[
             { id: "quick", label: copy.quickEdit, icon: Pencil, disabled: !generated, onSelect: beginInlineEdit },
             { id: "advanced", label: copy.advancedEdit, icon: SlidersHorizontal, onSelect: onEdit },
@@ -330,7 +332,7 @@ export function QuizDynamicReviewPanel({ locale, record, generated, staticQuesti
         : codeDraft && !draftPreview && busyMode ? <ui.PageLoading label={busyMode === "dynamic" ? copy.generateQuestion : copy.generateOriginal} />
         : error && !displayed ? null
         : (generationError && !codeDraft) || !displayed ? validation ? null : <ui.ErrorFrame message={`${copy.questionFailed} ${generationError ?? ""}`.trim()} />
-        : <ui.QuestionReviewPreview heading={copy.questionLabel.replace("{number}", String(record.question_no))} question={displayed.question} params={displayed.params} manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale} />}
+        : <ui.QuestionReviewPreview heading={<QuestionHeading number={record.question_no} question={record} locale={locale} />} question={displayed.question} params={displayed.params} manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale} />}
     </div>
     {comparisonOpen && displayed && <QuestionMatchDetailsDialog dynamicQuestion={displayed.question} staticQuestion={staticQuestion} copy={copy} onClose={() => setComparisonOpen(false)} />}
   </section>;

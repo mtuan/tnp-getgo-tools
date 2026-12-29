@@ -1,6 +1,6 @@
 import { answerChoices, answerVersionFit, versionBlockedMessages } from "../domain/answer-version-fit.js"
 import { answerContradiction } from "../domain/answer-contradiction.js"
-import { isOrderAnswer } from "@tnp/getgo-logics/domain"
+import { isItemAnswer } from "@tnp/getgo-logics/domain"
 import { randomUUID } from "node:crypto"
 import { promises as fs } from "node:fs"
 import path from "node:path"
@@ -113,7 +113,7 @@ function solvedVersion(question: CompetitionQuestionV2, solution: Pick<AnswerChe
   const { correct } = question.answer
   const explanation = { en: solution.explanation.en, vi: solution.explanation.vi }
   if (checkAgrees(question.answer, solution)) return { correct, explanation }
-  if (isOrderAnswer(question.answer)) {
+  if (isItemAnswer(question.answer)) {
     const values = orderValuesFromText(question.answer, correctChoice || correctValue)
     if (!values) throw new Error(`AI returned “${correctChoice || correctValue}”, which is not made of the question's items.`)
     return { correct: values, explanation }

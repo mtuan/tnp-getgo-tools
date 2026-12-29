@@ -36,3 +36,12 @@ test("a group that has LaTeX is all LaTeX, never mixed with Unicode subscripts",
   // Separate groups keep their own form.
   assert.equal(mergeLatexSpans("Let d₁, d₂ be digits with $\\frac{d_1}{2}$ odd."), "Let d₁, d₂ be digits with $\\frac{d_1}{2}$ odd.");
 });
+
+test("prices stay text and never join a formula", () => {
+  for (const text of [
+    "Jim bought 3 erasers and 4 pens for $ 5.35 . Pam bought 1 eraser and 2 pens for $ 2.35. How much did 1 eraser and 1 pen cost?",
+    "- Jim paid $5.35 − $2.35 = $3.00 more.\n- Each group costs $1.50 because $1.50 + $1.50 = $3.00.",
+    "He paid $1.50 + $x$ in all.",
+  ]) assert.equal(mergeLatexSpans(text), text);
+  assert.equal(mergeLatexSpans("A pen costs $5.35 . Then $x$ + 2 = 5."), "A pen costs $5.35 . Then $x + 2 = 5$.");
+});

@@ -224,6 +224,20 @@ test("authoring runtime includes the answer inside every nested input", async ()
   assert.deepEqual(generated.question.answer.correct, ["12", "5"])
 })
 
+test("a list inside a nested input stays a list, so its right answer is shown", async () => {
+  const generated = await questionService.generateDynamic({
+    ...question(true),
+    authoringMode: "advanced-dynamic",
+    advancedDynamic: {
+      paramsGeneratorTs: "() => ({ first: [10, 58, 32], second: [20, 36, 44] })",
+      questionGeneratorTs: "({ first, second }: __GetGoParams) => ({ question_no: 1, text_en: 'Two ways', answer: QB.answer.nested([{ label_vn: 'Cách 1', correct: first }, { label_vn: 'Cách 2', correct: second }]) })",
+      originParamsTs: "{ first: [10, 58, 32], second: [20, 36, 44] }",
+      explanationGeneratorTs: "() => ({})",
+    },
+  } as QuizQuestionRecord)
+  assert.deepEqual(generated.question.answer.inputs?.map(part => part.correct), [["10", "58", "32"], ["20", "36", "44"]])
+})
+
 test("question service regenerates non-fixed choices and remaps the correct label", () => {
   const record = question(false)
   const current = questionService.loadStatic(record).question

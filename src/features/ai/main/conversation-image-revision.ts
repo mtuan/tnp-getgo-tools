@@ -2,7 +2,7 @@ import type { QuizQuestionRecord, StaticQuestionAnswerResult } from "../../../sh
 import { inlineImageAssetReferences } from "../../../shared/domain/inline-image-asset.js";
 import { imageAssetPath } from "../../../shared/domain/image-asset-reference.js";
 import type { ConversationImageAction } from "../domain/conversation-commands.js";
-import { isBareOptionLabel } from "../domain/option-picture-label.js";
+import { isBareOptionLabel, typedOptionLetter } from "../domain/option-picture-label.js";
 import { RejectedProposalError } from "../domain/rejected-proposal.js";
 
 const nullableString = { type: ["string", "null"] };
@@ -21,7 +21,7 @@ export const conversationImageSchema = {
     textVi: { ...nullableString, description: "Original Vietnamese question with only inline artwork added, updated, or removed. Null preserves it." },
     choices: {
       type: "array",
-      description: "Only choices with changed artwork, or whose printed text is missing. Use original option keys and preserve any genuine choice text.",
+      description: "Only choices with changed artwork, or whose printed text is missing. Use original option keys, or the printed letters when the question has no options yet, and preserve any genuine choice text.",
       items: {
         type: "object",
         additionalProperties: false,
@@ -83,15 +83,26 @@ export function parseConversationImageRevision(
 
   const answer = question.answer as { choices?: Record<string, unknown>; otherChoiceKey?: string } | undefined;
   const extractingOptions = action === "split-choices" || action === "re-extract";
+  let currentChoices = answer?.choices;
+  if (extractingOptions && !currentChoices && result.choices.length) {
+    // The options are only printed in a picture and the answer is their letter: the extracted options become its choices.
+    const letter = typedOptionLetter(question.answer);
+    const keys = result.choices.map(edit => edit?.key);
+    if (!letter || keys.length < 2 || !keys.includes(letter) || [...keys].sort().some((key, index) => key !== String.fromCharCode(65 + index)))
+      throw new Error(locale === "vi"
+        ? "Câu hỏi này là câu tự điền và chưa có phương án, còn đáp án đã lưu không khớp với các phương án AI tìm thấy. Hãy đổi câu hỏi sang trắc nghiệm rồi chạy lại lệnh."
+        : "This question has a typed answer and no options, and the saved answer does not match the options the AI found. Change it to multiple choice, then run the command again.");
+    currentChoices = Object.fromEntries([...keys].sort().map(key => [key, ""]));
+  }
   const refusedTexts: string[] = [];
   for (const edit of result.choices) {
-    if (action === "combine-body" || !edit || typeof edit.key !== "string" || !answer?.choices
-      || !Object.hasOwn(answer.choices, edit.key) || edit.key === answer.otherChoiceKey
+    if (action === "combine-body" || !edit || typeof edit.key !== "string" || !currentChoices
+      || !Object.hasOwn(currentChoices, edit.key) || edit.key === answer?.otherChoiceKey
       || Object.hasOwn(revision.choices, edit.key) || typeof edit.value !== "string"
       || !edit.value.trim() || artworkReferences(edit.value).length > 1
       || (!artworkReferences(edit.value).length && !extractingOptions))
       throw new Error("AI returned an invalid option image revision.");
-    const original = answer.choices[edit.key];
+    const original = currentChoices[edit.key];
     const oldText = typeof original === "string" && (assetReference.test(original) || original.startsWith("data:image/"))
       ? "" : withoutArtwork(original);
     const newText = assetReference.test(edit.value) ? "" : withoutArtwork(edit.value);
@@ -141,7 +152,7 @@ export function parseConversationImageRevision(
     delete inlineText.vi;
   }
   if (extractingOptions && Object.keys(revision.choices).length) {
-    const finalChoices = { ...answer?.choices, ...revision.choices };
+    const finalChoices = { ...currentChoices, ...revision.choices };
     const optionAssets = Object.values(finalChoices).flatMap(artworkReferences).map(imageAssetPath);
     if (new Set(optionAssets).size !== optionAssets.length || optionAssets.some(asset => bodyAssets.has(asset)))
       throw new Error("AI reused artwork across answer options or the question body.");

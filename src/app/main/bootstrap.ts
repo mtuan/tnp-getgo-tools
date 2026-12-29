@@ -65,6 +65,7 @@ import {
 } from "../../shared/domain/app-deep-link.js";
 import { describeDiagnosticError } from "../../shared/domain/diagnostic-error.js";
 import { createPersistedWindow } from "../../shared/main/persisted-window.js";
+import { forwardPdfViewerShortcuts } from "./pdf-viewer-shortcuts.js";
 
 const environmentRoot = app.isPackaged ? process.resourcesPath : app.getAppPath();
 const privateEnvironmentPath = app.isPackaged
@@ -398,6 +399,7 @@ const isAllowedEmbeddedBrowserUrl = (value: string): boolean => {
 };
 
 app.on("web-contents-created", (_event, contents) => {
+  forwardPdfViewerShortcuts(contents);
   if (contents.getType() !== "webview") return;
   contents.setWindowOpenHandler(() => ({ action: "deny" }));
   contents.on("will-navigate", (event, navigationUrl) => {
@@ -653,7 +655,7 @@ app.whenReady().then(async () => {
   registerContentV3DeployIpc(ipcMain, contentV3Deploy);
   const v2FormatDeploy = new V2FormatDeployService({ auth: firebaseAuth, publishing, jobs: publishJobs, repositoryRoot, toolsRoot: app.getAppPath(), catalog: () => contentV3Deploy.catalog() });
   registerV2FormatDeployIpc(ipcMain, v2FormatDeploy);
-  registerMarketPreviewIpc(ipcMain, new MarketPreviewService(firebaseAuth), v2FormatDeploy, new LocalMarketService(() => contentV3Deploy.catalog()));
+  registerMarketPreviewIpc(ipcMain, new MarketPreviewService(firebaseAuth), v2FormatDeploy, contentV3Deploy, new LocalMarketService(() => contentV3Deploy.catalog()));
   registerScreenshotProjectIpc(ipcMain, app.getAppPath());
   registerDesignProjectIpc(ipcMain, app.getAppPath(), { apiKey: process.env.GETGO_AI_OPENAI_API_KEY ?? process.env.OPENAI_API_KEY, model: process.env.GETGO_AI_OPENAI_MODEL, imageModel: process.env.GETGO_AI_OPENAI_IMAGE_MODEL });
   setContentSafetyWarningHandler((warning) => mainWindow?.webContents.send("content-safety:warning", warning));

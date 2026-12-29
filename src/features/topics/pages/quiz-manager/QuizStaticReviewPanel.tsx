@@ -1,3 +1,4 @@
+import { QuestionHeading } from "../../../quiz-editor/components/QuestionHeading";
 import { QuestionAiConversation } from "../../../ai/components/QuestionAiConversation";
 import { normalizeOtherChoiceAnswer } from "../../../quiz-editor/domain/question-other-choice";
 import { InlineInsertHeaderAction } from "../../../../shared/ui/InlineInsertHeaderAction";
@@ -136,6 +137,7 @@ export function QuizStaticReviewPanel({
 }) {
   const toast = ui.useToast();
   const questionHeading = label ?? copy.questionLabel.replace("{number}", String(record.question_no));
+  const numberedHeading = label ?? <QuestionHeading number={record.question_no} question={record} locale={locale} />;
   const [draft, setDraft] = useState<ContestQuizQuestionRecord | null>(null);
   const [searchPreview, setSearchPreview] = useState<QuestionSearchPreview | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -377,7 +379,7 @@ export function QuizStaticReviewPanel({
   return (
     <section className="quiz-review-panel">
       <header>
-        <h2>{heading ?? (listMode ? questionHeading : copy.staticQuestion)}{/* Not under the open chat: a spinner there makes the blur behind the chat repaint on every frame. */}
+        <h2>{heading ?? (listMode ? numberedHeading : copy.staticQuestion)}{/* Not under the open chat: a spinner there makes the blur behind the chat repaint on every frame. */}
           {!aiOptions && (answering || conversationJobs.some(job => ["queued", "running"].includes(job.status))) && <span className="question-ai-heading-progress" role="status" aria-label={(locale === "vi" ? vi : en).quizCompare.aiConversationWorking}><span className="mini-spinner" aria-hidden="true" /></span>}</h2>
         <span className="question-preview-actions">
           {!actionsInMenu && <>{noteAction}{testAction}</>}
@@ -415,7 +417,7 @@ export function QuizStaticReviewPanel({
         {draft && draftHeadingBadge ? draftHeadingBadge(draft, setDraft) : headingBadge}
         {draft
           ? <QuestionInlinePreviewEditor showHeading={!listMode && !heading} hideAnswer={textOnly} draft={draft} setDraft={setDraft} manifestPath={manifestPath} hasSourcePdf={hasSourcePdf} supportedLanguages={supportedLanguages} locale={locale} copy={copy} chooseImageRef={chooseInlineImage} />
-          : <ui.QuestionReviewPreview hideAnswer={textOnly} heading={listMode || heading ? undefined : questionHeading} explanationPreferenceKey={listMode ? `static-review-explanation:${aiRoute}` : undefined} question={shownPreview.question} params={shownPreview.params} manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale} />}
+          : <ui.QuestionReviewPreview hideAnswer={textOnly} heading={listMode || heading ? undefined : numberedHeading} explanationPreferenceKey={listMode ? `static-review-explanation:${aiRoute}` : undefined} question={shownPreview.question} params={shownPreview.params} manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale} />}
       </div>
       {aiOptions && <ui.DialogFrame className="question-ai-chat" presentation="drawer" title={`${questionHeading} · ${(locale === "vi" ? vi : en).quizCompare.aiConversationTitle}`} busy={false} error={error}
         hideFooter submitDisabled onClose={() => setAiOptions(null)} onSubmit={() => undefined}>

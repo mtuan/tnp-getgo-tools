@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { isAnswerCorrect } from "@tnp/getgo-logics/domain";
 import { toRuntimeQuizQuestion } from "@tnp/getgo-logics/runtime";
-import { answerFromDraft, draftProblem, emptyInput, inputAnswerDraft, inputProblem, orderProblem, withAnswerMode, withInputType } from "../src/features/quiz-editor/domain/input-answer-draft";
+import { answerFromDraft, draftProblem, emptyInput, inputAnswerDraft, inputProblem, openedAnswerDraft, orderProblem, switchedAnswerDraft, withAnswerMode, withInputType } from "../src/features/quiz-editor/domain/input-answer-draft";
 
 type Answer = Record<string, unknown>;
 const runtime = (answer: Answer) =>
@@ -72,7 +72,7 @@ const twoWays = (first: string, second: string, secondType: "text" | "number" = 
 });
 
 test("several inputs that each take a list can be applied, are marked by position and reopen the same", () => {
-  const draft = twoWays("[10, 58, 32]", "[20, 36, 44]");
+  const draft = twoWays("(10, 58, 32)", "(20, 36, 44)");
   assert.equal(draftProblem(draft), false);
   const answer = answerFromDraft(draft, { type: "input", correct: "10 + 58 + 32, 20 + 36 + 44" });
   const right = (first: string[], second: string[]) => isAnswerCorrect(runtime(answer), JSON.stringify([JSON.stringify(first), JSON.stringify(second)]));
@@ -82,14 +82,14 @@ test("several inputs that each take a list can be applied, are marked by positio
   assert.equal(right(["20", "36", "44"], ["10", "58", "32"]), false);
   const reopened = inputAnswerDraft({ answer });
   assert.deepEqual(reopened.inputs.map(input => [input.correct, input.inputType, input.labelVn]),
-    [["[10, 58, 32]", "text", "Cách 1"], ["[20, 36, 44]", "number", "Cách 2"]]);
+    [["(10, 58, 32)", "text", "Cách 1"], ["(20, 36, 44)", "number", "Cách 2"]]);
   assert.deepEqual(answerFromDraft(reopened, answer), answer);
 });
 
 test("a single input takes a list, with its label and unit", () => {
   const original = { type: "input", correct: "5", solutionRequired: true };
   const draft = inputAnswerDraft({ answer: original });
-  const input = { ...draft.inputs[0]!, correct: "[1, 5, 7]", labelEn: "x =", orderRequired: true };
+  const input = { ...draft.inputs[0]!, correct: "[1, 5, 7]", labelEn: "x =" };
   const answer = answerFromDraft({ ...draft, inputs: [input] }, original);
   assert.deepEqual(answer, { type: "multiple_answer", correct: ["1", "5", "7"], inputType: "number", label_en: "x =", orderRequired: true, solutionRequired: true });
   assert.equal(isAnswerCorrect(runtime(answer), '["1","5","7"]'), true);
@@ -104,7 +104,8 @@ test("a list that students could not enter says why", () => {
   assert.equal(problem("[1, x]"), "listNumber");
   assert.equal(problem("[1, x]", "text"), undefined);
   assert.equal(problem("[]"), "values");
-  assert.equal(problem("[5, 5]"), "duplicateValues");
+  assert.equal(problem("(5, 5)"), "duplicateValues");
+  assert.equal(problem("[5, 5]"), undefined);
   assert.equal(problem("[1, 2]", "time"), "listType");
 });
 
@@ -170,4 +171,74 @@ test("items to pick in order need two different items and one that is used", () 
   assert.equal(orderProblem([item("A", false), item("B", false)]), "orderUsed");
   assert.equal(orderProblem([item("A"), item("A", false)]), "orderDuplicates");
   assert.equal(orderProblem([item("A"), item("B", false)]), undefined);
+});
+
+test("a typed time with p.m. becomes a time to pick with AM or PM", () => {
+  const draft = inputAnswerDraft({ answer: { type: "input", correct: "12:08 p.m." } });
+  const picked = { ...draft, inputs: [withInputType(draft.inputs[0]!, "time")] };
+  assert.equal(draftProblem(picked), false);
+  const answer = answerFromDraft(picked, { type: "input", correct: "12:08 p.m." });
+  assert.deepEqual(answer, { type: "input", correct: "12:08", inputType: "time", timeFormat: "12h" });
+  assert.deepEqual(answerFromDraft(inputAnswerDraft({ answer }), answer), answer);
+  assert.equal(withInputType(picked.inputs[0]!, "text").correct, "12:08 PM");
+});
+
+const pairs = { type: "multiple_input", correct: ['{"x":"6","y":"5"}', '{"x":"3","y":"10"}'], anyOrder: true,
+  inputs: [{ label_vn: "Cặp 1", correct: { x: "6", y: "5" } }, { label_vn: "Cặp 2", correct: { x: "3", y: "10" } }] };
+
+test("an answer opens in the notation, and a new one is stored in the fields questions use", () => {
+  const question = { answer: { type: "input", correct: "x = 6, y = 5 and x = 3, y = 10", solutionRequired: true } as Answer };
+  const draft = openedAnswerDraft(question);
+  assert.equal(draft.mode, "written");
+  const written = { ...draft, written: "({ x: 6, y: 5 }, { x: 3, y: 10 })" };
+  assert.deepEqual(answerFromDraft(written, question.answer), { ...pairs, inputs: pairs.inputs.map(({ correct }) => ({ correct })), solutionRequired: true });
+  assert.equal(draftProblem({ ...draft, written: "(1, 2" }), true);
+  const length = openedAnswerDraft({ answer: { type: "input", correct: "24", unit: "cm" } });
+  assert.deepEqual([length.written, length.unit], ["24", "cm"]);
+});
+
+test("groups keep their labels and any order in the notation and in the detailed editor", () => {
+  const draft = openedAnswerDraft({ answer: pairs });
+  assert.deepEqual([draft.mode, draft.written], ["written", "({ x: 6, y: 5 }, { x: 3, y: 10 })"]);
+  const same = answerFromDraft(draft, pairs);
+  assert.deepEqual(same, pairs);
+  const detailed = switchedAnswerDraft(draft, "inputs", { answer: pairs });
+  assert.deepEqual(detailed.inputs.map(input => input.correct), ["x = 6, y = 5", "x = 3, y = 10"]);
+  assert.deepEqual(answerFromDraft(detailed, pairs).inputs, pairs.inputs);
+  assert.equal(answerFromDraft(detailed, pairs).anyOrder, true);
+});
+
+test("an answer the notation would shorten opens in the detailed editor", () => {
+  const verify = { $type: "function", source: "() => true" };
+  for (const answer of [
+    { type: "multiple_answer", correct: ["1", "2"], inputType: "number", verify },
+    { type: "input", correct: "Red", inputType: "dropdown", options: [{ value: "Red", text_en: "Red" }, { value: "Blue", text_en: "Blue" }] },
+    { type: "multiple_input", correct: ["1", "2"], inputs: [{ question_en: "One", correct: "1" }, { question_en: "Two", correct: "2" }] },
+  ] as Answer[]) {
+    const draft = openedAnswerDraft({ answer });
+    assert.notEqual(draft.mode, "written");
+    assert.deepEqual(answerFromDraft(draft, answer), answer);
+  }
+});
+
+test("a stored point stays text in both editors", () => {
+  const answer = { type: "input", correct: "(3, 4)" };
+  const draft = openedAnswerDraft({ answer });
+  assert.equal(draft.written, '"(3, 4)"');
+  assert.equal(answerFromDraft(draft, answer).correct, "(3, 4)");
+  assert.deepEqual(answerFromDraft(switchedAnswerDraft(draft, "single", { answer }), answer), answer);
+});
+
+test("items to pick in any order open in the notation and in the item table", () => {
+  const answer = { type: "multiple_answer", correct: ["2", "5"], inputType: "text", options: ["2", "3", "5"].map(value => ({ value, text_en: value })) };
+  const draft = openedAnswerDraft({ answer });
+  assert.deepEqual([draft.mode, draft.written], ["written", "[x] 2, [ ] 3, [x] 5"]);
+  assert.deepEqual(answerFromDraft(draft, answer), answer);
+  const table = switchedAnswerDraft(draft, "order", { answer });
+  assert.deepEqual([table.orderRequired, table.items.map(item => item.used)], [false, [true, false, true]]);
+  assert.deepEqual(answerFromDraft(table, answer), answer);
+  const ordered = answerFromDraft({ ...table, orderRequired: true }, answer);
+  assert.deepEqual([ordered.correct, ordered.orderRequired], [["2", "5"], true]);
+  const list = switchedAnswerDraft(openedAnswerDraft({ answer: { type: "input", correct: "2" } }), "order", { answer: { type: "input", correct: "2" } });
+  assert.equal(list.orderRequired, true);
 });

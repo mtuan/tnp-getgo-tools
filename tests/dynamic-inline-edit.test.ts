@@ -4,6 +4,8 @@ import type { ContestQuizQuestionRecord } from "../src/shared/domain/models";
 import { questionService } from "../src/features/quiz-editor/components/question-service";
 import {
   applyDynamicInlineEdits,
+  dynamicContentIsFixed,
+  setDynamicExplanationImages,
 } from "../src/features/quiz-editor/domain/dynamic-inline-edit";
 
 const record: ContestQuizQuestionRecord = {
@@ -137,4 +139,23 @@ test("dynamic inline edits delete an image literal while preserving generator lo
   assert.deepEqual(originalPreview.question.image_datas, ["asset:second.png"]);
   assert.deepEqual(randomPreview.question.image_datas, ["asset:second.png"]);
   assert.match(String(randomPreview.question.text_en), /^Value [1-9]$/);
+});
+
+test("solution images are added to, replaced in and removed from the explanation code", async () => {
+  const images = async (question: ContestQuizQuestionRecord) =>
+    (await questionService.generateDynamicInProcess(question, true)).question.explanation?.images ?? [];
+  const added = await setDynamicExplanationImages(record, ["asset:solution.svg"]);
+  assert.deepEqual(await images(added), ["asset:solution.svg"]);
+  assert.match(added.advancedDynamic!.explanationGeneratorTs, /The value is \$\{value\}/);
+  const replaced = await setDynamicExplanationImages(added, ["asset:other.svg"]);
+  assert.deepEqual(await images(replaced), ["asset:other.svg"]);
+  assert.deepEqual(await images(await setDynamicExplanationImages(replaced, [])), []);
+});
+
+test("a solution picture only suits a question whose versions are all alike", () => {
+  const question = (value: number, choice = "A") => ({
+    text_en: `Value ${value}`, answer: { correct: choice }, explanation: { en: `The value is ${value}.` },
+  });
+  assert.equal(dynamicContentIsFixed(question(3), [question(3), question(3, "B")]), true);
+  assert.equal(dynamicContentIsFixed(question(3), [question(3), question(4)]), false);
 });

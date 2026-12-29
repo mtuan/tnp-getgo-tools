@@ -3,6 +3,7 @@ import type { ContestQuizQuestionRecord } from "../../../shared/domain/models.js
 import { inlineImageAssetReferences } from "../../../shared/domain/inline-image-asset.js";
 import { imageAssetPath } from "../../../shared/domain/image-asset-reference.js";
 import { resolveSourceImageMarkers } from "./source-image-markers.js";
+import { hideMoneyDollars, showMoneyDollars } from "../../../shared/domain/money-dollars.js";
 import { normalizeChoiceMarkdown } from "../../../shared/domain/choice-markdown.js";
 
 // Rule-based (no AI) clean-up for a static question draft. The text rules are
@@ -100,7 +101,7 @@ export function normalizePunctuationSpacing(value: string): string {
 // ---- Repeated spaces, leaving math, tables, number grids and blanks alone ----
 
 export function collapseRepeatedSpaces(value: string): string {
-  return value.split("\n").map(line => {
+  return showMoneyDollars(hideMoneyDollars(value).split("\n").map(line => {
     if (isTableOrGridLine(line)) return line.replace(/[ \t]+$/u, "");
     const indent = /^[ \t]*/.exec(line)![0];
     const body = line.slice(indent.length).split(MATH_SEGMENT).map((part, index) => index % 2 === 1 ? part
@@ -108,7 +109,7 @@ export function collapseRepeatedSpaces(value: string): string {
       : part.replace(/(\(\s+\)|\[\s+\])|[ \t]{2,}/g, (match, blank?: string) => blank ? match : " "))
       .join("");
     return (indent + body).replace(/[ \t]+$/u, "");
-  }).join("\n");
+  }).join("\n"));
 }
 
 export const defaultQuestionNormalization = {

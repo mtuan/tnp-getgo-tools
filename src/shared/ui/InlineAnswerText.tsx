@@ -3,10 +3,11 @@ import { useLayoutEffect, useRef } from "react";
 const readText = (element: HTMLElement) => (element.textContent ?? "").replace(/\s+/gu, " ").trim();
 
 /** A short one-line value edited in place: it looks exactly like the text it replaces. */
-export function InlineAnswerText({ value, label, onChange }: {
+export function InlineAnswerText({ value, label, onChange, onBlur }: {
   value: string;
   label: string;
   onChange(value: string): void;
+  onBlur?(): void;
 }) {
   const element = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
@@ -28,6 +29,6 @@ export function InlineAnswerText({ value, label, onChange }: {
       if (!text && !event.currentTarget.textContent) event.currentTarget.replaceChildren();
       onChange(text);
     }}
-    onBlur={event => { event.currentTarget.textContent = readText(event.currentTarget); }}
+    onBlur={event => { event.currentTarget.textContent = readText(event.currentTarget); onBlur?.(); }}
   />;
 }

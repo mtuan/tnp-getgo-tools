@@ -1,3 +1,4 @@
+import { QuestionHeading } from "../../../quiz-editor/components/QuestionHeading";
 import { inlineImageAssetReferences } from "../../../../shared/domain/inline-image-asset";
 import { useEffect, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import type { ContestQuizQuestionRecord } from "../../../../shared/domain/models";
@@ -7,6 +8,7 @@ import { questionService, type GeneratedQuestion } from "../../../quiz-editor/co
 import { withTrailingEmptyInlineChoice } from "../../../quiz-editor/domain/inline-choice-editor";
 import { toggleCorrectChoiceKey } from "../../../quiz-editor/domain/choice-keys";
 import { editInlineCorrectAnswer } from "../../../quiz-editor/domain/inline-correct-answer";
+import { useInlineWrittenAnswer } from "../../../quiz-editor/components/useInlineWrittenAnswer";
 import { InputAnswerDialog } from "../../../quiz-editor/components/InputAnswerDialog";
 import { editInlineQuestionText } from "../../../quiz-editor/domain/inline-question-text";
 import { PdfExtractedImagePickerDialog, type PdfImagePickerCopy } from "./PdfExtractedImagePickerDialog";
@@ -143,6 +145,8 @@ export function QuestionInlinePreviewEditor({
   const displayedPreview: GeneratedQuestion = questionService.loadStatic(
     withTrailingEmptyInlineChoice(draft),
   );
+  const writtenAnswer = useInlineWrittenAnswer({ text_en: draft.text_en, text_vn: draft.text_vn, answer: answerOf(draft) }, locale,
+    answer => setDraft(current => current ? { ...current, answer } : current));
 
   useEffect(() => {
     setExtractedImageTarget(null);
@@ -294,7 +298,7 @@ export function QuestionInlinePreviewEditor({
   });
   return <>
     <ui.QuestionReviewPreview
-      heading={showHeading ? copy.questionLabel.replace("{number}", String(draft.question_no)) : undefined}
+      heading={showHeading ? <QuestionHeading number={draft.question_no} question={draft} locale={locale} /> : undefined}
       question={{ ...displayedPreview.question, text_en: draft.text_en, text_vn: draft.text_vn }}
       params={displayedPreview.params}
       manifestPath={manifestPath}
@@ -310,6 +314,7 @@ export function QuestionInlinePreviewEditor({
         onToggleCorrectChoice: toggleCorrectChoice,
         // A Dynamic answer is computed by its generator, so it stays read-only here.
         onCorrectAnswerChange: preserveDynamicLogic ? undefined : updateCorrectAnswer,
+        writtenAnswer: preserveDynamicLogic ? undefined : writtenAnswer,
         onEditAnswer: preserveDynamicLogic ? undefined : () => setEditingAnswer(true),
         onSetOtherChoice: setOtherChoice,
         onChooseChoiceImage: (label) => setExtractedImageTarget({ kind: "choice", label }),

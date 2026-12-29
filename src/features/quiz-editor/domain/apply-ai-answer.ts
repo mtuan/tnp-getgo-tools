@@ -1,8 +1,9 @@
 import { inlineImageAssetReferences } from "../../../shared/domain/inline-image-asset.js";
 import { imageAssetPath } from "../../../shared/domain/image-asset-reference.js";
-import { isOrderAnswer } from "@tnp/getgo-logics/domain";
+import { isItemAnswer, normalizedTimeAnswer } from "@tnp/getgo-logics/domain";
 import { normalizeQuestionText } from "@tnp/getgo-logics/quiz-builder";
 import type { ContestQuizQuestionRecord, StaticQuestionAnswerResult } from "../../../shared/domain/models.js";
+import { typedOptionLetter } from "../../ai/domain/option-picture-label.js";
 import { correctChoiceKeys } from "./choice-keys.js";
 import { orderValuesFromText } from "./order-answer-text.js";
 import { applyStaticLatexEdits, withChoiceType } from "./static-latex-fields.js";
@@ -29,6 +30,8 @@ export function applyAiAnswer(record: ContestQuizQuestionRecord, result: StaticQ
     const { body, choices: replacements, imageOnly, inlineText } = result.imageRevision;
     const answer = record.answer as Record<string, unknown> | undefined;
     const choices = answer?.choices as Record<string, unknown> | undefined;
+    // A typed "C" becomes multiple choice once the options it refers to were extracted from their picture.
+    const letter = typedOptionLetter(answer);
     const oldBody = Array.isArray(record.image_datas) ? record.image_datas : [];
     const updateInline = (value: unknown) => {
       if (typeof value !== "string" || !body || body.length !== oldBody.length) return value;
@@ -43,7 +46,7 @@ export function applyAiAnswer(record: ContestQuizQuestionRecord, result: StaticQ
       ...(inlineText
         ? { ...(inlineText.en === undefined ? {} : { text_en: inlineText.en }), ...(inlineText.vi === undefined ? {} : { text_vn: inlineText.vi }) }
         : body === undefined ? {} : { text_en: updateInline(record.text_en), text_vn: updateInline(record.text_vn) }),
-      ...(Object.keys(replacements).length ? { answer: { ...answer, type: hasImage({ ...choices, ...replacements }) ? "image_choice" : "text_choice", choices: { ...choices, ...replacements } } } : {}),
+      ...(Object.keys(replacements).length ? { answer: { ...(letter ? { correct: letter } : answer), type: hasImage({ ...choices, ...replacements }) ? "image_choice" : "text_choice", choices: { ...choices, ...replacements } } } : {}),
     };
     return imageOnly ? updated : applyAiAnswer(updated, { ...result, imageRevision: undefined });
   }
@@ -65,7 +68,7 @@ export function applyAiAnswer(record: ContestQuizQuestionRecord, result: StaticQ
     if (keys === undefined)
       throw new Error(`AI returned choice “${result.correctChoice || result.correctValue}”, which is not one of the existing choices.`);
     correct = keys;
-  } else if (isOrderAnswer(answer)) {
+  } else if (isItemAnswer(answer)) {
     correct = orderValuesFromText(answer, result.correctValue);
     if (!correct) throw new Error(`AI returned “${result.correctValue}”, which is not made of the question's items.`);
   } else {
@@ -73,7 +76,7 @@ export function applyAiAnswer(record: ContestQuizQuestionRecord, result: StaticQ
     const numeric = typeof current === "number" || (result.revision && answer.inputType === "number" && Number.isFinite(Number(result.correctValue)));
     correct = numeric && result.correctValue.trim() !== ""
       ? Number(result.correctValue)
-      : result.correctValue;
+      : answer.inputType === "time" ? normalizedTimeAnswer(result.correctValue) : result.correctValue;
     if (numeric && !Number.isFinite(correct))
       throw new Error(`AI returned “${result.correctValue}”, which is not a valid number.`);
   }

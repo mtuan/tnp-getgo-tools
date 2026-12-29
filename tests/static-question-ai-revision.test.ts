@@ -250,6 +250,23 @@ test("the option command puts pictures in options that only name them, such as H
     { ...question, answer: { ...question.answer, choices: { A, B: "B" } } }, "split-choices", response, "test").availableImages, ["asset:a.png"]);
 });
 
+test("options printed only inside a picture turn a typed letter answer into choices", () => {
+  const question = { question_no: 19, text_en: "What is the missing figure?", image_datas: ["asset:body.png", "asset:sheet.png"],
+    answer: { type: "input", correct: "C" } };
+  const response = { aiResponse: "Split.", bodyImages: ["asset:body.png"], textEn: null, textVi: null,
+    choices: ["A", "B", "C", "D"].map(key => ({ key, value: `asset:${key}.png` })) };
+  const parse = (answer: Record<string, unknown>, choices = response.choices, action: "split-choices" | "clean" = "split-choices") =>
+    parseConversationImageRevision({ ...question, answer }, action, { ...response, choices }, "test");
+  const draft = applyAiAnswer(question, parse(question.answer));
+  assert.deepEqual(draft, { ...question, image_datas: ["asset:body.png"], answer: { type: "image_choice", correct: "C",
+    choices: { A: "asset:A.png", B: "asset:B.png", C: "asset:C.png", D: "asset:D.png" } } });
+  // A real typed answer, or options that leave out the answer or a letter, are never converted.
+  assert.throws(() => parse({ type: "input", correct: "12" }), /typed answer/);
+  assert.throws(() => parse(question.answer, response.choices.slice(0, 2)), /typed answer/);
+  assert.throws(() => parse(question.answer, response.choices.slice(1)), /typed answer/);
+  assert.throws(() => parse(question.answer, response.choices, "clean"), /invalid option image/);
+});
+
 test("the PDF import only splits a picture of all options when nothing else in it gets lost", () => {
   const options = [[10, 60, 40, 90], [60, 60, 90, 90]];
   assert.equal(splitsOptionSheet([0, 50, 100, 100], options, false), true);

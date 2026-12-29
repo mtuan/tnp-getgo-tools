@@ -198,6 +198,7 @@ export function toManagerQuestion(question: ContentV2Question): QuizQuestionReco
     aiResponse: question.aiResponse,
     aiFixHistory: question.aiFixHistory,
     category: question.category,
+    ...(question.marks ? { marks: question.marks } : {}),
     aiInstruction: question.aiInstruction,
     dynamicValidation: question.dynamicValidation,
     text_en: question.text.en,

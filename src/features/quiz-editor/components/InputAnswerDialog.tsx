@@ -1,6 +1,7 @@
+import { AnswerHeading } from "../../../shared/ui/QuestionPreview";
 import { useState } from "react";
 import { Images, Plus, Trash2 } from "lucide-react";
-import type { QuizInputType } from "@tnp/getgo-logics/domain";
+import { answerPrompt, isItemAnswer, type QuizInputType } from "@tnp/getgo-logics/domain";
 import { Button } from "../../../shared/ui/Button";
 import { DialogFrame } from "../../../shared/ui/DialogFrame";
 import { EditTable } from "../../../shared/ui/EditTable";
@@ -8,16 +9,20 @@ import { Form, type FormField, type FormSchema } from "../../../shared/ui/Form";
 import { InlineInsertHeaderAction } from "../../../shared/ui/InlineInsertHeaderAction";
 import { InlineMarkdownField, PreviewValue, type InlineImageEditor } from "../../../shared/ui/QuestionPreview";
 import {
-  answerFromDraft, draftProblem, emptyInput, inputAnswerDraft, inputProblem, inputValues, orderProblem, withAnswerMode, withInputType,
+  answerFromDraft, canWriteAnswer, draftProblem, emptyInput, inputProblem, openedAnswerDraft, orderProblem, switchedAnswerDraft, withInputType,
   type InputAnswerMode, type InputDraft, type InputOptionDraft,
 } from "../domain/input-answer-draft";
+import { answerRuntime, readWrittenAnswer } from "../domain/answer-writing";
 import { OrderItemsTable } from "./OrderItemsTable";
+import { QuestionTestAnswer } from "./QuestionTestAnswer";
+import type { RuntimeQuestion } from "./question-service";
+import { TimeAnswer } from "./TimeAnswer";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
 
 const LETTERS = "abcdefghijklmnopqrstuvwxyz";
 
-/** Edits an answer without choices: one input, a list of values, several inputs with their own label, unit and type, items to pick in order, or a picture. */
+/** Edits an answer without choices: written in the answer notation, or in detail: one input, a list of values, several inputs with their own label, unit and type, items to pick, or a picture. */
 export function InputAnswerDialog({ question, manifestPath, supportedLanguages, locale, imageEditor, onClose, onApply }: {
   question: { question_no?: unknown; text_en?: unknown; text_vn?: unknown; explanation?: unknown; answer: Record<string, unknown> };
   manifestPath: string;
@@ -28,11 +33,12 @@ export function InputAnswerDialog({ question, manifestPath, supportedLanguages, 
   onApply(answer: Record<string, unknown>): void;
 }) {
   const copy = (locale === "vi" ? vi : en).inputAnswerEditor;
-  const [initial] = useState(() => inputAnswerDraft(question));
+  const [initial] = useState(() => openedAnswerDraft(question));
   const [draft, setDraft] = useState(initial);
   // Problems show once the person tries to apply, not while they are still filling in.
   const [showProblems, setShowProblems] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const writable = canWriteAnswer(question.answer);
   /** An uploaded picture becomes a file of the quiz; a chosen one already is. */
   const applyImage = async (picked: string) => {
     setError(null);
@@ -87,17 +93,21 @@ export function InputAnswerDialog({ question, manifestPath, supportedLanguages, 
           correctOption: row === input.correctOption ? 0 : input.correctOption - (row < input.correctOption ? 1 : 0),
         }) } : {})}
       />,
+    } : input.inputType === "time" ? {
+      name: `${index}.correct`, label: copy.correct, type: "custom",
+      render: () => <TimeAnswer value={input.correct} timeFormat={input.timeFormat} locale={locale} onChange={correct => update({ correct })} />,
     } : {
       name: `${index}.correct`, label: copy.correct,
-      type: input.inputType === "date" || input.inputType === "time" ? input.inputType : "text",
+      type: input.inputType === "date" ? "date" : "text",
       ...(input.inputType === "text" || input.inputType === "number" ? { helper: copy.listHint } : {}),
     };
     return [
       texts(copy.label, { en: "labelEn", vi: "labelVn" }),
       texts(copy.unit, { en: "unit", vi: "unitVn" }),
       { name: `${index}.inputType`, label: copy.inputType, type: "select", options: inputTypes, presentation: "segmented" },
+      ...(input.inputType === "time" ? [{ name: `${index}.timeFormat`, label: copy.timeFormat, type: "select" as const, presentation: "segmented" as const,
+        options: (["24h", "12h"] as const).map(value => ({ value, label: copy.timeFormats[value] })) }] : []),
       answer,
-      ...(inputValues(input) ? [{ name: `${index}.orderRequired`, label: copy.orderRequired, type: "checkbox" as const }] : []),
     ];
   };
 
@@ -110,10 +120,30 @@ export function InputAnswerDialog({ question, manifestPath, supportedLanguages, 
       onClick={() => setDraft(current => ({ ...current, inputs: current.inputs.filter((_, position) => position !== index) }))} />}
   </span>;
 
+  /** The inputs a student gets for the written answer, as the app shows them. */
+  const writtenPreview = () => {
+    if (draft.mode !== "written" || draftProblem(draft)) return <small>{copy.previewEmpty}</small>;
+    const answer = answerFromDraft(draft, question.answer);
+    const runtime = answerRuntime(question, answer);
+    const list = runtime.answerType === "multiple_answer" && !isItemAnswer(runtime);
+    const several = runtime.inputParts?.length && !runtime.inputParts[0]!.label && runtime.inputParts.every(part => part.answerType === "multiple_answer");
+    const order = list ? runtime.orderRequired : several ? !runtime.anyOrder : undefined;
+    return <div className="input-answer-written-preview">
+      {/* Only a picture of the inputs: it never takes the focus from the answer being written. */}
+      <div inert className="question-preview-section">
+        <AnswerHeading question={{ ...question, answer } as unknown as RuntimeQuestion} manifestPath={manifestPath} locale={locale} />
+        <QuestionTestAnswer key={JSON.stringify(answer)} question={{ ...question, answer } as unknown as RuntimeQuestion} runtime={runtime} answer="" phase="answering"
+          manifestPath={manifestPath} copy={(locale === "vi" ? vi : en).questionTest} onChange={() => undefined} />
+      </div>
+      {order !== undefined && <small>{order ? copy.previewOrder : copy.previewAnyOrder}</small>}
+    </div>;
+  };
+
   // Shown in red at the field; the form then focuses and scrolls to the first one.
   const errors: Record<string, string> = {};
   if (showProblems && draftProblem(draft)) {
-    if (draft.mode === "image") errors.image = copy.imageMissing;
+    if (draft.mode === "written") errors.written = copy.notationProblems[readWrittenAnswer(draft.written).problem!];
+    else if (draft.mode === "image") errors.image = copy.imageMissing;
     else if (draft.mode === "order") errors.items = copy.problems[orderProblem(draft.items)!];
     else if (draft.mode === "list") errors.values = draft.values.length ? copy.problems.listNumber : copy.problems.values;
     else draft.inputs.slice(0, draft.mode === "single" ? 1 : undefined).forEach((input, index) => {
@@ -121,9 +151,19 @@ export function InputAnswerDialog({ question, manifestPath, supportedLanguages, 
       if (problem) errors[`${index}.${input.inputType === "dropdown" ? "options" : "correct"}`] = copy.problems[problem];
     });
   }
+  const defaultPrompt = draftProblem(draft) ? undefined
+    : (locale === "vi" ? vi : en).questionTest.prompts[answerPrompt(answerRuntime(question, answerFromDraft(draft, question.answer)))];
   const fields: FormSchema[] = [
-    { name: "mode", label: copy.mode, type: "select", presentation: "segmented", options: (["single", "list", "inputs", "order", "image"] as const).map(value => ({ value, label: copy.modes[value] })) },
-    ...(draft.mode === "image" ? [{
+    { name: "mode", label: copy.mode, type: "select", presentation: "segmented", options: ([...(writable ? ["written" as const] : []), "single", "list", "inputs", "order", "image"] as const).map(value => ({ value, label: copy.modes[value] })) },
+    ...(draft.mode === "written" ? [
+      { name: "written", label: copy.correct, type: "textarea", maxLines: 8, helper: copy.writtenHint, placeholder: "12" },
+      languages.map((language): FormField => {
+        const key = language === "en" ? "unit" as const : "unitVn" as const;
+        return { name: key, label: languageLabel(copy.unit, language), type: "custom",
+          render: () => markdown(draft[key], languageLabel(copy.unit, language), value => setDraft(current => ({ ...current, [key]: value }))) };
+      }),
+      { name: "preview", label: copy.preview, type: "custom", render: writtenPreview },
+    ] as FormSchema[] : draft.mode === "image" ? [{
       name: "image", label: copy.image, type: "custom",
       helper: copy.imageHint,
       render: () => <div className="input-answer-image">
@@ -133,8 +173,10 @@ export function InputAnswerDialog({ question, manifestPath, supportedLanguages, 
         </Button>
       </div>,
     }] as FormSchema[] : draft.mode === "order" ? [{
-      name: "items", label: copy.items, type: "custom", helper: copy.itemsHint,
-      render: () => <OrderItemsTable items={draft.items} languages={languages} locale={locale} markdown={markdown}
+      name: "orderRequired", label: copy.pickOrderRequired, type: "checkbox",
+    }, {
+      name: "items", label: copy.items, type: "custom", helper: draft.orderRequired ? copy.itemsHint : copy.pickItemsHint,
+      render: () => <OrderItemsTable items={draft.items} ordered={draft.orderRequired} languages={languages} locale={locale} markdown={markdown}
         onChange={items => setDraft(current => ({ ...current, items }))} />,
     }] as FormSchema[] : draft.mode === "list" ? [
       { name: "values", label: copy.values, type: "multi-tag", placeholder: copy.valuesPlaceholder,
@@ -146,18 +188,22 @@ export function InputAnswerDialog({ question, manifestPath, supportedLanguages, 
       { name: "orderRequired", label: copy.orderRequired, type: "checkbox" },
     ] as FormSchema[] : draft.mode === "single" ? inputFields(draft.inputs[0] ?? emptyInput(), 0)
       : draft.inputs.map((input, index): FormSchema => ({ section: sectionTitle(input, index), fields: inputFields(input, index) as FormField[] }))),
+    languages.map((language): FormField => {
+      const key = language === "en" ? "promptEn" as const : "promptVn" as const;
+      return { name: key, label: languageLabel(copy.prompt, language), type: "text", helper: copy.promptHint, placeholder: defaultPrompt };
+    }),
   ];
   const values: Record<string, unknown> = {
-    mode: draft.mode, values: draft.values, valueType: draft.valueType, orderRequired: draft.orderRequired, separator: draft.separator,
+    mode: draft.mode, promptEn: draft.promptEn, promptVn: draft.promptVn, written: draft.written, values: draft.values, valueType: draft.valueType, orderRequired: draft.orderRequired, separator: draft.separator,
     ...Object.fromEntries(draft.inputs.flatMap((input, index) =>
-      (["correct", "inputType", "orderRequired"] as const).map(key => [`${index}.${key}`, input[key]]))),
+      (["correct", "inputType", "timeFormat"] as const).map(key => [`${index}.${key}`, input[key]]))),
   };
   const change = (name: string, value: unknown) => setDraft(current => {
-    if (name === "mode") return withAnswerMode(current, value as InputAnswerMode);
+    if (name === "mode") return switchedAnswerDraft(current, value as InputAnswerMode, question);
     const [position, key] = name.split(".");
     if (!key) return { ...current, [name]: value };
     return { ...current, inputs: current.inputs.map((input, index) => index !== Number(position) ? input
-      : key === "inputType" ? withInputType(input, value as QuizInputType) : { ...input, [key]: key === "orderRequired" ? value === true : String(value ?? "") }) };
+      : key === "inputType" ? withInputType(input, value as QuizInputType) : { ...input, [key]: String(value ?? "") }) };
   });
 
   return <DialogFrame presentation="modal" className="input-answer-dialog" title={copy.title} busy={false} error={error}

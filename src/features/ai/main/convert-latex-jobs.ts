@@ -1,4 +1,5 @@
 import type { AiMigrationJob, ContestQuizQuestionRecord, RejectedAiProposal } from "../../../shared/domain/models.js"
+import { hideMoneyDollars, moneyDollar, showMoneyDollars } from "../../../shared/domain/money-dollars.js"
 import { isAiCliProviderPreference, type AiCliProviderPreference } from "../../../shared/domain/ai-cli-provider.js"
 import type { CompetitionQuestionV2, ContentV2Question } from "../../topics/domain/content-v2.js"
 import { isContextQuestion } from "../../topics/domain/shared-context.js"
@@ -89,11 +90,11 @@ const needsLatexPattern = new RegExp([
   "\\|[^|\\n]*[a-zA-Z0-9][^|\\n]*\\|", // |x - 1| (Markdown table rows are left out before this check)
 ].join("|"))
 // A Markdown table row starts and ends with a pipe; a line such as "| | | x – 2561| + 2561 | – 2561 | = 543 ?" is math.
-const outsideLatex = (text: string) => text
+const outsideLatex = (text: string) => hideMoneyDollars(text)
   .replace(/^\s*\|.*\|\s*$/gm, " ")
   .replace(/\$\$[\s\S]*?\$\$/g, " ").replace(/\$[^$\n]*\$/g, " ")
   .replace(/!\[[^\]]*\]\([^)]*\)/g, " ").replace(/asset:\S+/g, " ")
-const latexSegments = (text: string) => [...text.matchAll(/\$\$([\s\S]*?)\$\$|\$([^$\n]*)\$/g)].map(match => match[1] ?? match[2] ?? "")
+const latexSegments = (text: string) => [...hideMoneyDollars(text).matchAll(/\$\$([\s\S]*?)\$\$|\$([^$\n]*)\$/g)].map(match => match[1] ?? match[2] ?? "")
 
 // Simple math (2 × 2 × 2 = 8, {a} ⊂ x, d₁) is written in LaTeX too, so that every question shows math the same way.
 const simpleMathPattern = new RegExp([
@@ -136,20 +137,20 @@ const operand = "(?:\\d+(?:[.,]\\d+)?(?![\\d.,]\\d)|[A-Za-z](?![A-Za-z]))"
 // operator and a number or single letter ("$a$ = 73", "2 × $a$").
 const betweenSpans = new RegExp(`\\$([^$\\n]+)\\$((?:\\s*${operator}\\s*(?:${operand}\\s*${operator}\\s*)*))\\$([^$\\n]+)\\$`)
 const afterSpan = new RegExp(`\\$([^$\\n]+)\\$((?:\\s*${operator}\\s*${operand})+)(?![\\w$])`)
-const beforeSpan = new RegExp(`(?<![\\w$\\\\])((?:${operand}\\s*${operator}\\s*)+)\\$([^$\\n]+)\\$`)
+const beforeSpan = new RegExp(`(?<![\\w$\\\\${moneyDollar}]|\\d[.,])((?:${operand}\\s*${operator}\\s*)+)\\$([^$\\n]+)\\$`)
 
-/** Puts one expression into one LaTeX span instead of LaTeX pieces mixed with plain operators and numbers. */
+/** Puts one expression into one LaTeX span instead of LaTeX pieces mixed with plain operators and numbers. Prices stay text. */
 export function mergeLatexSpans(text: string) {
-  let current = text
+  let current = hideMoneyDollars(text)
   for (let pass = 0; pass < 20; pass += 1) {
     const next = unifyIndexedGroups(current)
       .replace(betweenSpans, (_, left: string, middle: string, right: string) => `$${left.trim()} ${plainMath(middle)} ${right.trim()}$`)
       .replace(afterSpan, (_, math: string, tail: string) => `$${math.trim()} ${plainMath(tail)}$`)
       .replace(beforeSpan, (_, head: string, math: string) => `$${plainMath(head)} ${math.trim()}$`)
-    if (next === current) return current
+    if (next === current) break
     current = next
   }
-  return current
+  return showMoneyDollars(current)
 }
 
 const subscriptDigits = "₀₁₂₃₄₅₆₇₈₉"

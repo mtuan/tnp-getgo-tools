@@ -109,7 +109,7 @@ function VersionPanel({ version, choices, copy, languages, openLanguages, answer
         && <small>{providerLabel(version.model)} · {new Date(version.checkedAt).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" })}</small>}
     </div></Row>
     <Row>{version.answer
-      ? <ui.CorrectAnswerPreview math value={version.answer} unit={unit} answerType={answer.type} manifestPath={manifestPath} label={copy.answer} />
+      ? <ui.CorrectAnswerPreview math showLabel value={version.answer} unit={unit} answerType={answer.type} manifestPath={manifestPath} label={copy.answer} />
       : <><h4>{copy.answer}</h4>{copy.none}</>}
       {version.written && <small className="answer-check-written"><MathText value={copy.written.replace("{answer}", () => version.written!)} /></small>}</Row>
     {languages.map(language => <Row key={language}>

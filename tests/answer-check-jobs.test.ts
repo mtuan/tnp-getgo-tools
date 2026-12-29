@@ -31,6 +31,16 @@ test("items to pick in order are sent without their order or how many are right"
   assert.ok(!checkAgrees(answer, check("#3, x")));
 });
 
+test("a check agrees with two pairs in any order, and never sees them", () => {
+  const answer = { type: "multiple_input", correct: ['{"x":"6","y":"5"}', '{"x":"3","y":"10"}'], anyOrder: true, inputs: [{ correct: { x: "6", y: "5" } }, { correct: { x: "3", y: "10" } }] };
+  const check = (correctValue: string) => ({ correctChoice: "", correctValue });
+  assert.ok(checkAgrees(answer, check("x = 3, y = 10; x = 6, y = 5")));
+  assert.ok(checkAgrees(answer, check("(6, 5) and (3, 10)")));
+  assert.ok(!checkAgrees(answer, check("x = 6, y = 10; x = 3, y = 5")));
+  assert.ok(!checkAgrees({ ...answer, anyOrder: undefined }, check("(3, 10), (6, 5)")));
+  assert.equal(JSON.stringify(blindAnswer(answer)).match(/6|10/), null);
+});
+
 test("answers agree by value, not by format", () => {
   const agrees = (correct: unknown, value: string, answer = {}) => checkAgrees({ correct, ...answer }, check(value));
   assert.ok(agrees("0.5", "$\\frac{1}{2}$"));

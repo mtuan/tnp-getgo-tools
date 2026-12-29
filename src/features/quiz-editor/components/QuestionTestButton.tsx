@@ -1,15 +1,20 @@
+import { QuestionHeading } from "./QuestionHeading";
+import { questionMarksNote } from "./question-marks-note";
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
-import { Check, FlaskConical, RotateCcw } from "lucide-react";
+import { Check, FlaskConical, Monitor, RotateCcw, Smartphone } from "lucide-react";
 import { checkAnswer, isMarkedQuestion } from "@tnp/getgo-logics/domain";
 import type { AppSettings, ContestQuizQuestionRecord } from "../../../shared/domain/models";
 import { ActionMenuAction } from "../../../shared/ui/ActionMenuAction";
 import { Button } from "../../../shared/ui/Button";
 import { DialogFrame } from "../../../shared/ui/DialogFrame";
-import { QuestionPreview } from "../../../shared/ui/QuestionPreview";
+import { QuestionReviewPreview } from "../../../shared/ui/QuestionPreview";
+import { withGenerateShortcut } from "../../../shared/ui/generate-shortcut";
+import { useGenerateShortcut } from "../../../shared/ui/useGenerateShortcut";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
 import { isAnswerComplete, questionTestPayload } from "./question-test-payload";
 import { QuestionTestAnswer, type QuestionTestPhase } from "./QuestionTestAnswer";
+import { QuestionTestPhoneContext, useQuestionTestSize } from "./question-test-size";
 import { questionService, type RuntimeQuestion } from "./question-service";
 
 /** The quiz's questions, so a tested question also shows the context (passage) it uses. */
@@ -45,6 +50,8 @@ export function QuestionTestButton({ disabled = false, question, ...props }: Omi
 export function QuestionTestDialog({ locale, question: tested, record, manifestPath, supportedLanguages, onNewVersion, onClose }: QuestionTestProps & { onClose(): void }) {
   const copy = (locale === "vi" ? vi : en).questionTest;
   const quiz = useContext(QuestionTestQuizContext);
+  const [size, toggleSize] = useQuestionTestSize();
+  const phone = size === "phone";
   const [question, setQuestion] = useState(tested);
   const [attempt, setAttempt] = useState(0);
   const [answer, setAnswer] = useState("");
@@ -84,29 +91,36 @@ export function QuestionTestDialog({ locale, question: tested, record, manifestP
     }
   };
 
-  return <DialogFrame className="question-test-dialog" presentation="modal" busy={false} error={error} onClose={onClose}
-    title={copy.title.replace("{number}", String(record.question_no))}
+  // "Again" makes a new version, so the shortcut works while that button is shown.
+  const againButton = useGenerateShortcut();
+
+  const heading = <QuestionHeading number={record.question_no} question={record} locale={locale} />;
+  const sizeLabel = phone ? copy.normalSize : copy.phoneSize;
+  return <DialogFrame className={`question-test-dialog${phone ? " is-phone" : ""}`} presentation="modal" hideTitleBar busy={false} error={error} onClose={onClose}
+    title={`${copy.title.replace("{number}", String(record.question_no))}${questionMarksNote(record, locale)}`}
     onSubmit={() => { if (phase === "answering" && isAnswerComplete(answer, runtime.inputParts?.length)) submit(); }}
+    headerAction={<Button variant="icon" icon={phone ? <Monitor /> : <Smartphone />} aria-label={sizeLabel} title={sizeLabel} onClick={toggleSize} />}
     footer={<>
       {phase === "wrong"
         ? <Button color="neutral" onClick={() => { setRight(false); setPhase("finished"); }}>{copy.giveUp}</Button>
         : <Button color="neutral" onClick={onClose}>{copy.close}</Button>}
       {phase === "answering"
-        ? <Button type="submit" variant="solid" disabled={!isAnswerComplete(answer, runtime.inputParts?.length)}>{copy.submit}</Button>
+        ? <Button type="submit" variant="solid" disabled={!isAnswerComplete(answer, runtime.inputParts?.length)}>{phone ? copy.submitPhone : copy.submit}</Button>
         : phase === "wrong"
-          ? <Button variant="solid" color="danger" icon={<RotateCcw size={16} />} onClick={startAgain}>{copy.retryAfterWrong}</Button>
-          : <Button variant="solid" color={right ? "success" : "primary"} icon={<RotateCcw size={16} />}
+          ? <Button variant="solid" color="danger" icon={<RotateCcw size={16} />} onClick={startAgain}>{phone ? copy.again : copy.retryAfterWrong}</Button>
+          : <Button ref={onNewVersion ? againButton : undefined} variant="solid" color={right ? "success" : "primary"} icon={<RotateCcw size={16} />}
+              title={onNewVersion ? withGenerateShortcut(copy.again) : undefined}
               loading={generating} onClick={() => onNewVersion ? void newVersion() : startAgain()}>
               {copy.again}
             </Button>}
     </>}>
-    {context && <QuestionPreview hideAnswer question={questionService.loadStatic(context).question}
+    {context && <QuestionReviewPreview heading={heading} hideAnswer question={questionService.loadStatic(context).question}
       manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale} />}
-    <QuestionPreview question={question} manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale}
+    <QuestionReviewPreview heading={context ? undefined : heading} question={question} manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale}
       hideExplanation={phase !== "finished"}
       answerSlot={<>
-        <QuestionTestAnswer key={attempt} seed={String(attempt)} question={question} runtime={runtime} answer={answer} phase={phase}
-          manifestPath={manifestPath} copy={copy} onChange={setAnswer} />
+        <QuestionTestPhoneContext.Provider value={phone}><QuestionTestAnswer key={attempt} seed={String(attempt)} question={question} runtime={runtime} answer={answer} phase={phase}
+          manifestPath={manifestPath} copy={copy} onChange={setAnswer} /></QuestionTestPhoneContext.Provider>
         {phase === "finished" && right && <p className="question-test-correct" role="status"><Check size={18} strokeWidth={3} />{copy.correct}</p>}
       </>} />
   </DialogFrame>;

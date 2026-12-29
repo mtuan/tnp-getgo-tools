@@ -111,10 +111,11 @@ function comparableAnswer(
       : {}),
     ...(answer.unit && !Object.keys(choices ?? {}).length ? { unit: normalizeText(answer.unit) } : {}),
     ...(answer.solutionRequired === true ? { solutionRequired: true } : {}),
-    ...Object.fromEntries((["label_en", "label_vn", "unit_vn", "options"] as const)
+    ...Object.fromEntries((["prompt_en", "prompt_vn", "label_en", "label_vn", "unit_vn", "options", "timeFormat"] as const)
       .filter(key => answer[key]).map(key => [key, normalizedValue(answer[key], normalizeText)])),
     ...(answer.inputs ? { inputs: normalizedValue(answer.inputs, normalizeText) } : {}),
     ...(answer.verify ? { verify: answer.verify } : {}),
+    ...(answer.anyOrder ? { anyOrder: true } : {}),
   };
 }
 

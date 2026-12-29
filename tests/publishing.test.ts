@@ -662,6 +662,10 @@ test("publishes a multiple-answer verifier and rejects a malformed one", () => {
   assert.equal(publish(undefined).answer.verify, undefined);
   assert.throws(() => publish({ $type: "function", source: "" }), /answer\.verify is invalid/);
   assert.throws(() => publish(verify, "input"), /answer\.verify is invalid/);
+  const inputs = [["1", "5"], ["2", "4"]].map((correct, index) => ({ type: "multiple_answer", label_vn: `Cách ${index + 1}`, correct, inputType: "number" }));
+  assert.deepEqual(sanitizePublishedQuestion({
+    question_no: 1, text_en: "Two ways.", answer: { type: "multiple_input", correct: ['["1","5"]', '["2","4"]'], inputs, verify },
+  }).answer.verify, verify);
 });
 
 test("publishes an answer given by label and rejects one that is not", () => {
@@ -678,4 +682,14 @@ test("items to pick in order are published with the question, and must hold ever
     options: [{ value: "b", text_en: "$b$" }, { value: "a" }, { value: "c" }] };
   assert.deepEqual(sanitizePublishedQuestion({ question_no: 1, text_en: "Q", answer }).answer, answer);
   assert.throws(() => sanitizePublishedQuestion({ question_no: 1, text_en: "Q", answer: { ...answer, correct: ["b", "d"] } }), /not one of its options/);
+});
+
+test("publishes two pairs in any order, and rejects a pair without a value", () => {
+  const publish = (inputs: unknown[], extra = {}) => sanitizePublishedQuestion({ question_no: 2, text_en: "Two pairs.",
+    answer: { type: "multiple_input", correct: ["", ""], inputs, anyOrder: true, ...extra } }).answer;
+  const inputs = [{ correct: { x: "6", y: "5" } }, { correct: { x: "3", y: "10" } }];
+  const published = publish(inputs);
+  assert.deepEqual("inputs" in published && [published.inputs, published.anyOrder], [inputs, true]);
+  assert.throws(() => publish([{ correct: { x: "6", y: "" } }, inputs[1]]), /needs a value for each label/);
+  assert.throws(() => publish(inputs, { anyOrder: "yes" }), /anyOrder is invalid/);
 });

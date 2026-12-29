@@ -1,6 +1,7 @@
 import { EditTable, type EditColumnDef } from "../../../../shared/ui/EditTable"
 import { Form, FormControl } from "../../../../shared/ui/Form"
-import type { IQuizInputPresentation, QuizInputType } from "@tnp/getgo-logics/domain"
+import { answerText, groupedAnswers, type IQuizInputPresentation, type QuizInputType } from "@tnp/getgo-logics/domain"
+import { groupFromText } from "../../domain/answer-writing"
 import type { AnswerDetailsProps } from "./types"
 
 interface InputRow extends Record<string, unknown> {
@@ -8,6 +9,8 @@ interface InputRow extends Record<string, unknown> {
   question_vn: string
   type: "input" | "multiple_answer"
   correct: string | string[]
+  /** The answer is a group with a box for each label; here it is one text, "x = 6, y = 5". */
+  group: boolean
   inputType: QuizInputType
   /** Label, Vietnamese unit and dropdown options, set in the answer editor and kept here. */
   presentation: IQuizInputPresentation
@@ -120,7 +123,8 @@ export function MultipleInputAnswerDetails({ answer, onChange, supportedLanguage
       type: multiple ? "multiple_answer" : "input",
       correct: multiple
         ? (Array.isArray(partCorrect) ? partCorrect : [partCorrect]).map(String).filter(Boolean)
-        : String(partCorrect),
+        : answerText(partCorrect, groupedAnswers(partCorrect)),
+      group: groupedAnswers(partCorrect) !== undefined,
       inputType: part.inputType ?? "number",
       presentation: Object.fromEntries((["label_en", "label_vn", "unit_vn", "options"] as const).filter(key => part[key]).map(key => [key, part[key]])),
       orderRequired: part.orderRequired === true,
@@ -130,19 +134,20 @@ export function MultipleInputAnswerDetails({ answer, onChange, supportedLanguage
     }
   })
   while (rows.length < 2) {
-    rows.push({ question_en: "", question_vn: "", type: "input", correct: "", inputType: "number", presentation: {}, orderRequired: false, separator: "", unit: "", solutionRequired: false })
+    rows.push({ question_en: "", question_vn: "", type: "input", correct: "", group: false, inputType: "number", presentation: {}, orderRequired: false, separator: "", unit: "", solutionRequired: false })
   }
+  const correctOf = (row: InputRow) => row.group && typeof row.correct === "string" ? groupFromText(row.correct) ?? row.correct : row.correct
   const commit = (nextRows: InputRow[]) => onChange({
     ...answer,
     type: "multiple_input",
     choices: undefined,
     verify: undefined,
-    correct: nextRows.map(row => Array.isArray(row.correct) ? JSON.stringify(row.correct) : row.correct),
+    correct: nextRows.map(row => { const value = correctOf(row); return typeof value === "string" ? value : JSON.stringify(value) }),
     inputs: nextRows.map(row => ({
       question_en: row.question_en,
       ...(row.question_vn ? { question_vn: row.question_vn } : {}),
       ...(row.type === "multiple_answer" ? { type: "multiple_answer" as const } : {}),
-      correct: row.correct,
+      correct: correctOf(row),
       inputType: row.inputType,
       ...(row.type === "multiple_answer" && row.orderRequired ? { orderRequired: true } : {}),
       ...(row.type === "multiple_answer" && row.separator ? { separator: row.separator } : {}),

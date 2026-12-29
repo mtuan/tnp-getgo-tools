@@ -1,3 +1,4 @@
+import { QuestionHeading } from "../../quiz-editor/components/QuestionHeading";
 import { useEffect, useState } from "react";
 import { History, Zap } from "lucide-react";
 import type { AppSettings, ContestQuizQuestionRecord } from "../../../shared/domain/models";
@@ -38,11 +39,10 @@ export function ContentV3PreviewQuestion({ question, number, sharedCode, locale,
     }
   };
   useEffect(() => show(true), [question]);
-  const label = copy.quizCompare.questionLabel.replace("{number}", String(number));
   // Same markup as the quiz page's question cards (QuizStaticReviewPanel in list mode).
   return <section className="quiz-review-panel">
     <header>
-      <h2>{label}{dynamic && <> <ui.StatusBadge tone="info">{mode === "original" ? copy.v2Workflow.contentV3PreviewOriginal : copy.v2Workflow.contentV3PreviewGenerated}</ui.StatusBadge></>}</h2>
+      <h2><QuestionHeading number={number} question={question as { marks?: unknown }} locale={locale} />{dynamic && <> <ui.StatusBadge tone="info">{mode === "original" ? copy.v2Workflow.contentV3PreviewOriginal : copy.v2Workflow.contentV3PreviewGenerated}</ui.StatusBadge></>}</h2>
       {dynamic && <span className="question-preview-actions">
         <ui.Button variant="icon" title={copy.quizCompare.generateQuestion} aria-label={copy.quizCompare.generateQuestion} icon={<Zap size={16} />} onClick={() => show(false)} />
         <ui.Button variant="icon" title={copy.v2Workflow.contentV3PreviewShowOriginal} aria-label={copy.v2Workflow.contentV3PreviewShowOriginal} icon={<History size={16} />} onClick={() => show(true)} />

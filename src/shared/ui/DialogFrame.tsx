@@ -70,6 +70,10 @@ export interface DialogFrameProps {
   embeddedFooter?: boolean;
   className?: string;
   hideFooter?: boolean;
+  /** Only the close button shows, in the corner over the content; screen readers still get the title. */
+  hideTitleBar?: boolean;
+  /** A button on the left of the close button. */
+  headerAction?: ReactNode;
   footer?: ReactNode;
   leadingAction?: ReactNode;
   processingLabel?: string;
@@ -100,6 +104,8 @@ export function DialogFrame({
   embeddedFooter = false,
   className = "",
   hideFooter = false,
+  hideTitleBar = false,
+  headerAction,
   footer,
   leadingAction,
   processingLabel,
@@ -201,11 +207,12 @@ export function DialogFrame({
       aria-labelledby="crud-title"
       aria-describedby={description ? "crud-description" : undefined}
     >
-      <header>
-        <div className="crud-dialog-heading">
+      <header className={hideTitleBar ? "is-close-only" : undefined}>
+        <div className={hideTitleBar ? "sr-only" : "crud-dialog-heading"}>
           <h2 id="crud-title">{title}</h2>
           {description && <p id="crud-description">{description}</p>}
         </div>
+        {headerAction}
         {presentation !== "embedded" && (
           <button
             type="button"

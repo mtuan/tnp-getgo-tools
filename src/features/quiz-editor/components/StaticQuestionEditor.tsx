@@ -1,4 +1,4 @@
-import { answerText, isOrderAnswer } from "@tnp/getgo-logics/domain";
+import { answerText, isItemAnswer } from "@tnp/getgo-logics/domain";
 import { useEffect, useState } from "react";
 import { Plus, Zap } from "lucide-react";
 import { answerTypeDefinitions, staticAnswerType, type StaticAnswerType } from "../../../features/quiz-editor/domain/answer-types";
@@ -69,7 +69,7 @@ export function StaticQuestionEditor({
       : {};
   // A new pick-in-order answer is stored once its items are complete.
   const [startingOrder, setStartingOrder] = useState(false);
-  const answerType: StaticAnswerType = startingOrder || isOrderAnswer(answer) ? "order" : staticAnswerType(
+  const answerType: StaticAnswerType = startingOrder || isItemAnswer(answer) ? "order" : staticAnswerType(
     answer.type,
     Boolean(answer.choices && Object.keys(answer.choices).length),
   );
@@ -102,6 +102,8 @@ export function StaticQuestionEditor({
     explanation_vi: explanation.vi,
     answer_type: answerType,
     solution_required: answer.solutionRequired === true,
+    prompt_en: answer.prompt_en,
+    prompt_vn: answer.prompt_vn,
     question_images: Array.isArray(record.image_datas) ? record.image_datas : [],
     explanation_images: Array.isArray(explanation.images) ? explanation.images : [],
   };
@@ -172,12 +174,18 @@ export function StaticQuestionEditor({
     })),
   }];
   // An image answer is a drawing already, and is never marked.
-  const commonAnswerFields: FormSchema[] = answerType === "image" ? [] : [{
+  const answerCopy = (locale === "vi" ? vi : en).inputAnswerEditor;
+  const commonAnswerFields: FormSchema[] = [...(answerType === "image" ? [] : [{
     name: "solution_required",
     label: copy.solutionField,
     helper: copy.solutionFieldDescription,
-    type: "toggle",
-  }];
+    type: "toggle" as const,
+  }]), supportedLanguages.map(language => ({
+    name: language === "en" ? "prompt_en" : "prompt_vn",
+    label: supportedLanguages.length > 1 ? `${answerCopy.prompt} (${language === "en" ? answerCopy.english : answerCopy.vietnamese})` : answerCopy.prompt,
+    helper: answerCopy.promptHint,
+    type: "text" as const,
+  }))];
   const updateQuestion = (name: string, value: unknown) => {
     if (name === "question_images") {
       onChange({ ...record, image_datas: Array.isArray(value) ? value.map(String) : [] });
@@ -204,7 +212,7 @@ export function StaticQuestionEditor({
       if (value === answerType) return;
       setStartingOrder(value === "order");
       if (value === "order") return;
-      const kept = isOrderAnswer(answer) ? { ...answer, options: undefined } : answer;
+      const kept = isItemAnswer(answer) ? { ...answer, options: undefined } : answer;
       if (value === "image") {
         const picture = Array.isArray(explanation.images) ? explanation.images[0] : undefined;
         onChange({ ...record, answer: { type: "image", correct: typeof picture === "string" ? picture : "" } });
@@ -265,6 +273,10 @@ export function StaticQuestionEditor({
                   "number",
               },
       });
+      return;
+    }
+    if (name === "prompt_en" || name === "prompt_vn") {
+      onChange({ ...record, answer: { ...answer, [name]: String(value ?? "").trim() ? String(value) : undefined } });
       return;
     }
     if (name === "solution_required") {

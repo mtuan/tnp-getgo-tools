@@ -33,6 +33,11 @@ test("Markdown explanations render loose and nested lists without recursive wrap
       assert.equal((nested.match(/<li>/g) ?? []).length, 2);
       assert.ok(nested.includes('katex'));
       assert.ok(nested.includes('End.'));
+      for (const list of ['- Look:\\n  - One\\n  - Two\\n- Next', '1. Look:\\n\\n   1. One\\n\\n   2. Two\\n\\n2. Next']) {
+        const spaced = renderToStaticMarkup(createElement(MathText, { markdown: true, value: list }));
+        assert.equal((spaced.match(/<li>/g) ?? []).length, 4);
+        assert.doesNotMatch(spaced, /getgo-text-preserve-lines">\\s*<\\/span>/, 'no blank line around nested items');
+      }
       const tight = renderToStaticMarkup(createElement(MathText, {
         markdown: true, value: '- First **value**\\n- Second',
       }));

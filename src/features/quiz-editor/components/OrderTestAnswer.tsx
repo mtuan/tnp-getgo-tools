@@ -29,17 +29,14 @@ export function OrderTestAnswer({ runtime, answer, phase, manifestPath, copy, se
   const locked = phase !== "answering";
   const toggle = (value: string) => onChange(toggleOrderAnswer(answer, value));
   const chips = (values: string[], state?: string) => values.map(value => <span key={value} className={state}>{item(value)}</span>);
-  // One layout for both states, so nothing moves when the test finishes. The hidden hint and items keep their height.
+  // One layout for both states, so nothing moves when the test finishes. The hidden items keep their height.
   return <div className="question-test-order" role={finished ? "status" : undefined}>
     <div className="question-test-order-part">
-      <div className="question-test-order-stack is-text">
-        <small aria-hidden={finished || undefined} className={finished ? "is-hidden" : undefined}>{copy.orderHint}</small>
-        {finished && <small>{copy.correctOrder}</small>}
-      </div>
+      <small>{finished ? copy.correctOrder : copy.orderItems}</small>
       {finished ? <div className="question-test-order-stack">
         <div className="question-test-order-row is-hidden" aria-hidden="true">{chips(items.map(({ value }) => value))}</div>
         <div className="question-test-order-row">{chips(runtime.correctAnswers ?? [], "is-right")}</div>
-      </div> : <div className="question-test-order-row" role="group" aria-label={copy.orderHint}>
+      </div> : <div className="question-test-order-row" role="group" aria-label={copy.orderItems}>
         {items.map(({ value }) => {
           const used = picked.includes(value);
           // Not `disabled` when used, so the keyboard focus stays on the item.

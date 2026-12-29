@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import type { ContentV3DeployTarget } from "../domain/content-v3-deploy.js";
 import { commitTrackedFiles, deployStateDirectory, gitIn } from "../../deployment/main/git-tracked-state.js";
-import { mergeStateFiles, stateFileName, type DeployStateEntry, type DeployStateFile } from "../domain/deploy-state-file.js";
+import { mergeStateFiles, newestEntryPerItem, stateFileName, type DeployStateEntry, type DeployStateFile } from "../domain/deploy-state-file.js";
 import { environmentDeployName } from "../../../shared/domain/environments.js";
 
 
@@ -43,7 +43,13 @@ export class GitDeployState {
     await this.git(["fetch", "--quiet", remote, branch.join("/")], 20_000).then(() => { this.fetchedAt = Date.now(); }, () => undefined);
   }
 
+  /** What is deployed, by content path: one entry per folder or quiz, also after it moved to another folder. */
   async read(target: ContentV3DeployTarget): Promise<Map<string, DeployStateEntry>> {
+    return newestEntryPerItem(await this.readPaths(target));
+  }
+
+  /** Every recorded path, including old paths of items that moved. */
+  private async readPaths(target: ContentV3DeployTarget): Promise<Map<string, DeployStateEntry>> {
     const directory = this.relativeDirectory(target);
     const local = await this.readLocal(directory);
     const upstream = await this.upstream();
@@ -84,12 +90,15 @@ export class GitDeployState {
   private async write(target: ContentV3DeployTarget, changes: Map<string, DeployStateEntry | null>, message: string, commit: boolean): Promise<string | null> {
     const directory = this.relativeDirectory(target);
     if (!changes.size && !commit) return null;
-    const known = await this.read(target);
+    const recorded = await this.readPaths(target);
+    const current = newestEntryPerItem(recorded);
     for (const [key, entry] of changes) {
-      if (entry) known.set(key, entry);
-      else known.delete(key);
+      if (entry) current.set(key, entry);
+      else current.delete(key);
     }
-    const touched = new Set([...changes.keys()].map(stateFileName));
+    const known = newestEntryPerItem(current);
+    // The files of old paths are rewritten too, so a moved item's old entry goes away.
+    const touched = new Set([...changes.keys(), ...[...recorded.keys()].filter((key) => !known.has(key))].map(stateFileName));
     const files = new Map<string, DeployStateFile>();
     for (const [key, entry] of known) {
       const name = stateFileName(key);

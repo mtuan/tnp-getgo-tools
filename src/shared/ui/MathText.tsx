@@ -20,6 +20,10 @@ export type MathTextProps = {
 
 type MathPresentationProps = Pick<MathTextProps, "nowrap">;
 
+/** Holds only blocks, so the line breaks between its children are Markdown source layout, not text to show. */
+const blockContainers = new Set(["ul", "ol", "blockquote"]);
+const isBlankLine = (child: ReactNode) => typeof child === "string" && /^\s*\n\s*$/u.test(child);
+
 function MarkdownChildren({
   children,
   protectedMath,
@@ -60,9 +64,13 @@ function MarkdownChildren({
     // MarkdownChildren element back into itself indefinitely.
     if (typeof children.type !== "string") return children;
     if (children.type === "code" || children.type === "pre" || children.props.children === undefined) return children;
+    const nested = children.props.children;
+    const content = blockContainers.has(children.type) && Array.isArray(nested)
+      ? nested.filter(child => !isBlankLine(child))
+      : nested;
     return cloneElement(children, undefined,
       <MarkdownChildren nowrap={nowrap} protectedMath={protectedMath} spacedLines={spacedLines}>
-        {children.props.children}
+        {content}
       </MarkdownChildren>);
   }
   return children;
@@ -90,7 +98,7 @@ const markdownComponents: Components = {
   li: function MarkdownListItem({ children, node: _node, ...props }) {
     const context = useContext(MarkdownContext);
     const normalizedChildren = Array.isArray(children)
-      ? children.filter(child => typeof child !== "string" || !/^\s*\n\s*$/u.test(child))
+      ? children.filter(child => !isBlankLine(child))
       : children;
     return <li {...props}>{context ? <MarkdownChildren {...context}>{normalizedChildren}</MarkdownChildren> : normalizedChildren}</li>;
   },

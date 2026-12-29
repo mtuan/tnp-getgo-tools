@@ -1,4 +1,4 @@
-import { answerText, checkAnswer, inputAnswerText, isOrderAnswer, localizedInputText, questionLabelledAnswers, resolveQuizAnswerInputType, type IQuizInputOption } from "@tnp/getgo-logics/domain";
+import { answerPrompt, answerText, checkAnswer, groupedAnswers, hasTimePeriod, inputAnswerText, isItemAnswer, isPickAnswer, localizedInputText, questionLabelledAnswers, resolveQuizAnswerInputType, timeAnswerText, type IQuizInputOption, type QuizTimeFormat } from "@tnp/getgo-logics/domain";
 import { imagesOutsideText, inlineImageSizing } from "@tnp/getgo-logics/runtime";
 import { inlineImageAssetReferences } from "../domain/inline-image-asset";
 import { normalizeChoiceMarkdown } from "../domain/choice-markdown";
@@ -24,6 +24,7 @@ import { TableActionButton } from "./TableActionButton";
 import { AccordionSection } from "./Accordion";
 import { ActionMenu } from "./ActionMenu";
 import { imageAnswerPreviewValue } from "../../features/quiz-editor/domain/question-image-answer";
+import { questionTestPayload } from "../../features/quiz-editor/components/question-test-payload";
 import { renderedTextMatches } from "../../features/quiz-editor/domain/question-comparison";
 import en from "../localization/en.json";
 import vi from "../localization/vi.json";
@@ -63,6 +64,8 @@ export type QuestionPreviewEditor = {
   onToggleCorrectChoice(label: string): void;
   /** Edits a typed answer; `partIndex` is set for one part of a multiple-input answer. Read-only when missing. */
   onCorrectAnswerChange?(value: string | string[], partIndex?: number): void;
+  /** The whole typed answer in the answer notation, edited as one text. Its box stays the same until the typing ends. */
+  writtenAnswer?: { value: string; note: string; onChange(value: string): void; onBlur(): void };
   /** Opens the editor for a typed answer's inputs: labels, units, input types and lists. */
   onEditAnswer?(): void;
   onSetOtherChoice(label: string | undefined): void;
@@ -550,7 +553,9 @@ export function PreviewAsset({
   const requestedWidth = widths.length ? Math.min(...widths) : undefined;
   const style: CSSProperties | undefined = !inline && displaySize?.width && displaySize.height
     ? { width: `min(100%, ${requestedWidth ?? displaySize.width}px)`, aspectRatio: `${displaySize.width} / ${displaySize.height}`,
-        minWidth: 0, minHeight: 0 }
+        minWidth: 0, minHeight: 0,
+        // For a place that limits the height: the width follows from it.
+        ...{ "--asset-width": `${requestedWidth ?? displaySize.width}px`, "--asset-ratio": displaySize.width / displaySize.height } }
     : undefined;
   // Inside text, the size comes from the rule shared with the web: capped to the line unless the reference sets one.
   const inlineSize = inline ? inlineImageSizing(value, renderedSize ?? undefined) : undefined;
@@ -713,12 +718,40 @@ function EditableImageGallery({ items, editor, manifestPath, altPrefix, onImageC
 }
 
 /** A list of accepted answers is shown, and edited in place, as one line of text. */
-const answerListSeparator = (separator: unknown) => typeof separator === "string" && separator
-  ? /^[,;]$/.test(separator) ? `${separator} ` : ` ${separator} `
-  : "; ";
-function splitAnswerList(text: string, separator: unknown): string[] {
-  const mark = answerListSeparator(separator).trim();
+/** Between the values of a list: a comma as the student types it, or a sign the question shows there, such as "<". */
+const answerListSeparator = (separator: unknown, values: readonly unknown[]) =>
+  typeof separator === "string" && separator && !/^\s*[,;]\s*$/.test(separator) ? ` ${separator} `
+    // A value with a comma of its own, such as 1,234, needs another sign after it.
+    : values.some(value => String(value).includes(",")) ? "; " : ", ";
+function splitAnswerList(text: string, separator: unknown, values: readonly unknown[]): string[] {
+  const mark = answerListSeparator(separator, values).trim();
   return text.split(mark || /\s+/u).map(item => item.trim()).filter(Boolean);
+}
+
+/** "Trả lời (Chọn 1 đáp án đúng)": the heading of every answer says what to do, as in the GetGo app. */
+export function AnswerHeading({ question, manifestPath, locale, sample = false }: {
+  question: RuntimeQuestion; manifestPath: string; locale: "en" | "vi";
+  /** The answer below is one of several right ones. */
+  sample?: boolean;
+}) {
+  const copy = locale === "vi" ? vi : en;
+  const note = useMemo(() => {
+    try {
+      const runtime = questionTestPayload(question);
+      const own = localizedInputText(runtime.promptEn, runtime.promptVn, "both");
+      if (own) return { own };
+      const prompt = answerPrompt(runtime);
+      const hasPicture = Boolean(runtime.images?.length) || [runtime.textEn, runtime.textVn].some(text => text?.includes("!["));
+      return { text: `${copy.questionTest.prompts[prompt]}${prompt === "listOrder" && hasPicture ? `. ${copy.questionTest.pictureLetters}` : ""}` };
+    } catch {
+      // An unfinished answer has no inputs yet; the preview itself shows what is wrong.
+      return undefined;
+    }
+  }, [copy, question]);
+  return <div className="question-preview-heading">{copy.quizCompare.answerColumn}
+    {note && <span> ({note.own ? <span className="question-preview-answer-text"><PreviewValue manifestPath={manifestPath} value={note.own} alt="" /></span> : note.text}{sample && `. ${copy.quizCompare.sampleAnswerNote}`})</span>}
+    {!note && sample && <span> ({copy.quizCompare.sampleAnswerNote})</span>}
+  </div>;
 }
 
 /** One language of an explanation, as every question preview shows it. */
@@ -736,11 +769,16 @@ interface CorrectAnswerItem {
   inputLabel?: string;
   /** A dropdown's options: the value is then shown as its option's text. */
   options?: IQuizInputOption[];
+  /** Set for a time picked with AM or PM, shown that way. */
+  timeFormat?: QuizTimeFormat;
   /** Makes the value editable in place, without changing how it looks. */
   onChange?(value: string): void;
+  onBlur?(): void;
 }
 
-export function CorrectAnswerPreview({ items, language = "en", editLabel, onEdit, answerType, manifestPath, label, math = false, ...single }: Partial<CorrectAnswerItem> & {
+export function CorrectAnswerPreview({ items, language = "en", editLabel, onEdit, answerType, manifestPath, label, showLabel = false, note, math = false, ...single }: Partial<CorrectAnswerItem> & {
+  /** A short line under the answer. */
+  note?: string;
   /** The values of an answer with several inputs, all in this one box. */
   items?: CorrectAnswerItem[];
   language?: "en" | "vi" | "both";
@@ -750,31 +788,36 @@ export function CorrectAnswerPreview({ items, language = "en", editLabel, onEdit
   answerType?: unknown;
   manifestPath: string;
   label: string;
+  /** For a box without a heading above it. */
+  showLabel?: boolean;
   /** Renders formulas in the value, such as an AI's answer written in LaTeX. */
   math?: boolean;
 }) {
+  const itemSeparator = items?.some(item => questionText(item.value).includes(",")) ? ";" : ",";
   const imageValue = items ? undefined : imageAnswerPreviewValue(answerType, single.value);
   const inline = (value: string, alt = "") => <span className="question-preview-answer-text"><PreviewValue manifestPath={manifestPath} value={value} alt={alt} /></span>;
-  const answer = ({ value, unit, inputLabel, options, onChange }: CorrectAnswerItem, name: string) => <>
+  const answer = ({ value, unit, inputLabel, options, timeFormat, onChange, onBlur }: CorrectAnswerItem, name: string) => <>
     {inputLabel && inline(inputLabel)}
     <strong>
       {options?.length ? inline(inputAnswerText(questionText(value), options, language), name)
-        : onChange ? <InlineAnswerText value={questionText(value)} label={name} onChange={onChange} />
-        : math ? <MathText value={questionText(value)} /> : questionText(value)}
+        : onChange ? <InlineAnswerText value={timeAnswerText(questionText(value), timeFormat)} label={name} onChange={onChange} onBlur={onBlur} />
+        : math ? <MathText value={questionText(value)} /> : timeAnswerText(questionText(value), timeFormat)}
       {unit ? <>{" "}{inline(String(unit))}</> : ""}
     </strong>
   </>;
   return (
     <div className={`question-preview-correct-answer${imageValue ? " is-image-answer" : ""}`}>
       <div className="question-preview-correct-answer-content">
-        <span>{label}:</span>
+        {/* The heading above the box says what it is. */}
+        <span className={showLabel ? undefined : "sr-only"}>{label}:</span>
         {items ? items.map((item, index) => <span className="question-preview-answer-item" key={index}>
             {/* "Figure 1: 4535"; a label that already ends in a sign, such as "a)" or "x =", stays as it is. */}
             {answer({ ...item, inputLabel: item.inputLabel?.replace(/([\p{L}\p{N}])\s*$/u, "$1:") }, `${label} ${index + 1}`)}
-            {index < items.length - 1 && <span>;</span>}
+            {index < items.length - 1 && <span>{itemSeparator}</span>}
           </span>)
           : imageValue ? <PreviewValue manifestPath={manifestPath} value={imageValue} alt={label} />
           : answer({ value: undefined, ...single }, label)}
+        {note && <small className="question-preview-answer-note" role="status">{note}</small>}
       </div>
       {onEdit && <TableActionButton variant="icon" color="neutral" className="question-preview-edit-answer" icon={<Pencil />} title={editLabel} aria-label={editLabel} onClick={onEdit} />}
       <Check size={16} strokeWidth={2.5} aria-hidden="true" />
@@ -912,6 +955,7 @@ function QuestionPreviewContent({
     inputLabel: localizedInputText(input?.label_en as string | undefined, input?.label_vn as string | undefined, inputLanguage),
     unit: localizedInputText(input?.unit as string | undefined, input?.unit_vn as string | undefined, inputLanguage),
     options: input?.inputType === "dropdown" ? input.options as IQuizInputOption[] | undefined : undefined,
+    timeFormat: input?.inputType === "time" && input.timeFormat === "12h" ? "12h" as const : undefined,
     language: inputLanguage,
     editLabel: previewCopy.editAnswer,
     onEdit: editor?.onEditAnswer,
@@ -1000,6 +1044,7 @@ function QuestionPreviewContent({
       />)}
     </div>}
   </> : null;
+  const showsSample = Boolean(sampleCheck);
   const sampleStatus = sampleCheck && <div className="question-preview-solution-status">
       <span>{previewCopy.answerCheck}</span>
       <strong className={sampleCheck.correct ? undefined : "v2-inline-error"}>
@@ -1009,8 +1054,12 @@ function QuestionPreviewContent({
       </strong>
     </div>;
   // The shared answer area: choices, or the correct answer(s), and the solution requirement.
+  const written = editor?.writtenAnswer;
   const answerArea = <>
-        {inputParts.length ? (
+        {written ? (
+          <CorrectAnswerPreview manifestPath={manifestPath} {...inputTexts(question.answer)} options={undefined} label={previewCopy.correctAnswer}
+            value={written.value} timeFormat={hasTimePeriod(written.value) ? "12h" : undefined} note={written.note} onChange={written.onChange} onBlur={written.onBlur} />
+        ) : inputParts.length ? (
           <div className="question-preview-multiple-inputs">
             {inputParts.map((part, index) => (questionText(part.question_en) || questionText(part.question_vn)) && (
               <section className="question-preview-input-part" key={index}>
@@ -1028,26 +1077,27 @@ function QuestionPreviewContent({
               label={previewCopy.correctAnswer}
               items={inputParts.map((part, index) => {
                 const partCorrect = part.correct ?? correct[index] ?? "";
+                const group = groupedAnswers(partCorrect);
                 const partList = part.type === "multiple_answer" || Array.isArray(partCorrect);
-                const { inputLabel, unit, options } = inputTexts(part);
+                const { inputLabel, unit, options, timeFormat } = inputTexts(part);
                 const letter = `${String.fromCharCode(97 + index)})`;
                 return {
                   value: Array.isArray(partCorrect)
-                    ? partCorrect.map(String).join(answerListSeparator(part.separator))
-                    : partCorrect,
-                  unit, options,
+                    ? partCorrect.map(String).join(answerListSeparator(part.separator, partCorrect))
+                    : group ? answerText(undefined, group) : partCorrect,
+                  unit, options, timeFormat,
                   // The letter ties the value to its question above; an input with only a label needs none.
                   inputLabel: questionText(part.question_en) || questionText(part.question_vn) || !inputLabel
                     ? [letter, inputLabel].filter(Boolean).join(" ") : inputLabel,
-                  onChange: editor?.onCorrectAnswerChange && ((value: string) => editor.onCorrectAnswerChange?.(partList ? splitAnswerList(value, part.separator) : value, index)),
+                  onChange: editor?.onCorrectAnswerChange && ((value: string) => editor.onCorrectAnswerChange?.(partList ? splitAnswerList(value, part.separator, Array.isArray(partCorrect) ? partCorrect : []) : value, index)),
                 };
               })}
             />
           </div>
-        ) : isOrderAnswer(question.answer) ? <>
+        ) : isItemAnswer(question.answer) ? <>
           <CorrectAnswerPreview manifestPath={manifestPath} label={previewCopy.correctAnswer} language={inputLanguage}
             editLabel={previewCopy.editAnswer} onEdit={editor?.onEditAnswer}
-            items={correct.map((value, index) => ({ value, inputLabel: `${index + 1}.`, options: orderOptions }))} />
+            items={correct.map((value, index) => ({ value, ...(isPickAnswer(question.answer) ? {} : { inputLabel: `${index + 1}.` }), options: orderOptions }))} />
           {orderOptions.length > correct.length && <div className="question-preview-other-items">
             <span>{previewCopy.otherItems}</span>
             {orderOptions.filter(option => !correct.includes(option.value)).map(option => <span className="question-preview-answer-text" key={option.value}>
@@ -1055,8 +1105,8 @@ function QuestionPreviewContent({
             </span>)}
           </div>}
         </> : isMultipleAnswer ? <>
-          <CorrectAnswerPreview manifestPath={manifestPath} {...inputTexts(question.answer)} label={sampleCheck ? previewCopy.sampleAnswer : previewCopy.acceptedAnswers} value={correct.join(answerListSeparator(question.answer.separator))}
-            onChange={editor?.onCorrectAnswerChange && (value => editor.onCorrectAnswerChange?.(splitAnswerList(value, question.answer.separator)))} />
+          <CorrectAnswerPreview manifestPath={manifestPath} {...inputTexts(question.answer)} label={sampleCheck ? previewCopy.sampleAnswer : previewCopy.correctAnswer} value={correct.join(answerListSeparator(question.answer.separator, correct))}
+            onChange={editor?.onCorrectAnswerChange && (value => editor.onCorrectAnswerChange?.(splitAnswerList(value, question.answer.separator, correct)))} />
           {sampleStatus}
         </> : choices.length ? (
           <div className="question-preview-choices">
@@ -1176,9 +1226,12 @@ function QuestionPreviewContent({
           onQuestionCaret={editor?.labels.insertInlineImage ? rememberQuestionCaret : undefined}
         />)}
         {!threeColumns && (Boolean(questionImages.length) || editor) && questionGallery}
-        {!threeColumns && !hideAnswer && (answerSlot ?? answerArea)}
+        {!threeColumns && !hideAnswer && <section className="question-preview-section">
+          <AnswerHeading question={question} manifestPath={manifestPath} locale={locale} sample={showsSample && !answerSlot} />
+          {answerSlot ?? answerArea}
+        </section>}
         {threeColumns && <table className="question-preview-table">
-          <thead><tr><th /><th>English</th><th>Tiếng Việt</th><th>{previewCopy.answerColumn}</th></tr></thead>
+          <thead><tr><th /><th>English</th><th>Tiếng Việt</th><th><AnswerHeading question={question} manifestPath={manifestPath} locale={locale} sample={showsSample} /></th></tr></thead>
           <tbody>
             <tr>
               <th scope="row" rowSpan={questionImages.length ? 2 : 1}>{previewCopy.questionRow}</th>
@@ -1205,7 +1258,7 @@ function QuestionPreviewContent({
           ? <AccordionSection className="question-preview-explanation-disclosure" variant="inline" title={previewCopy.explanation} expanded={false} preferenceKey={explanationPreferenceKey}>
               {explanationContent}
             </AccordionSection>
-          : <section className="question-preview-explanation"><strong>Explanation</strong>{explanationContent}</section>
+          : <section className="question-preview-section"><div className="question-preview-heading">{previewCopy.explanation}</div>{explanationContent}</section>
         )}
       </div>
       {params && (

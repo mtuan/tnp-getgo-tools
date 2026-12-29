@@ -282,6 +282,34 @@ function answerFixtureSource(answer: Record<string, unknown>): string {
   return JSON.stringify(answer, null, 2);
 }
 
+/** True when every generated version shows the same question and solution, so a fixed solution picture suits them all. */
+export function dynamicContentIsFixed(original: RuntimeQuestion, versions: RuntimeQuestion[]): boolean {
+  const shown = (question: RuntimeQuestion) => {
+    const { en, vi } = recordValue(question.explanation);
+    return [question.text_en, question.text_vn, question.image_datas ?? [], en, vi];
+  };
+  return versions.every(version => equal(shown(version), shown(original)));
+}
+
+/** Sets the pictures returned by the explanation code; its text and expressions stay as written. */
+export async function setDynamicExplanationImages(
+  record: ContestQuizQuestionRecord,
+  images: string[],
+): Promise<ContestQuizQuestionRecord> {
+  if (!record.advancedDynamic) throw new DynamicInlineLogicEditError();
+  const source = record.advancedDynamic.explanationGeneratorTs;
+  const value = JSON.stringify(images);
+  const explanationGeneratorTs = /[{,]\s*images\s*:/.test(source)
+    ? replaceObjectPropertyExpression(source, "images", value)
+    : source.replace(/([{,]\s*)((?:en|vi)\s*:)/, (_match, before: string, property: string) =>
+        `${before}images: ${value}, ${property}`);
+  if (!explanationGeneratorTs || explanationGeneratorTs === source) throw new DynamicInlineLogicEditError();
+  return formatQuestionCode({
+    ...record,
+    advancedDynamic: { ...record.advancedDynamic, explanationGeneratorTs },
+  }) as Promise<ContestQuizQuestionRecord>;
+}
+
 /** Rewrite only authored text literals; computed values and expressions stay dynamic. */
 export async function applyDynamicInlineEdits(
   record: ContestQuizQuestionRecord,

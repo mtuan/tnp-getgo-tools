@@ -8,13 +8,16 @@ export interface EditableAnswer extends Record<string, unknown> {
     question_en?: string
     question_vn?: string
     type?: "input" | "multiple_answer"
-    correct?: string | string[]
+    correct?: string | string[] | Record<string, string>
     inputType?: QuizInputType
     orderRequired?: boolean
     separator?: string
     unit?: string
     solutionRequired?: boolean
   }>
+  /** The question's own line above the answer. */
+  prompt_en?: string
+  prompt_vn?: string
   unit?: string
   inputType?: string
   solutionRequired?: boolean

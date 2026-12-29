@@ -113,7 +113,19 @@ test("deploy state is tracked in git, one file per top-level folder, newest entr
     "configs/deploys/getgo-dev/deploy-state/content-v3/SEAMO.json",
   ]);
   assert.match(git("status", "--porcelain"), /^A  unrelated\.txt/m);
-  await state.record("development", new Map([["IKMC/cadet/quizzes/c2005", null]]), "Remove");
+  // A quiz moved to another folder and synced again counts once, with its last sync; its old path is cleaned up.
+  const files = "configs/deploys/getgo-dev/deploy-state/content-v3";
+  await writeFile(path.join(repository, files, "IKMC.json"), JSON.stringify({
+    "IKMC/Main Round/cadet/quizzes/c2005": entry("c2005", "b", "2026-12-29T10:00:00Z"),
+    "IKMC/cadet/quizzes/c2005": entry("c2005", "a", "2026-12-15T10:00:00Z"),
+  }));
+  await writeFile(path.join(repository, files, "OLD.json"), JSON.stringify({ "OLD/quizzes/c2005": entry("c2005", "old", "2026-12-14T10:00:00Z") }));
+  const moved = await state.read("development");
+  assert.deepEqual([...moved].filter(([, item]) => item.id === "c2005").map(([key, item]) => [key, item.hash]), [["IKMC/Main Round/cadet/quizzes/c2005", "b"]]);
+  await state.record("development", new Map(), "Clean up");
+  assert.deepEqual(Object.keys(JSON.parse(await readFile(path.join(repository, files, "IKMC.json"), "utf8"))), ["IKMC/Main Round/cadet/quizzes/c2005"]);
+  await assert.rejects(readFile(path.join(repository, files, "OLD.json")));
+  await state.record("development", new Map([["IKMC/Main Round/cadet/quizzes/c2005", null]]), "Remove");
   assert.deepEqual([...(await state.read("development")).keys()], ["SEAMO/paper-a/quizzes/s1"]);
 });
 
@@ -129,4 +141,43 @@ test("deploy rows are keyed like the Quizzes page's folder table, with counts ro
   assert.deepEqual(ikmc?.kind === "folder" ? [ikmc.pending, ikmc.quizCount] : null, [1, 2]);
   assert.equal(rows.get("quiz:IKMC/cadet/c1")?.status, "changed");
   assert.equal(rows.get("folder:misc")?.id, "misc");
+});
+
+test("the content cache rebuilds a quiz only when its questions, assets or shared code change", async () => {
+  const { utimes } = await import("node:fs/promises");
+  const { QuizContentCache } = await import("../src/features/content-v3-deploy/main/v3-quiz-content-cache.js");
+  const root = await mkdtemp(path.join(os.tmpdir(), "content-v3-cache-"));
+  const quiz = path.join(root, "content", "quiz");
+  await mkdir(path.join(quiz, "questions"), { recursive: true });
+  const manifest = (fields: object) => writeFile(path.join(quiz, "manifest.json"), JSON.stringify({ schemaVersion: 1, type: "quiz", fields: { id: "quiz", ...fields }, configuration: {} }));
+  const question = path.join(quiz, "questions", "q1.json");
+  await manifest({ title: "A" });
+  await writeFile(question, JSON.stringify({ id: "q1", order: 0, text: "A" }));
+  const cache = new QuizContentCache(path.join(root, "cache.json"));
+  const scan = async (from = cache) => {
+    let summary: unknown;
+    const catalog = await scanContentV3Tree(path.join(root, "content"), async (directory, id, sharedCode) => {
+      const result = await from.summary(directory, id, sharedCode);
+      summary = result;
+      return result;
+    });
+    return { summary, quiz: catalog.quizzes[0] };
+  };
+  const first = await scan();
+  // A new title changes the catalog entry, but the content is not built again.
+  await manifest({ title: "B" });
+  const renamed = await scan();
+  assert.equal(renamed.summary, first.summary);
+  assert.notEqual(renamed.quiz.deployHash, first.quiz.deployHash);
+  await manifest({ title: "B", sharedCode: "const a = 1;" });
+  const shared = await scan();
+  assert.notEqual(shared.quiz.contentHash, first.quiz.contentHash);
+  await writeFile(question, JSON.stringify({ id: "q1", order: 0, text: "Changed" }));
+  await utimes(question, new Date(), new Date(Date.now() + 5000));
+  const edited = await scan();
+  assert.notEqual(edited.quiz.contentHash, shared.quiz.contentHash);
+  // The saved cache answers after a restart too.
+  await cache.save();
+  const restarted = await scan(new QuizContentCache(path.join(root, "cache.json")));
+  assert.deepEqual(restarted.summary, edited.summary);
 });
