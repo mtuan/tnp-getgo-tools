@@ -42,8 +42,8 @@ export interface ContentV3QuizRow {
   status: ContentV3ItemStatus;
   drift: boolean;
   hidden: boolean;
-  /** For a changed quiz: "info" when only its catalog entry (title, icon, order, folder) changed, "content" when its questions or images did. */
-  change?: "content" | "info";
+  /** For a changed quiz: "info" when only its catalog entry (title, icon, order, folder) changed, "content" when its questions or images did, "webp" when only the way its images are stored did. */
+  change?: "content" | "info" | "webp";
 }
 
 export interface ContentV3DeployState {
@@ -114,6 +114,11 @@ export const contentV3Paths = {
 
 /** Images up to this size are embedded in the quiz JSON instead of being separate downloads. */
 export const contentV3InlineAssetBytes = 8 * 1024;
+/**
+ * WebP copies up to the limit above are embedded too, even when their originals are larger. Those larger ones may add
+ * this much to one quiz in total, smallest first: no question shows before the quiz JSON has loaded.
+ */
+export const contentV3ExtraInlineBytes = 60 * 1024;
 
 /** Content-addressed files never change under their name, so clients and the CDN may keep them for a year. */
 export const contentV3ImmutableCacheControl = "public, max-age=31536000, immutable";

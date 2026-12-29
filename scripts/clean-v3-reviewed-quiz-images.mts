@@ -84,7 +84,7 @@ let quizCount = 0;
 const catalog = await scanContentV3Tree(root, async (directory, quizId) => {
   const built = await buildQuizContent(directory, quizId);
   const summary = {
-    contentHash: built.contentHash, contentBytes: built.content.byteLength, questionCount: built.questionCount,
+    contentHash: built.contentHash, earlierHashes: built.earlierHashes, contentBytes: built.content.byteLength, questionCount: built.questionCount,
     reviewedCount: built.reviewedCount, missingAssets: built.missingAssets, usedFiles: built.assets.map((asset) => asset.file),
   };
   const relative = path.relative(root, directory);

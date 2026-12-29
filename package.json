@@ -49,6 +49,7 @@
     "playwright-core": "^1.63.0",
     "pngjs": "^6.0.0",
     "remark-gfm": "^4.0.1",
+    "sharp": "0.35.6",
     "zod": "^3.25.28"
   },
   "devDependencies": {

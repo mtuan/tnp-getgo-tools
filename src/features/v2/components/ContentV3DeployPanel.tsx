@@ -203,7 +203,7 @@ export function ContentV3DeployPanel({ format = "v3", locale, target, jobs, fold
     if (quizReviewed(item) && item.missingAssets.length) return ["danger", copy.contentV3MissingImages, item.missingAssets.join(", ")];
     if (item.status === "in-sync") return ["success", copy.contentV3Synced];
     if (!quizReady(item)) return item.status === "changed" ? ["success", copy.contentV3Synced, copy.contentV3StatusReviewingHint] : null;
-    return ["warning", copy.contentV3NeedsSync];
+    return item.change === "webp" ? ["warning", copy.contentV3NeedsSync, copy.contentV3WebpHint] : ["warning", copy.contentV3NeedsSync];
   };
   const columns: ui.DataColumn<V3FolderRow>[] = [
     { key: "firebase", title: copy.contentV3SyncColumn, width: 200, render: (row) => {

@@ -3,9 +3,10 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { contentV3FolderManifestSchema } from "../../topics/domain/content-v3-folder-manifest.js";
 import { contentV3FolderMetadataSchema } from "../../topics/domain/content-v3-folder-metadata.js";
-import { assetContentType, assetReferences, compareQuestionFiles, hashedAssetName, playerQuestion, type QuizPlayerContent } from "../domain/player-payload.js";
+import { assetContentType, assetReferences, compareQuestionFiles, hashedAssetName, playerQuestion, webpAssetName, type PlayerAsset, type QuizPlayerContent } from "../domain/player-payload.js";
 import { isContextQuestion, withPublishedContexts } from "../../topics/domain/shared-context.js";
-import { contentV3InlineAssetBytes, contentV3Paths } from "../domain/content-v3-deploy.js";
+import { contentV3ExtraInlineBytes, contentV3InlineAssetBytes, contentV3Paths } from "../domain/content-v3-deploy.js";
+import { webpRecipe, type WebpImages } from "./v3-webp-images.js";
 
 type JsonRecord = Record<string, unknown>;
 
@@ -21,8 +22,8 @@ export interface LocalFolder {
   logo?: LocalQuizAsset;
 }
 
-/** An asset the quiz uses. `objectPath` is set for files uploaded separately, unset for images embedded in the JSON. */
-export interface LocalQuizAsset { name: string; file: string; sha256: string; extension: string; bytes: number; objectPath?: string }
+/** An asset the quiz uses. `objectPath` is set for files uploaded separately, unset for images embedded in the JSON; the same goes for the WebP copy. */
+export interface LocalQuizAsset { name: string; file: string; sha256: string; extension: string; bytes: number; objectPath?: string; webp?: { file: string; bytes: number; objectPath?: string } }
 
 export interface LocalQuiz {
   id: string;
@@ -35,14 +36,18 @@ export interface LocalQuiz {
   reviewedCount: number;
   contentBytes: number;
   contentHash: string;
+  /** The content hashes with images stored in earlier ways: one is the deployed hash when only that storage changed. */
+  earlierHashes: string[];
   missingAssets: string[];
   document: JsonRecord;
   deployHash: string;
 }
 
+type ImageLayout = "current" | "originals" | "separate-webp";
+
 export interface LocalCatalog { folders: LocalFolder[]; quizzes: LocalQuiz[]; problems: string[] }
 
-export interface BuiltQuiz { content: Buffer; contentHash: string; assets: LocalQuizAsset[]; questionCount: number; reviewedCount: number; missingAssets: string[] }
+export interface BuiltQuiz { content: Buffer; contentHash: string; earlierHashes: string[]; assets: LocalQuizAsset[]; questionCount: number; reviewedCount: number; missingAssets: string[] }
 
 /** Folders that hold a quiz's or topic's own files, never child folders. */
 const ownFiles = new Set(["assets", "questions", "resources", "source-extract", "source-bundles", "icons", "node_modules"]);
@@ -164,14 +169,14 @@ export async function scanContentV3Tree(root: string, quizContent: (directory: s
     };
     return {
       id, folderId, path: relative, directory, title: localizedTitle(node.fields, name),
-      questionCount: summary.questionCount, contentBytes: summary.contentBytes, contentHash: summary.contentHash,
+      questionCount: summary.questionCount, contentBytes: summary.contentBytes, contentHash: summary.contentHash, earlierHashes: summary.earlierHashes,
       reviewedCount: summary.reviewedCount, missingAssets: summary.missingAssets, document, deployHash: hash(JSON.stringify(document)),
     };
   });
   return catalog;
 }
 
-export type BuiltQuizSummary = Pick<BuiltQuiz, "contentHash" | "questionCount" | "reviewedCount" | "missingAssets"> & { contentBytes: number };
+export type BuiltQuizSummary = Pick<BuiltQuiz, "contentHash" | "earlierHashes" | "questionCount" | "reviewedCount" | "missingAssets"> & { contentBytes: number };
 
 /** The Quizzes page's rule: a question's static and dynamic reviews fall back to its status when not recorded. */
 function fullyReviewed(question: JsonRecord) {
@@ -180,8 +185,11 @@ function fullyReviewed(question: JsonRecord) {
   return (stages.static ?? reviewed) && (stages.dynamic ?? reviewed);
 }
 
-/** Builds the player JSON of a quiz and finds its asset files. Reads every question file of the quiz. */
-export async function buildQuizContent(directory: string, quizId: string): Promise<BuiltQuiz> {
+/**
+ * Builds the player JSON of a quiz and finds its asset files. Reads every question file of the quiz. With `webpImages`,
+ * PNG files also get a WebP copy, embedded when small; without it, as in local previews, only the originals are used.
+ */
+export async function buildQuizContent(directory: string, quizId: string, webpImages?: WebpImages): Promise<BuiltQuiz> {
   const questionDirectory = path.join(directory, "questions");
   const files = (await fs.readdir(questionDirectory).catch(() => [])).filter((file) => file.endsWith(".json"));
   const stored = await Promise.all(files.map(async (file) => {
@@ -200,8 +208,11 @@ export async function buildQuizContent(directory: string, quizId: string): Promi
   }));
   const questions = loaded.map((item) => item.question);
   const assets: LocalQuizAsset[] = [];
+  const webpObjectPath = (asset: LocalQuizAsset) => contentV3Paths.asset(quizId, webpAssetName(asset.name, asset.sha256, webpRecipe));
   const missingAssets: string[] = [];
+  /** Embedded images: originals and WebP copies, by asset name. */
   const inlined = new Map<string, string>();
+  const inlinedWebp = new Map<string, string>();
   const assetDirectories = [path.join(directory, "assets"), path.join(path.dirname(directory), "assets"), path.join(path.dirname(path.dirname(directory)), "assets")];
   for (const name of assetReferences(questions)) {
     const file = await firstExisting(assetDirectories.map((folder) => path.join(folder, name)));
@@ -209,24 +220,43 @@ export async function buildQuizContent(directory: string, quizId: string): Promi
     const data = await fs.readFile(file);
     const sha256 = hash(data, 32);
     const inline = data.byteLength <= contentV3InlineAssetBytes;
+    const webp = path.extname(name).toLowerCase() === ".png" ? await webpImages?.get(data, sha256) : null;
     assets.push({
       name, file, sha256, extension: path.extname(name).toLowerCase(), bytes: data.byteLength,
-      ...(inline ? {} : { objectPath: contentV3Paths.asset(quizId, hashedAssetName(name, sha256)) }),
+      ...(inline && !webp ? {} : { objectPath: contentV3Paths.asset(quizId, hashedAssetName(name, sha256)) }),
+      ...(webp ? { webp: { ...webp } } : {}),
     });
     if (inline) inlined.set(name, `data:${assetContentType(path.extname(name))};base64,${data.toString("base64")}`);
   }
+  let extraInlineBytes = 0;
+  for (const asset of [...assets].sort((left, right) => (left.webp?.bytes ?? 0) - (right.webp?.bytes ?? 0) || (left.name < right.name ? -1 : 1))) {
+    if (!asset.webp) continue;
+    const extra = inlined.has(asset.name) ? 0 : asset.webp.bytes;
+    if (asset.webp.bytes <= contentV3InlineAssetBytes && extraInlineBytes + extra <= contentV3ExtraInlineBytes) {
+      extraInlineBytes += extra;
+      inlinedWebp.set(asset.name, `data:image/webp;base64,${(await fs.readFile(asset.webp.file)).toString("base64")}`);
+    } else asset.webp.objectPath = webpObjectPath(asset);
+  }
   const sharedCode = sharedCodeOf(await folderNode(directory));
-  const payload: QuizPlayerContent = {
+  /** `originals`: before WebP copies; `separate-webp`: WebP copies of separate files only, never embedded. */
+  const playerAsset = (asset: LocalQuizAsset, layout: ImageLayout): PlayerAsset => {
+    const contentType = assetContentType(asset.extension);
+    const embedded = inlined.get(asset.name);
+    if (embedded && (layout !== "current" || !asset.webp)) return { dataUri: embedded, contentType, bytes: asset.bytes };
+    const file = { path: contentV3Paths.asset(quizId, hashedAssetName(asset.name, asset.sha256)), contentType, bytes: asset.bytes };
+    if (!asset.webp || layout === "originals") return file;
+    const webpDataUri = layout === "current" ? inlinedWebp.get(asset.name) : undefined;
+    return webpDataUri ? { ...file, webpDataUri } : { ...file, webpPath: webpObjectPath(asset) };
+  };
+  const payload = (layout: ImageLayout): QuizPlayerContent => ({
     schemaVersion: 1,
     quizId,
     questions,
     ...(sharedCode.trim() ? { sharedCode } : {}),
-    assets: Object.fromEntries(assets.map((asset) => [asset.name, asset.objectPath
-      ? { path: asset.objectPath, contentType: assetContentType(asset.extension), bytes: asset.bytes }
-      : { dataUri: inlined.get(asset.name)!, contentType: assetContentType(asset.extension), bytes: asset.bytes }])),
-  };
-  const content = Buffer.from(JSON.stringify(payload));
-  return { content, contentHash: hash(content, 20), assets, questionCount: questions.length, reviewedCount: loaded.filter((item) => item.reviewed).length, missingAssets };
+    assets: Object.fromEntries(assets.map((asset) => [asset.name, playerAsset(asset, layout)])),
+  });
+  const content = Buffer.from(JSON.stringify(payload("current")));
+  return { content, contentHash: hash(content, 20), earlierHashes: (["originals", "separate-webp"] as const).map((layout) => hash(JSON.stringify(payload(layout)), 20)), assets, questionCount: questions.length, reviewedCount: loaded.filter((item) => item.reviewed).length, missingAssets };
 }
 
 async function firstExisting(files: string[]) {

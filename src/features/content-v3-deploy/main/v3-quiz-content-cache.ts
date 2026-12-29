@@ -2,8 +2,9 @@ import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { buildQuizContent, type BuiltQuizSummary } from "./v3-local-catalog.js";
+import type { WebpImages } from "./v3-webp-images.js";
 
-const schemaVersion = 4;
+const schemaVersion = 6;
 
 type Entry = BuiltQuizSummary & { fingerprint: string };
 
@@ -17,7 +18,7 @@ export class QuizContentCache {
   private loading: Promise<Record<string, Entry>> | null = null;
   private dirty = false;
 
-  constructor(private readonly file: string) {}
+  constructor(private readonly file: string, private readonly webpImages?: WebpImages) {}
 
   /** One shared read: quizzes are checked in parallel, and a second read would drop entries the first ones added. */
   private load() {
@@ -33,9 +34,9 @@ export class QuizContentCache {
     const fingerprint = await this.fingerprint(directory, sharedCode);
     const cached = entries[directory];
     if (cached?.fingerprint === fingerprint) return cached;
-    const built = await buildQuizContent(directory, quizId);
+    const built = await buildQuizContent(directory, quizId, this.webpImages);
     const entry: Entry = {
-      fingerprint, contentHash: built.contentHash, contentBytes: built.content.byteLength,
+      fingerprint, contentHash: built.contentHash, earlierHashes: built.earlierHashes, contentBytes: built.content.byteLength,
       questionCount: built.questionCount, reviewedCount: built.reviewedCount, missingAssets: built.missingAssets,
     };
     entries[directory] = entry;

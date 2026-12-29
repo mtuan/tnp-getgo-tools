@@ -36,14 +36,23 @@ export function compareQuestionFiles(left: { order: number; file: string }, righ
   return left.order - right.order || left.file.localeCompare(right.file, "en", { numeric: true });
 }
 
-/** A separate Storage file, or (for small images) the image itself as a data URI inside the quiz JSON. */
-export type PlayerAsset = { path: string; contentType: string; bytes: number } | { dataUri: string; contentType: string; bytes: number };
+/**
+ * A separate Storage file, or (for small images) the image itself as a data URI inside the quiz JSON. `webpPath` is a
+ * smaller copy of the same picture, or `webpDataUri` that copy itself when it is small; apps that do not know them, or
+ * cannot show them, use `path`.
+ */
+export type PlayerAsset = { path: string; contentType: string; bytes: number; webpPath?: string; webpDataUri?: string } | { dataUri: string; contentType: string; bytes: number };
 
 /** The Storage file name of an asset: its own name plus a short content hash, e.g. `fig-a6288934.png`. */
 export function hashedAssetName(name: string, sha256: string) {
   const extension = name.includes(".") ? name.slice(name.lastIndexOf(".")) : "";
   const stem = name.slice(0, name.length - extension.length);
   return `${stem}-${sha256.slice(0, 8)}${extension.toLowerCase()}`;
+}
+
+/** The Storage file name of an asset's WebP copy, from the hash of its original, e.g. `fig-a6288934-w1.webp`. */
+export function webpAssetName(name: string, sha256: string, recipe: string) {
+  return `${hashedAssetName(name, sha256).replace(/\.[^.]*$/, "")}-${recipe}.webp`;
 }
 
 export interface QuizPlayerContent {

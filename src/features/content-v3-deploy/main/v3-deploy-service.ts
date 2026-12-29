@@ -9,11 +9,12 @@ import { contentV3Paths, type ContentV3DeployScope, type ContentV3DeployState, t
 type FirestoreValue = Parameters<typeof decodeFirestoreValue>[0];
 import { itemStatus, planDeploy } from "../domain/deploy-plan.js";
 import { hashesById, type DeployStateEntry } from "../domain/deploy-state-file.js";
-import { scanContentV3Tree, type LocalCatalog } from "./v3-local-catalog.js";
+import { scanContentV3Tree, type LocalCatalog, type LocalQuiz } from "./v3-local-catalog.js";
 import { QuizContentCache } from "./v3-quiz-content-cache.js";
+import { WebpImages } from "./v3-webp-images.js";
 import { DeployRecordStore, type DeployRecord } from "./v3-deploy-record.js";
 import { deployedFrom, GitDeployState } from "./v3-deploy-state-git.js";
-import { commitCatalog, readCatalogHashes } from "./v3-remote-catalog.js";
+import { commitCatalog, readCatalogHashes, updateQuizCounts } from "./v3-remote-catalog.js";
 import { decodeFirestoreValue } from "../../payment-orders/main/billing-order-read-service.js";
 import type { QuizPlayerContent } from "../domain/player-payload.js";
 import { runContentV3Deploy } from "./v3-deploy-run.js";
@@ -34,13 +35,15 @@ type Known = Map<string, DeployStateEntry>;
 export class ContentV3DeployService {
   private readonly records: DeployRecordStore;
   private readonly contentCache: QuizContentCache;
+  private readonly webpImages: WebpImages;
   private readonly git: GitDeployState;
   private readonly active = new Map<ContentV3DeployTarget, string>();
 
   constructor(private readonly dependencies: Dependencies) {
     const directory = path.join(dependencies.userDataPath, "content-v3-deploy");
     this.records = new DeployRecordStore(directory);
-    this.contentCache = new QuizContentCache(path.join(directory, "quiz-content-cache.json"));
+    this.webpImages = new WebpImages(path.join(directory, "webp"));
+    this.contentCache = new QuizContentCache(path.join(directory, "quiz-content-cache.json"), this.webpImages);
     this.git = new GitDeployState(dependencies.toolsRoot);
   }
 
@@ -96,17 +99,19 @@ export class ContentV3DeployService {
       quizzes: [...catalog.quizzes.map((quiz): ContentV3QuizRow => ({
         kind: "quiz", id: quiz.id, folderId: quiz.folderId, path: quiz.path, title: quiz.title,
         questionCount: quiz.questionCount, reviewedCount: quiz.reviewedCount, contentBytes: quiz.contentBytes, missingAssets: quiz.missingAssets,
-        ...this.quizStatus(quiz.deployHash, contentV3Paths.quizContent(quiz.id, quiz.contentHash), entryOf.get(`quiz:${quiz.id}`)),
+        ...this.quizStatus(quiz, entryOf.get(`quiz:${quiz.id}`)),
         drift: driftQuizzes.has(quiz.id), hidden: hidden("quiz", quiz.id),
       })), ...remoteQuizzes],
     };
   }
 
-  private quizStatus(deployHash: string, contentPath: string, entry: DeployStateEntry | undefined) {
-    const status = itemStatus(deployHash, entry?.hash);
+  private quizStatus(quiz: LocalQuiz, entry: DeployStateEntry | undefined) {
+    const status = itemStatus(quiz.deployHash, entry?.hash);
     if (status !== "changed") return { status };
     // The deployed player JSON is named by its content hash, so the same path means only the catalog entry changed.
-    return { status, change: entry?.content === contentPath ? "info" as const : "content" as const };
+    const deployed = (contentHash: string) => entry?.content === contentV3Paths.quizContent(quiz.id, contentHash);
+    if (deployed(quiz.contentHash)) return { status, change: "info" as const };
+    return { status, change: quiz.earlierHashes.some(deployed) ? "webp" as const : "content" as const };
   }
 
   /**
@@ -130,6 +135,8 @@ export class ContentV3DeployService {
     await this.git.record(target, changes, "", { commit: false });
     const environment = environmentShortName(target);
     void this.git.record(target, new Map(), `${hidden ? "Hide" : "Show"} ${deployed.length} Content V3 items on ${environment}`).catch(() => undefined);
+    // Folders say how many quizzes students can see. If this fails, hiding or showing the same quiz again repeats it.
+    if (deployed.some(([, entry]) => entry.kind === "quiz")) await updateQuizCounts(client);
   }
 
   /**
@@ -167,7 +174,7 @@ export class ContentV3DeployService {
     const content = JSON.parse((await this.storageFile(target, client, contentPath)).toString("utf8")) as QuizPlayerContent;
     // Separate images download in parallel; each is content-addressed, so the cache never goes stale.
     const images = new Map(await Promise.all(Object.entries(content.assets ?? {}).map(async ([name, asset]) =>
-      [name, "dataUri" in asset ? asset.dataUri : `data:${asset.contentType};base64,${(await this.storageFile(target, client, asset.path)).toString("base64")}`] as const)));
+      [name, "dataUri" in asset ? asset.dataUri : asset.webpDataUri ?? `data:${asset.contentType};base64,${(await this.storageFile(target, client, asset.path)).toString("base64")}`] as const)));
     // References keep their size hints (asset:<name>?width=…); the preview looks each name up in `images`.
     const questions = content.questions as Array<Record<string, unknown>>;
     const quizFields = (fields.fields ?? {}) as Record<string, unknown>;
@@ -234,7 +241,7 @@ export class ContentV3DeployService {
       target,
     }, (control) => runContentV3Deploy({
       client, projectId, target, environment, catalog, known, plan, control,
-      records: this.records, git: this.git,
+      records: this.records, git: this.git, webpImages: this.webpImages,
       buildRoot: path.join(this.dependencies.toolsRoot, "build", "content-v3", target),
     }));
     this.active.set(target, job.id);

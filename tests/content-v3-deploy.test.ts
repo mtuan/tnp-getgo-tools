@@ -181,3 +181,78 @@ test("the content cache rebuilds a quiz only when its questions, assets or share
   const restarted = await scan(new QuizContentCache(path.join(root, "cache.json")));
   assert.deepEqual(restarted.summary, edited.summary);
 });
+
+test("a large PNG gets a smaller WebP copy, the original stays, and the quiz is told apart from changed questions", async () => {
+  const { default: sharp } = await import("sharp");
+  const { WebpImages } = await import("../src/features/content-v3-deploy/main/v3-webp-images.js");
+  const root = await mkdtemp(path.join(os.tmpdir(), "content-v3-webp-"));
+  const quiz = path.join(root, "quiz");
+  await mkdir(path.join(quiz, "questions"), { recursive: true });
+  await mkdir(path.join(quiz, "assets"), { recursive: true });
+  await writeFile(path.join(quiz, "questions", "q1.json"), JSON.stringify({ id: "q1", order: 0, assets: ["asset:fig.png", "asset:bad.png"] }));
+  const drawing = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="1000"><circle cx="900" cy="500" r="400" fill="none" stroke="black" stroke-width="3"/></svg>`);
+  await writeFile(path.join(quiz, "assets", "fig.png"), await sharp(drawing).png({ compressionLevel: 1 }).toBuffer());
+  await writeFile(path.join(quiz, "assets", "bad.png"), Buffer.alloc(9000));
+  const plain = await buildQuizContent(quiz, "quiz");
+  const built = await buildQuizContent(quiz, "quiz", new WebpImages(path.join(root, "webp")));
+  const { assets } = JSON.parse(built.content.toString("utf8"));
+  assert.match(assets["fig.png"].path, /\/fig-[0-9a-f]{8}\.png$/);
+  assert.match(assets["fig.png"].webpPath, /\/fig-[0-9a-f]{8}-w1\.webp$/);
+  assert.equal(assets["bad.png"].webpPath, undefined);
+  assert.equal(built.earlierHashes[0], plain.contentHash);
+  assert.notEqual(built.contentHash, plain.contentHash);
+  const copy = built.assets.find((asset) => asset.name === "fig.png")!;
+  assert.ok(copy.webp!.bytes < copy.bytes);
+  const shown = await sharp(copy.webp!.file).metadata();
+  assert.deepEqual([shown.format, shown.width, shown.height, shown.hasAlpha], ["webp", 1600, 800, true]);
+  // A second build uses the stored conversion and gives the same content.
+  assert.equal((await buildQuizContent(quiz, "quiz", new WebpImages(path.join(root, "webp")))).contentHash, built.contentHash);
+});
+
+test("each folder gets its number of visible quizzes, and only changed counts are written", async () => {
+  const { updateQuizCounts } = await import("../src/features/content-v3-deploy/main/v3-remote-catalog.js");
+  const counts: Record<string, number> = { cadet: 3, junior: 0, seamo: 5 };
+  const folder = (id: string, quizCount?: number) => ({ name: `projects/p/databases/(default)/documents/getgo-content-v3/catalog/folders/${id}`, ...(quizCount === undefined ? {} : { fields: { quizCount: { integerValue: String(quizCount) } } }) });
+  const commits: Array<{ writes: Array<Record<string, any>> }> = [];
+  const client = {
+    target: async () => ({ projectId: "p", bucket: "b" }),
+    firestore: async (address: string, init?: RequestInit) => {
+      if (address === ":commit") { commits.push(JSON.parse(String(init!.body))); return Response.json({}); }
+      if (!address.endsWith(":runAggregationQuery")) return Response.json({ documents: [folder("cadet"), folder("junior"), folder("seamo", 5)] });
+      const { filters } = JSON.parse(String(init!.body)).structuredAggregationQuery.structuredQuery.where.compositeFilter;
+      assert.deepEqual(filters[1].fieldFilter.value, { booleanValue: false });
+      return Response.json([{ result: { aggregateFields: { count: { integerValue: String(counts[filters[0].fieldFilter.value.stringValue]) } } } }]);
+    },
+  } as unknown as Parameters<typeof updateQuizCounts>[0];
+  assert.equal(await updateQuizCounts(client), 2);
+  assert.deepEqual(commits[0].writes.map((write) => [write.update.name.split("/").at(-1), write.update.fields, write.updateMask.fieldPaths]).sort(), [
+    ["cadet", { quizCount: { integerValue: "3" } }, ["quizCount"]],
+    ["junior", { quizCount: { integerValue: "0" } }, ["quizCount"]],
+  ]);
+});
+
+test("small WebP copies are embedded, smallest first up to the extra limit, with their originals as files", async () => {
+  const { default: sharp } = await import("sharp");
+  const { WebpImages } = await import("../src/features/content-v3-deploy/main/v3-webp-images.js");
+  const root = await mkdtemp(path.join(os.tmpdir(), "content-v3-inline-webp-"));
+  const quiz = path.join(root, "quiz");
+  await mkdir(path.join(quiz, "questions"), { recursive: true });
+  await mkdir(path.join(quiz, "assets"), { recursive: true });
+  // Noise, so the size of each picture follows its number of pixels.
+  let seed = 1;
+  const noise = (side: number) => sharp(Buffer.from(Array.from({ length: side * side }, () => (seed = (seed * 16807) % 2147483647) % 256)), { raw: { width: side, height: side, channels: 1 } })
+    .png({ compressionLevel: 0 }).toBuffer();
+  const names = ["small.png", ...Array.from({ length: 12 }, (_, index) => `n${index}.png`)];
+  await writeFile(path.join(quiz, "assets", "small.png"), await sharp({ create: { width: 40, height: 40, channels: 3, background: "red" } }).png({ compressionLevel: 0 }).toBuffer());
+  for (const name of names.slice(1)) await writeFile(path.join(quiz, "assets", name), Buffer.concat([await noise(75), Buffer.alloc(6000)]));
+  await writeFile(path.join(quiz, "questions", "q1.json"), JSON.stringify({ id: "q1", order: 0, assets: names.map((name) => `asset:${name}`) }));
+  const built = await buildQuizContent(quiz, "quiz", new WebpImages(path.join(root, "webp")));
+  const assets = JSON.parse(built.content.toString("utf8")).assets as Record<string, { path?: string; dataUri?: string; webpPath?: string; webpDataUri?: string }>;
+  assert.ok(Object.values(assets).every((asset) => asset.path && !asset.dataUri));
+  assert.match(assets["small.png"].webpDataUri!, /^data:image\/webp;base64,/);
+  const large = names.slice(1).map((name) => ({ ...assets[name], bytes: built.assets.find((asset) => asset.name === name)!.webp!.bytes }));
+  const embedded = large.filter((asset) => asset.webpDataUri);
+  assert.ok(embedded.length > 0 && embedded.length < large.length);
+  assert.ok(embedded.reduce((sum, asset) => sum + asset.bytes, 0) <= 60 * 1024);
+  assert.ok(large.filter((asset) => !asset.webpDataUri).every((asset) => asset.webpPath));
+});

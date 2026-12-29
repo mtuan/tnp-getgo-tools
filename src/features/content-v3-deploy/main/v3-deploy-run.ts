@@ -9,9 +9,10 @@ import type { DeployPlan } from "../domain/deploy-plan.js";
 import type { DeployStateEntry } from "../domain/deploy-state-file.js";
 import { assetContentType } from "../domain/player-payload.js";
 import { buildQuizContent, type LocalCatalog, type LocalQuiz, type LocalQuizAsset } from "./v3-local-catalog.js";
+import type { WebpImages } from "./v3-webp-images.js";
 import type { DeployRecordStore } from "./v3-deploy-record.js";
 import { deployedFrom, type GitDeployState } from "./v3-deploy-state-git.js";
-import { commitCatalog } from "./v3-remote-catalog.js";
+import { commitCatalog, updateQuizCounts } from "./v3-remote-catalog.js";
 
 /** Quizzes deployed at the same time. Each upload is small, so a few in parallel cut the time without straining Firebase. */
 const quizConcurrency = 4;
@@ -33,6 +34,7 @@ export interface DeployRun {
   control: PublishJobControl;
   records: DeployRecordStore;
   git: GitDeployState;
+  webpImages: WebpImages;
   /** build/content-v3/<target>: a copy of every file the deploy uploads, laid out as in Storage. */
   buildRoot: string;
 }
@@ -45,7 +47,7 @@ export interface DeployRun {
  * 2. Upload the built quizzes (their new images, then their player JSON), several at a time; files already in
  *    Storage are skipped.
  * 3. Write the catalog: folders first (so no quiz points at a missing folder), then the uploaded quizzes, then
- *    removals. The deploy state is saved as each part lands and committed at the end, so a cancel, a failure or a
+ *    removals. Each folder then gets its number of visible quizzes. The deploy state is saved as each part lands and committed at the end, so a cancel, a failure or a
  *    restart keeps whatever reached Firebase.
  */
 export async function runContentV3Deploy(run: DeployRun) {
@@ -71,14 +73,16 @@ export async function runContentV3Deploy(run: DeployRun) {
   const percent = (done: number, all: number) => `${all ? Math.floor((done / all) * 100) : 100}%`;
   const failures = { build: [] as string[], upload: [] as string[] };
   const warnings: string[] = [];
+  let countError = "";
   const catalogTask = createJobTask("catalog", `Catalog: ${plan.writeFolders.length} folders, quizzes uploaded above`);
   const removeCount = plan.removeQuizzes.length + plan.removeFolders.length;
   const removeTask = createJobTask("remove", `Remove ${removeCount} items that no longer exist locally`);
+  const countTask = createJobTask("quiz-counts", "Save the number of quizzes in each folder");
   const cleanupTask = createJobTask("cleanup", "Clean up old files in Storage");
   const stateTask = createJobTask("deploy-state", "Commit the deploy state to git");
-  const tasks = [buildTask, uploadTask, catalogTask, ...(removeCount ? [removeTask] : []), cleanupTask, stateTask];
+  const tasks = [buildTask, uploadTask, catalogTask, ...(removeCount ? [removeTask] : []), cleanupTask, countTask, stateTask];
   await control.setTasks(tasks);
-  await control.setTotal(total * 2 + tasks.length - 2, "Building");
+  await control.setTotal(total * 2 + tasks.length - 3, "Building");
   try {
     // 1. Build: quick, so one task for all of them.
     const record = await run.records.read(run.projectId);
@@ -227,7 +231,17 @@ export async function runContentV3Deploy(run: DeployRun) {
     await control.advance("Cleaned up");
   } finally {
     // Commit whatever reached Firebase (already saved to the state files), even after a failure or a cancel.
-    for (const task of tasks) if (task.status === "pending" || task.status === "running") if (task !== stateTask) finishJobTask(task, "skipped");
+    for (const task of tasks) if (task.status === "pending" || task.status === "running") if (task !== stateTask && task !== countTask) finishJobTask(task, "skipped");
+    // Counted here, so the numbers are also right when the sync stopped after some quizzes were written.
+    if (!changes.size) finishJobTask(countTask, "skipped");
+    else {
+      startJobTask(countTask); await control.saveTasks();
+      try { finishJobTask(countTask, "completed", [`${await updateQuizCounts(client)} folders have a new count`]); }
+      catch (cause) {
+        countError = cause instanceof Error ? cause.message : String(cause);
+        finishJobTask(countTask, "failed", [countError]);
+      }
+    }
     startJobTask(stateTask); await control.saveTasks();
     const deployed = [...changes.values()].filter(Boolean).length;
     const note = await run.git.record(run.target, new Map(), `Sync Content V3 to ${run.environment}: ${deployed} updated, ${changes.size - deployed} removed`)
@@ -242,6 +256,7 @@ export async function runContentV3Deploy(run: DeployRun) {
   }
   const failed = failures.build.length + failures.upload.length;
   if (failed) throw new Error(`${failed} quizzes failed to build or upload. Their tasks list why; they stay Needs sync.`);
+  if (countError) throw new Error(`Everything was synced, but the number of quizzes in each folder could not be saved: ${countError} The next sync that changes something saves it again.`);
 }
 
 /** Runs `work` for each item, a few at a time; on a cancel every worker finishes its current item before it throws. */
@@ -257,14 +272,16 @@ interface BuiltForUpload { quiz: LocalQuiz; gzipped: Buffer; contentPath: string
 
 /** Builds the quiz's player JSON and copies it and its separate images into the build folder. */
 async function buildQuiz(run: DeployRun, quiz: LocalQuiz): Promise<BuiltForUpload & { missingAssets: string[] }> {
-  const built = await buildQuizContent(quiz.directory, quiz.id);
+  const built = await buildQuizContent(quiz.directory, quiz.id, run.webpImages);
   if (built.contentHash !== quiz.contentHash) throw new Error("The quiz changed while it was syncing. Sync it again.");
   const contentPath = contentV3Paths.quizContent(quiz.id, built.contentHash);
   const buildFile = (objectPath: string) => path.join(run.buildRoot, objectPath.replace(/^getgo-content-v3\//, ""));
   await fs.rm(path.dirname(buildFile(contentPath)), { recursive: true, force: true });
   await fs.mkdir(path.dirname(buildFile(contentPath)), { recursive: true });
   await fs.writeFile(buildFile(contentPath), built.content);
-  const separate = built.assets.filter((asset) => asset.objectPath);
+  // A WebP copy that is not embedded is a file of its own: uploaded and kept with the original.
+  const separate = built.assets.filter((asset) => asset.objectPath).flatMap(({ webp, ...asset }): LocalQuizAsset[] =>
+    webp?.objectPath ? [asset, { ...asset, ...webp, extension: ".webp" }] : [asset]);
   for (const asset of separate) {
     await fs.mkdir(path.dirname(buildFile(asset.objectPath!)), { recursive: true });
     await fs.copyFile(asset.file, buildFile(asset.objectPath!));
