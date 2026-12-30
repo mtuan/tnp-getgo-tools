@@ -561,10 +561,10 @@
   "IKMC/Main Round/ikmc-main-ecolier/quizzes/ikmc-ecolier-2013-euro": {
     "kind": "quiz",
     "id": "ikmc-ecolier-2013-euro",
-    "hash": "093465a14879e474bc086aa6",
-    "content": "getgo-content-v3/quizzes/ikmc-ecolier-2013-euro/ba9afea2da14881ab789.json",
+    "hash": "c5832bb9f0bb115831256880",
+    "content": "getgo-content-v3/quizzes/ikmc-ecolier-2013-euro/a9f9879209ca0a8c0b5d.json",
     "questions": 24,
-    "deployedAt": "2026-12-29T15:54:28.959Z",
+    "deployedAt": "2026-12-30T14:52:18.415Z",
     "deployedFrom": "Tuans-MacBook-Pro-2"
   },
   "IKMC/Main Round/ikmc-main-ecolier/quizzes/ikmc-ecolier-2014-1763439250342": {
@@ -804,10 +804,10 @@
   "IKMC/Main Round/ikmc-main-ecolier/quizzes/ikmc-ecolier-2024-euro": {
     "kind": "quiz",
     "id": "ikmc-ecolier-2024-euro",
-    "hash": "725fd598ce9293968c51f3bf",
-    "content": "getgo-content-v3/quizzes/ikmc-ecolier-2024-euro/71ffdf60097f80c94304.json",
+    "hash": "98064355cf59db8805e8467c",
+    "content": "getgo-content-v3/quizzes/ikmc-ecolier-2024-euro/b77f797ca83ae69e4245.json",
     "questions": 24,
-    "deployedAt": "2026-12-29T15:54:28.959Z",
+    "deployedAt": "2026-12-30T14:52:18.415Z",
     "deployedFrom": "Tuans-MacBook-Pro-2"
   },
   "IKMC/Main Round/ikmc-main-ecolier/quizzes/ikmc-ecolier-2025-euro": {

@@ -108,6 +108,15 @@
     "deployedAt": "2026-12-30T09:58:38.559Z",
     "deployedFrom": "Tuans-MacBook-Pro-2"
   },
+  "SEAMO/National Round/seamo-main-paper-b/quizzes/seamo-paper-b-2023": {
+    "kind": "quiz",
+    "id": "seamo-paper-b-2023",
+    "hash": "da2fa45ab61eac8f1b556a8a",
+    "content": "getgo-content-v3/quizzes/seamo-paper-b-2023/36e6cea0442cfa38373a.json",
+    "questions": 25,
+    "deployedAt": "2026-12-30T14:52:18.415Z",
+    "deployedFrom": "Tuans-MacBook-Pro-2"
+  },
   "SEAMO/National Round/seamo-main-paper-b/quizzes/seamo-paper-b-2024": {
     "kind": "quiz",
     "id": "seamo-paper-b-2024",
@@ -115,6 +124,49 @@
     "content": "getgo-content-v3/quizzes/seamo-paper-b-2024/a8a723c52cac3aa8286d.json",
     "questions": 25,
     "deployedAt": "2026-12-30T09:58:38.559Z",
+    "deployedFrom": "Tuans-MacBook-Pro-2"
+  },
+  "SEAMO/National Round/seamo-main-paper-c": {
+    "kind": "folder",
+    "id": "seamo-main-paper-c",
+    "hash": "3bdda216ba8ea4ea17d5362d",
+    "deployedAt": "2026-12-30T14:52:18.154Z",
+    "deployedFrom": "Tuans-MacBook-Pro-2"
+  },
+  "SEAMO/National Round/seamo-main-paper-c/quizzes/seamo-paper-c-2019": {
+    "kind": "quiz",
+    "id": "seamo-paper-c-2019",
+    "hash": "dcd1a2e13ce8ebfe8a24170f",
+    "content": "getgo-content-v3/quizzes/seamo-paper-c-2019/a4bc509e2c1de9cb06b8.json",
+    "questions": 25,
+    "deployedAt": "2026-12-30T14:52:18.415Z",
+    "deployedFrom": "Tuans-MacBook-Pro-2"
+  },
+  "SEAMO/National Round/seamo-main-paper-c/quizzes/seamo-paper-c-2020": {
+    "kind": "quiz",
+    "id": "seamo-paper-c-2020",
+    "hash": "0d4d5a00694e499747435b90",
+    "content": "getgo-content-v3/quizzes/seamo-paper-c-2020/007fb42b3ab4763149ad.json",
+    "questions": 25,
+    "deployedAt": "2026-12-30T14:52:18.415Z",
+    "deployedFrom": "Tuans-MacBook-Pro-2"
+  },
+  "SEAMO/National Round/seamo-main-paper-c/quizzes/seamo-paper-c-2024": {
+    "kind": "quiz",
+    "id": "seamo-paper-c-2024",
+    "hash": "e5e6029fbc6e184c42cc041d",
+    "content": "getgo-content-v3/quizzes/seamo-paper-c-2024/6d7809d3da45bfe70cb3.json",
+    "questions": 25,
+    "deployedAt": "2026-12-30T14:52:18.415Z",
+    "deployedFrom": "Tuans-MacBook-Pro-2"
+  },
+  "SEAMO/National Round/seamo-main-paper-c/quizzes/seamo-paper-c-paper-c-1-2": {
+    "kind": "quiz",
+    "id": "seamo-paper-c-paper-c-1-2",
+    "hash": "9c1ecb1c8413340e0bcd9575",
+    "content": "getgo-content-v3/quizzes/seamo-paper-c-paper-c-1-2/371cef0694ac85896289.json",
+    "questions": 25,
+    "deployedAt": "2026-12-30T14:52:18.415Z",
     "deployedFrom": "Tuans-MacBook-Pro-2"
   },
   "SEAMO/SEAMO X": {
@@ -220,10 +272,10 @@
   "SEAMO/SEAMO X/seamo-main-x-paper-c/quizzes/seamo-x-paper-c-2019": {
     "kind": "quiz",
     "id": "seamo-x-paper-c-2019",
-    "hash": "794d51b343ef515e1c0e4baf",
-    "content": "getgo-content-v3/quizzes/seamo-x-paper-c-2019/42378b1e2a300e5110ad.json",
+    "hash": "8643a449e2190ab8cc8a28c0",
+    "content": "getgo-content-v3/quizzes/seamo-x-paper-c-2019/92a545a41e6cae70798a.json",
     "questions": 15,
-    "deployedAt": "2026-12-29T15:54:28.960Z",
+    "deployedAt": "2026-12-30T14:52:18.415Z",
     "deployedFrom": "Tuans-MacBook-Pro-2"
   },
   "SEAMO/SEAMO X/seamo-main-x-paper-c/quizzes/seamo-x-paper-c-2020": {

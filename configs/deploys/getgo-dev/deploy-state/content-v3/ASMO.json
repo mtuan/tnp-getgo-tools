@@ -56,6 +56,33 @@
     "deployedAt": "2026-12-29T06:26:47.964Z",
     "deployedFrom": "Tuans-MacBook-Pro-2"
   },
+  "ASMO/asmo-main-grade-2/quizzes/asmo-grade-2-grade-2-1": {
+    "kind": "quiz",
+    "id": "asmo-grade-2-grade-2-1",
+    "hash": "d5848ae4b5a9e4283e119819",
+    "content": "getgo-content-v3/quizzes/asmo-grade-2-grade-2-1/7ee218099b3283256c43.json",
+    "questions": 20,
+    "deployedAt": "2026-12-30T14:52:18.415Z",
+    "deployedFrom": "Tuans-MacBook-Pro-2"
+  },
+  "ASMO/asmo-main-grade-2/quizzes/asmo-grade-2-grade-2-1-2": {
+    "kind": "quiz",
+    "id": "asmo-grade-2-grade-2-1-2",
+    "hash": "7937b058d23193c6089d9b47",
+    "content": "getgo-content-v3/quizzes/asmo-grade-2-grade-2-1-2/146c008b1a8148f01212.json",
+    "questions": 20,
+    "deployedAt": "2026-12-30T14:52:18.415Z",
+    "deployedFrom": "Tuans-MacBook-Pro-2"
+  },
+  "ASMO/asmo-main-grade-2/quizzes/asmo-grade-2-grade-2-1-3": {
+    "kind": "quiz",
+    "id": "asmo-grade-2-grade-2-1-3",
+    "hash": "3298681a822bef827320528e",
+    "content": "getgo-content-v3/quizzes/asmo-grade-2-grade-2-1-3/c792cdace8c601e3c269.json",
+    "questions": 25,
+    "deployedAt": "2026-12-30T14:52:18.415Z",
+    "deployedFrom": "Tuans-MacBook-Pro-2"
+  },
   "ASMO/asmo-main-grade-2/quizzes/asmo-grade-2-grade-2-1-4": {
     "kind": "quiz",
     "id": "asmo-grade-2-grade-2-1-4",
