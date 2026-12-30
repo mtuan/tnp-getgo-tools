@@ -154,3 +154,17 @@ test("spaces between two prices are cleaned up like other text", async () => {
   assert.equal(collapseRepeatedSpaces("4 pens for $ 5.35 . Pam bought  1 eraser and 2 pens for $ 2.35."), "4 pens for $ 5.35 . Pam bought 1 eraser and 2 pens for $ 2.35.");
   assert.equal(collapseRepeatedSpaces("Find  $5 +  3$ now."), "Find $5 +  3$ now.");
 });
+
+test("a sequence or expression already on its own line stays there, while wrapped sentences still join", () => {
+  const text = (value: string) => normalizeQuestionDraft({ question_no: 1, answer, text_en: value }).text_en;
+  for (const kept of [
+    "Find the value of\n100 – 98 + 96 – 94 + … + 8 – 6 + 4 – 2",
+    "Tìm giá trị của\n100 – 98 + 96 – 94 + … + 8 – 6 + 4 – 2",
+    "Find the value of\n$100 - 98 + 96 - 94 + \\ldots + 8 - 6 + 4 - 2$",
+    "Find the next number in\n1, 4, 9, 16, …\nand explain",
+  ]) assert.equal(text(kept), kept);
+  assert.equal(text("Find the value of\n100 – 98 + 96 –\n94 + 92"), "Find the value of\n100 – 98 + 96 – 94 + 92");
+  assert.equal(text("Find the value of 100 – 98\n+ 96 – 94"), "Find the value of 100 – 98 + 96 – 94");
+  assert.equal(text("Tom has 12 red\nand 5 blue balls"), "Tom has 12 red and 5 blue balls");
+  assert.equal(text("The total number is\n12"), "The total number is 12");
+});
