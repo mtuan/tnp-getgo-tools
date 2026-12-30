@@ -44,8 +44,8 @@ export interface AiMigrationRuntime {
   cancelled: boolean
   paused: boolean
   resume?: () => void
-  /** Keeps a result that a check refused in the question's own AI conversation. */
-  handOffRejected?: (item: Omit<RejectedHandOff, "jobId">) => Promise<void>
+  /** Keeps a result that a check refused in the question's own AI conversation. Returns that conversation job's id. */
+  handOffRejected?: (item: Omit<RejectedHandOff, "jobId">) => Promise<string | undefined>
 }
 
 export type AiQuestionProcessResult = {

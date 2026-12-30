@@ -6,7 +6,7 @@ import { hasPossibleFormulaPicture, hasUnformattedMath, meaningfulLatexEdits, me
 const question = (text_en: string, rest = {}) => ({ text_en, ...rest } as unknown as ContestQuizQuestionRecord);
 
 test("simple math is sent to the LaTeX conversion, text without math is not", () => {
-  for (const text of ["Evaluate 1 × 9 + 2 × 9.", "Solve ½x – 1 = 3.", "She ate 3¾ pizzas.", "Let d1, d2, ..., d12 be the digits."])
+  for (const text of ["Evaluate 1 × 9 + 2 × 9.", "Solve ½x – 1 = 3.", "She ate 3¾ pizzas.", "Let d1, d2, ..., d12 be the digits.", "Find a̅b̅.", "Find 𝑨."])
     assert.equal(hasUnformattedMath(question(text)), true, text);
   for (const text of ["Which animal is the tallest?", "Look at cells A1, B2 and C3.", "Solve $\\frac{1}{2}x - 1 = 3$.", "Tom has 5 apples."])
     assert.equal(hasUnformattedMath(question(text)), false, text);

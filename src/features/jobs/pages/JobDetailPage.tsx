@@ -91,6 +91,7 @@ export function JobDetailPage({ id, locale, onNavigate, routeBase = "/jobs" }: {
   const questionTotal = migration ? migrationTasks.reduce((sum, task) => sum + (task.total ?? 0), 0) : 0;
   const questionsDone = migrationTasks.reduce((sum, task) =>
     sum + (task.status === "completed" ? task.total ?? task.completed ?? 0 : task.completed ?? 0), 0);
+  const refusedCount = tasks.reduce((sum, task) => sum + (task.refused?.length ?? 0), 0);
   const logs = job.logs ?? [];
   const detailTask = tasks.find(task => task.id === detailTaskId);
   const taskLogs = detailTask ? logs.filter(entry => entry.message.startsWith(`${detailTask.id}: `)) : [];
@@ -101,6 +102,7 @@ export function JobDetailPage({ id, locale, onNavigate, routeBase = "/jobs" }: {
   return <section className="job-detail-page">
     <ui.PageHeader eyebrow={copy.eyebrow} title={job.name} breadcrumbs={routeBase === "/v2/jobs" ? undefined /* the v2 route header adds Jobs */ : [{ label: copy.title, onClick: () => onNavigate(routeBase) }]} actions={<ui.ControlGroup>{source && source !== job.route && <ui.Button icon={<ArrowLeft />} title={source} onClick={() => onNavigate(source)}>{copy.backToSource}</ui.Button>}{job.status === "paused" && <ui.Button variant="solid" color="primary" icon={<Play />} loading={busy} onClick={() => void act("resume")}>{copy.continueJob}</ui.Button>}{activeJob(job) && <ui.Button color="danger" icon={<Square />} loading={busy} onClick={() => void act("cancel")}>{copy.cancel}</ui.Button>}{job.retryable && <ui.Button color="primary" icon={<RotateCcw />} loading={busy} onClick={() => void act("retry")}>{copy.retry}</ui.Button>}{job.route && <ui.Button variant="solid" color="primary" icon={<ArrowUpRight />} onClick={() => onNavigate(job.route!)}>{copy.viewResult}</ui.Button>}</ui.ControlGroup>} />
     {Boolean(job.aiRejected?.length) && <ui.Banner tone="warning">{(locale === "vi" ? vi : en).rejectedProposal.jobBanner} {job.aiRejected!.join(" ")}</ui.Banner>}
+    {refusedCount > 0 && <ui.Banner tone="warning">{copy.refusedBanner.replace("{count}", String(refusedCount))}</ui.Banner>}
     <ui.AccordionSection preferenceKey="job-detail:overview" title={copy.overview} expanded><dl className="job-detail-summary"><div><dt>{copy.status}</dt><dd><JobStatusBadge locale={locale} status={job.status} /></dd></div><div><dt>{copy.started}</dt><dd>{relativeJobTime(job.startedAt ?? job.createdAt, locale)}</dd></div><div><dt>{copy.time}</dt><dd>{jobDuration(job)}</dd></div><div><dt>{copy.description}</dt><dd>{job.description}</dd></div>{job.aiProviders?.length ? <div><dt>{copy.aiProvider}</dt><dd>{aiCliProvidersLabel(job.aiProviders)}</dd></div> : null}{overall !== undefined && <div><dt>{copy.progress}</dt><dd>{percent(overall)}{questionTotal > 0 && <> · {copy.questionProgress.replace("{done}", String(questionsDone)).replace("{total}", String(questionTotal))}</>}</dd></div>}</dl></ui.AccordionSection>
     {tasks.length > 0 && <ui.AccordionSection preferenceKey="job-detail:tasks" title={copy.tasks} expanded>
       <ul className="job-detail-tasks">{tasks.map(task => {
@@ -139,6 +141,10 @@ export function JobDetailPage({ id, locale, onNavigate, routeBase = "/jobs" }: {
           </ui.ControlGroup>
           {task.status === "running" && <progress aria-label={label}
             max={1} value={progress} />}
+          {Boolean(task.refused?.length) && <ul className="job-detail-refused">{task.refused!.map(item => <li key={item.route}>
+            <span><strong>{item.label}</strong> {item.reason}</span>
+            <ui.Button aria-label={`${copy.compareRefused} · ${item.label}`} onClick={() => onNavigate(item.route)}>{copy.compareRefused}</ui.Button>
+          </li>)}</ul>}
         </li>;
       })}</ul>
     </ui.AccordionSection>}

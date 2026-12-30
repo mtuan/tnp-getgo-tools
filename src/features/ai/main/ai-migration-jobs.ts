@@ -38,7 +38,7 @@ export class AiMigrationJobManager {
   private persistChain: Promise<void> = Promise.resolve()
   private readonly autoResumeTimers = new AutoResumeTimers(id => this.autoResume(id))
   /** Set by the app: passes a refused result to the question's own AI conversation. */
-  handOffRejected?: (item: RejectedHandOff) => Promise<void>
+  handOffRejected?: (item: RejectedHandOff) => Promise<string | undefined>
   constructor(
     private readonly userDataPath: string,
     private readonly aiConfiguration: LocalAiConfiguration,

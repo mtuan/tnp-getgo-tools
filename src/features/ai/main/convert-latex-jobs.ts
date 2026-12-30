@@ -1,5 +1,6 @@
 import type { AiMigrationJob, ContestQuizQuestionRecord, RejectedAiProposal } from "../../../shared/domain/models.js"
 import { hideMoneyDollars, moneyDollar, showMoneyDollars } from "../../../shared/domain/money-dollars.js"
+import { hasStyledMathSymbols } from "../../../shared/domain/styled-math-symbols.js"
 import { isAiCliProviderPreference, type AiCliProviderPreference } from "../../../shared/domain/ai-cli-provider.js"
 import type { CompetitionQuestionV2, ContentV2Question } from "../../topics/domain/content-v2.js"
 import { isContextQuestion } from "../../topics/domain/shared-context.js"
@@ -24,7 +25,7 @@ import { isAiServiceUnavailableError } from "./ai-service-availability.js"
  */
 export interface ConvertLatexTarget { topicId: string; quizId: string; title: string }
 export interface ConvertLatexRequest { title: string; route: string; provider: AiCliProviderPreference; quizzes: ConvertLatexTarget[] }
-export interface ConvertLatexCounts { quizzes: number; checked: number; converted: number; unchanged: number; dynamicUpdated: number; dynamicFailed: number; failed: number }
+export interface ConvertLatexCounts { quizzes: number; checked: number; converted: number; unchanged: number; /** Questions with a refused edit, also counted as converted or unchanged. */ refused: number; dynamicUpdated: number; dynamicFailed: number; failed: number }
 
 const idPattern = /^[a-z][a-z0-9_-]*$/
 
@@ -46,7 +47,7 @@ export function parseConvertLatexRequest(value: unknown): ConvertLatexRequest {
 
 export const convertLatexTaskId = (target: Pick<ConvertLatexTarget, "topicId" | "quizId">) => `latex-${target.topicId}-${target.quizId}`
 
-const emptyCounts = (): ConvertLatexCounts => ({ quizzes: 0, checked: 0, converted: 0, unchanged: 0, dynamicUpdated: 0, dynamicFailed: 0, failed: 0 })
+const emptyCounts = (): ConvertLatexCounts => ({ quizzes: 0, checked: 0, converted: 0, unchanged: 0, refused: 0, dynamicUpdated: 0, dynamicFailed: 0, failed: 0 })
 
 export function convertLatexContext(request: ConvertLatexRequest): Record<string, unknown> {
   return {
@@ -86,6 +87,7 @@ const needsLatexPattern = new RegExp([
   "(?:^|[^A-Za-z])[a-zA-Z]\\((?=[^)]*[A-Za-z0-9])", // f(x), P(29)
   "[0-9a-zA-Z)\\]]\\s*\\^", // x^2, 2^(n+1)
   "[a-zA-Z]_\\{?[0-9a-zA-Z]", // a_1
+  "\u0305", // a bar stored as a mark after each letter
   "[∑∏∫∮∞]|\\b(?:log|ln|sin|cos|tan|cot|lim)\\b", // sums, integrals, logs, trig, limits
   "\\|[^|\\n]*[a-zA-Z0-9][^|\\n]*\\|", // |x - 1| (Markdown table rows are left out before this check)
 ].join("|"))
@@ -111,7 +113,7 @@ const hasPicture = (text: string) => /asset:/.test(text)
 
 /** True when some text field has math outside LaTeX; other questions are skipped without an AI call. */
 export function hasUnformattedMath(record: ContestQuizQuestionRecord) {
-  return fieldTexts(record).map(outsideLatex).some(text => needsLatexPattern.test(text) || simpleMathPattern.test(text) || hasIndexedGroup(text))
+  return fieldTexts(record).map(outsideLatex).some(text => hasStyledMathSymbols(text) || needsLatexPattern.test(text) || simpleMathPattern.test(text) || hasIndexedGroup(text))
 }
 
 /** Pictures in the question or its choices may show only text or a formula. Only the AI can tell them from figures. */
@@ -204,7 +206,7 @@ export function unifyIndexedGroups(text: string) {
 /** Job guidance on top of the /latex command. */
 const fullLatexGuidance = "Convert every field: question text, choices and explanation, in both languages. Return an edit for every field that still has math outside LaTeX or a picture that shows only text or formulas."
 
-type Outcome = { status: "converted" | "unchanged" | "skipped" | "cancelled"; dynamic?: "updated" | "failed"; message?: string; /** Refused edits and replaced images. */ note?: string }
+type Outcome = { status: "converted" | "unchanged" | "skipped" | "cancelled"; dynamic?: "updated" | "failed"; message?: string; /** Refused edits and replaced images. */ note?: string; /** What a check refused, and where to compare and apply it. */ refused?: { reason: string; route: string } }
 
 /** The question's pictures, so that formula images can become LaTeX. A missing file never stops the conversion: its image is kept. */
 async function latexImagePaths(root: string, target: ConvertLatexTarget, record: ContestQuizQuestionRecord): Promise<string[]> {
@@ -242,8 +244,11 @@ async function convertQuestion(
   /** The refused part, for a person to compare and apply on the question's page. */
   const keepRejected = () => handOffRejected(runtime, root, target, questionId, { operation: "answer", instructions: "/latex",
     question: applyStaticLatexEdits(base, edits), ...(rejected ? { outcome: { rejected } } : {}) })
-  if (!joined.length && !edits.length) await keepRejected()
-  if (!joined.length && !edits.length) return { status: "unchanged", message: note }
+  const refusal = async (): Promise<Pick<Outcome, "refused">> => {
+    const route = await keepRejected()
+    return rejected && route ? { refused: { reason: rejected.reasons.join(" "), route } } : {}
+  }
+  if (!joined.length && !edits.length) return { status: "unchanged", message: note, ...await refusal() }
   const converted = applyStaticLatexEdits(base, edits)
   const proposed: CompetitionQuestionV2 = {
     ...before, assets,
@@ -253,7 +258,7 @@ async function convertQuestion(
   }
   if (contentValuesEqual(
     { text: before.text, assets: before.assets, answer: before.answer, explanation: before.explanation },
-    { text: proposed.text, assets: proposed.assets, answer: proposed.answer, explanation: proposed.explanation })) return { status: "unchanged", message: note }
+    { text: proposed.text, assets: proposed.assets, answer: proposed.answer, explanation: proposed.explanation })) return { status: "unchanged", message: note, ...await refusal() }
   const saved = await withQuizWriteLock(target.topicId, target.quizId, () => withGroupedContentV3(root, async () => {
     const latest = await loadContentV2Question(root, target.topicId, target.quizId, questionId)
     if (!contentValuesEqual(before, latest)) return false
@@ -267,20 +272,20 @@ async function convertQuestion(
     return true
   }))
   if (!saved) return { status: "skipped", message: "The question was edited while it was being converted, so nothing was saved." }
-  await keepRejected()
-  if (runtime.cancelled || !before.dynamic || isContextQuestion(before as { kind?: unknown })) return { status: "converted", note }
-  if (!validatePreview) return { status: "converted", note, dynamic: "failed", message: "Dynamic preview validation is unavailable." }
+  const refused = await refusal()
+  if (runtime.cancelled || !before.dynamic || isContextQuestion(before as { kind?: unknown })) return { status: "converted", note, ...refused }
+  if (!validatePreview) return { status: "converted", note, ...refused, dynamic: "failed", message: "Dynamic preview validation is unavailable." }
   try {
     const imagePaths = await withGroupedContentV3(root, () => questionImagePaths(root, target, questionRecord(proposed)))
     const sync = await syncDynamicWithStatic({ root, topicId: target.topicId, quizId: target.quizId, quizTitle: target.title,
       // The question text may have changed too, so even a fixed template goes through the AI rather than an explanation copy.
       questionId, service: runtime.service, validatePreview, imagePaths, sessionKey, answerChanged: true })
-    if (sync.status === "failed") return { status: "converted", note, dynamic: "failed", message: sync.message }
-    return { status: "converted", note, ...(sync.status === "updated" ? { dynamic: "updated" as const } : {}) }
+    if (sync.status === "failed") return { status: "converted", note, ...refused, dynamic: "failed", message: sync.message }
+    return { status: "converted", note, ...refused, ...(sync.status === "updated" ? { dynamic: "updated" as const } : {}) }
   } catch (cause) {
-    if (runtime.cancelled) return { status: "converted", note }
+    if (runtime.cancelled) return { status: "converted", note, ...refused }
     if (isAiServiceUnavailableError(cause)) throw cause
-    return { status: "converted", note, dynamic: "failed", message: cause instanceof Error ? cause.message : String(cause) }
+    return { status: "converted", note, ...refused, dynamic: "failed", message: cause instanceof Error ? cause.message : String(cause) }
   }
 }
 
@@ -300,10 +305,12 @@ export async function runConvertLatex(
     const task = tasks.find(item => item.id === convertLatexTaskId(target))
     if (!task || task.status !== "pending") continue
     startJobTask(task)
+    delete task.refused
     job.currentQuestion = target.title
     await persist()
     const details: string[] = []
     const tally = { converted: 0, unchanged: 0, noMath: 0, failed: 0 }
+    const refused: Array<{ label: string; reason: string; route: string }> = []
     try {
       const questions = (await withGroupedContentV3(root, () => quizQuestions(root, target))).filter(isConvertible)
       task.total = questions.length
@@ -320,9 +327,14 @@ export async function runConvertLatex(
             const outcome = await convertQuestion(root, target, question.id, runtime, validatePreview, `convert-latex:${target.topicId}/${target.quizId}:${workerIndex}`)
             if (outcome.status === "cancelled") { stopped = true; return }
             counts.checked += 1
-            if (outcome.status === "converted") { counts.converted += 1; tally.converted += 1; details.push(`${question.id} converted to LaTeX.${outcome.note ? ` ${outcome.note}` : ""}`) }
+            if (outcome.status === "converted") { counts.converted += 1; tally.converted += 1; details.push(`${question.id} ${outcome.refused ? "partly " : ""}converted to LaTeX.${outcome.note ? ` ${outcome.note}` : ""}`) }
             else if (outcome.status === "unchanged") { counts.unchanged += 1; tally.unchanged += 1; if (outcome.message === "no-math") tally.noMath += 1; else if (outcome.message) details.push(`${question.id} unchanged. ${outcome.message}`) }
             else if (outcome.message) details.push(`${question.id} skipped: ${outcome.message}`)
+            if (outcome.refused) {
+              counts.refused += 1
+              refused.push({ label: question.id, ...outcome.refused })
+              task.refused = refused.sort((left, right) => byQuestionNumber(left.label, right.label))
+            }
             if (outcome.dynamic === "updated") counts.dynamicUpdated += 1
             if (outcome.dynamic === "failed") { counts.dynamicFailed += 1; details.push(`${question.id} dynamic version not updated (left unreviewed): ${outcome.message ?? "Validation failed."}`) }
           } catch (cause) {
@@ -347,7 +359,7 @@ export async function runConvertLatex(
       job.succeeded += 1
       task.resultRoute = await answerVerificationQuizRoute(root, target).catch(() => undefined)
       finishJobTask(task, tally.failed ? "failed" : "completed",
-        [`${tally.converted} converted · ${tally.unchanged} unchanged (${tally.noMath} had nothing to convert, skipped without AI) · ${tally.failed} failed`, ...details])
+        [`${tally.converted} converted · ${tally.unchanged} unchanged (${tally.noMath} had nothing to convert, skipped without AI)${refused.length ? ` · ${refused.length} not fully converted` : ""} · ${tally.failed} failed`, ...details])
     } catch (cause) {
       if (runtime.cancelled) return
       if (isAiServiceUnavailableError(cause)) throw cause

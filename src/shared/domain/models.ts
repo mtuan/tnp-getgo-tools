@@ -865,6 +865,8 @@ export interface DeploymentJobReportStep {
   completed?: number;
   total?: number;
   details: string[];
+  /** Results of this task that a check refused, each with the page where a person can compare and apply it. The job page lists them. */
+  refused?: Array<{ label: string; reason: string; route: string }>;
 }
 export interface DeploymentJobReport {
   operation: DeploymentOperation;

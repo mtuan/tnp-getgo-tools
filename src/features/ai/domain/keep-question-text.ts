@@ -14,6 +14,7 @@ const symbols: Record<string, string> = {
 const latexSymbols: Record<string, string> = {
   subset: "⊂", subseteq: "⊆", supset: "⊃", supseteq: "⊇", notin: "∉", emptyset: "∅", varnothing: "∅", sum: "∑", prod: "∏", int: "∫",
   Delta: "Δ", delta: "δ", lambda: "λ", mu: "μ", sigma: "σ", phi: "φ", varphi: "φ", omega: "ω", Omega: "Ω",
+  oplus: "⊕", bigoplus: "⊕", ominus: "⊖", otimes: "⊗", bigotimes: "⊗", odot: "⊙", bigodot: "⊙", oslash: "⊘",
   lfloor: "⌊", rfloor: "⌋", lceil: "⌈", rceil: "⌉", cong: "≅", sim: "∼", equiv: "≡", lvert: "|", rvert: "|", lbrace: "\\{", rbrace: "\\}",
   leftarrow: "←", leftrightarrow: "↔", Rightarrow: "⇒", prime: "'", ast: "×", colon: ":", bullet: "•", blacksquare: "■", bigstar: "★", bigcirc: "○",
 };
@@ -64,8 +65,12 @@ export function questionTextContent(source: string, latex = false): string {
     .replace(/(?<=\d)\s*[xX]\s*(?=\d)/g, "×").replace(/√\s*\(([^()]*)\)/g, "√$1")
     // Spaces are format, except the one that keeps two numbers apart.
     .replace(/(\d)\s+(?=\d)/g, "$1\u0000").replace(/\s+/g, "").replace(/\u0000/g, " ");
-  // PDFs store look-alikes of the operators that LaTeX typesets: ∗ is \ast, ∶ a colon, ⋅ and ∙ \cdot, ∘ \circ.
-  return latex ? plain.replace(/∗/g, "*").replace(/∶/g, ":").replace(/[⋅∙]/g, "·").replace(/∘/g, "°").replace(/⋯/g, "…").replace(/\.*…[.…]*/g, "…").replace(/∛/g, "√[3]").replace(/∜/g, "√[4]").replace(/\*/g, "×").replace(/_{2,}/g, "_") : plain;
+  // PDFs store look-alikes of the operators that LaTeX typesets: ∗ is \ast, ∶ a colon, ⋅ and ∙ \cdot, ∘ \circ, ⨁ \oplus.
+  // ∆ABC, ΔABC and \triangle ABC look the same. Brackets around a whole side of a fraction ([a + b]/[c]) may be of any
+  // kind, because \frac shows none.
+  return latex ? plain.replace(/⨁/g, "⊕").replace(/⨂/g, "⊗").replace(/⨀/g, "⊙").replace(/[∆Δ]/g, "△")
+    .replace(/\[([^[\]]*)\](?=\/)/g, "($1)").replace(/(?<=\/)\[([^[\]]*)\]/g, "($1)")
+    .replace(/∗/g, "*").replace(/∶/g, ":").replace(/[⋅∙]/g, "·").replace(/∘/g, "°").replace(/⋯/g, "…").replace(/\.*…[.…]*/g, "…").replace(/∛/g, "√[3]").replace(/∜/g, "√[4]").replace(/\*/g, "×").replace(/_{2,}/g, "_") : plain;
 }
 
 /** True when two versions of a question text differ in format only. */

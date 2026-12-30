@@ -18,19 +18,22 @@ export interface RejectedHandOff {
   outcome?: Pick<DynamicQuestionAiJob, "result" | "rejected" | "previewConflicts" | "draftStatus">
 }
 
-/** Hands a question's refused result over, or clears an older one. A failure here never fails the question itself. */
+/** Hands a question's refused result over, or clears an older one. Returns the route where a refused result can be compared and applied. A failure here never fails the question itself. */
 export async function handOffRejected(runtime: AiMigrationRuntime, root: string, target: { topicId: string; quizId: string; title: string }, questionId: string,
-  item: Pick<RejectedHandOff, "question" | "instructions" | "operation" | "outcome">) {
-  if (!runtime.handOffRejected) return
+  item: Pick<RejectedHandOff, "question" | "instructions" | "operation" | "outcome">): Promise<string | undefined> {
+  const route = `/v2/topics/content-v3/${target.topicId}/quizzes/${target.quizId}/${questionId}`
+  const page = item.operation === "fix" ? `${route}/dynamic` : route
+  if (!runtime.handOffRejected) return item.outcome && page
   try {
-    const route = `/v2/topics/content-v3/${target.topicId}/quizzes/${target.quizId}/${questionId}`
-    await runtime.handOffRejected({ ...item,
-      route: item.operation === "fix" ? `${route}/dynamic` : route,
+    const id = await runtime.handOffRejected({ ...item,
+      route: page,
       manifestPath: await withGroupedContentV3(root, async () => contentQuizManifestPath(root, target.topicId, target.quizId)),
       context: { topicId: target.topicId, quizId: target.quizId, title: target.title,
         ...(item.operation === "fix" ? { dynamicCodeConversation: true } : { conversationMode: true }) },
     })
+    return item.outcome && (id ? `${page}?aiJob=${encodeURIComponent(id)}` : page)
   } catch (cause) {
     console.error("Could not keep a refused AI result", cause)
+    return item.outcome && page
   }
 }

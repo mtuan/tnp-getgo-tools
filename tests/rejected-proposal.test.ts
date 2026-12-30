@@ -97,8 +97,9 @@ test("a quiz-wide job's refused result waits on the question and is replaced or 
     const rejected = latex(question, barred.replace("198", "189")).rejected!;
     const item = { jobId: "job", route: "/v2/topics/content-v3/t/quizzes/q/q15", manifestPath: "/q/manifest.json", question, context: {}, instructions: "/latex", operation: "answer" as const };
     await manager.handOffRejected({ ...item, outcome: { rejected } });
-    await manager.handOffRejected({ ...item, outcome: { rejected } });
+    const id = await manager.handOffRejected({ ...item, outcome: { rejected } });
     const { jobs } = await manager.list();
+    assert.equal(id, jobs[0]!.id); // the job page links to it
     assert.deepEqual(jobs.map(entry => [entry.status, entry.draftStatus, Boolean(entry.rejected)]), [["completed", undefined, true]]);
     await manager.handOffRejected(item);
     assert.equal((await manager.list()).jobs.length, 0);

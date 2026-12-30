@@ -229,7 +229,7 @@ export class DynamicQuestionAiJobManager {
    * Keeps a result that a quiz-wide job's check refused in the question's own AI conversation, where a person can compare
    * and apply it. It replaces the last one for the same question; without a result, that one is removed.
    */
-  async handOffRejected({ jobId, route, manifestPath, question, context, instructions, operation, outcome }: RejectedHandOff) {
+  async handOffRejected({ jobId, route, manifestPath, question, context, instructions, operation, outcome }: RejectedHandOff): Promise<string | undefined> {
     await this.ensureLoaded();
     const others = this.jobs.filter(job => job.input.route !== route || !job.input.context.handedOffFrom);
     if (!outcome && others.length === this.jobs.length) return;
@@ -237,12 +237,14 @@ export class DynamicQuestionAiJobManager {
     // Never next to a draft the person has open.
     const busy = this.jobs.some(job => job.input.route === route
       && (job.draftStatus === "pending" || ["queued", "running", "paused"].includes(job.status)));
-    if (outcome && !busy) {
+    const id = outcome && !busy ? randomUUID() : undefined;
+    if (outcome && id) {
       const now = new Date().toISOString();
-      this.jobs.unshift({ id: randomUUID(), operation, status: "completed", createdAt: now, finishedAt: now, ...structuredClone(outcome),
+      this.jobs.unshift({ id, operation, status: "completed", createdAt: now, finishedAt: now, ...structuredClone(outcome),
         input: { operation, question: structuredClone(question), context: { ...context, handedOffFrom: jobId }, instructions, route, manifestPath } });
     }
     await this.persist();
+    return id;
   }
 
   async start(input: DynamicQuestionAiJobInput) {

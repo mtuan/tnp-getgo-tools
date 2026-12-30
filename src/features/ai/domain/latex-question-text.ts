@@ -2,6 +2,7 @@ import { mathTextSourceRanges } from "@tnp/getgo-logics/quiz-builder";
 import { inlineImageAssetReferences } from "../../../shared/domain/inline-image-asset.js";
 import { imageAssetPath } from "../../../shared/domain/image-asset-reference.js";
 import type { DynamicStaticQuestionChange, QuizQuestionRecord, StaticQuestionAnswerResult } from "../../../shared/domain/models.js";
+import { plainMathSymbols } from "../../../shared/domain/styled-math-symbols.js";
 import { questionTextContent, sameQuestionContent, textOf } from "./keep-question-text.js";
 
 /** The rule for LaTeX conversions, which may also turn a picture of text or formulas into LaTeX. */
@@ -83,7 +84,8 @@ function withoutAddedBars(original: string, updated: string): string {
  * body image has no position in the text.
  */
 export function checkLatexText(storedText: string, proposedText: string, options: { bodyImageRemoved?: boolean; digitNumbers?: boolean } = {}): LatexTextCheck {
-  const [originalText, updatedText] = [withLatexBars(storedText), withLatexBars(proposedText)];
+  // Styled letters first: a PDF can store a bar over 𝑎 as well as over a.
+  const [originalText, updatedText] = [storedText, proposedText].map(text => withLatexBars(plainMathSymbols(text))) as [string, string];
   // A picture-only choice is a bare reference; read it like an image inside text.
   const [original, updated] = [originalText, options.digitNumbers ? withoutAddedBars(originalText, updatedText) : updatedText].map(text => /^\s*asset:\S+\s*$/.test(text) ? `![Choice](${text.trim()})` : text) as [string, string];
   const kept = new Set(inlinePaths(updated));

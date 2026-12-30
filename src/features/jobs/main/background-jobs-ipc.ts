@@ -157,7 +157,7 @@ export function registerBackgroundJobsIpc(
       return {
         id: job.id, kind: "ai-migrate" as const,
         name: `Convert LaTeX · ${job.quizTitle}`,
-        description: `${job.processed}/${job.total} quizzes · ${counts.converted} converted · ${counts.unchanged} unchanged · ${counts.dynamicUpdated} dynamic updated · ${counts.dynamicFailed} dynamic not updated · ${counts.failed} failed`,
+        description: `${job.processed}/${job.total} quizzes · ${counts.converted} converted · ${counts.unchanged} unchanged${counts.refused ? ` · ${counts.refused} not fully converted` : ""} · ${counts.dynamicUpdated} dynamic updated · ${counts.dynamicFailed} dynamic not updated · ${counts.failed} failed`,
         status: job.status, completed: job.processed, total: job.total,
         progressLabel: job.currentQuestion ?? `${job.processed}/${job.total}`,
         createdAt: job.createdAt, startedAt: job.startedAt, finishedAt: job.finishedAt,

@@ -23,6 +23,7 @@ import { spotCheckDynamicVariants } from "./dynamic-variant-spot-check.js"
 import { handOffRejected } from "./rejected-hand-off.js"
 import { withQuizWriteLock } from "./quiz-write-lock.js"
 import { withConversionQuestionLock } from "./dynamic-conversion-coordination.js"
+import { plainMathSymbolsIn, plainMathSymbolsInCode } from "../../../shared/domain/styled-math-symbols.js"
 
 export interface DynamicConversionTarget { topicId: string; quizId: string; title: string }
 
@@ -203,6 +204,15 @@ async function solverSolvesStatic(runtime: AiMigrationRuntime, record: ContestQu
   }
 }
 
+/** Styled maths characters (𝑨, 𝟕) become normal ones, so that the dynamic code has none to reproduce. */
+const withPlainSymbols = (question: CompetitionQuestionV2): CompetitionQuestionV2 => ({
+  ...question, text: plainMathSymbolsIn(question.text), answer: plainMathSymbolsIn(question.answer),
+  ...(question.explanation === undefined ? {} : { explanation: plainMathSymbolsIn(question.explanation) }),
+})
+
+const plainCode = <T extends Partial<SourceCode>>(code: T): T => ({ ...code, ...Object.fromEntries(dynamicSourceFields
+  .flatMap(field => typeof code[field] === "string" ? [[field, plainMathSymbolsInCode(code[field]!)]] : [])) })
+
 type Outcome =
   | { status: "converted"; message?: string }
   | { status: "already-dynamic" | "not-reviewed" | "cancelled" | "handled-by-other-job" }
@@ -238,16 +248,17 @@ async function convertQuestion(
   validatePreview: DynamicPreviewValidator,
   workerIndex: number,
 ): Promise<Outcome> {
-  const [before, quiz] = await withGroupedContentV3(root, () => Promise.all([
+  const [stored, quiz] = await withGroupedContentV3(root, () => Promise.all([
     loadContentV2Question(root, target.topicId, target.quizId, questionId), loadContentV2Quiz(root, target.topicId, target.quizId),
   ]))
-  if (!isCompetitionStatic(before) || !isReviewedStatic(before)) return { status: "not-reviewed" }
+  if (!isCompetitionStatic(stored) || !isReviewedStatic(stored)) return { status: "not-reviewed" }
   const sharedCode = quiz.sharedCode ?? ""
-  const record = questionRecord(before) as ContestQuizQuestionRecord
   // A reviewed, genuinely parameterized version that still reproduces Static is kept as it is.
-  if (before.dynamic && questionHasDynamicParams(before.dynamic) && (before.reviewStages?.dynamic ?? before.status === "reviewed")
-    && !(await matchesStatic(validatePreview, record, sourceOf(before.dynamic), sharedCode)).length)
+  if (stored.dynamic && questionHasDynamicParams(stored.dynamic) && (stored.reviewStages?.dynamic ?? stored.status === "reviewed")
+    && !(await matchesStatic(validatePreview, questionRecord(stored) as ContestQuizQuestionRecord, sourceOf(stored.dynamic), sharedCode)).length)
     return { status: "already-dynamic" }
+  const before = withPlainSymbols(stored)
+  const record = questionRecord(before) as ContestQuizQuestionRecord
   if (runtime.cancelled) return { status: "cancelled" }
   const [imagePaths, quizDirectory, sharedContext] = await withGroupedContentV3(root, async () => {
     const quizDirectory = contentQuizDirectory(root, target.topicId, target.quizId)
@@ -267,7 +278,7 @@ async function convertQuestion(
     inlineConversionSkill: true,
     sessionKey: `convert-dynamic:${target.topicId}/${target.quizId}:${workerIndex}`,
   }
-  const baseline: SourceCode = before.dynamic ? sourceOf(before.dynamic) : fixedTemplate(record)
+  const baseline: SourceCode = before.dynamic ? plainCode(sourceOf(before.dynamic)) : fixedTemplate(record)
   let current = baseline
   let diagnostics: string[] = []
   let reply = ""
@@ -292,7 +303,7 @@ async function convertQuestion(
       reply = fix.explanation ?? ""
       // No code means the AI judged that the question cannot vary, or, after a failed attempt, that it gave up.
       if (!fix.changes.length) break
-      const candidate = { ...current, ...Object.fromEntries(fix.changes.map(change => [change.field, change.source])) }
+      const candidate = plainCode({ ...current, ...Object.fromEntries(fix.changes.map(change => [change.field, change.source])) })
       if (diagnostics.length && contentValuesEqual(candidate, current)) break
       current = candidate
       parameterized = questionHasDynamicParams(current)
@@ -352,8 +363,8 @@ async function convertQuestion(
   const compiledJs = save ? await compileDynamicQuestion({ ...record, authoringMode: "advanced-dynamic", advancedDynamic: save }) : undefined
   return withQuizWriteLock(target.topicId, target.quizId, () => withGroupedContentV3(root, async () => {
     const latest = await loadContentV2Question(root, target.topicId, target.quizId, questionId)
-    if (!isCompetitionStatic(latest) || !contentValuesEqual(staticReviewSnapshot(before), staticReviewSnapshot(latest))
-      || !contentValuesEqual(latest.dynamic, before.dynamic))
+    if (!isCompetitionStatic(latest) || !contentValuesEqual(staticReviewSnapshot(stored), staticReviewSnapshot(latest))
+      || !contentValuesEqual(latest.dynamic, stored.dynamic))
       return { status: "failed" as const, message: "The question was edited during the conversion, so nothing was saved." }
     const noted = withConversionNote(latest, note)
     if (!save && noted.aiInstruction === latest.aiInstruction) return result
@@ -361,6 +372,7 @@ async function convertQuestion(
     await saveContentV2Question(root, topic, quiz, {
       ...latest,
       ...noted,
+      ...(save ? { text: before.text, answer: before.answer, ...(before.explanation === undefined ? {} : { explanation: before.explanation }) } : {}),
       ...(save ? {
         authoringMode: "advanced-dynamic" as const,
         dynamic: { ...save, compiledJs, quizBuilderApiVersion: currentQuizBuilderApiVersion },

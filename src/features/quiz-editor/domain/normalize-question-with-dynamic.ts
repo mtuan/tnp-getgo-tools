@@ -1,5 +1,6 @@
 import type { ContestQuizQuestionRecord } from "../../../shared/domain/models";
 import { inlineImageAssetReferences } from "../../../shared/domain/inline-image-asset";
+import { hasStyledMathSymbols, plainMathSymbolsIn, withoutStyledMathCode } from "../../../shared/domain/styled-math-symbols";
 import { formatAuthoringChoice, questionService, type RuntimeQuestion } from "../components/question-service";
 import { defaultQuestionNormalization, normalizeQuestionDraft } from "./normalize-question";
 import { contentValuesEqual } from "./question-comparison";
@@ -32,7 +33,37 @@ async function trimDynamicVietnameseOptions(record: ContestQuizQuestionRecord, o
   return undefined;
 }
 
-export async function normalizeQuestionWithDynamic(record: ContestQuizQuestionRecord, sharedCode: string, rules = defaultQuestionNormalization) {
+const codeFields = ["paramsGeneratorTs", "originParamsTs", "questionGeneratorTs", "explanationGeneratorTs"] as const;
+
+/** The dynamic code with normal maths characters, or undefined when it would then show anything else differently. */
+async function plainDynamicSymbols(record: ContestQuizQuestionRecord, sharedCode: string) {
+  const { compiledJs: _compiled, ...dynamic } = record.advancedDynamic!;
+  for (const field of codeFields) if (typeof dynamic[field] === "string") dynamic[field] = withoutStyledMathCode(dynamic[field]);
+  try {
+    const { dynamicValidation: _validation, ...rest } = record;
+    const candidate = await formatQuestionCode({ ...rest, advancedDynamic: dynamic }) as ContestQuizQuestionRecord;
+    const before = (await questionService.generateDynamic(record, true, sharedCode)).question;
+    const after = (await questionService.generateDynamic(candidate, true, sharedCode)).question;
+    if (!contentValuesEqual(after, plainMathSymbolsIn(before))) return undefined;
+    // New versions build their own numbers, so look at a few of them too.
+    for (let version = 0; version < 3; version++)
+      if (hasStyledMathSymbols((await questionService.generateDynamic(candidate, false, sharedCode)).question)) return undefined;
+    return candidate;
+  } catch (error) {
+    console.warn("Unable to replace styled maths characters in dynamic question", record.question_no, error);
+    return undefined;
+  }
+}
+
+export async function normalizeQuestionWithDynamic(record: ContestQuizQuestionRecord, sharedCode: string, rules = defaultQuestionNormalization): Promise<{ draft: ContestQuizQuestionRecord; dynamicNeedsReview: boolean }> {
+  if (rules.mathSymbols && record.advancedDynamic && codeFields.some(field => {
+    const code = record.advancedDynamic![field];
+    return typeof code === "string" && withoutStyledMathCode(code) !== code;
+  })) {
+    const plain = await plainDynamicSymbols(record, sharedCode);
+    if (plain) return normalizeQuestionWithDynamic(plain, sharedCode, rules);
+    return { draft: normalizeQuestionDraft(record, rules), dynamicNeedsReview: true };
+  }
   const draft = normalizeQuestionDraft(record, rules);
   const dynamic = record.advancedDynamic;
   if (!dynamic) return { draft, dynamicNeedsReview: false };

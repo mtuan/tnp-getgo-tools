@@ -11190,6 +11190,9 @@ body:has(.question-detail-page .advanced-question-layout.is-comparison-layout) {
 .job-detail-task-description > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .job-detail-tasks progress { grid-column: 1 / -1; width: 100%; height: 6px; accent-color: var(--primary); }
 .job-detail-tasks small { color: var(--muted); }
+.job-detail-refused { grid-column: 1 / -1; margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.job-detail-refused > li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.job-detail-refused span { min-width: 0; overflow-wrap: anywhere; }
 .job-task-status { color: var(--muted); font-size: calc(12px + var(--interface-font-size-increase)); font-weight: 700; }
 .job-task-status.is-completed { color: var(--success); }
 .job-task-status.is-failed, .job-task-status.is-cancelled { color: var(--danger); }

@@ -275,6 +275,6 @@ export function QuizNormalizeQuestions({ targets, locale, questions, sharedCode,
     {splitOpen && splitExams && <QuizExamSplitDialog locale={locale} manifestPath={splitExams.manifestPath}
       close={() => setSplitOpen(false)} done={result => { setSplitOpen(false); splitExams.done(result); }} />}
     {open && <QuizNormalizationDialog locale={locale} count={questions.length} disabled={disabled || !ready}
-      close={() => setOpen(false)} normalize={run} queueArtwork={queueArtwork ? () => queueImageRepair("reextract") : undefined} />}
+      close={() => setOpen(false)} normalize={run} />}
   </>;
 }

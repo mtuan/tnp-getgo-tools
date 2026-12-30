@@ -53,7 +53,7 @@ The goal is every figure complete, correct and in the right place: body figures,
 A PDF's stored text can differ from what the page prints. Common cases: italic math letters stored as other characters (`ABCD` stored as `-./0`, `X` and `Y` as `<` and `=`, `m` as `8`, `S` as `9`, `a` and `b` as `B` and `D`, `²` as `;`), and formulas that are not stored at all ("Find ." for "Find m + n.").
 
 - When a page picture is attached, compare every question, choice, unit and answer with it. Check single letters, digits, exponents, signs and gaps in particular. Where the stored text and the picture differ, transcribe what the picture shows, still verbatim: this corrects the PDF's stored text, never the paper's wording.
-- Where they agree, copy the stored characters, so the transcription can be checked against them.
+- Where they agree, copy the stored characters, so the transcription can be checked against them. The one exception is styled maths characters (`𝑨`, `𝟕`): write the normal ones, as the core rules say. The check treats both as the same.
 - Write a formula that the stored text lacks or breaks up as LaTeX in `$...$`, including formulas in choices. Use a picture for a choice only when it shows a real figure, not a formula.
 - Still map the question's text elements, also when their stored text is wrong.
 - Never guess a symbol from the mathematics. If the picture is unreadable too, keep the stored text and name the place in the mismatch note.

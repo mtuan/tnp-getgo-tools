@@ -5,6 +5,7 @@ import { inlineImageAssetReferences } from "../../../shared/domain/inline-image-
 import { imageAssetPath } from "../../../shared/domain/image-asset-reference.js";
 import { resolveSourceImageMarkers } from "./source-image-markers.js";
 import { hideMoneyDollars, showMoneyDollars } from "../../../shared/domain/money-dollars.js";
+import { plainMathSymbolsIn } from "../../../shared/domain/styled-math-symbols.js";
 import { normalizeChoiceMarkdown } from "../../../shared/domain/choice-markdown.js";
 
 // Rule-based (no AI) clean-up for a static question draft. The text rules are
@@ -135,6 +136,8 @@ export function collapseRepeatedSpaces(value: string): string {
 }
 
 export const defaultQuestionNormalization = {
+  // Styled maths characters from a PDF (𝑨, 𝟕) become normal ones (styled-math-symbols.ts).
+  mathSymbols: true,
   vietnameseOptions: true,
   lineBreaks: true,
   spacing: true,
@@ -203,6 +206,11 @@ function normalizeTrailingFigure(next: ContestQuizQuestionRecord) {
 
 export function normalizeQuestionDraft(record: ContestQuizQuestionRecord, rules = defaultQuestionNormalization): ContestQuizQuestionRecord {
   const next: ContestQuizQuestionRecord = structuredClone(rules.sourceImageMarkers ? resolveSourceImageMarkers(record).draft : record);
+  if (rules.mathSymbols) {
+    // Before the other rules, which look for normal letters and digits.
+    for (const field of ["text_en", "text_vn", "answer", "explanation"] as const)
+      if (next[field] !== undefined) (next as Record<string, unknown>)[field] = plainMathSymbolsIn(next[field]);
+  }
   const text = (value: unknown, options?: { lineWraps?: boolean }) =>
     typeof value === "string" && !isImageValue(value) ? normalizeQuestionText(value, { lineWraps: rules.lineBreaks && options?.lineWraps !== false, spacing: rules.spacing }) : value;
   const choices = (next.answer as { choices?: Record<string, unknown> } | undefined)?.choices;

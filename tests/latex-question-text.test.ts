@@ -79,3 +79,18 @@ test("refused dynamic conversation patches keep the text and its body image", ()
   assert.equal(keepLatexPatches(question, [...patches(`Evaluate.\n${formula}`)]).changes.length, 2);
   assert.equal(keepLatexPatches(question, [...patches(`Work out.\n${formula}`)]).changes.length, 0);
 });
+
+test("bars, look-alike symbols and fraction brackets from a PDF are format", () => {
+  for (const [original, updated] of [
+    ["Find 𝑎̅𝑏̅ × 𝒃̅𝒂̅.", "Find $\\overline{ab} \\times \\overline{ba}$."],
+    ["Find (m ⨁ 3) ⊖ 2.", "Find $(m \\oplus 3) \\ominus 2$."],
+    ["In ∆ABC, AB = 3.", "In $\\triangle ABC$, $AB = 3$."],
+    ["Evaluate [(1 + 2) − 3] / [4 + 5]", "Evaluate $\\frac{(1 + 2) - 3}{4 + 5}$"],
+  ]) assert.equal(ok(original!, updated!), true, original);
+  for (const [original, updated] of [
+    ["Find 𝑎̅𝑏̅.", "Find $\\overline{ac}$."],
+    ["Find 𝑎̅𝑏̅.", "Find $ab$."],
+    ["Find m ⨁ 3.", "Find $m \\otimes 3$."],
+    ["Evaluate [1 + 2] × 3", "Evaluate $(1 + 2) \\times 3$"],
+  ]) assert.equal(ok(original!, updated!), false, original);
+});
