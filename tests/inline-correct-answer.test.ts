@@ -2,6 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { toRuntimeQuizQuestion } from "@tnp/getgo-logics/runtime";
 import { studentInput } from "../src/features/quiz-editor/domain/answer-writing";
+import { applyAiAnswer } from "../src/features/quiz-editor/domain/apply-ai-answer";
+import { answerFromDraft, inputAnswerDraft } from "../src/features/quiz-editor/domain/input-answer-draft";
+import { questionContentMatches } from "../src/features/quiz-editor/domain/question-comparison";
+import { checkAgrees } from "../src/features/ai/domain/answer-checks";
+import { sanitizePublishedQuestion } from "../src/features/topics/domain/publishing";
 import { editInlineCorrectAnswer, editWrittenAnswer, inlineWrittenAnswer } from "../src/features/quiz-editor/domain/inline-correct-answer";
 
 const runtime = (answer: Record<string, unknown>) =>
@@ -14,6 +19,12 @@ test("a fraction is stored as typed and the player gets a text field", () => {
     assert.equal(runtime(edited).inputType, "text");
     assert.equal(runtime(edited).correctAnswer, "1/3");
   }
+});
+
+test("a number typed with its unit leaves only the number to type", () => {
+  assert.deepEqual(editWrittenAnswer({ type: "input", correct: "450 km" }, "450 km"), { type: "input", correct: "450", unit: "km" });
+  assert.equal(inlineWrittenAnswer({ answer: { type: "input", correct: "450 km" } }), '"450 km"');
+  assert.deepEqual(editWrittenAnswer({ type: "input", correct: "450", unit: "km" }, "460"), { type: "input", correct: "460", unit: "km" });
 });
 
 test("a numeric answer keeps its settings", () => {
@@ -74,4 +85,32 @@ test("the answer box keeps a list and the settings of an answer", () => {
   assert.deepEqual(editWrittenAnswer({ type: "input", correct: "2", inputType: "number", unit: "cm" }, "3.5"), { type: "input", correct: "3.5", inputType: "number", unit: "cm" });
   assert.equal(inlineWrittenAnswer({ answer: { ...list, verify: { $type: "function", source: "() => true" } } }), undefined);
   assert.equal(inlineWrittenAnswer({ answer: { type: "text_choice", correct: "A", choices: { A: "1", B: "2" } } }), undefined);
+});
+
+test("7 or 11 typed in the answer box takes either value", () => {
+  const either = editWrittenAnswer({ type: "input", correct: "" }, "7 or 11");
+  assert.deepEqual(either, { type: "input", correct: "7", accepted: ["7", "11"] });
+  assert.equal(inlineWrittenAnswer({ answer: either }), "7 or 11");
+  assert.deepEqual(editWrittenAnswer(either, "9"), { type: "input", correct: "9" });
+  assert.deepEqual(editWrittenAnswer({ type: "input", correct: "" }, '"7 or 11"'), { type: "input", correct: "7 or 11" });
+  // The detailed editor shows and keeps it too.
+  const single = { ...inputAnswerDraft({ answer: either }), mode: "single" as const };
+  assert.equal(single.inputs[0]!.correct, "7 or 11");
+  assert.deepEqual(answerFromDraft(single, either), either);
+  const parts = { type: "multiple_input", correct: ["1", "2"], inputs: [{ question_en: "a", correct: "1", inputType: "number" }, { question_en: "b", correct: "2", inputType: "number" }] };
+  assert.deepEqual(editInlineCorrectAnswer(parts, "2 or 3", 1), { ...parts, correct: ["1", "2"], inputs: [parts.inputs[0], { ...parts.inputs[1], accepted: ["2", "3"] }] });
+});
+
+test("an answer with several right values is published, compared and checked with all of them", () => {
+  const answer = { type: "input", correct: "7", accepted: ["7", "11"] };
+  const record = { question_no: 1, text_en: "Find a.", answer } as never;
+  assert.deepEqual((sanitizePublishedQuestion(record) as { answer: unknown }).answer, answer);
+  const same = (other: object) => questionContentMatches({ question_no: 1, text_en: "Find a.", answer: other } as never, record, (_, value) => value as never);
+  assert.equal(same({ ...answer }), true);
+  assert.equal(same({ type: "input", correct: "7" }), false);
+  for (const [value, agrees] of [["11", true], ["7 or 11", true], ["9", false], ["7 or 9", false]] as const)
+    assert.equal(checkAgrees(answer, { correctChoice: "", correctValue: value }), agrees, value);
+  const applied = applyAiAnswer({ question_no: 1, text_en: "Find a.", answer: { type: "input", correct: "" } } as never,
+    { correctChoice: "", correctValue: "7 or 11", explanation: { en: "", vi: "" }, model: "test" } as never);
+  assert.deepEqual(applied.answer, answer);
 });

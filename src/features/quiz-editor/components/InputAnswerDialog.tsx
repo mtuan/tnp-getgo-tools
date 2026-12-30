@@ -136,6 +136,7 @@ export function InputAnswerDialog({ question, manifestPath, supportedLanguages, 
           manifestPath={manifestPath} copy={(locale === "vi" ? vi : en).questionTest} onChange={() => undefined} />
       </div>
       {order !== undefined && <small>{order ? copy.previewOrder : copy.previewAnyOrder}</small>}
+      {[runtime, ...runtime.inputParts ?? []].some(input => input.acceptedAnswers) && <small>{copy.previewAccepted}</small>}
     </div>;
   };
 

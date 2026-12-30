@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { acceptedAnswers } from "@tnp/getgo-logics/domain";
 import { answerRuntime, readWrittenAnswer, studentInput, type AnswerQuestion } from "../domain/answer-writing";
 import { editWrittenAnswer, inlineWrittenAnswer } from "../domain/inline-correct-answer";
 import en from "../../../shared/localization/en.json";
@@ -16,7 +17,7 @@ export function useInlineWrittenAnswer(question: AnswerQuestion, locale: "en" | 
     value,
     // An unread answer is kept as text, so both are said.
     note: problem ? problem === "empty" ? copy.notationProblems.empty : `${copy.notationProblems[problem]} ${copy.studentGets.replace("{input}", copy.studentInputs.text)}`
-      : copy.studentGets.replace("{input}", copy.studentInputs[input].replace("{count}", String(count))),
+      : `${copy.studentGets.replace("{input}", copy.studentInputs[input].replace("{count}", String(count)))}${acceptedAnswers(question.answer) ? ` ${copy.previewAccepted}` : ""}`,
     onChange: (text: string) => {
       const before = typing?.before ?? question.answer;
       setTyping({ before, text });

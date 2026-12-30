@@ -136,7 +136,7 @@ function TypedAnswer({ field, manifestPath, answer, phase, copy, autoFocus, hide
     <div className={`question-test-input${phase === "wrong" ? " is-wrong" : ""}`}>
       {phase === "finished" ? <div className={`question-test-result${field.inputType === "time" ? " is-time" : ""}`} role="status">
         {answer && <div className={right ? "is-right" : "is-wrong"} aria-label={copy.yourAnswer}><span>{text(answer)}</span>{right ? <Check size={18} /> : <X size={18} />}</div>}
-        {!right && <div className="is-right"><span>{copy.correctAnswer} {text(field.correctAnswer)}</span><Check size={18} /></div>}
+        {!right && <div className="is-right"><span>{copy.correctAnswer} {(field.acceptedAnswers ?? [field.correctAnswer]).map((value, index) => <Fragment key={index}>{index > 0 && ` ${copy.or} `}{text(value)}</Fragment>)}</span><Check size={18} /></div>}
       </div>
       : list ? <ListAnswer field={field} answer={answer} phase={phase} copy={copy} autoFocus={autoFocus} onChange={onChange} />
       : options ? <Select value={answer} disabled={phase === "wrong"} placeholder={copy.answerPlaceholder} onValueChange={onChange}
@@ -145,7 +145,7 @@ function TypedAnswer({ field, manifestPath, answer, phase, copy, autoFocus, hide
         copy={copy} onChange={onChange} />
       : <Input type={field.inputType === "date" ? "date" : "text"} inputMode={field.inputType === "number" ? "decimal" : undefined}
         value={answer} disabled={phase === "wrong"} autoFocus={autoFocus} autoComplete="off" spellCheck={false}
-        placeholder={field.inputType === "number" ? `${copy.example} ${numberAnswerExample([field.correctAnswer ?? ""], false)}` : copy.answerPlaceholder} aria-label={copy.answerPlaceholder}
+        placeholder={field.inputType === "number" ? `${copy.example} ${numberAnswerExample(field.acceptedAnswers ?? [field.correctAnswer ?? ""], false)}` : copy.answerPlaceholder} aria-label={copy.answerPlaceholder}
         onChange={event => {
           const value = event.target.value;
           if (field.inputType !== "number" || /^[-+]?\d*\.?\d*$/.test(value)) onChange(value);

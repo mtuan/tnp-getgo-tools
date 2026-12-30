@@ -365,6 +365,7 @@
     "clearFailed": "Không thể xóa đánh giá"
   },
   "questionTest": {
+    "or": "hoặc",
     "timeHour": "Giờ",
     "timeMinute": "Phút",
     "timeList": "Chọn từ danh sách",
@@ -420,6 +421,7 @@
     "pictureProblems": {"not-an-image": "Hãy chọn một tệp hình.", "too-large": "Hình này quá lớn.", "unreadable": "Không mở được hình này. Hãy thử JPG hoặc PNG."}
   },
   "quizCompare": {
+    "or": "hoặc",
     "moreActions": "Thao tác khác",
     "collapseAiColumn": "Thu gọn cột AI",
     "expandAiColumn": "Mở cột AI",
@@ -2798,9 +2800,10 @@
     "values": "Các giá trị đúng",
     "valuesPlaceholder": "Thêm giá trị…",
     "listHint": "Nếu ô này có nhiều giá trị, hãy viết (1, 5, 7) cho thứ tự bất kỳ, [1, 5, 7] cho đúng thứ tự này, hoặc x = 3, y = 10 để mỗi giá trị có một ô riêng.",
-    "writtenHint": "12 hoặc Monday; 12:08 AM hoặc 20:05; (1, 2, 3) theo thứ tự bất kỳ; [1, 2, 3] đúng thứ tự này; a: 5, b: 4 để mỗi giá trị có một ô; ({ x: 6, y: 5 }, { x: 3, y: 10 }) cho các cặp; [x] 2, [ ] 3, [x] 5 để chọn các mục đúng, hoặc [1] 2, [ ] 3, [2] 5 để chọn theo thứ tự. Đặt trong dấu ngoặc kép để thành văn bản, ví dụ \"(3, 4)\" cho tọa độ.",
+    "writtenHint": "12 hoặc Monday; 450 km hoặc 25% để chỉ nhập số, đơn vị hiện bên cạnh; 7 hoặc 11 khi số nào cũng đúng; 12:08 AM hoặc 20:05; (1, 2, 3) theo thứ tự bất kỳ; [1, 2, 3] đúng thứ tự này; a: 5, b: 4 để mỗi giá trị có một ô; ({ x: 6, y: 5 }, { x: 3, y: 10 }) cho các cặp; [x] 2, [ ] 3, [x] 5 để chọn các mục đúng, hoặc [1] 2, [ ] 3, [2] 5 để chọn theo thứ tự. Đặt trong dấu ngoặc kép để thành văn bản, ví dụ \"(3, 4)\" cho tọa độ.",
     "preview": "Học sinh nhận được",
     "previewEmpty": "Viết đáp án để xem ô nhập của học sinh.",
+    "previewAccepted": "Đáp án nào trong số này cũng đúng.",
     "previewAnyOrder": "Thứ tự nào cũng đúng.",
     "previewOrder": "Chỉ đúng khi theo thứ tự này.",
     "studentGets": "Học sinh nhận được {input}.",
@@ -2826,6 +2829,8 @@
       "duplicateItem": "Danh sách không cần thứ tự không thể có hai giá trị giống nhau. Dùng [ ] khi có giá trị lặp lại.",
       "duplicateLabel": "Có hai giá trị cùng nhãn.",
       "label": "Mỗi giá trị trong { } cần có nhãn, ví dụ a: 5.",
+      "orInList": "Danh sách không chứa được \"hoặc\". Hãy viết 7 hoặc 11 không có ngoặc, hoặc đặt văn bản trong dấu ngoặc kép.",
+      "orValue": "Chỉ các giá trị đơn mới đứng cạnh \"hoặc\" được, không phải danh sách hay nhóm. Để thành văn bản, đặt cả đáp án trong dấu ngoặc kép.",
       "tooDeep": "Lồng quá nhiều cấp. Nhóm hoặc danh sách nằm trong danh sách chỉ chứa giá trị.",
       "oneItem": "Viết ít nhất hai mục để chọn. Để viết thành văn bản, hãy đặt cả đáp án trong dấu ngoặc kép.",
       "noPick": "Đánh dấu ít nhất một mục đúng bằng [x], hoặc bằng [1] khi cần thứ tự.",

@@ -1,4 +1,4 @@
-import { answerText, groupedAnswers, isItemAnswer, isPickAnswer, labelledAnswers } from "@tnp/getgo-logics/domain"
+import { acceptedAnswers, answerText, groupedAnswers, isItemAnswer, isPickAnswer, labelledAnswers } from "@tnp/getgo-logics/domain"
 import { orderItemKeys, orderValuesFromText, pickedInOrder } from "../../quiz-editor/domain/order-answer-text.js"
 import { answerContradiction, type AnswerContradiction } from "./answer-contradiction.js"
 import { sameAnswer } from "./answer-agreement.js"
@@ -23,7 +23,8 @@ export type AnswerCheckProblem = "answer" | "option" | "values" | "explanation" 
 /** Outcomes of checks saved under earlier rules. None of them changed the answer or explanation. */
 export type EarlierAnswerCheckOutcome = "held" | "unsure" | "unconfirmed"
 
-export interface AnswerVersion { correct: unknown; explanation: { en: string; vi: string } }
+/** `accepted`: all right values when any one of several is right (see acceptedAnswers). */
+export interface AnswerVersion { correct: unknown; accepted?: string[]; explanation: { en: string; vi: string } }
 
 /** One independent solution of a question, made without seeing its saved answer or explanation. */
 export interface AnswerCheck {
@@ -196,7 +197,11 @@ export function checkAgrees(answer: Answer, check: Pick<AnswerCheck, "correctCho
     const values = labelledValues(correct, check.correctValue)
     return Boolean(values) && Object.entries(correct).every(([key, value]) => sameInput(String(values![key]), String(value)))
   }
-  return sameInput(check.correctValue, String(correct))
+  const accepted = acceptedAnswers(answer)
+  if (!accepted) return sameInput(check.correctValue, String(correct))
+  // The AI may give one of the right values or all of them, "7 or 11".
+  const given = check.correctValue.split(/\s+(?:or|hoặc|and|và)\s+|\s*[,;]\s+/i).filter(value => value.trim())
+  return given.length > 0 && given.every(value => accepted.some(right => sameInput(value, right)))
 }
 
 /**

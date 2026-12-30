@@ -1,6 +1,6 @@
 import { answerChoices, answerVersionFit, versionBlockedMessages } from "../domain/answer-version-fit.js"
 import { answerContradiction } from "../domain/answer-contradiction.js"
-import { isItemAnswer } from "@tnp/getgo-logics/domain"
+import { acceptedAnswers, isItemAnswer } from "@tnp/getgo-logics/domain"
 import { randomUUID } from "node:crypto"
 import { promises as fs } from "node:fs"
 import path from "node:path"
@@ -88,8 +88,14 @@ export async function loadCheckedQuestion(root: string, target: AnswerCheckTarge
 
 export type CheckedQuestion = Awaited<ReturnType<typeof loadCheckedQuestion>>
 
+const acceptedOf = (answer: Record<string, unknown>): Pick<AnswerVersion, "accepted"> => {
+  const accepted = acceptedAnswers(answer)
+  return accepted ? { accepted } : {}
+}
+
 const currentVersion = (question: CompetitionQuestionV2): AnswerVersion => ({
   correct: question.answer.correct,
+  ...acceptedOf(question.answer),
   explanation: { en: question.explanation?.en ?? "", vi: question.explanation?.vi ?? "" },
 })
 
@@ -99,10 +105,11 @@ const isStaticReviewed = (question: CompetitionQuestionV2) => question.reviewSta
 function questionWithVersion(question: CompetitionQuestionV2, version: AnswerVersion): CompetitionQuestionV2 {
   const inputs = question.answer.inputs as Array<Record<string, unknown>> | undefined
   const values = Array.isArray(version.correct) && inputs?.length === version.correct.length ? version.correct : undefined
+  const { accepted: _accepted, ...answer } = question.answer as Record<string, unknown>
   return {
     ...question,
     // Each of several inputs also holds its own value.
-    answer: { ...question.answer, correct: version.correct, ...(inputs && values ? { inputs: inputs.map((input, index) => ({ ...input, correct: values[index] })) } : {}) },
+    answer: { ...answer, correct: version.correct, ...(version.accepted ? { accepted: version.accepted } : {}), ...(inputs && values ? { inputs: inputs.map((input, index) => ({ ...input, correct: values[index] })) } : {}) } as CompetitionQuestionV2["answer"],
     explanation: { ...question.explanation, ...version.explanation } as CompetitionQuestionV2["explanation"],
   }
 }
@@ -112,7 +119,7 @@ function solvedVersion(question: CompetitionQuestionV2, solution: Pick<AnswerChe
   const { correctChoice, correctValue, model } = solution
   const { correct } = question.answer
   const explanation = { en: solution.explanation.en, vi: solution.explanation.vi }
-  if (checkAgrees(question.answer, solution)) return { correct, explanation }
+  if (checkAgrees(question.answer, solution)) return { correct, ...acceptedOf(question.answer), explanation }
   if (isItemAnswer(question.answer)) {
     const values = orderValuesFromText(question.answer, correctChoice || correctValue)
     if (!values) throw new Error(`AI returned “${correctChoice || correctValue}”, which is not made of the question's items.`)
@@ -132,7 +139,8 @@ function solvedVersion(question: CompetitionQuestionV2, solution: Pick<AnswerChe
     return { correct: values, explanation }
   }
   const applied = applyAiAnswer(questionRecord(question) as ContestQuizQuestionRecord, { correctChoice, correctValue, explanation, model })
-  return { correct: (applied.answer as Record<string, unknown>).correct, explanation }
+  const answer = applied.answer as Record<string, unknown>
+  return { correct: answer.correct, ...acceptedOf(answer), explanation }
 }
 
 /** Saves the question back to unreviewed. */
@@ -163,10 +171,10 @@ async function withFixedDynamicReset(question: CompetitionQuestionV2): Promise<C
 
 /** The question with a solution's answer and explanations. */
 function questionWithSolution(question: CompetitionQuestionV2, result: StaticQuestionAnswerResult): CompetitionQuestionV2 {
-  const { correct, explanation } = solvedVersion(question, result)
+  const { explanation, ...answer } = solvedVersion(question, result)
   // An explanation the AI left out keeps the saved one.
   const saved = currentVersion(question).explanation
-  return questionWithVersion(question, { correct,
+  return questionWithVersion(question, { ...answer,
     explanation: { en: explanation.en?.trim() ? explanation.en : saved.en, vi: explanation.vi?.trim() ? explanation.vi : saved.vi } })
 }
 
@@ -286,8 +294,8 @@ function answerCheckEntry(loaded: CheckedQuestion): AnswerCheckEntry {
       explanation: check.explanation, ...(check.note ? { note: check.note } : {}), ...(check.doubt ? { doubt: check.doubt } : {}), ...(check.problem ? { problem: check.problem } : {}),
       agrees: solved && checkAgrees(question.answer, check),
     }, ...(appliedOutcomes.includes(check.outcome) ? [{
-      ...shared(true), id: `${check.id}-previous`, kind: "previous" as const, answer: answerLabel(check.previous.correct),
-      explanation: check.previous.explanation, agrees: contentValuesEqual(check.previous.correct, current.correct),
+      ...shared(true), id: `${check.id}-previous`, kind: "previous" as const, answer: answerLabel(check.previous.accepted?.join(" or ") ?? check.previous.correct),
+      explanation: check.previous.explanation, agrees: contentValuesEqual([check.previous.correct, check.previous.accepted], [current.correct, current.accepted]),
     }] : [])]
   })
   const newest = checks.filter(check => check.contentHash === contentHash && !["unsolved", "contradicted", "unusable"].includes(check.outcome)).at(-1)
@@ -296,11 +304,11 @@ function answerCheckEntry(loaded: CheckedQuestion): AnswerCheckEntry {
     questionId: question.id,
     revision: questionRevision(loaded),
     changedAnswer: Boolean(answered && differentOutcomes.includes(answered.outcome)
-      && !checkAgrees({ ...question.answer, ...(answered.choices ? { choices: answered.choices } : {}), correct: answered.previous.correct }, answered)),
+      && !checkAgrees({ ...question.answer, ...(answered.choices ? { choices: answered.choices } : {}), correct: answered.previous.correct, accepted: answered.previous.accepted }, answered)),
     suggestion: newest?.outcome === "suggested" && !checkAgrees(question.answer, newest),
     needsReview: !isStaticReviewed(question)
       && checks.some(check => [...appliedOutcomes, "suggested", "held", "unsure"].includes(check.outcome) && check.contentHash === contentHash),
-    versions: [{ id: "current", kind: "current", number: 0, answer: answerLabel(current.correct), explanation: current.explanation,
+    versions: [{ id: "current", kind: "current", number: 0, answer: answerLabel(current.accepted?.join(" or ") ?? current.correct), explanation: current.explanation,
       agrees: true, applicable: false, outdated: false }, ...versions],
   }
 }

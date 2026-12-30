@@ -1,4 +1,4 @@
-import { answerLabelText, answerText, formatAnswerNotation, groupedAnswers, type AnswerNode, type AnswerNotationProblem, hasTimePeriod, isItemAnswer, isTimeAnswer, normalizedTimeAnswer, timeAnswerText, labelledAnswers, orderAnswer, pickAnswer, plainOrderItemText, questionLabelledAnswers, resolveQuizAnswerInputType, type IQuizInputOption, type QuizInputType, type QuizTimeFormat } from "@tnp/getgo-logics/domain";
+import { acceptedAnswers, answerLabelText, answerText, answerValueText, formatAnswerNotation, groupedAnswers, type AnswerNode, type AnswerNotationProblem, hasTimePeriod, isItemAnswer, isTimeAnswer, normalizedTimeAnswer, timeAnswerText, labelledAnswers, orderAnswer, pickAnswer, plainOrderItemText, questionLabelledAnswers, resolveQuizAnswerInputType, type IQuizInputOption, type QuizInputType, type QuizTimeFormat } from "@tnp/getgo-logics/domain";
 import { hideMoneyDollars } from "../../../shared/domain/money-dollars.js";
 import { groupFromText, isWritable, readWrittenAnswer, storedWrittenAnswer, writtenAnswer, type AnswerQuestion } from "./answer-writing.js";
 
@@ -17,9 +17,11 @@ export interface InputDraft {
   unit: string;
   unitVn: string;
   inputType: QuizInputType;
-  /** For several values in one input, a list: `(1, 5, 7)` in any order, `[1, 5, 7]` in this order. */
+  /** Any one of several right values is written "7 or 11". For several values in one input, a list: `(1, 5, 7)` in any order, `[1, 5, 7]` in this order. */
   correct: string;
   options: InputOptionDraft[];
+  /** The other right values of a picked time or date, which count while the picked one stays as it was. */
+  accepted?: string[];
   /** How a time is picked. */
   timeFormat: QuizTimeFormat;
   /** The right option of a dropdown. */
@@ -55,7 +57,7 @@ export type InputAnswerProblem = "correct" | "number" | "time" | "listValues" | 
 const NUMBER = /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)$/;
 const MARKUP = /[\\`*_$~!<>[\]#|]/;
 const text = (value: unknown) => typeof value === "string" ? value : "";
-const editedKeys = new Set(["type", "correct", "inputType", "label_en", "label_vn", "unit", "unit_vn", "options", "timeFormat"]);
+const editedKeys = new Set(["type", "correct", "inputType", "label_en", "label_vn", "unit", "unit_vn", "options", "timeFormat", "accepted"]);
 /** Settings that only a list of values has. */
 const listKeys = ["orderRequired", "separator", "verify"];
 const inputKeys = new Set([...editedKeys, ...listKeys]);
@@ -76,7 +78,7 @@ function writtenList(correct: string): { values: string[]; ordered: boolean; pro
   // Text such as "[1, 5)" only starts like a list.
   if (problem) return problem === "unclosed" ? undefined : { values: [], ordered: text.startsWith("["), problem };
   if (node.kind !== "set" && node.kind !== "array") return undefined;
-  const values = node.items.flatMap(item => item.kind === "value" ? [item.value] : []);
+  const values = node.items.flatMap(item => item.kind === "value" ? [answerValueText(item)] : []);
   return values.length === node.items.length ? { values, ordered: node.kind === "array" } : { values: [], ordered: false, problem: "tooDeep" };
 }
 
@@ -87,8 +89,14 @@ export function inputValues(input: Pick<InputDraft, "correct" | "inputType">): s
 
 const listText = (values: string[], ordered: boolean) => formatAnswerNotation({ kind: ordered ? "array" : "set",
   items: values.map((value): AnswerNode => ({ kind: "value", inputType: NUMBER.test(value) && !value.startsWith("+") ? "number" : "text", value })) });
-/** Stored text that looks like a list, "(3, 4)", is shown in quotes, so it stays one text. */
-const literalText = (value: string) => value.startsWith('"') || writtenList(value) ? `"${value.replace(/["\\]/g, "\\$&")}"` : value;
+/** The right values written as "7 or 11"; undefined for one value. */
+function writtenAccepted(input: Pick<InputDraft, "correct" | "inputType">): string[] | undefined {
+  if (input.inputType !== "text" && input.inputType !== "number") return undefined;
+  const { node } = readWrittenAnswer(input.correct);
+  return node?.kind === "value" ? node.accepted : undefined;
+}
+/** Stored text that looks like a list, "(3, 4)", or holds "or", is shown in quotes, so it stays one text. */
+const literalText = (value: string) => value.startsWith('"') || writtenList(value) || writtenAccepted({ correct: value, inputType: "text" }) ? `"${value.replace(/["\\]/g, "\\$&")}"` : value;
 function plainText(correct: string): string {
   if (!correct.startsWith('"')) return correct;
   const { node } = readWrittenAnswer(correct);
@@ -100,7 +108,10 @@ function inputDraft(source: AnswerRecord, fallback: unknown = "", part = false):
   const list = source.type === "multiple_answer" || Array.isArray(stored);
   const group = groupedAnswers(stored);
   const single = group ? answerText(undefined, group) : stored && typeof stored === "object" ? "" : String(stored);
-  const correct = list ? listText((Array.isArray(stored) ? stored : [stored]).map(String).filter(Boolean), source.orderRequired === true)
+  const accepted = list ? undefined : acceptedAnswers({ ...source, correct: stored });
+  const picked = source.inputType === "time" || source.inputType === "date";
+  const correct = accepted && !picked ? formatAnswerNotation({ kind: "value", inputType: source.inputType === "number" || accepted.every(value => NUMBER.test(value)) && source.inputType !== "text" ? "number" : "text", value: accepted[0]!, accepted })
+    : list ? listText((Array.isArray(stored) ? stored : [stored]).map(String).filter(Boolean), source.orderRequired === true)
     : source.inputType === "dropdown" ? single : literalText(single);
   // What players use when no type is stored: text inside several inputs, numbers for a list, otherwise the value decides.
   const inputType = part ? source.inputType ?? "text" : list ? source.inputType === "text" ? "text" : "number" : source.inputType;
@@ -108,8 +119,8 @@ function inputDraft(source: AnswerRecord, fallback: unknown = "", part = false):
     .map(option => ({ value: option.value, textEn: option.text_en ?? (option.text_vn ? "" : option.value), textVn: option.text_vn ?? "" }));
   return {
     labelEn: text(source.label_en), labelVn: text(source.label_vn), unit: text(source.unit), unitVn: text(source.unit_vn),
-    inputType: correct || inputType ? resolveQuizAnswerInputType({ type: list ? "input" : text(source.type) || "input", correct, inputType }) : "number",
-    correct, timeFormat: source.timeFormat === "12h" ? "12h" : "24h", options, correctOption: Math.max(0, options.findIndex(option => option.value === correct)),
+    inputType: correct || inputType ? resolveQuizAnswerInputType({ type: list ? "input" : text(source.type) || "input", correct: accepted?.[0] ?? correct, inputType }) : "number",
+    correct, ...(accepted && picked ? { accepted } : {}), timeFormat: source.timeFormat === "12h" ? "12h" : "24h", options, correctOption: Math.max(0, options.findIndex(option => option.value === correct)),
   };
 }
 
@@ -255,7 +266,7 @@ function storedOptions(options: InputOptionDraft[]): IQuizInputOption[] {
 }
 
 function correctOf(input: InputDraft): string {
-  return input.inputType === "dropdown" ? storedOptions(input.options)[input.correctOption]?.value ?? "" : plainText(input.correct.trim());
+  return input.inputType === "dropdown" ? storedOptions(input.options)[input.correctOption]?.value ?? "" : writtenAccepted(input)?.[0] ?? plainText(input.correct.trim());
 }
 
 export function inputProblem(input: InputDraft): InputAnswerProblem | undefined {
@@ -273,6 +284,8 @@ export function inputProblem(input: InputDraft): InputAnswerProblem | undefined 
     if (list.problem) return list.problem === "duplicateItem" ? "duplicateValues" : list.problem === "empty" || list.problem === "emptyItem" ? "values" : "listValues";
     return input.inputType === "number" && list.values.some(value => !NUMBER.test(value)) ? "listNumber" : undefined;
   }
+  const accepted = writtenAccepted(input);
+  if (accepted) return input.inputType === "number" && !accepted.every(value => NUMBER.test(value)) ? "number" : undefined;
   // Also "x = 3, y = 10": one box for each value.
   if (input.inputType === "number" && !(labelledAnswers(correct)?.map(({ value }) => value) ?? [correct]).every(value => NUMBER.test(value))) return "number";
   return input.inputType === "time" && !isTimeAnswer(correct) ? "time" : undefined;
@@ -304,12 +317,14 @@ function storedInput(input: InputDraft, source: AnswerRecord, part = false): Ans
   const list = inputValues(input);
   const ordered = writtenList(input.correct)?.ordered === true;
   const correct = list ?? correctOf(input);
+  const accepted = list ? undefined : writtenAccepted(input) ?? acceptedAnswers({ correct, accepted: input.accepted });
   // One box for each label: `{ x: "6", y: "5" }`, shown here as "x = 6, y = 5".
   const group = !list && groupedAnswers(source.correct) ? groupFromText(input.correct) : undefined;
   // Without a stored type, players take a part as text and infer a single input from its value.
   const inferred = !part ? resolveQuizAnswerInputType({ type: "input", correct }) : input.source ? "text" : undefined;
   return {
     correct: group ?? (!Array.isArray(correct) && String(source.correct) === correct && typeof source.correct === "number" ? source.correct : correct),
+    ...(accepted ? { accepted } : {}),
     ...(list || source.inputType !== undefined || input.inputType !== inferred ? { inputType: input.inputType } : {}),
     ...(input.labelEn.trim() ? { label_en: input.labelEn.trim() } : {}),
     ...(input.labelVn.trim() ? { label_vn: input.labelVn.trim() } : {}),
@@ -328,7 +343,7 @@ function storedInput(input: InputDraft, source: AnswerRecord, part = false): Ans
 function letteredAnswer(inputs: InputDraft[]): AnswerRecord | undefined {
   const [first] = inputs;
   const letters = inputs.map(input => /^(?:[a-z](?=\)$)|[A-Z](?=:$)|[A-Za-z] =$)/.exec(input.labelEn.trim())?.[0]);
-  const plain = inputs.every((input, index) => letters[index] && !input.source && !inputValues(input) && !input.labelVn.trim()
+  const plain = inputs.every((input, index) => letters[index] && !input.source && !inputValues(input) && !writtenAccepted(input) && !input.labelVn.trim()
     && input.unit === first?.unit && input.unitVn === first.unitVn && correctOf(input)
     && input.inputType === resolveQuizAnswerInputType({ type: "input", correct: correctOf(input) }));
   if (!plain || new Set(letters).size < inputs.length) return undefined;

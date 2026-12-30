@@ -1,4 +1,4 @@
-import { answerText, questionLabelledAnswers } from "@tnp/getgo-logics/domain";
+import { acceptedAnswers, answerText, questionLabelledAnswers } from "@tnp/getgo-logics/domain";
 import { staticAnswerType } from "./answer-types.js";
 import { choiceDisplayValue, displayQuestionValue } from "./question-value-display.js";
 import { parseMathText } from "@tnp/getgo-logics/quiz-builder";
@@ -118,6 +118,7 @@ function comparableAnswer(
     ...(answer.inputs ? { inputs: normalizedValue(answer.inputs, normalizeText) } : {}),
     ...(answer.verify ? { verify: answer.verify } : {}),
     ...(answer.anyOrder ? { anyOrder: true } : {}),
+    ...(acceptedAnswers(answer) ? { accepted: normalizedValue(acceptedAnswers(answer), normalizeText) } : {}),
   };
 }
 

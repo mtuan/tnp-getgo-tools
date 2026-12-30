@@ -6,7 +6,8 @@ const NUMERIC_ANSWER = /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)$/;
 
 /** A number-only player field cannot take "1/3" or text, so its input type must follow the edited value. */
 function withCorrect(target: Record<string, unknown>, value: string | string[]): Record<string, unknown> {
-  const next: Record<string, unknown> = { ...target, correct: value };
+  const { accepted: _accepted, ...kept } = target;
+  const next: Record<string, unknown> = { ...kept, correct: value };
   // "x = 6, y = 5" in an input that has a box for each label.
   if (typeof value === "string" && target.type !== "input" && groupedAnswers(target.correct) && groupFromText(value)) return { ...next, correct: groupFromText(value) };
   if (target.inputType === "time") {
@@ -31,6 +32,16 @@ function withCorrect(target: Record<string, unknown>, value: string | string[]):
   return next;
 }
 
+/** One of several inputs where "7 or 11" was typed: any one of the values is right. */
+function withAccepted(part: Record<string, unknown>, value: string | string[]): Record<string, unknown> | undefined {
+  if (typeof value !== "string" || part.type === "multiple_answer" || part.inputType === "dropdown") return undefined;
+  const { node } = readWrittenAnswer(value);
+  if (node?.kind !== "value" || !node.accepted) return undefined;
+  const { accepted: _accepted, timeFormat: _timeFormat, ...kept } = part;
+  return { ...kept, correct: node.value, accepted: node.accepted, inputType: node.inputType,
+    ...(node.timeFormat === "12h" ? { timeFormat: node.timeFormat } : {}), ...(node.unit ? { unit: node.unit } : {}) };
+}
+
 /** Sets a typed answer, or one part of a multiple-input answer (kept in step with the parent's list). */
 export function editInlineCorrectAnswer(
   answer: Record<string, unknown>,
@@ -40,12 +51,12 @@ export function editInlineCorrectAnswer(
   if (partIndex === undefined) return withCorrect(answer, value);
   const inputs = Array.isArray(answer.inputs) ? answer.inputs as Array<Record<string, unknown>> : [];
   const previous = Array.isArray(answer.correct) ? answer.correct as unknown[] : [];
-  const edited = inputs[partIndex] && withCorrect(inputs[partIndex], value);
+  const edited = inputs[partIndex] && (withAccepted(inputs[partIndex], value) ?? withCorrect(inputs[partIndex], value));
   return {
     ...answer,
     inputs: inputs.map((part, index) => index === partIndex ? edited! : part),
     correct: inputs.map((part, index) => index === partIndex
-      ? Array.isArray(value) || typeof edited?.correct === "object" ? JSON.stringify(edited!.correct) : value
+      ? Array.isArray(value) || typeof edited?.correct === "object" ? JSON.stringify(edited!.correct) : edited?.accepted ? String(edited.correct) : value
       : previous[index] ?? (part.correct && typeof part.correct === "object" ? JSON.stringify(part.correct) : String(part.correct ?? ""))),
   };
 }
@@ -70,7 +81,8 @@ export function editWrittenAnswer(answer: Record<string, unknown>, typed: string
   const list = answer.type === "multiple_answer";
   if (!value) return list ? { ...answer, correct: [] } : withCorrect(answer, "");
   const { node } = readWrittenAnswer(value);
-  const plain = node?.kind === "value" && !value.startsWith('"') && (node.inputType === "text" || node.inputType === "number") ? node : undefined;
+  // "450 km" is the number 450 with its unit beside the input.
+  const plain = node?.kind === "value" && !node.unit && !node.accepted && !value.startsWith('"') && (node.inputType === "text" || node.inputType === "number") ? node : undefined;
   // "21, 22" typed over a list is still that list.
   if (list && plain && /[,;]/.test(value)) return withCorrect(answer, value.split(/[,;]/).map(item => item.trim()).filter(Boolean));
   if (!list && plain && !(plain.inputType === "number" && answer.inputType === "text")) return withCorrect(answer, value);

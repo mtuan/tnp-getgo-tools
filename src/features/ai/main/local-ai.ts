@@ -1,4 +1,4 @@
-import { answerText } from "@tnp/getgo-logics/domain"
+import { rightAnswerText } from "../../quiz-editor/domain/answer-writing.js"
 import { z } from "zod";
 import { aiSkillModulesFor, aiSkillText } from "./ai-skill.js"
 import { repairLatexEscapes, repairProposalLatexEscapes } from "../domain/latex-escape-repair.js"
@@ -443,7 +443,7 @@ function staticAnswerLatexErrors(value: QuizQuestionRecord | StaticQuestionAnswe
 function storedStaticAnswer(question: QuizQuestionRecord) {
   const answer = question.answer && typeof question.answer === "object" && !Array.isArray(question.answer)
     ? question.answer as Record<string, unknown> : {}
-  const correct = answer.correct === undefined || answer.correct === null ? "" : answerText(answer.correct)
+  const correct = rightAnswerText(answer)
   return { correctChoice: answer.choices && typeof answer.choices === "object" ? correct : "", correctValue: correct }
 }
 

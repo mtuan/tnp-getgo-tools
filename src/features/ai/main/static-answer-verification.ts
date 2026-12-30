@@ -1,4 +1,4 @@
-import { answerText } from "@tnp/getgo-logics/domain"
+import { rightAnswerText } from "../../quiz-editor/domain/answer-writing.js"
 import type { QuizQuestionRecord, StaticQuestionAnswerResult } from "../../../shared/domain/models.js"
 import { sanitizeQuestionForAi } from "../domain/ai-question-sanitizer.js"
 import { explanationMissesAnswer } from "../domain/answer-agreement.js"
@@ -31,7 +31,7 @@ function storedCorrect(question: QuizQuestionRecord) {
   const answer = question.answer && typeof question.answer === "object" && !Array.isArray(question.answer)
     ? question.answer as Record<string, unknown> : {}
   const hasChoices = Boolean(answer.choices && typeof answer.choices === "object")
-  const correct = answer.correct === undefined || answer.correct === null ? "" : answerText(answer.correct)
+  const correct = rightAnswerText(answer)
   return { correctChoice: hasChoices ? correct : "", correctValue: correct }
 }
 

@@ -1,5 +1,5 @@
 import {
-  answerFromNotation, AnswerNotationError, formatAnswerNotation, isItemAnswer, notationFromAnswer, parseAnswerNotation, type AnswerNotationProblem, type IQuizQuestion, type WrittenAnswerNode,
+  acceptedAnswers, answerFromNotation, answerText, answerValueText, AnswerNotationError, formatAnswerNotation, isItemAnswer, notationFromAnswer, parseAnswerNotation, type AnswerNotationProblem, type IQuizQuestion, type WrittenAnswerNode,
 } from "@tnp/getgo-logics/domain";
 import { toRuntimeQuizQuestion, type IRuntimeQuizQuestion } from "@tnp/getgo-logics/runtime";
 
@@ -9,6 +9,13 @@ export type AnswerQuestion = { text_en?: unknown; text_vn?: unknown; answer: Ans
 /** The question as a student gets it with this answer. */
 export const answerRuntime = (question: AnswerQuestion, answer: AnswerRecord): IRuntimeQuizQuestion =>
   toRuntimeQuizQuestion({ question_no: 1, text_en: question.text_en ?? "", text_vn: question.text_vn, answer } as unknown as IQuizQuestion);
+
+/** The right answer as one text, "7 or 11" when any one of several values is right. */
+export function rightAnswerText(answer: AnswerRecord): string {
+  const accepted = acceptedAnswers(answer);
+  if (accepted) return accepted.join(" or ");
+  return answer.correct === undefined || answer.correct === null ? "" : answerText(answer.correct);
+}
 
 /** Reads a written answer, or says what is wrong with it. */
 export function readWrittenAnswer(written: string): { node: WrittenAnswerNode; problem?: undefined } | { node?: undefined; problem: AnswerNotationProblem } {
@@ -41,7 +48,7 @@ export function groupFromText(text: string): Record<string, string> | undefined 
   const { node } = readWrittenAnswer(`{${text}}`);
   if (node?.kind !== "object") return undefined;
   const entries = node.fields.flatMap(({ label, sign, value }) =>
-    value.kind === "value" ? [[sign === "=" && label.length > 1 ? `${label} =` : label, value.value] as const] : []);
+    value.kind === "value" ? [[sign === "=" && label.length > 1 ? `${label} =` : label, answerValueText(value)] as const] : []);
   return entries.length === node.fields.length ? Object.fromEntries(entries) : undefined;
 }
 

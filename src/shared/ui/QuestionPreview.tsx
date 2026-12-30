@@ -1,4 +1,4 @@
-import { answerPrompt, answerText, checkAnswer, groupedAnswers, hasTimePeriod, inputAnswerText, isItemAnswer, isPickAnswer, localizedInputText, questionLabelledAnswers, resolveQuizAnswerInputType, timeAnswerText, type IQuizInputOption, type QuizTimeFormat } from "@tnp/getgo-logics/domain";
+import { acceptedAnswers, answerPrompt, answerText, checkAnswer, groupedAnswers, hasTimePeriod, inputAnswerText, isItemAnswer, isPickAnswer, localizedInputText, questionLabelledAnswers, resolveQuizAnswerInputType, timeAnswerText, type IQuizInputOption, type QuizTimeFormat } from "@tnp/getgo-logics/domain";
 import { imagesOutsideText, inlineImageSizing } from "@tnp/getgo-logics/runtime";
 import { inlineImageAssetReferences } from "../domain/inline-image-asset";
 import { normalizeChoiceMarkdown } from "../domain/choice-markdown";
@@ -965,6 +965,9 @@ function QuestionPreviewContent({
     editLabel: previewCopy.editAnswer,
     onEdit: editor?.onEditAnswer,
   });
+  /** "7 or 11" when any one of several values is right. */
+  const rightAnswer = (input: { correct?: unknown; accepted?: unknown; inputType?: unknown; timeFormat?: unknown }) =>
+    acceptedAnswers(input)?.map(value => timeAnswerText(value, input.timeFormat === "12h" ? "12h" : undefined)).join(` ${previewCopy.or} `) ?? input.correct;
   const orderOptions = (question.answer?.options ?? []) as IQuizInputOption[];
   const isMultipleAnswer = question.answer?.type === "multiple_answer";
   const verify = isMultipleAnswer || labelledAnswer ? QuizValueSerializer.serialize(question.answer?.verify) : undefined;
@@ -1089,7 +1092,8 @@ function QuestionPreviewContent({
                 return {
                   value: Array.isArray(partCorrect)
                     ? partCorrect.map(String).join(answerListSeparator(part.separator, partCorrect))
-                    : group ? answerText(undefined, group) : partCorrect,
+                    : group ? answerText(undefined, group)
+                    : rightAnswer({ ...part, correct: partCorrect }),
                   unit, options, timeFormat,
                   // The letter ties the value to its question above; an input with only a label needs none.
                   inputLabel: questionText(part.question_en) || questionText(part.question_vn) || !inputLabel
@@ -1195,7 +1199,7 @@ function QuestionPreviewContent({
         ) : (
           <>
           <CorrectAnswerPreview
-            value={labelledAnswer ? answerText(question.answer?.correct, labelledAnswer) : question.answer?.correct}
+            value={labelledAnswer ? answerText(question.answer?.correct, labelledAnswer) : rightAnswer(question.answer ?? {})}
             {...inputTexts(question.answer)}
             answerType={question.answer?.type}
             manifestPath={manifestPath}

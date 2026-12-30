@@ -97,6 +97,9 @@ Explanations are for students. Each one shows how to solve the question, not jus
 
   Đáp án là 30 (D).
   ```
+- When the solution has separate cases or parts (Case 1 and Case 2, parts a) and b), counting two groups), do not put everything in one long list. Give each case or part its own block, with blank lines around each piece: a short paragraph that opens with the case in bold (`**Case 1: we use a 3 cm square.**`), its own list of steps, then its result as a plain line ("Case 1 gives 3 + 3 + 1 = 7 ways."). After the last block, combine the results on a plain line, then the check and the conclusion.
+- When a step introduces a group of items to try or check ("Try each tens digit:", "Check each choice:"), write that step as a plain line, the items as their own list below it, and what they show as a plain line after the list.
+- Keep the single list for every other solution, also when it has many steps of the same kind (one line per stair or term). Never split a short solution into blocks.
 - Show compact full calculations (`7 + 4 + 2 = 13`), and every intermediate check that justifies a conclusion, for example that `10 − 2 = 8` fails divisibility by 3 and `10 − 4 = 6` passes before choosing 4.
 - When choices are separate candidates with their own results (shapes, groups, expressions), show the result for every choice by its displayed letter, one per bullet (`A: 2 + 0 + 0 + 3 = 5`), then compare them in the last item, as the check ("Check: 6 is greater than 5, 4 and 0"). Identify which numbers belong to each candidate; do not just state the winner.
 - When rejecting choices is how the answer is found, say why each rejected choice fails.

@@ -1,9 +1,10 @@
 import { inlineImageAssetReferences } from "../../../shared/domain/inline-image-asset.js";
 import { imageAssetPath } from "../../../shared/domain/image-asset-reference.js";
-import { isItemAnswer, normalizedTimeAnswer } from "@tnp/getgo-logics/domain";
+import { acceptedAnswers, isItemAnswer, normalizedTimeAnswer } from "@tnp/getgo-logics/domain";
 import { normalizeQuestionText } from "@tnp/getgo-logics/quiz-builder";
 import type { ContestQuizQuestionRecord, StaticQuestionAnswerResult } from "../../../shared/domain/models.js";
 import { typedOptionLetter } from "../../ai/domain/option-picture-label.js";
+import { readWrittenAnswer } from "./answer-writing.js";
 import { correctChoiceKeys } from "./choice-keys.js";
 import { orderValuesFromText } from "./order-answer-text.js";
 import { vietnameseChoicesOf, withCleanVietnameseChoices } from "./vietnamese-choices.js";
@@ -12,6 +13,13 @@ import { isContextQuestion } from "../../topics/domain/shared-context.js";
 
 const hasImage = (choices: Record<string, unknown>) => Object.values(choices).some(value => typeof value === "string"
   && (/^\s*(?:asset:|data:image\/)/.test(value) || inlineImageAssetReferences(value).length > 0));
+
+/** The values of an AI's "7 or 11". Words, "red or blue", count only where the question has several right values already. */
+function severalRightValues(answer: Record<string, unknown>, written: string): string[] | undefined {
+  if (answer.type === "multiple_answer" || answer.type === "multiple_input" || answer.inputType === "dropdown" || (answer.correct && typeof answer.correct === "object")) return undefined;
+  const { node } = readWrittenAnswer(written);
+  return node?.kind === "value" && node.accepted && (node.inputType === "number" || acceptedAnswers(answer)) ? node.accepted : undefined;
+}
 
 export function applyAiAnswer(record: ContestQuizQuestionRecord, result: StaticQuestionAnswerResult): ContestQuizQuestionRecord {
   if (result.latexImages) {
@@ -61,6 +69,7 @@ export function applyAiAnswer(record: ContestQuizQuestionRecord, result: StaticQ
   if (result.answerImage && choices) throw new Error("A question with choices can't have a picture as its answer.");
   const image = !choices && (result.answerImage || answer.type === "image");
   let correct: unknown;
+  let accepted: string[] | undefined;
   if (image) {
     // The AI also describes the picture in words. Those never replace the picture itself.
     correct = result.answerImage || answer.correct;
@@ -72,6 +81,8 @@ export function applyAiAnswer(record: ContestQuizQuestionRecord, result: StaticQ
   } else if (isItemAnswer(answer)) {
     correct = orderValuesFromText(answer, result.correctValue);
     if (!correct) throw new Error(`AI returned “${result.correctValue}”, which is not made of the question's items.`);
+  } else if ((accepted = severalRightValues(answer, result.correctValue))) {
+    correct = accepted[0];
   } else {
     const current = answer.correct;
     const numeric = typeof current === "number" || (result.revision && answer.inputType === "number" && Number.isFinite(Number(result.correctValue)));
@@ -81,7 +92,7 @@ export function applyAiAnswer(record: ContestQuizQuestionRecord, result: StaticQ
     if (numeric && !Number.isFinite(correct))
       throw new Error(`AI returned “${result.correctValue}”, which is not a valid number.`);
   }
-  if (result.answerOnly) return { ...record, answer: { ...answer, correct } };
+  if (result.answerOnly) return { ...record, answer: { ...answer, correct, ...(accepted ? { accepted } : {}) } };
   const currentExplanation = record.explanation && typeof record.explanation === "object" && !Array.isArray(record.explanation)
     ? record.explanation as Record<string, unknown>
     : {};
@@ -105,7 +116,7 @@ export function applyAiAnswer(record: ContestQuizQuestionRecord, result: StaticQ
     .map(choice => [choice.key, choice.value.trim()]));
   const keptVietnamese = Object.fromEntries(Object.entries(vietnameseChoicesOf(answer))
     .filter(([key]) => !updatedChoices || updatedChoices[key] === choices?.[key]));
-  const revisedAnswer: Record<string, unknown> = image ? { type: "image", correct } : withChoiceType({ ...answer, ...(updatedChoices ? { choices: updatedChoices, choices_vn: { ...keptVietnamese, ...vietnamese } } : {}), correct });
+  const revisedAnswer: Record<string, unknown> = image ? { type: "image", correct } : withChoiceType({ ...answer, ...(updatedChoices ? { choices: updatedChoices, choices_vn: { ...keptVietnamese, ...vietnamese } } : {}), correct, ...(accepted ? { accepted } : {}) });
   if (revision && !choices && !image) {
     if (revision.unit.trim()) Object.assign(revisedAnswer, { unit: revision.unit.trim() });
     else Reflect.deleteProperty(revisedAnswer, "unit");

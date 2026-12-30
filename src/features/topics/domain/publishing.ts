@@ -1,4 +1,4 @@
-import { groupedAnswers, isItemAnswer, isTimeAnswer, labelledAnswers, QUIZ_INPUT_TYPES, QUIZ_TIME_FORMATS, type IQuizInputOption, type IQuizInputPresentation, type QuizInputType, type QuizTimeFormat } from "@tnp/getgo-logics/domain";
+import { acceptedAnswers, groupedAnswers, isItemAnswer, isTimeAnswer, labelledAnswers, QUIZ_INPUT_TYPES, QUIZ_TIME_FORMATS, type IQuizInputOption, type IQuizInputPresentation, type QuizInputType, type QuizTimeFormat } from "@tnp/getgo-logics/domain";
 import { createHash } from "node:crypto";
 import { QUIZ_ANSWER_TYPES, type IQuizAnswer } from "@tnp/getgo-logics";
 import type { QuizQuestionRecord } from "../../../shared/domain/models.js";
@@ -111,6 +111,11 @@ function inputPresentation(input: Record<string, unknown>, correct: unknown, fie
     const value = input[key];
     if (value !== undefined && typeof value !== "string") throw new Error(`${field} ${key} is invalid.`);
     if (value) result[key] = value;
+  }
+  const accepted = acceptedAnswers({ ...input, correct });
+  if (accepted) {
+    if (input.inputType === "time" && !accepted.every(isTimeAnswer)) throw new Error(`${field} has a right answer that is not a time such as 08:30.`);
+    result.accepted = accepted;
   }
   if (input.inputType === "time") {
     if (typeof correct !== "string" || !isTimeAnswer(correct)) throw new Error(`${field} correct answer is not a time such as 08:30.`);

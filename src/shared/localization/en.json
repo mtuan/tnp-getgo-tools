@@ -366,6 +366,7 @@
     "clearFailed": "Could not clear reviews"
   },
   "questionTest": {
+    "or": "or",
     "timeHour": "Hour",
     "timeMinute": "Minute",
     "timeList": "Choose from the list",
@@ -421,6 +422,7 @@
     "pictureProblems": {"not-an-image": "Choose a picture file.", "too-large": "This picture is too large.", "unreadable": "This picture could not be opened. Try a JPG or PNG."}
   },
   "quizCompare": {
+    "or": "or",
     "moreActions": "More actions",
     "collapseAiColumn": "Collapse the AI column",
     "expandAiColumn": "Open the AI column",
@@ -2799,9 +2801,10 @@
     "values": "Correct values",
     "valuesPlaceholder": "Add a value…",
     "listHint": "For several values in this input, write (1, 5, 7) for any order or [1, 5, 7] for this order, or x = 3, y = 10 for one box each.",
-    "writtenHint": "12 or Monday; 12:08 AM or 20:05; (1, 2, 3) in any order; [1, 2, 3] in this order; a: 5, b: 4 for one box each; ({ x: 6, y: 5 }, { x: 3, y: 10 }) for pairs; [x] 2, [ ] 3, [x] 5 to pick items, or [1] 2, [ ] 3, [2] 5 to pick them in order. Quotes make it text, such as \"(3, 4)\" for a point.",
+    "writtenHint": "12 or Monday; 450 km or 25% to type only the number, with the unit beside it; 7 or 11 when either one is right; 12:08 AM or 20:05; (1, 2, 3) in any order; [1, 2, 3] in this order; a: 5, b: 4 for one box each; ({ x: 6, y: 5 }, { x: 3, y: 10 }) for pairs; [x] 2, [ ] 3, [x] 5 to pick items, or [1] 2, [ ] 3, [2] 5 to pick them in order. Quotes make it text, such as \"(3, 4)\" for a point.",
     "preview": "The student gets",
     "previewEmpty": "Write the answer to see the student's input.",
+    "previewAccepted": "Any one of these answers is right.",
     "previewAnyOrder": "Any order is right.",
     "previewOrder": "Only this order is right.",
     "studentGets": "The student gets {input}.",
@@ -2827,6 +2830,8 @@
       "duplicateItem": "A list in any order cannot hold the same value twice. Use [ ] when a value repeats.",
       "duplicateLabel": "Two values have the same label.",
       "label": "Give every value in { } a label, such as a: 5.",
+      "orInList": "A list cannot hold \"or\". Write 7 or 11 without brackets, or put the text in quotes.",
+      "orValue": "Only single values can stand beside \"or\", no lists or groups. To write it as text, put the whole answer in quotes.",
       "tooDeep": "This is nested too deeply. A group or list inside a list can only hold values.",
       "oneItem": "Write at least two items to pick from. To write it as text, put the whole answer in quotes.",
       "noPick": "Mark at least one right item with [x], or with [1] when the order counts.",
