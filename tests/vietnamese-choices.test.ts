@@ -5,7 +5,7 @@ import { dynamicStarterFields } from "../src/features/quiz-editor/domain/dynamic
 import { normalizeQuestionDraft } from "../src/features/quiz-editor/domain/normalize-question.js";
 import { questionContentDifferences, type ComparableQuestion } from "../src/features/quiz-editor/domain/question-comparison.js";
 import { keepsEnglishChoices, planVietnameseChoices, splitBilingualChoice, vietnameseChoiceProblems, withCleanVietnameseChoices, withPlannedChoices } from "../src/features/quiz-editor/domain/vietnamese-choices.js";
-import { dynamicWithVietnameseChoices, withOtherChoiceVi } from "../src/features/quiz-editor/domain/vietnamese-choices-dynamic.js";
+import { dynamicWithVietnameseChoices, withOtherChoiceVi, withPresentedVietnamese } from "../src/features/quiz-editor/domain/vietnamese-choices-dynamic.js";
 import { sanitizePublishedQuestion } from "../src/features/topics/domain/publishing.js";
 import { choicesPlanOf, listedTranslateChoicesTasks, parseTranslateChoicesRequest } from "../src/features/ai/main/translate-choices-jobs.js";
 import type { ContestQuizQuestionRecord } from "../src/shared/domain/models.js";
@@ -107,9 +107,21 @@ test("dynamic code gets the Vietnamese options", async () => {
   assert.equal(withOtherChoiceVi(expected, { [none]: noneVi }), expected);
   const before = { question_no: 1, text_en: "Which way?", text_vn: "Hướng nào?", answer: { type: "text_choice", correct: "A", choices: { A: "Up", B: "Down" } } } as unknown as ContestQuizQuestionRecord;
   const after = { ...before, answer: { ...before.answer as object, choices_vn: { A: "Lên", B: "Xuống" } } } as unknown as ContestQuizQuestionRecord;
-  const fixed = await dynamicWithVietnameseChoices(dynamicStarterFields(before as never), before, after);
+  const [fixed] = await dynamicWithVietnameseChoices(dynamicStarterFields(before as never), before, after);
   assert.match(fixed.questionGeneratorTs, /choices_vn/);
   assert.match(fixed.questionGeneratorTs, /Xuống/);
+});
+
+test("new versions of dynamic code get the Vietnamese options too", () => {
+  const added = { [none]: noneVi };
+  const constant = `const otherChoice = '${none}'\nreturn QB.answer.choice(total, all, { otherChoice })`;
+  assert.match(withOtherChoiceVi(constant, added), /\{ otherChoice, otherChoiceVi: "/);
+  const passed = `const otherChoice = '${none}'\nreturn build(total, otherChoice)`;
+  assert.equal(withOtherChoiceVi(passed, added), passed);
+  const vi = "{ Up: 'Lên' }";
+  assert.equal(withPresentedVietnamese("({ answer }) => ({ text_en: 'a', answer })", { vi }), `({ answer }) => ({ text_en: 'a', answer: QB.answer.extend(answer, { vi: ${vi} }) })`);
+  assert.equal(withPresentedVietnamese("({ answer }) => ({ text_en: 'a', answer: QB.answer.extend(answer, { unit: 'cm' }) })", { vi }), `({ answer }) => ({ text_en: 'a', answer: QB.answer.extend(answer, { unit: 'cm', vi: ${vi} }) })`);
+  assert.equal(withPresentedVietnamese("() => build()", { vi }), undefined);
 });
 
 test("the folder job checks its request and skips questions that are not its own", () => {

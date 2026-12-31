@@ -39,3 +39,13 @@ test("a varied choice question whose correct letter never moves is reported", ()
   assert.equal(stuckAnswerDefect(draws(() => "B", () => ({ A: "in A", B: "in B" }))), undefined);
   assert.equal(stuckAnswerDefect(draws(() => "B").map(() => draws(() => "B")[0])), undefined);
 });
+
+test("a new version whose options lost their Vietnamese text is reported", () => {
+  const day = (choices: Record<string, unknown>, choices_vn?: Record<string, string>, extra = {}) =>
+    ({ text_en: "Which day?", text_vn: "Thứ mấy?", answer: { type: "text_choice", correct: "A", choices, ...(choices_vn ? { choices_vn } : {}), ...extra } });
+  const original = day({ A: "Monday", B: "None of the above" }, { A: "Thứ Hai", B: "Không có đáp án nào đúng" });
+  assert.deepEqual(dynamicVariantDefects(day({ A: "Friday", B: "None of the above" }, { A: "Thứ Sáu", B: "Không có đáp án nào đúng" }), original), []);
+  assert.ok(dynamicVariantDefects(day({ A: "Friday", B: "None of the above" }, { A: "Thứ Sáu" }), original).some(defect => defect.includes("None of the above")));
+  const minutes = day({ A: "5 minutes", B: "8 minutes" }, { A: "5 phút", B: "8 phút" });
+  assert.ok(dynamicVariantDefects(day({ A: 6, B: 9 }, undefined, { unit: "minutes" }), minutes).some(defect => defect.includes("6 minutes")));
+});

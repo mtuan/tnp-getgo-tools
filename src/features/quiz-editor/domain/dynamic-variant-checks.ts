@@ -4,6 +4,8 @@
  * Whether a variant's story is solvable and its answer unique needs a solver; see the AI variant spot check.
  */
 
+import { choicesOf, planVietnameseChoices, vietnameseChoicesOf } from "./vietnamese-choices.js"
+
 type Variant = {
   text_en?: unknown
   text_vn?: unknown
@@ -41,6 +43,25 @@ function choiceSet(question: Variant) {
   return choices ? { choices, correct: answer.correct } : undefined
 }
 
+// A person's name such as "Mike" or "Mia (Ngọc)" reads the same in both languages.
+const nameLike = /^\p{Lu}\p{L}*(?:\s*\([^()]+\))?$/u
+
+/** Options of a variant that show English in both languages, while the original question has Vietnamese options. */
+export function optionsWithoutVietnamese(variant: Variant, origin: Variant): string[] {
+  if (!Object.keys(vietnameseChoicesOf(origin.answer)).length) return []
+  // "1 inch" is the same in both languages. An original option without Vietnamese text reads the same in both languages, such as a name.
+  const same = new Set(Object.entries(choicesOf(origin.answer)).filter(([key]) => !(key in vietnameseChoicesOf(origin.answer))).map(([, text]) => String(text)))
+  const names = [...same].some(text => nameLike.test(text))
+  const vietnamese = vietnameseChoicesOf(variant.answer)
+  const unit = (variant.answer as { unit?: unknown; unit_vn?: unknown }).unit_vn ? "" : String((variant.answer as { unit?: unknown }).unit ?? "")
+  const shown = Object.entries(choicesOf(variant.answer)).map(([key, text]) => [key, typeof text === "number" && unit ? `${text} ${unit}` : text] as const)
+  return shown.filter(([key, text]) => !(key in vietnamese) && !same.has(String(text)) && !(names && nameLike.test(String(text)))
+    && !/^\d+ inch$/.test(String(text)) && planVietnameseChoices({ choices: { [key]: text } }, variant.text_vn, variant.text_en).kind !== "done").map(([, text]) => String(text))
+}
+
+/** How `dynamicVariantDefects` starts its message about an option without Vietnamese text. */
+export const missingVietnameseDefect = "has no Vietnamese text for the option"
+
 /** Defects of one random variant, compared with the variant generated from the original parameters. */
 export function dynamicVariantDefects(variant: Variant, origin: Variant): string[] {
   const defects: string[] = []
@@ -68,6 +89,8 @@ export function dynamicVariantDefects(variant: Variant, origin: Variant): string
     const repeated = shown.filter((value, index) => shown.indexOf(value) !== index)
     if (repeated.length) defects.push(`repeats the choice ${repeated[0]}, so the answer is ambiguous`)
   }
+  const untranslated = optionsWithoutVietnamese(variant, origin)
+  if (untranslated.length) defects.push(`${missingVietnameseDefect} ${JSON.stringify(untranslated[0])}; give it with vi or otherChoiceVi, also in random variants`)
   return defects
 }
 
