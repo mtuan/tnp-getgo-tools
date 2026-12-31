@@ -6,6 +6,7 @@ import type { ContestQuizQuestionRecord, StaticQuestionAnswerResult } from "../.
 import { typedOptionLetter } from "../../ai/domain/option-picture-label.js";
 import { readWrittenAnswer } from "./answer-writing.js";
 import { correctChoiceKeys } from "./choice-keys.js";
+import { newChoiceAnswer } from "./new-choices.js";
 import { orderValuesFromText } from "./order-answer-text.js";
 import { vietnameseChoicesOf, withCleanVietnameseChoices } from "./vietnamese-choices.js";
 import { applyStaticLatexEdits, withChoiceType } from "./static-latex-fields.js";
@@ -59,9 +60,10 @@ export function applyAiAnswer(record: ContestQuizQuestionRecord, result: StaticQ
     };
     return imageOnly ? updated : applyAiAnswer(updated, { ...result, imageRevision: undefined });
   }
-  const answer = record.answer && typeof record.answer === "object" && !Array.isArray(record.answer)
+  const stored = record.answer && typeof record.answer === "object" && !Array.isArray(record.answer)
     ? record.answer as Record<string, unknown>
     : null;
+  const answer = stored && result.newChoices && !stored.choices ? newChoiceAnswer(result) : stored;
   if (!answer) throw new Error("This question does not have an editable answer field.");
   const choices = answer.choices && typeof answer.choices === "object" && !Array.isArray(answer.choices)
     ? answer.choices as Record<string, unknown>

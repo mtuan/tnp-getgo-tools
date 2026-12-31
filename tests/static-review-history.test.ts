@@ -75,3 +75,15 @@ test("dynamic explanation revisions survive authoring parsing but are excluded f
   assert.equal("aiResponse" in published, false);
   assert.equal("aiFixHistory" in published, false);
 });
+
+test("an added translation keeps the review status and leaves nothing waiting for review", () => {
+  const next = competitionQuestionV2Schema.parse({ ...base, status: "reviewed", answer: { ...base.answer, choices_vn: { A: "Một" } } });
+  const reviewed = appendStaticReviewHistory({ ...base, status: "reviewed" }, next, "2026-12-30T10:40:00.000Z", true);
+  assert.equal(reviewed.status, "reviewed");
+  assert.deepEqual(reviewed.reviewStages, { static: true, dynamic: true });
+  assert.equal(reviewed.staticReviewHistory?.[0]?.reviewedAt, "2026-12-30T10:40:00.000Z");
+  const draft = { ...base, reviewStages: { static: false, dynamic: false } };
+  const unreviewed = appendStaticReviewHistory(draft, { ...next, ...{ status: "draft" as const } }, "2026-12-30T10:40:00.000Z", true);
+  assert.deepEqual(unreviewed.reviewStages, { static: false, dynamic: false });
+  assert.equal(unreviewed.staticReviewHistory?.[0]?.reviewedAt, undefined);
+});

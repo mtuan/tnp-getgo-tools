@@ -10,7 +10,7 @@ import { useV3FolderQuizzes, v3RowQuizTargets } from "./V3VerifyAnswers";
 const copies = {
   en: {
     title: "Translate answer options",
-    description: "A script finds options that are only in English or hold both languages, and AI writes the Vietnamese text. IKLC options stay in English. Dynamic versions are updated to match, and changed questions go back to unreviewed.",
+    description: "A script finds options that are in one language only or hold both in one text. AI adds the missing Vietnamese or English text and separates the two languages. IKLC options stay in English. Dynamic versions get the same text. Review statuses stay as they are.",
     items: "Items to translate",
     selectAll: "All items",
     quizCount: "{count} quizzes",
@@ -27,7 +27,7 @@ const copies = {
   },
   vi: {
     title: "Dịch lựa chọn trả lời",
-    description: "Công cụ tìm các lựa chọn chỉ có tiếng Anh hoặc gộp cả hai ngôn ngữ, rồi AI viết phần tiếng Việt. Lựa chọn của IKLC giữ nguyên tiếng Anh. Phiên bản động được cập nhật cho khớp, và câu bị thay đổi trở lại trạng thái chưa duyệt.",
+    description: "Công cụ tìm các lựa chọn chỉ có một ngôn ngữ hoặc gộp cả hai trong một dòng. AI viết thêm phần tiếng Việt hoặc tiếng Anh còn thiếu và tách riêng hai ngôn ngữ. Lựa chọn của IKLC giữ nguyên tiếng Anh. Phiên bản động có cùng nội dung dịch. Trạng thái duyệt được giữ nguyên.",
     items: "Mục cần dịch",
     selectAll: "Tất cả mục",
     quizCount: "{count} bài",
@@ -44,7 +44,7 @@ const copies = {
   },
 };
 
-/** Folder dialog that queues one background job giving the chosen items' answer options their Vietnamese text. */
+/** Folder dialog that queues one background job giving the chosen items' answer options their text in both languages. */
 export function V3TranslateChoices({ open, onClose, locale, snapshot, currentPath, folderTitle, route, toast }: {
   open: boolean;
   onClose(): void;

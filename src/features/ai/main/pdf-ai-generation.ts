@@ -338,7 +338,7 @@ export async function normalizePdfQuestions(
       const usable = optionPlan.kind === "ready" || !vietnameseChoiceProblems(converted.answer, optionPlan,
         { translations: choicesVi.map(({ key, value }) => ({ key, vi: value })), splits: [] }).length;
       if (usable) converted = { ...converted, answer: withPlannedChoices(converted.answer, { choices: optionPlan.choices, choices_vn: { ...optionPlan.choices_vn, ...translated } }) };
-      else progress.activity(`${id}: the Vietnamese options were not usable, so the options stay in English.`);
+      else progress.activity(`${id}: the Vietnamese options were not usable, so the options stay as printed.`);
     }
     const explanation = keepExplanation ? question.explanation
       : result.explanation ? { ...result.explanation, images: question.explanation?.images ?? [] } : question.explanation;

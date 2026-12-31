@@ -1,4 +1,4 @@
-import type { AiMigrationJob, ContestQuizQuestionRecord, QuizQuestionRecord, RejectedAiProposal } from "../../../shared/domain/models.js"
+import type { AiMigrationJob, ContestQuizQuestionRecord, DeploymentJobReportStep, QuizQuestionRecord, RejectedAiProposal } from "../../../shared/domain/models.js"
 import { isAiCliProviderPreference, type AiCliProviderPreference } from "../../../shared/domain/ai-cli-provider.js"
 import type { CompetitionQuestionV2, ContentV2Question } from "../../topics/domain/content-v2.js"
 import { isContextQuestion } from "../../topics/domain/shared-context.js"
@@ -6,7 +6,7 @@ import { withGroupedContentV3 } from "../../topics/repository/content-source.js"
 import { loadContentV2Question, loadContentV2Quiz, loadContentV2Topic, saveContentV2Question } from "../../topics/repository/content-v2-repository.js"
 import { contentValuesEqual } from "../../quiz-editor/domain/question-comparison.js"
 import {
-  choicesOf, keepsEnglishChoices, planVietnameseChoices, vietnameseChoiceProblems, withPlannedChoices, type VietnameseChoicesPlan,
+  choicesOf, keepsEnglishChoices, planVietnameseChoices, vietnameseChoiceProblems, vietnameseChoicesOf, withPlannedChoices, type VietnameseChoicesPlan,
 } from "../../quiz-editor/domain/vietnamese-choices.js"
 import { dynamicWithVietnameseChoices } from "../../quiz-editor/domain/vietnamese-choices-dynamic.js"
 import { createJobTask, finishJobTask, startJobTask } from "../../jobs/main/job-task-tracker.js"
@@ -20,8 +20,8 @@ import { withQuizWriteLock } from "./quiz-write-lock.js"
 import { isAiServiceUnavailableError } from "./ai-service-availability.js"
 
 /**
- * "Translate answer options": a script finds the questions whose options need Vietnamese text (`planVietnameseChoices`), the AI
- * translates only those, and a dynamic version follows. Every changed question goes back to unreviewed (both stages).
+ * "Translate answer options": a script finds the questions whose options miss Vietnamese or English text or hold both in one
+ * (`planVietnameseChoices`), the AI works on only those, and a dynamic version gets the same text. Only translations are added: the review status of a question stays as it was.
  */
 export interface TranslateChoicesTarget { topicId: string; quizId: string; title: string }
 export interface TranslateChoicesRequest { title: string; route: string; provider: AiCliProviderPreference; quizzes: TranslateChoicesTarget[] }
@@ -73,7 +73,38 @@ export function translateChoicesCounts(job: AiMigrationJob): TranslateChoicesCou
 /** Static questions with options; a linked source question (`src`) is translated where it lives. */
 export function choicesPlanOf(question: ContentV2Question): VietnameseChoicesPlan {
   if (question.type !== "competition-question" || (question as { src?: unknown }).src || isContextQuestion(question as { kind?: unknown })) return { kind: "done" }
-  return planVietnameseChoices(question.answer, question.text.vi)
+  return planVietnameseChoices(question.answer, question.text.vi, question.text.en)
+}
+
+/**
+ * A finished question whose dynamic version may still miss the Vietnamese options, because its job was interrupted or could not add
+ * them. The check itself runs without AI.
+ */
+export function mayMissDynamicOptions(question: ContentV2Question): question is CompetitionQuestionV2 {
+  return question.type === "competition-question" && !(question as { src?: unknown }).src && !isContextQuestion(question as { kind?: unknown })
+    && Boolean(question.dynamic) && Object.keys(vietnameseChoicesOf(question.answer)).length > 0
+}
+
+/** Written by jobs from before 2026-12-31, which could not add English text. */
+const vietnameseOnlyNote = "has options in Vietnamese only. Add their English text by hand."
+
+/** The quizzes the job page lists: one without questions to translate is left out, unless it failed or needs English text by hand. */
+export function listedTranslateChoicesTasks<T extends Pick<DeploymentJobReportStep, "status" | "total" | "details">>(tasks: T[]): T[] {
+  return tasks.filter(task => task.total !== 0 || task.status === "failed" || task.details.some(detail => detail.endsWith(vietnameseOnlyNote)))
+}
+
+/** A quiz's questions with their plans, the ones to work on, and why the whole quiz is left alone, if it is. */
+async function quizChoicesPlan(root: string, target: TranslateChoicesTarget) {
+  const { questions, supported } = await withGroupedContentV3(root, async () => {
+    const [quiz, questions] = await Promise.all([loadContentV2Quiz(root, target.topicId, target.quizId), quizQuestions(root, target)])
+    const languages = (quiz as { supportedLanguages?: string[] }).supportedLanguages
+    return { questions, supported: !languages || (languages.includes("en") && languages.includes("vi")) }
+  })
+  const skipReason = keepsEnglishChoices(target.topicId) ? "This contest is in English, so its options stay in English."
+    : supported ? undefined : "This quiz is in one language only."
+  const plans = skipReason ? [] : questions.map(question => ({ question, plan: choicesPlanOf(question) }))
+  const pending = plans.filter(item => item.plan.kind !== "done" || mayMissDynamicOptions(item.question)).map(item => item.question)
+  return { questions, pending, skipReason }
 }
 
 /** Questions translated at the same time within one quiz. */
@@ -104,20 +135,25 @@ async function translateQuestion(
 ): Promise<Outcome> {
   const before = await withGroupedContentV3(root, () => loadContentV2Question(root, target.topicId, target.quizId, questionId))
   const plan = choicesPlanOf(before)
-  if (plan.kind === "done" || before.type !== "competition-question") return { status: "unchanged" }
+  if (plan.kind === "done") {
+    if (!mayMissDynamicOptions(before)) return { status: "unchanged" }
+    const { choices_vn: _added, ...previousAnswer } = before.answer as Record<string, unknown>
+    return { status: "unchanged", ...await addDynamicOptions(before, previousAnswer as CompetitionQuestionV2["answer"], before) }
+  }
+  if (before.type !== "competition-question") return { status: "unchanged" }
   const record = questionRecord(before)
   const imagePaths = await withGroupedContentV3(root, () => questionImagePaths(root, target, record)).catch(() => [] as string[])
   let { choices, choices_vn } = plan
   const usedAi = plan.kind === "ai"
   const handOff = (question: QuizQuestionRecord, rejected?: RejectedAiProposal) => handOffRejected(runtime, root, target, questionId,
-    { operation: "answer", instructions: "Translate the answer options into Vietnamese.", question, ...(rejected ? { outcome: { rejected } } : {}) })
+    { operation: "answer", instructions: "Give the answer options their text in English and Vietnamese.", question, ...(rejected ? { outcome: { rejected } } : {}) })
   if (plan.kind === "ai") {
     const ask = (problems?: string[]) => runtime.service.translateChoices({ question: record, translate: plan.translate, split: plan.split, imagePaths, problems })
     let output = await ask()
-    let problems = vietnameseChoiceProblems(before.answer, plan, output)
+    let problems = vietnameseChoiceProblems(before.answer, plan, output, before.text.en)
     if (problems.length && !runtime.cancelled) {
       output = await ask(problems)
-      problems = vietnameseChoiceProblems(before.answer, plan, output)
+      problems = vietnameseChoiceProblems(before.answer, plan, output, before.text.en)
     }
     if (runtime.cancelled) return { status: "cancelled" }
     if (problems.length) {
@@ -134,27 +170,32 @@ async function translateQuestion(
     const latest = await loadContentV2Question(root, target.topicId, target.quizId, questionId)
     if (!contentValuesEqual(before, latest) || latest.type !== "competition-question") return false
     const [topic, quiz] = await Promise.all([loadContentV2Topic(root, target.topicId), loadContentV2Quiz(root, target.topicId, target.quizId)])
-    // A changed question needs both reviews again: the dynamic version is checked against Static.
+    // tuanma's rule: a translation does not change the review status.
     await saveContentV2Question(root, topic, quiz, {
-      ...latest, answer, status: latest.status === "reviewed" ? "pending" : latest.status, reviewStages: { static: false, dynamic: false },
-    })
+      ...latest, answer,
+    }, undefined, { keepReview: true })
     return true
   }))
   if (!saved) return { status: "skipped", usedAi, message: "The question was edited while it was being translated, so nothing was saved." }
   // An older refused translation of this question is out of date now.
   await handOff(questionRecord(proposed))
-  if (runtime.cancelled || !before.dynamic) return { status: "translated", usedAi }
-  if (!validatePreview) return { status: "translated", usedAi, dynamic: "failed", message: "Dynamic preview validation is unavailable." }
-  try {
-    const sync = await syncDynamicWithStatic({ root, topicId: target.topicId, quizId: target.quizId, quizTitle: target.title,
-      questionId, service: runtime.service, validatePreview, imagePaths, sessionKey, answerChanged: true,
-      startFrom: dynamic => dynamicWithVietnameseChoices(dynamic, record as ContestQuizQuestionRecord, questionRecord(proposed) as ContestQuizQuestionRecord) })
-    if (sync.status === "failed") return { status: "translated", usedAi, dynamic: "failed", message: sync.message }
-    return { status: "translated", usedAi, ...(sync.status === "updated" ? { dynamic: "updated" as const } : {}) }
-  } catch (cause) {
-    if (runtime.cancelled) return { status: "translated", usedAi }
-    if (isAiServiceUnavailableError(cause)) throw cause
-    return { status: "translated", usedAi, dynamic: "failed", message: cause instanceof Error ? cause.message : String(cause) }
+  return { status: "translated", usedAi, ...await addDynamicOptions(before, before.answer, proposed) }
+
+  async function addDynamicOptions(question: CompetitionQuestionV2, previousAnswer: CompetitionQuestionV2["answer"], translated: CompetitionQuestionV2): Promise<Pick<Outcome, "dynamic" | "message">> {
+    if (runtime.cancelled || !question.dynamic) return {}
+    if (!validatePreview) return { dynamic: "failed", message: "Dynamic preview validation is unavailable." }
+    try {
+      const imagePaths = await withGroupedContentV3(root, () => questionImagePaths(root, target, questionRecord(translated))).catch(() => [] as string[])
+      const sync = await syncDynamicWithStatic({ root, topicId: target.topicId, quizId: target.quizId, quizTitle: target.title,
+        questionId, service: runtime.service, validatePreview, imagePaths, sessionKey, answerChanged: true, optionsOnly: { previousAnswer },
+        startFrom: dynamic => dynamicWithVietnameseChoices(dynamic, questionRecord({ ...question, answer: previousAnswer }) as ContestQuizQuestionRecord, questionRecord(translated) as ContestQuizQuestionRecord) })
+      if (sync.status === "failed") return { dynamic: "failed", message: sync.message }
+      return { ...(sync.status === "updated" ? { dynamic: "updated" as const } : {}) }
+    } catch (cause) {
+      if (runtime.cancelled) return {}
+      if (isAiServiceUnavailableError(cause)) throw cause
+      return { dynamic: "failed", message: cause instanceof Error ? cause.message : String(cause) }
+    }
   }
 }
 
@@ -168,6 +209,15 @@ export async function runTranslateChoices(
   const request = storedTranslateChoicesRequest(job)
   const counts = translateChoicesCounts(job)
   const tasks = storedAiQuestionTasks(job)
+  // Count every waiting quiz up front, so the job page can leave out quizzes with nothing to translate from the start.
+  for (const target of request.quizzes) {
+    if (runtime.cancelled) return
+    const task = tasks.find(item => item.id === taskId(target))
+    if (!task || task.status !== "pending" || task.total !== undefined) continue
+    const plan = await quizChoicesPlan(root, target).catch(() => undefined)
+    if (plan) task.total = plan.pending.length
+  }
+  await persist()
   for (const target of request.quizzes) {
     await waitWhilePaused(runtime)
     if (runtime.cancelled) return
@@ -179,19 +229,7 @@ export async function runTranslateChoices(
     const details: string[] = []
     const tally = { translated: 0, scriptOnly: 0, failed: 0 }
     try {
-      const { questions, supported } = await withGroupedContentV3(root, async () => {
-        const [quiz, questions] = await Promise.all([loadContentV2Quiz(root, target.topicId, target.quizId), quizQuestions(root, target)])
-        const languages = (quiz as { supportedLanguages?: string[] }).supportedLanguages
-        return { questions, supported: !languages || (languages.includes("en") && languages.includes("vi")) }
-      })
-      const skipReason = keepsEnglishChoices(target.topicId) ? "This contest is in English, so its options stay in English."
-        : supported ? undefined : "This quiz is in one language only."
-      const plans = skipReason ? [] : questions.map(question => ({ question, plan: choicesPlanOf(question) }))
-      const pending = plans.filter(item => item.plan.kind !== "done").map(item => item.question)
-      for (const { question, plan } of plans) if (plan.kind === "done" && plan.reason === "vietnamese") {
-        counts.vietnameseOnly += 1
-        details.push(`${question.id} has options in Vietnamese only. Add their English text by hand.`)
-      }
+      const { questions, pending, skipReason } = await quizChoicesPlan(root, target)
       if (skipReason) details.push(skipReason)
       else counts.checked += questions.length
       const untouched = skipReason ? 0 : questions.length - pending.length
@@ -219,10 +257,13 @@ export async function runTranslateChoices(
               details.push(`${question.id} not translated: ${outcome.message}`)
             } else {
               counts.unchanged += 1; unchanged += 1
-              if (outcome.message) details.push(`${question.id} unchanged. ${outcome.message}`)
+              if (outcome.message && !outcome.dynamic) details.push(`${question.id} unchanged. ${outcome.message}`)
             }
-            if (outcome.dynamic === "updated") counts.dynamicUpdated += 1
-            if (outcome.dynamic === "failed") { counts.dynamicFailed += 1; details.push(`${question.id} dynamic version not updated (left unreviewed): ${outcome.message ?? "Validation failed."}`) }
+            if (outcome.dynamic === "updated") {
+              counts.dynamicUpdated += 1
+              if (outcome.status === "unchanged") details.push(`${question.id} dynamic version got the Vietnamese options.`)
+            }
+            if (outcome.dynamic === "failed") { counts.dynamicFailed += 1; details.push(`${question.id} dynamic version has no Vietnamese options yet: ${outcome.message ?? "Validation failed."}`) }
           } catch (cause) {
             if (runtime.cancelled) { stopped = true; return }
             // An unavailable AI service stops the whole job; the other workers finish their current question first.

@@ -53,6 +53,11 @@ export async function syncDynamicWithStatic(input: {
   answerChanged?: boolean
   /** Code to start from instead of the saved one, such as a small edit made by a script. Saved without the AI when it reproduces Static. */
   startFrom?: (dynamic: NonNullable<CompetitionQuestionV2["dynamic"]>) => Promise<NonNullable<CompetitionQuestionV2["dynamic"]>>
+  /**
+   * Only the Vietnamese options were added. The dynamic version gets those and nothing else: its explanation is left alone, a version
+   * that did not match Static before (`previousAnswer`) is not touched, and the review status stays.
+   */
+  optionsOnly?: { previousAnswer: CompetitionQuestionV2["answer"] }
   /** Resumes one Codex session under this key across questions, so the skill and helper code are read once. */
   sessionKey?: string
 }): Promise<DynamicSyncOutcome> {
@@ -66,13 +71,14 @@ export async function syncDynamicWithStatic(input: {
   // A fixed template without parameters only needs the static explanation copied in; no AI call is needed.
   const fixedTemplate = !questionHasDynamicParams(dynamic) && !input.answerChanged && !question.explanation?.images?.length
   const sharedCode = quiz.sharedCode ?? ""
-  const check = async (candidate: typeof dynamic) => {
-    const previewRecord = { ...record, answer: normalizeOtherChoiceAnswer(record.answer), advancedDynamic: candidate } as ContestQuizQuestionRecord
+  const check = async (candidate: typeof dynamic, answer: unknown = record.answer) => {
+    const previewRecord = { ...record, answer: normalizeOtherChoiceAnswer(answer as typeof record.answer), advancedDynamic: candidate } as ContestQuizQuestionRecord
     // Original parameters must reproduce Static content and answer, random samples must generate, and the generated
     // explanation must equal the static one.
     const [content, explanation] = await Promise.all([
-      input.validatePreview({ record: previewRecord, quizSharedCode: sharedCode }),
-      input.validatePreview({ record: previewRecord, quizSharedCode: sharedCode, matchStaticExplanation: true }),
+      // Without the exact check, a version that misses only Vietnamese text passes.
+      input.validatePreview({ record: previewRecord, quizSharedCode: sharedCode, ...(input.optionsOnly ? { requireExactOrigin: true, ignoreExplanation: true } : {}) }),
+      input.optionsOnly ? { status: "ready" as const } : input.validatePreview({ record: previewRecord, quizSharedCode: sharedCode, matchStaticExplanation: true }),
     ])
     if (content.status === "error") return content.diagnostics
     return explanation.status === "error" ? explanation.diagnostics : []
@@ -88,6 +94,9 @@ export async function syncDynamicWithStatic(input: {
   let current = dynamic
   let diagnostics: string[] = []
   let changed = false
+  if (input.optionsOnly && !(await check(dynamic)).length) return { status: "already-matches" }
+  if (input.optionsOnly && (await check(dynamic, input.optionsOnly.previousAnswer)).length)
+    return { status: "failed", message: "The dynamic version already differed from Static before the translation, so it was not changed." }
   if (input.startFrom) {
     current = await input.startFrom(dynamic)
     changed = !contentValuesEqual(current, dynamic)
@@ -110,13 +119,16 @@ export async function syncDynamicWithStatic(input: {
         ...(input.sessionKey ? { sessionKey: input.sessionKey } : {}),
         ...(diagnostics.length ? { previousAttemptValidationFailures: diagnostics } : {}),
       },
-      instructions: diagnostics.length
+      instructions: (diagnostics.length
         ? `${matchStaticQuestionCommand.name}\nThe current code was run with the original parameters and did not reproduce Static. Fix every difference listed in context.previousAttemptValidationFailures so the output equals Static character for character, including line breaks, blank lines, list markers, spaces and symbols.`
-        : matchStaticQuestionCommand.name,
+        : matchStaticQuestionCommand.name)
+        + (input.optionsOnly ? "\nOnly make the answer options match Static: the English text in answer.choices and the Vietnamese text in answer.choices_vn. Do not change the question text, the explanation, the parameters, the correct answer or anything else." : ""),
       provider: "cli",
     })
     if (fix.changes.some(change => !editableFields.has(change.field)))
       return { status: "failed", message: "The AI tried to change the dynamic parameters, so the dynamic version was not updated." }
+    if (input.optionsOnly && fix.changes.some(change => change.field === "explanationGeneratorTs"))
+      return { status: "failed", message: "The AI tried to change the explanation, so the dynamic version was not updated." }
     if (fix.changes.length) changed = true
     current = { ...current, ...Object.fromEntries(fix.changes.map(change => [change.field, change.source])) }
     diagnostics = await check(current)
@@ -129,9 +141,10 @@ export async function syncDynamicWithStatic(input: {
   // make impossible or two-answer puzzles is not marked as updated.
   if (changed && questionHasDynamicParams(current)) {
     const defects = await spotCheckDynamicVariants({
-      service: input.service, validatePreview: input.validatePreview, imagePaths: input.imagePaths, quizSharedCode: sharedCode,
+      service: input.service, imagePaths: input.imagePaths, quizSharedCode: sharedCode,
       record: { ...record, answer: normalizeOtherChoiceAnswer(record.answer), advancedDynamic: current } as ContestQuizQuestionRecord,
       context: { contestId: topicId, quizId, title: input.quizTitle },
+      validatePreview: input.optionsOnly ? request => input.validatePreview({ ...request, ignoreExplanation: true }) : input.validatePreview,
     })
     if (defects.length)
       return { status: "failed", message: `The generator makes invalid random variants, so its parameters need fixing: ${defects.join(" ").slice(0, 600)}` }
@@ -151,8 +164,8 @@ export async function syncDynamicWithStatic(input: {
       ...latest,
       dynamic: { ...candidate, compiledJs, quizBuilderApiVersion: currentQuizBuilderApiVersion },
       dynamicValidation: { status: "passed" },
-      reviewStages: { static: false, dynamic: false },
-    })
+      ...(input.optionsOnly ? {} : { reviewStages: { static: false, dynamic: false } }),
+    }, undefined, { keepReview: Boolean(input.optionsOnly) })
     return { status: "updated" as const, message }
   }))
   }

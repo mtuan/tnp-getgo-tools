@@ -386,18 +386,18 @@ export class LocalAiService {
   /** Compares saved questions with pictures of their PDF pages. */
   checkQuestionSymbols(input: SymbolCheckInput) { return checkQuestionSymbols(this.cliProvider, input) }
 
-  /** The Vietnamese text of a question's options. The rules are in the getgo-ai skill (`choices_vn`). */
+  /** The Vietnamese text of a question's options, and the English text of options that are only in Vietnamese. The rules are in the getgo-ai skill (`choices_vn`). */
   async translateChoices(input: { question: QuizQuestionRecord; translate: string[]; split: string[]; imagePaths?: string[]; problems?: string[] }) {
     const { question, translate, split, imagePaths = [], problems = [] } = input
     const item = (properties: string[]) => ({ type: "array", items: { type: "object", additionalProperties: false, required: properties,
       properties: Object.fromEntries(properties.map(name => [name, { type: "string" }])) } })
     const response = await this.cliProvider.generate({
-      promptCacheKey: "getgo-translate-choices-v1",
+      promptCacheKey: "getgo-translate-choices-v2",
       systemPrompt: [
-        "Give the answer options of this quiz question their Vietnamese text, following the choices_vn rules.",
+        "Give the answer options of this quiz question their text in English and Vietnamese, following the choices_vn rules.",
         "translations: one entry for each letter in context.translate, with vi, the option in Vietnamese. Read the question in both languages first and use the words of the Vietnamese question. A name or word that reads the same in Vietnamese is returned unchanged.",
-        "splits: one entry for each letter in context.split. That option already has both languages: cut it into en and vi without changing, adding or leaving out a word.",
-        "Do not solve the question, and do not change its text or its English options.",
+        "splits: one entry for each letter in context.split. When that option already has both languages, cut it into en and vi without changing, adding or leaving out a word. When it is only in Vietnamese, return the whole option unchanged as vi and write its English translation as en: read the question in both languages first, use the words of the English question, and keep the numbers, formulas and pictures.",
+        "Do not solve the question, and do not change its text or the words its options already have.",
       ].join(" "),
       payload: {
         task: "translate-choices",
@@ -511,7 +511,7 @@ export async function solveStaticQuestion(codex: CliAiProvider, input: StaticAns
       outputSchema: askDoubt ? answerCheckSchema : {
         type: "object",
         additionalProperties: false,
-        required: ["aiResponse", "correctChoice", "correctValue", "explanation", ...(revise ? ["answerImage", "revision"] : [])],
+        required: ["aiResponse", "correctChoice", "correctValue", "explanation", ...(revise ? ["answerImage", "newChoices", "revision"] : [])],
         properties: {
           aiResponse: { type: "string", description: "A concise reply to the administrator's latest request explaining the proposed changes or answering their question. Use the conversation context. Keep this separate from the learner-facing solution." },
           ...(revise ? { revision: {
@@ -537,7 +537,8 @@ export async function solveStaticQuestion(codex: CliAiProvider, input: StaticAns
             },
           } } : {}),
           ...(revise ? { answerImage: { type: ["string", "null"], description: "The asset reference (asset:filename.png) of a picture that becomes the question's answer. Set it when the administrator asks to create, set or replace the answer image of a question without choices that the student answers by drawing: create and register the picture first, then return it here, not only in the explanations. The picture shows only the finished answer. null keeps the current answer type and picture. Always null for a question with choices." } } : {}),
-          correctChoice: { type: "string", description: "Existing choice key, or an empty string for a non-choice answer. When question.answer has several correct keys (a list in correct, or answerCount above 1), return all of them separated by commas, such as \"C, D\"." },
+          ...(revise ? { newChoices: { type: "boolean", description: "true only when question.answer has no choices and the administrator's latest request explicitly asks to turn it into multiple choice or to give it options. Then return every option in revision.choices, at least two, lettered A, B, C in order, using the options the administrator named; put a unit inside the options and leave revision.unit empty; and return the correct letter in correctChoice. The question text stays unchanged. false in every other case: never add options that were not asked for." } } : {}),
+          correctChoice: { type: "string", description: "Existing choice key (or the letter of a new option when newChoices is true), or an empty string for a non-choice answer. When question.answer has several correct keys (a list in correct, or answerCount above 1), return all of them separated by commas, such as \"C, D\"." },
           correctValue: { type: "string", description: "The solved answer value as plain text. For an answer that is a picture, a short description of it, never its asset reference." },
           explanation: {
             type: "object",
@@ -600,6 +601,7 @@ export async function solveStaticQuestion(codex: CliAiProvider, input: StaticAns
       ...(latex?.latexImages ? { latexImages: latex.latexImages } : {}),
       aiResponse: [reply, strict?.kept ? questionTextKeptNote(input.context?.locale) : "", ...(latex?.notes ?? [])].filter(Boolean).join("\n\n") || undefined,
       ...(answerImage ? { answerImage } : {}),
+      ...(revise && value.newChoices === true && !(input.question.answer as { choices?: unknown } | undefined)?.choices ? { newChoices: true } : {}),
       correctChoice: value.correctChoice.trim(),
       correctValue: value.correctValue.trim(),
       ...(askDoubt && typeof value.doubt === "string" && value.doubt.trim() ? { doubt: value.doubt.trim() } : {}),

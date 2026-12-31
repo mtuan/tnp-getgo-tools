@@ -73,6 +73,25 @@ const separators: Array<(text: string) => [string, string] | undefined> = [
   text => { const parts = text.split(/\s+[-–—|]\s+/); return parts.length === 2 ? [parts[0], parts[1]] : undefined; },
 ];
 
+/** Letters without signs or spaces, to compare wordings. */
+const lettersOnly = (text: string) => text.normalize("NFC").replace(/[^\p{L}]+/gu, "").toLowerCase();
+
+/** "Wednesday Thứ Tư": a known phrase next to its known Vietnamese wording, with only a space between them. */
+function splitKnownWording(text: string): { en: string; vi: string } | undefined {
+  const parts = text.split(/\s+/);
+  for (let at = 1; at < parts.length; at++) {
+    const halves = [parts.slice(0, at).join(" "), parts.slice(at).join(" ")];
+    for (const [en, vi] of [halves, [halves[1], halves[0]]]) {
+      const fixed = fixedVietnameseChoice(en);
+      if (!fixed || lettersOnly(fixed) !== lettersOnly(vi)) continue;
+      // A bracket that opens or closes nothing is a printing slip.
+      const clean = (half: string) => half.includes("(") === half.includes(")") ? half : half.replace(/[()]/g, "").trim();
+      return { en: clean(en), vi: clean(vi) };
+    }
+  }
+  return undefined;
+}
+
 /** Splits an option that holds both languages, such as "Up / Lên trên" or "Apple (Táo)". The words stay as they are written. */
 export function splitBilingualChoice(text: string): { en: string; vi: string } | undefined {
   for (const split of separators) {
@@ -84,7 +103,7 @@ export function splitBilingualChoice(text: string): { en: string; vi: string } |
     // "3 quả táo (3 apples)": numbers and formulas must be in both parts, or the cut went through one text.
     if (sameNumbersAndFormulas(en, vi)) return { en, vi };
   }
-  return undefined;
+  return splitKnownWording(text.trim());
 }
 
 const formulas = (text: string) => (hideMoneyDollars(text).match(/#math:\{.*?\}#|\$\$[\s\S]*?\$\$|\$[^$\n]*\$/g) ?? []).sort();
@@ -96,24 +115,29 @@ export const sameNumbersAndFormulas = (left: string, right: string) => same(form
   && same(inlineImageAssetReferences(left).sort(), inlineImageAssetReferences(right).sort());
 
 export type VietnameseChoicesPlan =
-  /** Nothing to do; `vietnamese` when the options have no English text. */
-  | { kind: "done"; reason?: "vietnamese" }
+  | { kind: "done" }
   /** Found by the script alone. */
   | { kind: "ready"; choices: Record<string, string>; choices_vn: Record<string, string> }
-  /** The AI translates `translate` (letters of English options) and separates `split` (options with both languages). */
+  /**
+   * The AI translates `translate` (letters of English options). For `split` (options with Vietnamese text that the script could not
+   * cut) it separates the two languages, or writes the English text of an option that is only in Vietnamese.
+   */
   | { kind: "ai"; translate: string[]; split: string[]; choices: Record<string, string>; choices_vn: Record<string, string> };
 
-/** What the options of a question need to read well in both languages. `textVi`: the Vietnamese question, where names show up. */
-export function planVietnameseChoices(answer: unknown, textVi: unknown): VietnameseChoicesPlan {
+const questionWords = (text: unknown) => new Set(words(Array.isArray(text) ? text.join("\n") : String(text ?? "")));
+
+/** What the options of a question need to read well in both languages. Names show up in the question texts. */
+export function planVietnameseChoices(answer: unknown, textVi: unknown, textEn?: unknown): VietnameseChoicesPlan {
   const stored = choicesOf(answer);
   if (Object.values(vietnameseChoicesOf(answer)).some(text => typeof text === "string" && text.trim())) return { kind: "done" };
-  const known = new Set(words(Array.isArray(textVi) ? textVi.join("\n") : String(textVi ?? "")));
+  const known = questionWords(textVi), knownEnglish = questionWords(textEn);
   const choices: Record<string, string> = {}, choices_vn: Record<string, string> = {};
   const translate: string[] = [], split: string[] = [];
-  let vietnamese = false;
   for (const [label, value] of Object.entries(stored)) {
     if (typeof value !== "string" || isPicture(value)) continue;
     if (hasVietnameseLetters(value)) {
+      // A name such as "Hằng" that the English question uses too.
+      if (words(value).every(word => knownEnglish.has(word))) continue;
       const parts = splitBilingualChoice(value);
       if (parts) { choices[label] = parts.en; choices_vn[label] = parts.vi; } else split.push(label);
       continue;
@@ -125,21 +149,15 @@ export function planVietnameseChoices(answer: unknown, textVi: unknown): Vietnam
     else if (translatable.some(word => !(/^\p{Lu}/u.test(word) && known.has(word)))) translate.push(label);
   }
   // Every wordy option is only in Vietnamese: there is no English to keep, and this never writes a new one.
-  if (split.length && !Object.keys(choices).length && !translate.length && !Object.keys(choices_vn).length
-    && split.every(label => !hasEnglishPart(String(stored[label])))) vietnamese = true;
-  if (vietnamese) return { kind: "done", reason: "vietnamese" };
   if (translate.length || split.length) return { kind: "ai", translate, split, choices, choices_vn };
   return Object.keys(choices_vn).length ? { kind: "ready", choices, choices_vn } : { kind: "done" };
 }
-
-/** A separator with a part that has no Vietnamese letters may be the English half. */
-const hasEnglishPart = (text: string) => text.split(/[\/()\n|–—]|\s-\s/).some(part => words(part).some(word => word.length > 1) && !hasVietnameseLetters(part));
 
 const compact = (text: string) => text.normalize("NFC").replace(/[\s\/()|–—-]+/g, "").toLowerCase();
 
 /** Why the AI's options cannot be used; empty when they can. */
 export function vietnameseChoiceProblems(answer: unknown, plan: Extract<VietnameseChoicesPlan, { kind: "ai" }>,
-  output: { translations: Array<{ key: string; vi: string }>; splits: Array<{ key: string; en: string; vi: string }> }): string[] {
+  output: { translations: Array<{ key: string; vi: string }>; splits: Array<{ key: string; en: string; vi: string }> }, textEn?: unknown): string[] {
   const stored = choicesOf(answer);
   const problems: string[] = [];
   const listed = (name: string, wanted: string[], found: string[]) => {
@@ -155,8 +173,13 @@ export function vietnameseChoiceProblems(answer: unknown, plan: Extract<Vietname
   }
   for (const { key: label, en, vi } of output.splits) {
     const original = compact(String(stored[label]));
+    const onlyVietnamese = compact(vi) === original;
     if (!en.trim() || !vi.trim()) problems.push(`Option ${label} needs its English and its Vietnamese part.`);
-    else if (compact(en + vi) !== original && compact(vi + en) !== original) problems.push(`Option ${label} must be cut into two parts without changing a word of "${stored[label]}".`);
+    else if (words(en).some(word => hasVietnameseLetters(word) && !questionWords(textEn).has(word))) problems.push(`Option ${label} still has Vietnamese words in its English part.`);
+    else if (onlyVietnamese) {
+      if (words(en).length && original.includes(compact(en))) problems.push(`Option ${label} already holds its English text: cut it out of "${stored[label]}".`);
+      else if (!sameNumbersAndFormulas(String(stored[label]), en)) problems.push(`The English text of option ${label} must keep the numbers, formulas and pictures of "${stored[label]}".`);
+    } else if (compact(en + vi) !== original && compact(vi + en) !== original) problems.push(`Option ${label} must be cut into two parts without changing a word of "${stored[label]}", or keep it all as the Vietnamese text when it has no English.`);
   }
   return problems;
 }

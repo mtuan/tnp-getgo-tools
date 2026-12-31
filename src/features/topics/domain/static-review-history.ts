@@ -27,6 +27,8 @@ export function appendStaticReviewHistory(
   existing: CompetitionQuestionV2 | null,
   next: CompetitionQuestionV2,
   changedAt = new Date().toISOString(),
+  /** The change leaves the review status as it was, such as an added translation. */
+  keepReview = false,
 ): CompetitionQuestionV2 {
   if (!existing) return next;
   const before = staticReviewSnapshot(existing);
@@ -51,10 +53,10 @@ export function appendStaticReviewHistory(
   }
   return {
     ...next,
-    reviewStages: {
+    ...(keepReview ? { status: existing.status, reviewStages: existing.reviewStages } : { reviewStages: {
       static: false,
       dynamic: next.reviewStages?.dynamic ?? false,
-    },
+    } }),
     staticReviewHistory: [
       ...history,
       {
@@ -62,6 +64,8 @@ export function appendStaticReviewHistory(
         changedAt,
         before,
         after,
+        // A question that stays reviewed has no change waiting for review.
+        ...(keepReview && existing.reviewStages?.static ? { reviewedAt: changedAt } : {}),
       },
     ],
   };

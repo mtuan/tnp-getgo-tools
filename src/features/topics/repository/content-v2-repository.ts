@@ -1194,6 +1194,7 @@ export async function saveContentV2Question(
   quiz: ContentV2Quiz,
   value: unknown,
   normalizationBackup?: Buffer,
+  options: { keepReview?: boolean } = {},
 ): Promise<ContentV2Question> {
   if (quiz.topicId !== topic.id)
     throw new Error("Quiz does not belong to the selected topic.");
@@ -1220,7 +1221,7 @@ export async function saveContentV2Question(
     question = { ...question, text: withoutSavedMarks(question.text, question.marks), answer: withCleanVietnameseChoices(question.answer) };
     const parsedExisting = existing ? contentV2QuestionSchema.parse(existing) : null;
     const previous = parsedExisting?.type === "competition-question" ? parsedExisting : null;
-    question = appendStaticReviewHistory(previous, question);
+    question = appendStaticReviewHistory(previous, question, undefined, options.keepReview);
   }
   const contentChanged = !existing || hashContentV2(
     sanitizeContentV2Question(contentV2QuestionSchema.parse(existing)),

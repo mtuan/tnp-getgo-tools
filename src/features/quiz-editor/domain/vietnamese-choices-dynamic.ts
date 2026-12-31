@@ -21,7 +21,11 @@ export const withOtherChoiceVi = (source: string, vietnamese: Record<string, str
 export async function dynamicWithVietnameseChoices<T extends { paramsGeneratorTs: string; questionGeneratorTs: string; originParamsTs: string }>(
   dynamic: T, before: ContestQuizQuestionRecord, after: ContestQuizQuestionRecord,
 ): Promise<T> {
-  if (!questionHasDynamicParams(dynamic as never)) return { ...dynamic, ...await resetDynamicCode(after) };
+  if (!questionHasDynamicParams(dynamic as never)) {
+    // The explanation is not part of the translation, so its code stays as it is.
+    const { paramsGeneratorTs, questionGeneratorTs, originParamsTs } = await resetDynamicCode(after);
+    return { ...dynamic, paramsGeneratorTs, questionGeneratorTs, originParamsTs };
+  }
   const [old, choices, vietnamese] = [choicesOf(before.answer), choicesOf(after.answer), vietnameseChoicesOf(after.answer)];
   const byEnglish = Object.fromEntries(Object.entries(vietnamese).map(([label, text]) => [String(choices[label]), String(text)]));
   const edit = (source: string) => withOtherChoiceVi(Object.entries(choices).reduce((code, [label, text]) =>

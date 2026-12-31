@@ -1,18 +1,13 @@
 import { randomUUID } from "node:crypto"
-import { homedir } from "node:os"
 import path from "node:path"
 import concurrently from "concurrently"
+import { toolsApplicationData } from "./app-data.mjs"
 import { writeDevRunEvent } from "./dev-run-log.mjs"
-
-const applicationData = {
-  darwin: path.join(homedir(), "Library", "Application Support"),
-  win32: process.env.APPDATA ?? path.join(homedir(), "AppData", "Roaming"),
-}[process.platform] ?? process.env.XDG_CONFIG_HOME ?? path.join(homedir(), ".config")
 
 const runId = randomUUID()
 process.env.GETGO_TOOLS_RUN_ID = runId
 process.env.GETGO_TOOLS_LAUNCH_LOG = path.join(
-  applicationData, "GetGo Tools", "startup-logs", `launcher-${runId}.jsonl`,
+  toolsApplicationData, "startup-logs", `launcher-${runId}.jsonl`,
 )
 
 writeDevRunEvent("Launcher started")

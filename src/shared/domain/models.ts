@@ -319,7 +319,7 @@ export interface QuestionRecordBase extends Record<string, unknown> {
 
 /** variants: generated random questions handed back when the input asked for sampleVariants. */
 export type DynamicValidationResult = { status: "passed"; variants?: unknown[] } | { status: "error"; diagnostics: string[] };
-export type DynamicValidationInput = { record: ContestQuizQuestionRecord; quizSharedCode: string; matchStaticExplanation?: boolean; requireExactOrigin?: boolean; requireMovingAnswer?: boolean; sampleVariants?: number };
+export type DynamicValidationInput = { record: ContestQuizQuestionRecord; quizSharedCode: string; matchStaticExplanation?: boolean; requireExactOrigin?: boolean; ignoreExplanation?: boolean; requireMovingAnswer?: boolean; sampleVariants?: number };
 export interface ContestQuizQuestionRecord extends QuestionRecordBase {
   /** The marks printed for the question. Only shown here: a save keeps the stored ones. */
   marks?: number;
@@ -740,6 +740,8 @@ export interface StaticQuestionAnswerResult {
   revision?: { textEn: string; textVi: string; unit: string; bodyImages?: string[] | null; choices: Array<{ key: string; value: string }>; choicesVi?: Array<{ key: string; value: string }> };
   /** The picture that becomes the answer of a question answered with a drawing. Its answer type becomes image. */
   answerImage?: string;
+  /** The options in `revision.choices` are new: the person asked to turn a question without choices into multiple choice. */
+  newChoices?: boolean;
   correctChoice: string;
   correctValue: string;
   /** Answer checks only: what could make the answer different. Left out when the AI has no doubt. */
@@ -1469,7 +1471,7 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
     provider: "auto" | "codex" | "claude-code";
     quizzes: Array<{ topicId: string; quizId: string; title: string }>;
   }): Promise<AiMigrationJob>;
-  /** Queues a job giving the answer options of the chosen V3 quizzes their Vietnamese text; changed questions become unreviewed. */
+  /** Queues a job giving the answer options of the chosen V3 quizzes their Vietnamese text; review statuses stay as they are. */
   startTranslateChoicesJob(input: {
     title: string;
     route: string;

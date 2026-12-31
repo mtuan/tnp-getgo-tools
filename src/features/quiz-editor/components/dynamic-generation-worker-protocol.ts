@@ -7,6 +7,8 @@ export type DynamicGenerationInput = {
   original: boolean;
   validate?: boolean;
   requireExactOrigin?: boolean;
+  /** The explanation is not part of this check. */
+  ignoreExplanation?: boolean;
   quizSharedCode: string;
 };
 

@@ -10,7 +10,7 @@ applyColorTheme(readColorTheme())
 
 // Use the same bounded browser worker as the interactive preview.
 const randomValidationSamples = 200;
-window.getgo.onDynamicValidation?.(async ({ record, quizSharedCode, matchStaticExplanation, requireExactOrigin, requireMovingAnswer, sampleVariants }) => {
+window.getgo.onDynamicValidation?.(async ({ record, quizSharedCode, matchStaticExplanation, requireExactOrigin, ignoreExplanation, requireMovingAnswer, sampleVariants }) => {
   const { dynamicGenerationWorkerClient } = await import("../features/quiz-editor/components/dynamic-generation-worker-client");
   const { dynamicVariantDefects, stuckAnswerDefect } = await import("../features/quiz-editor/domain/dynamic-variant-checks");
   const diagnostics: string[] = [];
@@ -23,7 +23,7 @@ window.getgo.onDynamicValidation?.(async ({ record, quizSharedCode, matchStaticE
   for (let sample = 0; sample <= samples; sample++) {
     try {
       const generated = await dynamicGenerationWorkerClient.generate({
-        record, quizSharedCode, original: sample === 0, validate: !matchStaticExplanation || sample > 0, requireExactOrigin,
+        record, quizSharedCode, original: sample === 0, validate: !matchStaticExplanation || sample > 0, requireExactOrigin, ignoreExplanation,
       });
       if (sample === 0) origin = generated.question;
       if (matchStaticExplanation && sample === 0) {

@@ -20,10 +20,11 @@ self.onmessage = async (event: MessageEvent<DynamicGenerationWorkerRequest>) => 
       throw new Error("Generated question has no answer type.");
     if (event.data.validate && event.data.original) {
       const original = questionService.loadStatic(event.data.record).question;
-      const match = questionContentMatchResult(generated.question, original, formatAuthoringChoice);
+      const compared = event.data.ignoreExplanation ? { ...generated.question, explanation: original.explanation } : generated.question;
+      const match = questionContentMatchResult(compared, original, formatAuthoringChoice);
       if (event.data.requireExactOrigin ? !match.english || !match.vietnamese
         : !match.english && !match.vietnamese && !match.presentationOnly) {
-        const differences = questionContentDifferences(generated.question, original, formatAuthoringChoice)
+        const differences = questionContentDifferences(compared, original, formatAuthoringChoice)
           .slice(0, 8).map(({ path, dynamicValue, staticValue }) =>
             `${path}: expected ${String(JSON.stringify(staticValue)).slice(0, 400)}, got ${String(JSON.stringify(dynamicValue)).slice(0, 400)}`);
         throw new Error(`Original parameters did not reproduce the static question. ${differences.join("\n")}`);

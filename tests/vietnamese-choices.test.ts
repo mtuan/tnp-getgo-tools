@@ -7,7 +7,7 @@ import { questionContentDifferences, type ComparableQuestion } from "../src/feat
 import { keepsEnglishChoices, planVietnameseChoices, splitBilingualChoice, vietnameseChoiceProblems, withCleanVietnameseChoices, withPlannedChoices } from "../src/features/quiz-editor/domain/vietnamese-choices.js";
 import { dynamicWithVietnameseChoices, withOtherChoiceVi } from "../src/features/quiz-editor/domain/vietnamese-choices-dynamic.js";
 import { sanitizePublishedQuestion } from "../src/features/topics/domain/publishing.js";
-import { choicesPlanOf, parseTranslateChoicesRequest } from "../src/features/ai/main/translate-choices-jobs.js";
+import { choicesPlanOf, listedTranslateChoicesTasks, parseTranslateChoicesRequest } from "../src/features/ai/main/translate-choices-jobs.js";
 import type { ContestQuizQuestionRecord } from "../src/shared/domain/models.js";
 
 const none = "None of the above", noneVi = "Không có đáp án nào đúng";
@@ -16,7 +16,7 @@ test("the scan leaves numbers, formulas, pictures and finished questions alone",
   const kind = (choices: Record<string, unknown>, extra = {}) => planVietnameseChoices({ choices, ...extra }, "Bạn Anna có mấy quả táo?").kind;
   assert.equal(kind({ A: 1, B: "12 cm", C: "$x + 1$", D: "asset:a.png", E: "Anna", F: '#math:{"latex":"\\\\frac{1}{3}","inline":true}#' }), "done");
   assert.equal(kind({ A: "Monday" }, { choices_vn: { A: "Thứ Hai" } }), "done");
-  assert.deepEqual(planVietnameseChoices({ choices: { A: "Lên trên", B: "Xuống dưới" } }, ""), { kind: "done", reason: "vietnamese" });
+  assert.equal(planVietnameseChoices({ choices: { A: "Hằng", B: "Đức" } }, "Hằng và Đức chạy.", "Hằng and Đức run.").kind, "done");
 });
 
 test("repeated phrases and options with both languages need no AI", () => {
@@ -27,6 +27,34 @@ test("repeated phrases and options with both languages need no AI", () => {
     { ...answer, choices: { A: "Up", B: 3, C: none }, choices_vn: { A: "Lên trên", C: noneVi } });
   assert.deepEqual(splitBilingualChoice("3 apples (3 quả táo)"), { en: "3 apples", vi: "3 quả táo" });
   assert.equal(splitBilingualChoice("3 apples (4 quả táo)"), undefined);
+});
+
+test("options with only a space between the languages are found", () => {
+  const days = { choices: { A: "Wednesday Thứ Tư", B: "Thursday Thứ Năm", C: "Friday Thứ Sáu", D: "Tuesday Thứ Ba)" }, correct: "A" };
+  assert.deepEqual(planVietnameseChoices(days, ""), { kind: "ready",
+    choices: { A: "Wednesday", B: "Thursday", C: "Friday", D: "Tuesday" },
+    choices_vn: { A: "Thứ Tư", B: "Thứ Năm", C: "Thứ Sáu", D: "Thứ Ba" } });
+  const colours = planVietnameseChoices({ choices: { A: "Red Màu đỏ", B: "Green Màu xanh" } }, "");
+  assert.deepEqual(colours.kind === "ai" && colours.split, ["A", "B"]);
+});
+
+test("options in Vietnamese only get English text", () => {
+  const answer = { type: "text_choice", choices: { A: "3 quả táo", B: "Màu đỏ" }, correct: "A" };
+  const plan = planVietnameseChoices(answer, "");
+  assert.ok(plan.kind === "ai");
+  assert.deepEqual([plan.translate, plan.split], [[], ["A", "B"]]);
+  const splits = [{ key: "A", en: "3 apples", vi: "3 quả táo" }, { key: "B", en: "Red", vi: "Màu đỏ" }];
+  const check = (en: string) => vietnameseChoiceProblems(answer, plan, { translations: [], splits: [{ ...splits[0], en }, splits[1]] });
+  assert.deepEqual(check("3 apples"), []);
+  assert.equal(check("4 apples").length, 1);
+  assert.equal(check("3 quả táo").length, 1);
+  assert.deepEqual(withPlannedChoices(answer, { choices: { A: "3 apples", B: "Red" }, choices_vn: { A: "3 quả táo", B: "Màu đỏ" } }), {
+    type: "text_choice", choices: { A: "3 apples", B: "Red" }, correct: "A", choices_vn: { A: "3 quả táo", B: "Màu đỏ" } });
+  // Text in both languages is cut, not translated again.
+  const both = { choices: { A: "Red Màu đỏ" } }, bothPlan = planVietnameseChoices(both, "");
+  assert.ok(bothPlan.kind === "ai");
+  assert.equal(vietnameseChoiceProblems(both, bothPlan, { translations: [], splits: [{ key: "A", en: "Red", vi: "Red Màu đỏ" }] }).length, 1);
+  assert.deepEqual(vietnameseChoiceProblems(both, bothPlan, { translations: [], splits: [{ key: "A", en: "Red", vi: "Màu đỏ" }] }), []);
 });
 
 test("the AI's options are refused when a number, a letter or a printed word changes", () => {
@@ -93,4 +121,14 @@ test("the folder job checks its request and skips questions that are not its own
   assert.equal(choicesPlanOf({ ...question, src: "x" } as never).kind, "done");
   assert.equal(keepsEnglishChoices("iklc-main-cadet"), true);
   assert.equal(keepsEnglishChoices("ikmc-cadet"), false);
+});
+
+test("the job page leaves out quizzes with nothing to translate", () => {
+  const task = (label: string, status: "pending" | "completed" | "failed", total?: number, details: string[] = []) => ({ label, status, total, details });
+  const listed = listedTranslateChoicesTasks([
+    task("not counted yet", "pending"), task("waiting, none", "pending", 0), task("done, none", "completed", 0, ["0 translated"]),
+    task("done, some", "completed", 2), task("could not load", "failed", 0),
+    task("English missing", "completed", 0, ["q03 has options in Vietnamese only. Add their English text by hand."]),
+  ]);
+  assert.deepEqual(listed.map(item => item.label), ["not counted yet", "done, some", "could not load", "English missing"]);
 });

@@ -419,3 +419,24 @@ test("an answer image from the AI becomes the question's answer and stays a pict
   const choices = { ...question, answer: { type: "text_choice", correct: "A", choices: { A: "1", B: "2" } } };
   assert.throws(() => applyAiAnswer(choices, { answerImage: "asset:cross.png", correctChoice: "A", correctValue: "", explanation: { en: "", vi: "" }, model: "test" }), /question with choices/);
 });
+
+test("a typed answer becomes multiple choice only when the AI marks the options as asked for", async () => {
+  const question = {
+    question_no: 4, text_en: "What is the shape for 31st place?", text_vn: "Hình ở vị trí thứ 31 là hình gì?",
+    answer: { type: "input", correct: "circle", unit: "cm", inputType: "text" }, explanation: { en: "Old", vi: "Cũ" },
+  };
+  const options = [{ key: "A", value: "○" }, { key: "B", value: "☆" }, { key: "C", value: "△" }];
+  const solve = async (newChoices: boolean, choices = options, correctChoice = "A", record: object = question) => applyAiAnswer(record as typeof question, await solveStaticQuestion({ generate: async () => ({ model: "test", output: {
+    aiResponse: "Done", answerImage: null, newChoices, correctChoice, correctValue: "○", explanation: { en: `The answer is ○ (${correctChoice}).`, vi: `Đáp án là ○ (${correctChoice}).` },
+    revision: { textEn: question.text_en, textVi: question.text_vn, unit: "", choices, choicesVi: [], bodyImages: null },
+  } }) } as unknown as CliAiProvider, { question: record as typeof question, revisionInstruction: "change the answer to choice" }));
+  const changed = await solve(true);
+  assert.deepEqual(changed.answer, { type: "text_choice", choices: { A: "○", B: "☆", C: "△" }, correct: "A" });
+  assert.equal(changed.text_en, question.text_en);
+  await assert.rejects(solve(false), /invalid edit for choice/);
+  await assert.rejects(solve(true, options.slice(0, 1)), /fewer than two options/);
+  await assert.rejects(solve(true, options, "D"), /not one of the existing choices/);
+  // A question that has options already keeps its letters.
+  const existing = { ...question, answer: { type: "text_choice", correct: "A", choices: { A: "○", B: "☆" } } };
+  await assert.rejects(solve(true, options, "A", existing), /invalid edit for choice “C”/);
+});
