@@ -34,4 +34,8 @@ test("a saved extraction with unread pages of a PDF without text is not reused",
   assert.equal(hasUnreadablePages({ pages: [{ elements: [...letters, scan] }, { elements: letters }] }), true);
   assert.equal(hasUnreadablePages({ pages: [{ elements: [...letters, scan] }, { elements: [letters[0]] }] }), false);
   assert.equal(hasUnreadablePages({ pages: [{ elements: [{ type: "text", text: "1. Add" }] }, { elements: letters }] }), false);
+  // A scan that an older extractor missed because of the watermark on it.
+  const page = { type: "image", bbox: [0, 0, 596, 842] }, mark = { type: "image", bbox: [152, 381, 443, 461] };
+  assert.equal(hasUnreadablePages({ pages: [{ width: 595, height: 842, elements: [page, mark] }] }), true);
+  assert.equal(hasUnreadablePages({ pages: [{ width: 595, height: 842, elements: [{ ...page, role: "scanned-page" }, mark] }] }), false);
 });

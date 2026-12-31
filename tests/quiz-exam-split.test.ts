@@ -77,7 +77,7 @@ async function fixture() {
   await question("q1", 1, 0);
   await question("q2", 1, 2);
   await question("q1-duplicate-2", 2, 1, { assets: ["asset:page-002-image-001.png"],
-    feedback: { issues: [], note: "Duplicate source number 1; saved as q1-duplicate-2." } });
+    feedback: { issues: ["wrong-question"], note: "Duplicate source number 1; saved as q1-duplicate-2." } });
   await question("q2-duplicate-2", 2, 3);
   return { root, quiz, manifest: path.join(quiz, "manifest.json") };
 }

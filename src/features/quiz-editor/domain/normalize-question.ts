@@ -23,11 +23,18 @@ const isTableOrGridLine = (line: string) => isMarkdownTableLine(line)
   || /^[\s\d.,+\-×x÷*/=?_]+$/u.test(line) && /\S {2,}\S/.test(line.trim());
 
 // ---- Line wraps: join lines that split one sentence (question-line-wraps.mjs) ----
+// The words of a formula are its commands and units ("\\triangle", "\\text{ liter}"), not a sentence.
+const withoutFormulaWords = (line: string) => line.replace(/\$[^$\n]+\$/g, formula => formula
+  .replace(/\\(?:text|mathrm|operatorname)\s*\{[^{}]*\}/g, " ").replace(/\\[A-Za-z]+/g, " "));
+// "1 liter = 1000 milliliter": a fact of its own, only quantities with their units.
+const QUANTITY = String.raw`(?:\d+(?:[.,]\d+)*(?:\s*\/\s*\d+)?|\(\s*\)|_{2,}|\?)(?: ?[\p{L}\p{M}²³-]+){0,2}`;
+const QUANTITY_EQUATION = new RegExp(`^${QUANTITY}(?:\\s*[+\\-−–×÷*]\\s*${QUANTITY})*\\s*=\\s*${QUANTITY}(?:\\s*[+\\-−–×÷*]\\s*${QUANTITY})*[.,;]?$`, "u");
 const structuralLine = (line: string) =>
   /^\s*(?:[-*•·‣◦▪●∙]\s|\d+[.)]\s|[A-E][.)]\s|#{1,6}\s|\|)/.test(line)
   || /^\s*(?:asset:\S+\s*$|\$\$|\\\[|\\\]|```|!\[)/.test(line)
   || /^[\p{L}][\p{L}\p{M} .’'’-]{0,60}:\s*["“”„«‘]/u.test(line)
-  || (/[=<>≤≥]/.test(line) && !/[A-Za-zÀ-ỹ]{3,}/.test(line))
+  || (/[=<>≤≥]/.test(line) && !/[A-Za-zÀ-ỹ]{3,}/.test(withoutFormulaWords(line)))
+  || QUANTITY_EQUATION.test(line)
   || isTableOrGridLine(line);
 
 export function joinSoftLineWraps(value: string): string {

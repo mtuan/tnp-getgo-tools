@@ -123,6 +123,7 @@ function TypedAnswer({ field, manifestPath, answer, phase, copy, autoFocus, hide
   hideHint?: boolean;
   onChange(answer: string): void;
 }) {
+  const phone = useContext(QuestionTestPhoneContext);
   const list = field.answerType === "multiple_answer";
   const inline = (value: string) => <span className="question-preview-answer-text"><PreviewValue manifestPath={manifestPath} value={value} alt="" /></span>;
   const label = localizedInputText(field.labelEn, field.labelVn, "both");
@@ -148,8 +149,12 @@ function TypedAnswer({ field, manifestPath, answer, phase, copy, autoFocus, hide
         placeholder={field.inputType === "number" ? `${copy.example} ${numberAnswerExample(field.acceptedAnswers ?? [field.correctAnswer ?? ""], false)}` : copy.answerPlaceholder} aria-label={copy.answerPlaceholder}
         onChange={event => {
           const value = event.target.value;
-          if (field.inputType !== "number" || /^[-+]?\d*\.?\d*$/.test(value)) onChange(value);
+          if (field.inputType !== "number" || /^[-+]?\d*[.,]?\d*$/.test(value)) onChange(value);
         }} />}
+      {/* As in the GetGo app: the number keypad of an iPhone has no minus key. */}
+      {phone && field.inputType === "number" && !list && !options && phase !== "finished" && <button type="button" className="question-test-sign" aria-label={copy.changeSign}
+        disabled={phase === "wrong"} onMouseDown={event => event.preventDefault()}
+        onClick={() => onChange(answer.startsWith("-") ? answer.slice(1) : `-${answer.replace(/^\+/, "")}`)}>+/−</button>}
       {unit && inline(unit)}
     </div>
     {list && !hideHint && phase !== "finished" && <small>{listHint(field, copy)}</small>}

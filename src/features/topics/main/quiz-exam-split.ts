@@ -126,7 +126,12 @@ function renameQuestion(document: Json, id: string, order: number): Json {
   const next: Json = { ...document, id, order };
   if (next.feedback && typeof next.feedback === "object" && typeof next.feedback.note === "string") {
     const note = next.feedback.note.replace(duplicateNote, " ").trim();
+    const duplicate = note !== next.feedback.note.trim();
     next.feedback = { ...next.feedback, note };
+    // The warning also marked the question as wrong; the notes after it have their own marks.
+    const others = note.replace(/an English or Vietnamese explanation is empty\./, "").replace(/Check the answer:[\s\S]*$/, "").trim();
+    if (duplicate && !others && Array.isArray(next.feedback.issues))
+      next.feedback.issues = next.feedback.issues.filter((issue: unknown) => issue !== "wrong-question");
     if (!note && !(Array.isArray(next.feedback.issues) && next.feedback.issues.length)) delete next.feedback;
   }
   return next;

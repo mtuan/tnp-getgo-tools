@@ -18,7 +18,7 @@ import type { ConversationImageAction } from "../domain/conversation-commands.js
 import { conversationImageSchema, parseConversationImageRevision } from "./conversation-image-revision.js"
 import { answerContradiction } from "../domain/answer-contradiction.js"
 import { explanationMissesAnswer } from "../domain/answer-agreement.js"
-import { keepPatchedQuestionText, keepQuestionText, questionTextKeptNote, questionTextRule } from "../domain/keep-question-text.js"
+import { keepPatchedQuestionText, keepQuestionText, questionTextKeptNote, questionTextRule, textOf } from "../domain/keep-question-text.js"
 import { keepLatexPatches, keepLatexRevision, latexQuestionTextRule, requestsLatex } from "../domain/latex-question-text.js"
 import { RejectedProposalError } from "../domain/rejected-proposal.js"
 import { verifyStaticAnswer } from "./static-answer-verification.js"
@@ -584,8 +584,11 @@ export async function solveStaticQuestion(codex: CliAiProvider, input: StaticAns
     if (revision?.bodyImages !== undefined && revision.bodyImages !== null && (!Array.isArray(revision.bodyImages)
       || revision.bodyImages.some(reference => typeof reference !== "string" || !/^asset:[^\s]+$/.test(reference))))
       throw new Error("AI returned invalid body image references.")
-    if (revise && (!revision || typeof revision.textEn !== "string" || !revision.textEn.trim()
-      || typeof revision.textVi !== "string" || !revision.textVi.trim() || typeof revision.unit !== "string" || !Array.isArray(revision.choices)
+    // A question printed only as a picture has no text to return.
+    const pictureOnly = Array.isArray(input.question.image_datas) && input.question.image_datas.length > 0
+      && !textOf(input.question.text_en).trim() && !textOf(input.question.text_vn).trim()
+    if (revise && (!revision || typeof revision.textEn !== "string" || typeof revision.textVi !== "string"
+      || (!pictureOnly && (!revision.textEn.trim() || !revision.textVi.trim())) || typeof revision.unit !== "string" || !Array.isArray(revision.choices)
       || revision.choices.some(choice => !choice || typeof choice.key !== "string" || typeof choice.value !== "string" || !choice.value.trim())
       || (revision.choicesVi !== undefined && (!Array.isArray(revision.choicesVi)
         || revision.choicesVi.some(choice => !choice || typeof choice.key !== "string" || typeof choice.value !== "string")))))

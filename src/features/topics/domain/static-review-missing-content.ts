@@ -19,12 +19,16 @@ export function missingStaticReviewFields(
 ) {
   const explanation = record.explanation as Partial<Record<QuizSupportedLanguage, unknown>> | undefined;
   const requiresExplanation = !isContextQuestion(record);
+  const hasPicture = Array.isArray(record.image_datas) && record.image_datas.length > 0;
   // A context shown as a picture needs no text.
-  if (!requiresExplanation && Array.isArray(record.image_datas) && record.image_datas.length) return [];
+  if (!requiresExplanation && hasPicture) return [];
+  const hasPrompt = (prompt: unknown) => Array.isArray(prompt) ? prompt.some(hasText) : hasText(prompt);
+  // Neither does a question printed only as a picture. Text in one language still needs the other one.
+  const pictureOnly = hasPicture && !hasPrompt(record.text_en) && !hasPrompt(record.text_vn);
   return languages.flatMap(language => {
     const prompt = language === "en" ? record.text_en : record.text_vn;
     const missing: MissingField[] = [];
-    if (!(Array.isArray(prompt) ? prompt.some(hasText) : hasText(prompt))) missing.push(fields[language].prompt);
+    if (!pictureOnly && !hasPrompt(prompt)) missing.push(fields[language].prompt);
     if (requiresExplanation && !hasText(explanation?.[language])) missing.push(fields[language].explanation);
     return missing;
   });

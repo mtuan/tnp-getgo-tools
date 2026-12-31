@@ -411,6 +411,7 @@
     "correctOrder": "Correct order",
     "yourOrder": "Your order",
     "startOrderAgain": "Start again",
+    "changeSign": "Change sign, plus or minus",
     "removeAnswer": "Remove",
     "verifierError": "The answer verifier failed:",
     "notMarked": "A parent compares the two pictures.",

@@ -4,6 +4,10 @@ Module of the `getgo-ai` skill: read it with `SKILL.md` (the core rules). It cov
 
 Create reviewable GetGo content from a PDF without treating page screenshots as source assets. In a GetGo Tools request the extraction is already done and supplied: apply the transcription, figure and image rules to what you are given, and skip the "Working on files by hand" steps that need commands or files the request does not allow.
 
+## Import whatever is possible
+
+Import everything that can be read, and show a warning for anything missing or failed. A missing picture, an unreadable question, a failed AI request or an unsolved answer never blocks the rest of the paper. Keep the question as a draft, say what is missing in its feedback note, and name it in the job's result, so an incomplete import never looks like a clean one. Stop only when nothing usable can be saved: a wrong or unreadable PDF, no questions found, or a cancelled job.
+
 ## Working on files by hand
 
 1. Read the repository `AGENTS.md` before changing content.

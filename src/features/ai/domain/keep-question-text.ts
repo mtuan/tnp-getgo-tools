@@ -21,6 +21,9 @@ const latexSymbols: Record<string, string> = {
 const functionNames = /\\(sin|cos|tan|cot|log|ln|lim|gcd|max|min)(?![A-Za-z])/g;
 const latexLayout = /\\(?:begin|end)\s*\{(?:aligned|align\*?|gathered|gather\*?|split|array)\}(?:\s*\{[lcr|\s]*\})?|\\[bB]igg?[lrm]?(?![A-Za-z])|\\hspace\s*\{[^{}]*\}/g;
 
+/** An underline over nothing but space, such as \underline{\qquad} or \underline{\phantom{00}}: the blank ____ to fill in. */
+const latexBlank = /\\underline\s*\{(?:\s|~|\\q?quad(?![A-Za-z])|\\[,;:! ]|\\h(?:space|phantom)\s*\{[^{}]*\}|\\phantom\s*\{(?:[^{}]|\{[^{}]*\})*\})+\}/g;
+
 const layoutCommands = /\\(?:left|right|displaystyle|textstyle|limits|quad|qquad|text|textbf|textit|mathrm|mathbf|mathit|operatorname|boxed|hline)(?![A-Za-z])/g;
 
 /** (a + b)/c keeps its brackets when it is read from \frac{a + b}{c}. */
@@ -30,7 +33,7 @@ const fraction = (_match: string, top: string, bottom: string) => {
 };
 
 function plainMath(source: string, latex = false): string {
-  let value = (latex ? source.replace(latexLayout, " ").replace(functionNames, " $1") : source).replace(/^(?:\$\$?|\\\(|\\\[)|(?:\$\$?|\\\)|\\\])$/g, "").replace(/\{,\}/g, ",");
+  let value = (latex ? source.replace(latexBlank, " \\_ ").replace(latexLayout, " ").replace(functionNames, " $1") : source).replace(/^(?:\$\$?|\\\(|\\\[)|(?:\$\$?|\\\)|\\\])$/g, "").replace(/\{,\}/g, ",");
   for (let previous = ""; previous !== value;) {
     previous = value;
     value = value.replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, fraction).replace(/\\[dt]?frac\s*(\d)\s*(\d)/g, " $1/$2");

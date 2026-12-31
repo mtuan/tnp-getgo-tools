@@ -14,6 +14,7 @@ export const latexMathRule = [
   "fractions, also Unicode ones (½x – 1 becomes $\\frac{1}{2}x - 1$), roots, powers, simple arithmetic (2 × 2 = 4 becomes $2 \\times 2 = 4$), equations and inequalities,",
   "set notation ({a, b} becomes $\\{a, b\\}$), subscripts (d1, d2, . . ., d12 or d₁ becomes $d_1, d_2, \\ldots, d_{12}$), angles, and variables or point names used as math in a sentence.",
   "Put each whole expression in one span, operators and numbers included: $\\overline{2A} + \\overline{A9} = 73$, never $\\overline{2A}$ + $\\overline{A9}$ = 73.",
+  "An answer blank belongs to its expression: 5 + 17 = 13 + (     ) becomes $5 + 17 = 13 + (\\ \\ \\ \\ \\ )$, never $5 + 17 = 13 +$ (     ).",
   "Keep prose, ordinals such as 1st, amounts with a unit such as 5 cm, answer letters and a choice that is only a plain number as they are.",
   "Leave already renderable notation alone. Inside a Markdown table, escape pipes in math or use \\mid.",
 ].join(" ");

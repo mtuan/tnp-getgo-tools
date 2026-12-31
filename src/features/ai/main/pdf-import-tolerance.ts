@@ -70,6 +70,8 @@ export function sourceDisplayReference(filename: string, element: { bbox?: numbe
 }
 
 export const pdfSourceReviewPrefix = "Source transcription needs review:";
+/** Starts the note on a question whose PDF artwork could not be saved or verified. */
+export const pdfArtworkMissingNote = "PDF artwork needs review:";
 
 export function needsPdfSourceReview(question: { feedback?: { note?: string } }) {
   return question.feedback?.note?.includes(pdfSourceReviewPrefix) ?? false;
@@ -111,9 +113,33 @@ export function pdfImportGapWarning(questionIds: string[],
   ].join(" ");
 }
 
+type ImportedQuestion = { id: string; kind?: string; text?: Record<string, string>; assets?: unknown[];
+  answer?: { choices?: Record<string, unknown>; correct?: unknown }; feedback?: { note?: string } };
+
+/** An import saves everything it can. This names, for the job's result, the questions where something is missing or failed. */
+export function pdfImportProblems(questions: ImportedQuestion[]) {
+  const names = (found: (question: ImportedQuestion) => boolean) =>
+    questions.filter(question => question.kind !== "context" && found(question)).map(({ id }) => id.replace(/^q/, "Q")).join(", ");
+  const note = (question: ImportedQuestion) => question.feedback?.note ?? "";
+  const pictures = names(question => Object.values(question.answer?.choices ?? {}).some(choice => !String(choice).trim())
+    || note(question).includes(pdfArtworkMissingNote)
+    || (/mapping for body|Scan figure \d+ requires|body figure missing|Question text needs image/.test(note(question))
+      && !question.assets?.length && !Object.values(question.text ?? {}).some(value => value.includes("](asset:"))));
+  const text = names(question => !question.text?.en?.trim());
+  const failed = names(question => note(question).includes("AI request failed"));
+  const answers = names(question => !String(question.answer?.correct ?? "").trim());
+  return [
+    text && `No question text: ${text}.`, pictures && `Pictures or choices missing: ${pictures}.`,
+    failed && `Solving or translating failed: ${failed}.`, answers && `No answer: ${answers}.`,
+  ].filter(Boolean).join(" ");
+}
+
 export function addImportWarning<T extends object>(warnings: WeakMap<T, string[]>, row: T, message: string) {
   warnings.set(row, [...(warnings.get(row) ?? []), message]);
 }
+
+/** A question number can repeat in one PDF (one paper per exam), so its place in the import is part of the key. */
+export const scanRegionKey = (position: number, number: number, index: number) => `row${position}-q${number}-scan-${index}`;
 
 export function collectValidScanRegions<T extends { number: number; choices: string[]; elementIds: string[]; scanFigures: ScanRegion[] }>(
   questions: T[], scannedPages: Array<{ id: string; page?: number }>, hasVerifiedCrop: (number: number, choice: string) => boolean,
@@ -121,7 +147,7 @@ export function collectValidScanRegions<T extends { number: number; choices: str
 ) {
   const owners = new Map<string, string>();
   const regions: Array<ScanRegion & { key: string }> = [];
-  for (const row of questions) for (const [index, region] of (row.scanFigures ?? []).entries()) {
+  for (const [position, row] of questions.entries()) for (const [index, region] of (row.scanFigures ?? []).entries()) {
     if (hasVerifiedCrop(row.number, region.choice)) continue;
     const choiceIndex = /^[A-Z]$/.test(region.choice) ? region.choice.charCodeAt(0) - 65 : -1;
     const validChoice = region.choice === "" || choiceIndex >= 0 && choiceIndex < row.choices.length;
@@ -138,7 +164,7 @@ export function collectValidScanRegions<T extends { number: number; choices: str
       continue;
     }
     owners.set(signature, owner);
-    regions.push({ ...region, key: `q${row.number}-scan-${index}` });
+    regions.push({ ...region, key: scanRegionKey(position, row.number, index) });
   }
   return regions;
 }

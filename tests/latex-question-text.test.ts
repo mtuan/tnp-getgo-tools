@@ -80,6 +80,13 @@ test("refused dynamic conversation patches keep the text and its body image", ()
   assert.equal(keepLatexPatches(question, [...patches(`Work out.\n${formula}`)]).changes.length, 0);
 });
 
+test("an underlined space is the same blank as a row of underscores", () => {
+  for (const blank of ["\\underline{\\qquad}", "\\underline{\\phantom{000}}", "\\underline{\\hspace{1cm}}"])
+    assert.equal(ok("Fill in: 7 ____ 4 ____ 5 = 13", `Fill in: $7 \\; ${blank} \\; 4 \\; ${blank} \\; 5 = 13$`), true, blank);
+  assert.equal(ok("Fill in: 7 ____ 4 = 28", "Fill in: $7 \\times 4 = 28$"), false);
+  assert.equal(ok("Fill in: 7 ____ 4 = 28", "Fill in: $7 \\underline{5} 4 = 28$"), false);
+});
+
 test("bars, look-alike symbols and fraction brackets from a PDF are format", () => {
   for (const [original, updated] of [
     ["Find 𝑎̅𝑏̅ × 𝒃̅𝒂̅.", "Find $\\overline{ab} \\times \\overline{ba}$."],

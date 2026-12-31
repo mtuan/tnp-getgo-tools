@@ -13,7 +13,7 @@ import { v3QuizTitle } from "../domain/v3-quiz-identity.js";
 import { imageAssetPath, formatImageAssetReference } from "../../../shared/domain/image-asset-reference.js";
 import { contentTopicDirectory } from "../../topics/repository/content-v2-repository.js";
 import type { ContentV2Quiz } from "../../topics/domain/content-v2.js";
-import { addImportWarning, collectValidScanRegions, importFeedbackIssues, pdfImportGapWarning, pdfSourceReviewPrefix, pdfTranscriptionMatches, pdfTranscriptionPages, sourceDisplayReference } from "./pdf-import-tolerance.js";
+import { addImportWarning, collectValidScanRegions, importFeedbackIssues, pdfImportGapWarning, pdfImportProblems, pdfSourceReviewPrefix, pdfTranscriptionMatches, pdfTranscriptionPages, scanRegionKey, sourceDisplayReference } from "./pdf-import-tolerance.js";
 import { detectPdfBundleSections, selectPdfBundleSection } from "../domain/pdf-bundle-sections.js";
 import { validatePdfDraftQuiz, verifyPdfDraftSource } from "./pdf-draft-validation.js";
 import { folderManifest } from "../../topics/domain/content-v3-folder-manifest.js";
@@ -115,6 +115,7 @@ export async function reimportPdfQuiz(
     }
     if (cancelled()) throw new Error("PDF import cancelled.");
     let questionIds: string[] = [];
+    let fewerQuestions = "";
     // Older assembly checkpoints may already have dropped verified image references.
     const assemblyStage = "assemble-complete-artwork";
     let assembleComplete = await checkpoint.completed(assemblyStage);
@@ -235,7 +236,7 @@ export async function reimportPdfQuiz(
     }, `Assembling questions from ${document.pages.length} pages`, progress);
     const assembled = (output: unknown) => Array.isArray((output as { questions?: Row[] }).questions)
       ? (output as { questions: Row[] }).questions : [];
-    // Printed numbers 1..N on digital pages: an assembly that drops most of them must not replace the quiz.
+    // Printed numbers 1..N on digital pages: an assembly that drops most of them is asked for again once.
     const printed = new Set([...document.pages.map(page => page.text ?? "").join("\n").matchAll(/(?:^|\n)\s*(?:Q\s*)?(\d{1,2})\s*[.)]\s/gi)].map(match => Number(match[1])));
     let printedCount = 0;
     while (printed.has(printedCount + 1)) printedCount++;
@@ -247,10 +248,15 @@ export async function reimportPdfQuiz(
     let questions = assembled(assembly);
     if (!complete(questions)) {
       await progress.update(`Assembly returned ${questions.length} of ${printedCount} printed questions. Assembling again.`);
-      assembly = (await assemble()).output;
-      questions = assembled(assembly);
-      if (!complete(questions))
-        throw new Error(`Assembly returned only ${questions.length} of the ${printedCount} questions printed in the PDF. Nothing was saved.`);
+      const second = (await assemble()).output;
+      if (assembled(second).length > questions.length) {
+        assembly = second;
+        questions = assembled(second);
+      }
+      if (questions.length && !complete(questions)) {
+        fewerQuestions = `Only ${questions.length} of the ${printedCount} printed questions were found.`;
+        await progress.update(`${fewerQuestions} Importing those.`);
+      }
     }
     const rowWarnings = new WeakMap<Row, string[]>();
     const warn = (row: Row, message: string) => addImportWarning(rowWarnings, row, message);
@@ -286,7 +292,8 @@ export async function reimportPdfQuiz(
         });
         const body = known.body && !legacyArtwork.get(row.number)?.body.length
           && !row.scanFigures.some(region => !region.choice) && !row.figures.length;
-        return missingChoices.length || body ? [{ number: row.number, body, choices: missingChoices }] : [];
+        const pages = scannedPages.filter(page => row.elementIds.includes(page.id)).map(page => page.page);
+        return missingChoices.length || body ? [{ row, number: row.number, pages, body, choices: missingChoices }] : [];
       });
       if (gaps.length) {
         const recovered = await generatePdfAiOutput(codex, {
@@ -294,7 +301,7 @@ export async function reimportPdfQuiz(
           systemPrompt: "Locate only the missing artwork listed in gaps. Read the attached scans and identify the printed question numbers and option letters. Return one tight region per requested choice, plus any requested body figures. Bounds are [left, top, right, bottom] on a 0–1000 scale relative to the full PDF page. Exclude unrelated text and neighboring choices. Leave uncertain regions out.",
           payload: { task: "map-missing-scan-regions", currentDate: new Date().toISOString().slice(0, 10),
             administratorInstructions: "Recover only the requested crop coordinates.",
-            context: { sourceOnly: true, imagePaths, scanPages: scannedPages.map(({ id, page }) => ({ id, page })), gaps } },
+            context: { sourceOnly: true, imagePaths, scanPages: scannedPages.map(({ id, page }) => ({ id, page })), gaps: gaps.map(({ row: _row, ...gap }) => gap) } },
           outputSchema: { type: "object", additionalProperties: false, required: ["questions"], properties: {
             questions: { type: "array", items: { type: "object", additionalProperties: false,
               required: ["number", "scanFigures"], properties: { number: rowProperties.number, scanFigures: rowProperties.scanFigures } } },
@@ -302,9 +309,11 @@ export async function reimportPdfQuiz(
         }, "Mapping missing scanned artwork", progress);
         const output = recovered.output as { questions: Pick<Row, "number" | "scanFigures">[] };
         for (const gap of gaps) {
-          const row = questions.find(question => question.number === gap.number)!;
-          const match = output.questions.find(question => question.number === gap.number);
-          for (const region of match?.scanFigures ?? []) {
+          const { row } = gap;
+          // Two exams in one PDF use the same numbers, so there only a region on the question's own page belongs to it.
+          const repeated = questions.some(question => question !== row && question.number === row.number);
+          for (const region of output.questions.filter(question => question.number === gap.number).flatMap(question => question.scanFigures)) {
+            if (repeated && gap.pages.length && !gap.pages.includes(region.page)) continue;
             if (!(region.choice ? gap.choices.includes(region.choice) : gap.body)) continue;
             const page = scannedPages.find(scan => scan.page === region.page);
             if (!page) continue;
@@ -480,7 +489,7 @@ export async function reimportPdfQuiz(
       const scannedChoices = new Map<string, string>();
       for (const [index, region] of (row.scanFigures ?? []).entries()) {
         if (hasVerifiedCrop(row.number, region.choice)) continue;
-        const key = `q${row.number}-scan-${index}`;
+        const key = scanRegionKey(order, row.number, index);
         const figure = scanFigures.get(key);
         if (!figure?.element) {
           warnings.push(`Scan figure ${region.choice || index + 1} requires source review.${figure?.error ? ` ${figure.error}` : ""}`);
@@ -580,7 +589,7 @@ export async function reimportPdfQuiz(
         if (!row.text.trim() || (known && row.choices.length !== known.choiceCount)
           || missingBody || missingChoices.length || (row.scanFigures ?? []).some((region, index) =>
           !(region.choice ? legacy?.choices.has(region.choice) : legacy?.body.length) &&
-          !elementIds.includes(scanFigures.get(`q${row.number}-scan-${index}`)?.element?.id ?? "")))
+          !elementIds.includes(scanFigures.get(scanRegionKey(order, row.number, index))?.element?.id ?? "")))
           warnings.push(`Incomplete scan question${missingBody ? " (body figure missing)" : ""}${missingChoices.length ? ` (choices ${missingChoices.join(", ")})` : ""}.`);
       }
       const otherChoice = choices[row.otherChoiceKey];
@@ -678,7 +687,11 @@ export async function reimportPdfQuiz(
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
     const savedMap = await read(path.join(extraction, "question-map.json")) as { questions?: Array<{ elementIds: string[] }> };
-    const gapWarning = pdfImportGapWarning(questionIds, document.pages, new Set(savedMap.questions?.flatMap(entry => entry.elementIds)));
+    const problems = pdfImportProblems(await Promise.all(questionIds.map(id => read(path.join(stagedQuiz, "questions", `${id}.json`)))));
+    const gapWarning = [
+      fewerQuestions, problems,
+      pdfImportGapWarning(questionIds, document.pages, new Set(savedMap.questions?.flatMap(entry => entry.elementIds))),
+    ].filter(Boolean).join(" ");
     await fs.rename(stagedQuiz, destination);
     await progress.done(`Validated and saved draft quiz ${quizId}.${gapWarning ? ` ⚠ Compare with the PDF: ${gapWarning}` : ""}`);
     saved = true;
@@ -764,10 +777,10 @@ async function recoverPastedPageArtwork(
     return null;
   });
   const found = (response?.output as { questions?: Array<Pick<Row, "number" | "scanFigures">> } | null)?.questions ?? [];
-  const regions = gaps.flatMap(gap => (found.find(item => item.number === gap.row.number)?.scanFigures ?? [])
+  const regions = gaps.flatMap((gap, position) => found.filter(item => item.number === gap.row.number).flatMap(item => item.scanFigures)
     .filter(region => region.page === gap.page && region.bbox.length === 4 && region.bbox.every(Number.isFinite)
       && (region.choice ? gap.choices.includes(region.choice) : gap.body))
-    .map((region, index) => ({ ...region, key: `q${gap.row.number}-pasted-${region.choice || "body"}-${index}`, gap })));
+    .map((region, index) => ({ ...region, key: `row${position}-q${gap.row.number}-pasted-${region.choice || "body"}-${index}`, gap })));
   // One region per choice and one body figure per question; a body figure may not cover that question's choice pictures.
   const overlaps = (a: number[], b: number[]) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
   const located = regions.filter((region, index) => regions.findIndex(other => other.gap === region.gap && other.choice === region.choice) === index

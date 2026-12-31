@@ -168,3 +168,13 @@ test("a sequence or expression already on its own line stays there, while wrappe
   assert.equal(text("Tom has 12 red\nand 5 blue balls"), "Tom has 12 red and 5 blue balls");
   assert.equal(text("The total number is\n12"), "The total number is 12");
 });
+
+test("equations printed under each other stay on their own lines", () => {
+  const text = (value: string) => normalizeQuestionDraft({ question_no: 1, answer, text_en: value }).text_en;
+  for (const kept of [
+    "$\\triangle + \\triangle + \\triangle = 6$\n$\\square + \\triangle = 7$\nWhat is the value of $\\bigcirc$?",
+    "1 liter = 1000 milliliter\n100 liter + 10 liter = (     ) milliliter",
+    "$1 \\text{ liter} = 1000 \\text{ milliliter}$\n$100 \\text{ liter} + 10 \\text{ liter} = (\\ \\ \\ ) \\text{ milliliter}$",
+  ]) assert.equal(text(kept), kept);
+  assert.equal(text("Suppose that $\\frac{a}{b} = 2$ and the sum of\nboth numbers is 12."), "Suppose that $\\frac{a}{b} = 2$ and the sum of both numbers is 12.");
+});

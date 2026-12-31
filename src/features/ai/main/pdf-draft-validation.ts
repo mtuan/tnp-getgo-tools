@@ -4,7 +4,7 @@ import path from "node:path";
 import { contentV2QuestionSchema, contentV2QuizSchema } from "../../topics/domain/content-v2.js";
 import { imageAssetPath } from "../../../shared/domain/image-asset-reference.js";
 import { pdfTranscribedVersion } from "./pdf-latex-conversion.js";
-import { needsPdfSourceReview, pdfSourceReviewPrefix, pdfTranscriptionMatches } from "./pdf-import-tolerance.js";
+import { needsPdfSourceReview, pdfArtworkMissingNote, pdfSourceReviewPrefix, pdfTranscriptionMatches } from "./pdf-import-tolerance.js";
 
 const readJson = async (file: string) => JSON.parse(await fs.readFile(file, "utf8"));
 
@@ -20,6 +20,10 @@ interface DraftSourceElement {
   role?: string;
 }
 
+/**
+ * Checks every question against its mapped PDF elements. A question that fails stays in the import, flagged for
+ * review with the reason; only an extraction of another PDF stops it. Safe to run again: a reason is added once.
+ */
 export async function verifyPdfDraftSource(directory: string, questionIds: string[]) {
   const extraction = path.join(directory, "source-extract");
   const [pdf, document, mapping] = await Promise.all([
@@ -47,24 +51,28 @@ export async function verifyPdfDraftSource(directory: string, questionIds: strin
     const text = transcribed.text?.en ?? "";
     const references = draftImageReferences(transcribed.text, transcribed.assets, choices);
     if (!ids.length && !text && !references.size && !choices.some(Boolean)) continue;
-    if (elements.some(element => !element)
-      || (ids.length > 0 && JSON.stringify(ids) !== JSON.stringify(question.sourceContent?.elements?.map((element: DraftSourceElement) => element.id))))
-      throw new Error(`Source provenance mismatch in final question ${id}. No quiz was saved.`);
-    if (needsPdfSourceReview(question)) needsReview.push(id);
-    else if (!scanned && !pdfTranscriptionMatches(text, choices, elements.map(element => element?.text ?? "").join("\n"),
-      Number(/^q(\d+)/.exec(id)?.[1]), elements.filter((element): element is DraftSourceElement => Boolean(element)))) {
-      const feedback = question.feedback ?? {};
-      const note = `${pdfSourceReviewPrefix} the wording or choices could not be verified against the mapped PDF elements.`;
+    const flag = async (issue: string, note: string) => {
       const file = path.join(directory, "questions", `${id}.json`);
+      const saved = await readJson(file);
+      if (!needsReview.includes(id)) needsReview.push(id);
+      if (saved.feedback?.note?.includes(note)) return;
+      const feedback = saved.feedback ?? {};
       const temporary = file + ".source-review.tmp";
-      await fs.writeFile(temporary, JSON.stringify({ ...question, status: "draft",
-        feedback: { ...feedback, issues: [...new Set([...(feedback.issues ?? []), "wrong-question"])],
+      await fs.writeFile(temporary, JSON.stringify({ ...saved, status: "draft",
+        feedback: { ...feedback, issues: [...new Set([...(feedback.issues ?? []), issue])],
           note: [feedback.note, note].filter(Boolean).join(" "), updatedAt: new Date().toISOString() },
       }, null, 2) + "\n");
       await fs.rename(temporary, file);
-      needsReview.push(id);
-    }
-    assertMappedPdfArtwork(id, elements.filter((element): element is DraftSourceElement => Boolean(element)), references);
+    };
+    if (elements.some(element => !element)
+      || (ids.length > 0 && JSON.stringify(ids) !== JSON.stringify(question.sourceContent?.elements?.map((element: DraftSourceElement) => element.id))))
+      await flag("wrong-question", `${pdfSourceReviewPrefix} the question does not match its saved PDF source.`);
+    if (needsPdfSourceReview(question)) { if (!needsReview.includes(id)) needsReview.push(id); }
+    else if (!scanned && !pdfTranscriptionMatches(text, choices, elements.map(element => element?.text ?? "").join("\n"),
+      Number(/^q(\d+)/.exec(id)?.[1]), elements.filter((element): element is DraftSourceElement => Boolean(element))))
+      await flag("wrong-question", `${pdfSourceReviewPrefix} the wording or choices could not be verified against the mapped PDF elements.`);
+    const unsaved = unsavedPdfArtwork(elements.filter((element): element is DraftSourceElement => Boolean(element)), references);
+    if (unsaved.length) await flag("missing-image", `${pdfArtworkMissingNote} ${unsaved.join(", ")} is not in the question.`);
     const images = new Map(elements.flatMap(element => element?.asset && element.sha256
       ? [[path.basename(element.asset), element.sha256]] : []));
     for (const asset of references) {
@@ -73,21 +81,19 @@ export async function verifyPdfDraftSource(directory: string, questionIds: strin
       const sha256 = bytes && hash(bytes);
       const verifiedLegacyCrop = scanned && sha256 && asset === `legacy-crop-${sha256.slice(0, 24)}.png`;
       if (!sha256 || (images.get(asset) !== sha256 && !verifiedLegacyCrop))
-        throw new Error(`Figure ${asset} in ${id} does not match its mapped PDF artwork. No quiz was saved.`);
+        await flag("missing-image", `${pdfArtworkMissingNote} picture ${asset} does not match the PDF.`);
     }
   }
   return needsReview;
 }
 
-/** Require a saved image, or its verified replacement, for each mapped artwork element. */
-function assertMappedPdfArtwork(id: string, elements: DraftSourceElement[], references: Set<string>) {
+/** Mapped artwork elements without a saved image or a verified replacement. */
+function unsavedPdfArtwork(elements: DraftSourceElement[], references: Set<string>) {
   const artwork = elements.filter(element => element.type === "image" && element.asset
     && element.role !== "scanned-page" && element.role !== "bitmap-fragment");
   const pictured = new Set(artwork.filter(element => references.has(path.basename(element.asset!)))
     .flatMap(element => [element.id, ...(element.derivedFrom ?? [])]));
-  const missing = artwork.filter(element => !pictured.has(element.id));
-  if (missing.length)
-    throw new Error(`Mapped PDF artwork missing from ${id}: ${missing.map(element => element.id).join(", ")}. No quiz was saved.`);
+  return artwork.filter(element => !pictured.has(element.id)).map(element => element.id);
 }
 
 const hash = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");

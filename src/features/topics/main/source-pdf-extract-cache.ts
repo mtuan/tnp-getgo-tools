@@ -16,18 +16,22 @@ async function sha256(file: string): Promise<string> {
   return hash.digest("hex");
 }
 
-type ExtractedPages = Array<{ elements?: Array<{ type?: string; role?: string; text?: string }> }>;
+type ExtractedPages = Array<{ width?: number; height?: number; elements?: Array<{ type?: string; role?: string; text?: string; bbox?: number[] }> }>;
 
 /**
  * An extraction by an older extractor of a PDF without any text layer (its letters are drawn as shapes), where some
- * pages were not rendered. Their questions cannot be read, so the PDF must be extracted again.
+ * pages were not rendered, or of a scan it did not recognize because a watermark or logo lies on it. Their questions
+ * or pictures cannot be read, so the PDF must be extracted again.
  */
 export function hasUnreadablePages(document: { pages?: ExtractedPages } | null): boolean {
   const pages = document?.pages ?? [];
   if (pages.some(page => page.elements?.some(element => element.type === "text" && element.text?.trim()))) return false;
   // The extractor renders such a page from 20 drawings (TEXTLESS_DOCUMENT_DRAWINGS in extract.py).
-  return pages.some(({ elements = [] }) => elements.filter(element => element.type === "drawing").length >= 20
-    && !elements.some(element => element.role === "scanned-page"));
+  return pages.some(({ width = 0, height = 0, elements = [] }) => !elements.some(element => element.role === "scanned-page")
+    && (elements.filter(element => element.type === "drawing").length >= 20
+      || elements.some(({ type, role, bbox }) => type === "image" && !role && width > 0 && height > 0 && bbox?.length === 4
+        && Math.min(bbox[2]!, width) - Math.max(bbox[0]!, 0) >= 0.95 * width
+        && Math.min(bbox[3]!, height) - Math.max(bbox[1]!, 0) >= 0.95 * height)));
 }
 
 async function extractionOf(directory: string, sha: string): Promise<boolean> {

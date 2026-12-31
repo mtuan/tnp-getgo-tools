@@ -402,6 +402,21 @@ test("a proposal missing one explanation language is requested again instead of 
   assert.equal((await solveStaticQuestion(provider, input)).verdict, "needs_review");
 });
 
+test("a question printed only as a picture keeps its empty text", async () => {
+  const picture = { question_no: 2, text_en: "", image_datas: ["asset:steps.png"], answer: { type: "input", correct: "" } };
+  const solve = (question: object, textEn = "") => solveStaticQuestion({ generate: async () => ({ model: "test", output: {
+    aiResponse: "Solved.", answerImage: null, newChoices: false, correctChoice: "", correctValue: "35",
+    explanation: { en: "The answer is 35.", vi: "Đáp án là 35." },
+    revision: { textEn, textVi: "", unit: "", choices: [], choicesVi: [], bodyImages: null },
+  } }) } as unknown as CliAiProvider, { question: question as typeof picture, revisionInstruction: "/fix-static" });
+  const fixed = applyAiAnswer(picture, await solve(picture));
+  assert.equal(fixed.text_en, "");
+  assert.deepEqual(fixed.answer, { type: "input", correct: "35" });
+  assert.deepEqual(fixed.image_datas, picture.image_datas);
+  await assert.rejects(solve({ ...picture, text_en: "Find the number." }), /incomplete static question revision/);
+  await assert.rejects(solve({ ...picture, image_datas: [] }), /incomplete static question revision/);
+});
+
 test("an answer image from the AI becomes the question's answer and stays a picture", async () => {
   const question = {
     question_no: 7, text_en: "Draw the next picture.", text_vn: "Vẽ hình tiếp theo.",

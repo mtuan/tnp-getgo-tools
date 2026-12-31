@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { finishExplanation, learnerDescription, normalizePdfQuestions, stripAppendedChoices } from "../src/features/ai/main/pdf-ai-generation.js";
 import { verifyPdfDraftSource } from "../src/features/ai/main/pdf-draft-validation.js";
-import { collectValidScanRegions, importFeedbackIssues, pdfImportGapWarning, pdfTranscriptionMatches, sourceDisplayReference, pdfTranscriptionPages } from "../src/features/ai/main/pdf-import-tolerance.js";
+import { collectValidScanRegions, importFeedbackIssues, pdfImportGapWarning, pdfImportProblems, pdfTranscriptionMatches, sourceDisplayReference, pdfTranscriptionPages } from "../src/features/ai/main/pdf-import-tolerance.js";
 
 test("PDF transcription rejects a neighboring paper, wrong number, and reordered choices", () => {
   const source = "1) Which number replaces ▲?\nA) 2 B) 3 C) 4";
@@ -23,7 +23,7 @@ test("invalid scan mappings become review warnings instead of fatal regions", ()
   ] };
   const warnings = new WeakMap<typeof row, string[]>();
   const regions = collectValidScanRegions([row], [{ id: "scan-page-1", page: 1 }], () => false, warnings);
-  assert.deepEqual(regions, [{ page: 1, bbox: [10, 20, 30, 40], choice: "A", key: "q13-scan-0" }]);
+  assert.deepEqual(regions, [{ page: 1, bbox: [10, 20, 30, 40], choice: "A", key: "row0-q13-scan-0" }]);
   assert.match(warnings.get(row)?.[0] ?? "", /saved without that crop/i);
   assert.deepEqual(importFeedbackIssues(warnings.get(row) ?? [], ""), ["missing-image", "wrong-question", "wrong-answer"]);
 });
@@ -48,7 +48,7 @@ test("duplicate scan regions retain the first crop and flag the later draft", ()
   assert.match(warnings.get(second)?.[0] ?? "", /duplicates Q1 A/i);
 });
 
-test("the final PDF save check isolates wording review and still rejects substituted artwork", async t => {
+test("the final PDF save check flags wording, missing and substituted artwork, and keeps the question", async t => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "getgo-pdf-source-"));
   t.after(() => fs.rm(directory, { recursive: true, force: true }));
   await Promise.all(["assets", "questions", "source-extract"].map(folder => fs.mkdir(path.join(directory, folder))));
@@ -89,7 +89,11 @@ test("the final PDF save check isolates wording review and still rejects substit
     text: { en: "Which picture is a cat?" },
     sourceContent: { elements },
   });
-  await assert.rejects(verifyPdfDraftSource(directory, ["q1"]), /Mapped PDF artwork missing from q1: p1-image-1/);
+  const saved = async () => JSON.parse(await fs.readFile(flaggedFile, "utf8"));
+  assert.deepEqual(await verifyPdfDraftSource(directory, ["q1"]), ["q1"]);
+  await verifyPdfDraftSource(directory, ["q1"]);
+  assert.deepEqual((await saved()).feedback.issues, ["missing-image"]);
+  assert.equal((await saved()).feedback.note.match(/p1-image-1 is not in the question/g)?.length, 1);
   // A picture beside a choice's words counts as saved too.
   await writeJson("questions/q1.json", {
     text: { en: "Which picture is a cat?" },
@@ -99,7 +103,10 @@ test("the final PDF save check isolates wording review and still rejects substit
   await verifyPdfDraftSource(directory, ["q1"]);
   await writeQuestion("Which picture is a cat?");
   await fs.writeFile(path.join(directory, "assets/cat.png"), "image from another PDF");
-  await assert.rejects(verifyPdfDraftSource(directory, ["q1"]), /does not match its mapped PDF artwork/);
+  assert.deepEqual(await verifyPdfDraftSource(directory, ["q1"]), ["q1"]);
+  assert.match((await saved()).feedback.note, /picture cat\.png does not match the PDF/);
+  await fs.writeFile(path.join(directory, "source.pdf"), "another PDF");
+  await assert.rejects(verifyPdfDraftSource(directory, ["q1"]), /differs from the selected PDF/);
 });
 
 test("scan figures follow the printed page scale without changing ordinary PDF sizing", () => {
@@ -338,4 +345,22 @@ test("PDF import never ends an explanation on an answer its working does not rea
   assert.equal(official.q4.length, 1);
   assert.equal(q4.answer.correct, "27");
   assert.equal(q4.feedback, undefined);
+});
+
+test("the import result names what is missing or failed", () => {
+  const refused = { note: "Invalid scan figure mapping for body; the draft was saved without that crop." };
+  const text = { en: "How many?" };
+  assert.equal(pdfImportProblems([
+    { id: "q1", text, answer: { choices: { A: "7", B: "8" }, correct: "A" } },
+    { id: "q2", text, feedback: refused, answer: { choices: { A: "7", B: "8" }, correct: "" } },
+    { id: "q3", text, feedback: refused, assets: ["asset:recovered.png"], answer: { correct: "3" } },
+    { id: "q4", text, answer: { choices: { A: "asset:a.png", B: "" }, correct: "A" } },
+    { id: "c1", kind: "context", answer: {} },
+  ]), "Pictures or choices missing: Q2, Q4. No answer: Q2.");
+});
+
+test("two exams in one PDF keep their own pictures for the same question number", () => {
+  const row = (page: number) => ({ number: 4, choices: [], elementIds: [`scan-page-${page}`], scanFigures: [{ page, bbox: [10, 20, 30, 40], choice: "" }] });
+  const regions = collectValidScanRegions([row(1), row(6)], [{ id: "scan-page-1", page: 1 }, { id: "scan-page-6", page: 6 }], () => false, new WeakMap());
+  assert.deepEqual(regions.map(region => [region.key, region.page]), [["row0-q4-scan-0", 1], ["row1-q4-scan-0", 6]]);
 });
