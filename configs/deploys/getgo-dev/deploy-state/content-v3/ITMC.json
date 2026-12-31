@@ -32,19 +32,19 @@
   "ITMC/Round 1/itmc-main-grade-2/quizzes/itmc-grade-2-2020-4": {
     "kind": "quiz",
     "id": "itmc-grade-2-2020-4",
-    "hash": "91ec78e216699eaa2828a152",
-    "content": "getgo-content-v3/quizzes/itmc-grade-2-2020-4/7100dd16de05d1b527c5.json",
+    "hash": "e3d5c9edd62ef551b073db25",
+    "content": "getgo-content-v3/quizzes/itmc-grade-2-2020-4/f34d496a4282dc47d2ff.json",
     "questions": 30,
-    "deployedAt": "2026-12-29T15:54:28.960Z",
+    "deployedAt": "2026-12-31T02:27:39.916Z",
     "deployedFrom": "Tuans-MacBook-Pro-2"
   },
   "ITMC/Round 1/itmc-main-grade-2/quizzes/itmc-grade-2-2020-5": {
     "kind": "quiz",
     "id": "itmc-grade-2-2020-5",
-    "hash": "d1c8969bdc5a85d279131f4a",
-    "content": "getgo-content-v3/quizzes/itmc-grade-2-2020-5/395efa7522cba7093e1a.json",
+    "hash": "0548cde93d406d592f865f6f",
+    "content": "getgo-content-v3/quizzes/itmc-grade-2-2020-5/adfbb6a3b7fa98b99812.json",
     "questions": 30,
-    "deployedAt": "2026-12-29T15:54:28.960Z",
+    "deployedAt": "2026-12-31T02:27:39.916Z",
     "deployedFrom": "Tuans-MacBook-Pro-2"
   },
   "ITMC/Round 1/itmc-main-grade-4": {
@@ -57,10 +57,10 @@
   "ITMC/Round 1/itmc-main-grade-4/quizzes/itmc-grade-4-2019": {
     "kind": "quiz",
     "id": "itmc-grade-4-2019",
-    "hash": "01d3f76106febc18fa882156",
-    "content": "getgo-content-v3/quizzes/itmc-grade-4-2019/74c2cf5d2e7c29386b8d.json",
+    "hash": "8a2fe0bd2cfa73a7b204be49",
+    "content": "getgo-content-v3/quizzes/itmc-grade-4-2019/b22bc174ef9b1ecdeed3.json",
     "questions": 30,
-    "deployedAt": "2026-12-29T15:54:28.960Z",
+    "deployedAt": "2026-12-31T02:27:39.916Z",
     "deployedFrom": "Tuans-MacBook-Pro-2"
   },
   "ITMC/Round 1/itmc-main-grade-5": {
@@ -73,19 +73,19 @@
   "ITMC/Round 1/itmc-main-grade-5/quizzes/itmc-grade-5-2018": {
     "kind": "quiz",
     "id": "itmc-grade-5-2018",
-    "hash": "68249dd0f07211807e0b0793",
-    "content": "getgo-content-v3/quizzes/itmc-grade-5-2018/c84f0697bede5109c608.json",
+    "hash": "06d0249c84eab15d0cc67414",
+    "content": "getgo-content-v3/quizzes/itmc-grade-5-2018/0beb20740faa98ba151d.json",
     "questions": 30,
-    "deployedAt": "2026-12-29T15:54:28.960Z",
+    "deployedAt": "2026-12-31T02:27:39.916Z",
     "deployedFrom": "Tuans-MacBook-Pro-2"
   },
   "ITMC/Round 1/itmc-main-grade-5/quizzes/itmc-grade-5-2019": {
     "kind": "quiz",
     "id": "itmc-grade-5-2019",
-    "hash": "4543e118a858876570abaf98",
-    "content": "getgo-content-v3/quizzes/itmc-grade-5-2019/e5be375b3fd3c1a80604.json",
+    "hash": "54f84edb3b7673d2209f54cc",
+    "content": "getgo-content-v3/quizzes/itmc-grade-5-2019/aa8da55ef1a7ab31df1b.json",
     "questions": 30,
-    "deployedAt": "2026-12-29T15:06:13.961Z",
+    "deployedAt": "2026-12-31T02:27:39.916Z",
     "deployedFrom": "Tuans-MacBook-Pro-2"
   },
   "ITMC/Round 1/itmc-main-grade-5/quizzes/itmc-grade-5-2019-2": {
@@ -123,10 +123,10 @@
   "ITMC/Round 1/itmc-main-grade-7/quizzes/itmc-grade-7-2019": {
     "kind": "quiz",
     "id": "itmc-grade-7-2019",
-    "hash": "9ad9549b3e891d5dec4348e7",
-    "content": "getgo-content-v3/quizzes/itmc-grade-7-2019/071bbc80847481eb38ca.json",
+    "hash": "617c370aaf6d42681da64f3b",
+    "content": "getgo-content-v3/quizzes/itmc-grade-7-2019/49dfe8ce54c16bdbd4d0.json",
     "questions": 30,
-    "deployedAt": "2026-12-29T15:54:28.960Z",
+    "deployedAt": "2026-12-31T02:27:39.916Z",
     "deployedFrom": "Tuans-MacBook-Pro-2"
   }
 }
