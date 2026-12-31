@@ -6,6 +6,9 @@ import { imageAssetPath } from "../../../shared/domain/image-asset-reference.js"
 import { resolveSourceImageMarkers } from "./source-image-markers.js";
 import { hideMoneyDollars, showMoneyDollars } from "../../../shared/domain/money-dollars.js";
 import { plainMathSymbolsIn } from "../../../shared/domain/styled-math-symbols.js";
+import { restorePdfQuotesIn } from "../../../shared/domain/pdf-quotes.js";
+import { continuesExpression, isExpressionLine } from "./expression-line.js";
+import { ownLineText } from "./own-line-maths.js";
 import { normalizeChoiceMarkdown } from "../../../shared/domain/choice-markdown.js";
 
 // Rule-based (no AI) clean-up for a static question draft. The text rules are
@@ -26,24 +29,6 @@ const structuralLine = (line: string) =>
   || /^[\p{L}][\p{L}\p{M} .’'’-]{0,60}:\s*["“”„«‘]/u.test(line)
   || (/[=<>≤≥]/.test(line) && !/[A-Za-zÀ-ỹ]{3,}/.test(line))
   || isTableOrGridLine(line);
-
-// A sequence or expression printed on a line of its own ("100 – 98 + 96 – … – 2") stays there: joined to the
-// sentence before it, it wraps on a phone. Plain text or LaTeX, but no words and at least two terms.
-const plainMath = (line: string) => line.replace(/\\(?:[dt]?frac|sqrt)/g, " ")
-  .replace(/\\(?:times|div|cdot|pm)(?![A-Za-z])/g, "×").replace(/\\(?:[lc]?dots|dotsc|dotsb)(?![A-Za-z])/g, "…")
-  .replace(/\\(?:left|right|quad|qquad|[,;! ])/g, " ").replace(/[${}]/g, " ").replace(/\s+/g, " ").trim();
-const EXPRESSION_TERM = /[\p{L}\p{N}\p{No})\]…_□]/u;
-export function isExpressionLine(line: string): boolean {
-  const math = plainMath(line);
-  if (/\p{L}{2,}|\\/u.test(math) || !/\p{N}/u.test(math)) return false;
-  const terms = math.split(/[+\-−–—×÷*/:,;]/u).filter(term => EXPRESSION_TERM.test(term)).length;
-  return /[+−–—×÷*]|\s-\s|\d-\d|…|\.{3}/u.test(math) ? terms >= 2 : terms >= 3;
-}
-/** The line only carries on a formula that the line before it left unfinished. */
-const continuesExpression = (previous: string, line: string) => {
-  const before = plainMath(previous), after = plainMath(line);
-  return /[+\-−–—×÷*/=(]$|[\p{N}…][,;]$/u.test(before) || (/[\p{N})…]$/u.test(before) && /^[+\-−–—×÷*/=,]\s/u.test(after));
-};
 
 export function joinSoftLineWraps(value: string): string {
   if (!/[\r\n]/.test(value)) return value;
@@ -136,10 +121,12 @@ export function collapseRepeatedSpaces(value: string): string {
 }
 
 export const defaultQuestionNormalization = {
-  // Styled maths characters from a PDF (𝑨, 𝟕) become normal ones (styled-math-symbols.ts).
+  // Styled maths characters from a PDF (𝑨, 𝟕) become normal ones (styled-math-symbols.ts), and ‚+‛ becomes “+” (pdf-quotes.ts).
   mathSymbols: true,
   vietnameseOptions: true,
   lineBreaks: true,
+  // An expression or sequence inside its sentence moves to a line of its own (own-line-maths.ts).
+  ownLineMaths: true,
   spacing: true,
   sharedFigure: true,
   duplicateFigures: true,
@@ -209,7 +196,7 @@ export function normalizeQuestionDraft(record: ContestQuizQuestionRecord, rules 
   if (rules.mathSymbols) {
     // Before the other rules, which look for normal letters and digits.
     for (const field of ["text_en", "text_vn", "answer", "explanation"] as const)
-      if (next[field] !== undefined) (next as Record<string, unknown>)[field] = plainMathSymbolsIn(next[field]);
+      if (next[field] !== undefined) (next as Record<string, unknown>)[field] = restorePdfQuotesIn(plainMathSymbolsIn(next[field]));
   }
   const text = (value: unknown, options?: { lineWraps?: boolean }) =>
     typeof value === "string" && !isImageValue(value) ? normalizeQuestionText(value, { lineWraps: rules.lineBreaks && options?.lineWraps !== false, spacing: rules.spacing }) : value;
@@ -221,6 +208,10 @@ export function normalizeQuestionDraft(record: ContestQuizQuestionRecord, rules 
   }
   next.text_en = text(next.text_en);
   next.text_vn = text(next.text_vn);
+  if (rules.ownLineMaths) {
+    if (typeof next.text_en === "string") next.text_en = ownLineText(next.text_en, "en");
+    if (typeof next.text_vn === "string") next.text_vn = ownLineText(next.text_vn, "vi");
+  }
   if (rules.sharedFigure) normalizeTrailingFigure(next);
   if (rules.duplicateFigures && Array.isArray(next.image_datas)) {
     const answerChoices = (next.answer as { choices?: unknown } | undefined)?.choices;

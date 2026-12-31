@@ -93,7 +93,8 @@ function assertMappedPdfArtwork(id: string, elements: DraftSourceElement[], refe
 const hash = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 
 function draftImageReferences(text: Record<string, string> | undefined, assets: unknown, choices: string[]) {
-  const inline = Object.values(text ?? {}).flatMap(value => typeof value === "string"
+  // A choice can hold a picture beside its words, such as "tomato slices ![Figure](asset:…)".
+  const inline = [...Object.values(text ?? {}), ...choices].flatMap(value => typeof value === "string"
     ? [...value.matchAll(/!\[[^\]]*\]\((asset:[^)]+)\)/g)].map(match => match[1]!) : []);
   return new Set([...inline, ...assetReferences(assets), ...assetReferences(choices)].map(imageAssetPath));
 }

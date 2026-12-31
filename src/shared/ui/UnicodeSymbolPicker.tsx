@@ -65,7 +65,7 @@ export function UnicodeSymbolPicker({ onInsert, onCapture, renderTrigger }: {
     <Button {...props} variant="icon" icon={<Shapes size={16} />} title={label}
       aria-label={label} onMouseDown={onCapture} onFocus={onCapture} />
   }>{({ close }) => <div className="unicode-symbol-picker">
-    <Input type="search" className="unicode-symbol-search" leftIcon={<Search size={16} />}
+    <Input autoFocus type="search" className="unicode-symbol-search" leftIcon={<Search size={16} />}
       aria-label={`${en.quizCompare.symbolSearch} / ${vi.quizCompare.symbolSearch}`}
       placeholder={`${en.quizCompare.symbolSearch} / ${vi.quizCompare.symbolSearch}`}
       value={search} onChange={event => { setSearch(event.target.value); setLimit(60); }} />

@@ -27,7 +27,12 @@ export function useSelectDropdown() {
   }
   const close = (restoreFocus = false) => {
     setOpen(false)
-    if (restoreFocus) window.requestAnimationFrame(() => triggerRef.current?.focus())
+    if (!restoreFocus) return
+    window.requestAnimationFrame(() => {
+      // The chosen item may have opened something that took focus, such as a search box; leave it there.
+      const active = document.activeElement
+      if (!active || active === document.body || menuRef.current?.contains(active)) triggerRef.current?.focus()
+    })
   }
   const onTriggerKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     // Escape closes an open menu even while focus is still on its trigger.

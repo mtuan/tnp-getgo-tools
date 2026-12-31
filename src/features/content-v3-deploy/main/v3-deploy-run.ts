@@ -126,15 +126,34 @@ export async function runContentV3Deploy(run: DeployRun) {
     // A quiz's player JSON goes up only after all its images did: a JSON in Storage means the quiz is complete.
     const toUpload = [...built.values()].filter((item): item is BuiltForUpload => item !== "uploaded");
     startJobTask(uploadTask);
-    await control.saveTasks();
+    const failedQuizzes = new Map<string, string>();
+    let loggedPercent = "";
+    // Shows the same text on the task and as the job's current step; the job log gets a line only when the percentage changes.
+    const showUpload = async (step: string, completed: number, all: number) => {
+      uploadTask.label = `Upload ${toUpload.length} quizzes · ${step}`;
+      uploadTask.completed = completed; uploadTask.total = all;
+      const logged = `${completed === all ? "end" : percent(completed, all)} ${all}`;
+      if (logged === loggedPercent) return control.saveTasks();
+      loggedPercent = logged;
+      await control.report(`Uploading · ${step}`);
+    };
     const known = (await run.records.read(run.projectId)).objects;
     const present = new Set<string>();
+    // The upload size is only known after this check, so until then the label counts the quizzes checked.
+    let checked = 0;
+    const showCheck = () => showUpload(`checking files already in Storage ${percent(checked, toUpload.length)}`, checked, toUpload.length);
+    if (toUpload.length) await showCheck();
     await parallel(toUpload, async (item) => {
-      for (const name of await client.list(`getgo-content-v3/quizzes/${item.quiz.id}/`)) present.add(name);
+      // A quiz that cannot be checked is left out like a failed upload; the others go on.
+      try { for (const name of await client.list(`getgo-content-v3/quizzes/${item.quiz.id}/`)) present.add(name); }
+      catch (cause) { failedQuizzes.set(item.quiz.id, cause instanceof Error ? cause.message : String(cause)); }
+      checked += 1;
+      await showCheck();
     }, listConcurrency);
+    const checkedQuizzes = toUpload.filter((item) => !failedQuizzes.has(item.quiz.id));
     const missing = (objectPath: string) => !known[objectPath] && !present.has(objectPath);
     type Upload = { item: BuiltForUpload; objectPath: string; bytes: number; send(): Promise<void> };
-    const assetUploads: Upload[] = toUpload.flatMap((item) => item.assets.filter((asset) => missing(asset.objectPath!)).map((asset) => ({
+    const assetUploads: Upload[] = checkedQuizzes.flatMap((item) => item.assets.filter((asset) => missing(asset.objectPath!)).map((asset) => ({
       item, objectPath: asset.objectPath!, bytes: asset.bytes,
       send: async () => client.upload(asset.objectPath!, await fs.readFile(asset.file), assetContentType(asset.extension), { cacheControl: contentV3ImmutableCacheControl }),
     })));
@@ -143,21 +162,18 @@ export async function runContentV3Deploy(run: DeployRun) {
       send: () => client.upload(item.contentPath, item.gzipped, "application/json", { cacheControl: contentV3ImmutableCacheControl, contentEncoding: "gzip", metadata: { quizId: item.quiz.id } }),
     });
     const totalBytes = assetUploads.reduce((sum, upload) => sum + upload.bytes, 0)
-      + toUpload.filter((item) => missing(item.contentPath)).reduce((sum, item) => sum + item.gzipped.byteLength, 0);
-    const totalMb = Math.max(1, Math.ceil(totalBytes / 1024 / 1024));
+      + checkedQuizzes.filter((item) => missing(item.contentPath)).reduce((sum, item) => sum + item.gzipped.byteLength, 0);
+    const megabytes = (bytes: number) => (bytes / 1024 / 1024).toFixed(1);
     let sentBytes = 0;
     let lastSaved = 0;
-    const failedQuizzes = new Map<string, string>();
     const done: string[] = [];
     // Progress and the uploaded-files record are saved at most twice a second, not once per file.
     const flush = async (force = false) => {
       if (!force && Date.now() - lastSaved < 500) return;
       lastSaved = Date.now();
-      uploadTask.label = `Upload ${toUpload.length} quizzes · ${percent(sentBytes, totalBytes)} of ${totalMb} MB`;
-      uploadTask.completed = sentBytes; uploadTask.total = totalBytes;
       const paths = done.splice(0);
       if (paths.length) await run.records.update(run.projectId, (next) => { for (const objectPath of paths) next.objects[objectPath] = true; });
-      await control.saveTasks();
+      await showUpload(`${percent(sentBytes, totalBytes)} · ${megabytes(sentBytes)} of ${megabytes(totalBytes)} MB`, sentBytes, totalBytes);
     };
     const send = async (upload: Upload) => {
       if (failedQuizzes.has(upload.item.quiz.id)) return;
@@ -166,16 +182,16 @@ export async function runContentV3Deploy(run: DeployRun) {
       sentBytes += upload.bytes;
       await flush();
     };
-    uploadTask.completed = 0; uploadTask.total = totalBytes;
+    await flush(true);
     await parallel(assetUploads, send, uploadConcurrency);
-    await parallel(toUpload.filter((item) => !failedQuizzes.has(item.quiz.id) && missing(item.contentPath)).map(jsonUpload), send, uploadConcurrency);
+    await parallel(checkedQuizzes.filter((item) => !failedQuizzes.has(item.quiz.id) && missing(item.contentPath)).map(jsonUpload), send, uploadConcurrency);
     await flush(true);
     for (const [id, message] of failedQuizzes) {
       built.delete(id);
       failures.upload.push(`${quizzes.get(id)!.path}: ${message}`);
     }
     finishJobTask(uploadTask, failures.upload.length ? "failed" : "completed", [
-      `${toUpload.length - failures.upload.length} quizzes uploaded (${assetUploads.length} images, ${Math.ceil(totalBytes / 1024 / 1024)} MB), ${failures.upload.length} failed`, ...failures.upload,
+      `${toUpload.length - failures.upload.length} quizzes uploaded (${assetUploads.length} images, ${megabytes(totalBytes)} MB), ${failures.upload.length} failed`, ...failures.upload,
     ]);
     await control.advance("Uploaded", total);
 

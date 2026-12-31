@@ -9,6 +9,9 @@ export interface StorageObjectOptions {
   metadata?: Record<string, string>;
 }
 
+/** Storage requests wait longer between attempts (about 35 s in all), so a sync gets through a short network drop. */
+const storageRetryDelays = [0, 1_000, 4_000, 10_000, 20_000];
+
 /**
  * Firestore and Storage requests for one named environment, with that environment's own signed-in session.
  * The Dev and Prod pages use it so a page reads and writes only its own project, whichever environment Tools
@@ -33,11 +36,11 @@ export class FirebaseEnvironmentClient {
   }
 
   /** Sends a request with this environment's ID token, refreshing it once when Firebase refuses a stale one. */
-  private async send(url: string | URL, init: RequestInit, label: string, timeoutMs: number) {
+  private async send(url: string | URL, init: RequestInit, label: string, timeoutMs: number, delays?: readonly number[]) {
     const request = (session: Session) => fetchWithRetry(url, {
       ...init,
       headers: { authorization: `Bearer ${session.idToken}`, ...init.headers },
-    }, label, timeoutMs);
+    }, label, timeoutMs, delays);
     let response = await request(await this.session());
     if (response.status === 401 || response.status === 403) {
       await response.body?.cancel().catch(() => undefined);
@@ -78,7 +81,7 @@ export class FirebaseEnvironmentClient {
       method: "POST",
       headers: { "content-type": `multipart/related; boundary=${boundary}`, "x-goog-upload-protocol": "multipart" },
       body,
-    }, `Storage upload ${objectPath}`, 120_000);
+    }, `Storage upload ${objectPath}`, 120_000, storageRetryDelays);
     if (!response.ok) {
       const payload = await response.json().catch(() => ({})) as { error?: { message?: string } };
       throw new Error(`Firebase Storage upload failed for “${objectPath}” in ${projectId} (HTTP ${response.status}): ${payload.error?.message ?? response.statusText}`);
@@ -93,6 +96,7 @@ export class FirebaseEnvironmentClient {
       { method: "GET" },
       `Storage lookup ${objectPath}`,
       30_000,
+      storageRetryDelays,
     );
     await response.body?.cancel().catch(() => undefined);
     if (response.status === 404) return false;
@@ -111,7 +115,7 @@ export class FirebaseEnvironmentClient {
       const url = new URL(`https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(bucket)}/o`);
       url.searchParams.set("prefix", prefix);
       if (pageToken) url.searchParams.set("pageToken", pageToken);
-      const response = await this.send(url, { method: "GET" }, `Storage list ${prefix}`, 30_000);
+      const response = await this.send(url, { method: "GET" }, `Storage list ${prefix}`, 30_000, storageRetryDelays);
       if (!response.ok) throw new Error(`Firebase Storage list failed for “${prefix}” (HTTP ${response.status}).`);
       const page = await response.json() as { items?: Array<{ name: string }>; nextPageToken?: string };
       names.push(...(page.items ?? []).map((item) => item.name));

@@ -2626,6 +2626,7 @@
       "mathSymbols": "Đổi ký tự toán kiểu đậm, nghiêng (𝑨, 𝟕) thành ký tự thường (A, 7)",
       "vietnameseOptions": "Chuyển lựa chọn ra khỏi câu hỏi tiếng Việt",
       "lineBreaks": "Chuẩn hóa xuống dòng và dòng trống",
+      "ownLineMaths": "Đưa biểu thức và dãy số xuống dòng riêng",
       "spacing": "Chuẩn hóa dấu câu và khoảng trắng",
       "sharedFigure": "Chuyển hình chung ở cuối câu hỏi ra phần hình ảnh",
       "duplicateFigures": "Xóa hình ảnh trùng lặp",

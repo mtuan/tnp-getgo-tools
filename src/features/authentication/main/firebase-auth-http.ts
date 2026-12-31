@@ -74,13 +74,22 @@ export async function postJson(
 
 const retryableHttpStatuses = new Set([408, 429, 500, 502, 503, 504]);
 
+/** Node reports every network problem as "fetch failed"; the reason (ENOTFOUND, ECONNRESET, ...) is in its cause. */
+function failureDetail(cause: unknown): string {
+  if (!(cause instanceof Error)) return String(cause);
+  const inner = cause.cause as { code?: unknown; message?: unknown } | undefined;
+  const reason = inner?.code ?? inner?.message;
+  return reason ? `${cause.message} (${String(reason)})` : cause.message;
+}
+
 export async function fetchWithRetry(
   url: string | URL,
   init: RequestInit,
   label: string,
   timeoutMs: number,
+  /** Wait before each attempt, in milliseconds. */
+  delays: readonly number[] = [0, 350, 900],
 ): Promise<Response> {
-  const delays = [0, 350, 900];
   let lastCause: unknown;
   for (let attempt = 0; attempt < delays.length; attempt += 1) {
     if (delays[attempt]) await new Promise((resolve) => setTimeout(resolve, delays[attempt]));
@@ -100,6 +109,6 @@ export async function fetchWithRetry(
       if (attempt === delays.length - 1) break;
     }
   }
-  const detail = lastCause instanceof Error ? lastCause.message : String(lastCause);
+  const detail = failureDetail(lastCause);
   throw new Error(`${label} failed after ${delays.length} attempts: ${detail}`, { cause: lastCause });
 }

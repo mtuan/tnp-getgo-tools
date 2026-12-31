@@ -70,7 +70,7 @@ export function useCellItemActions({ cell, folder, topicId, copy, coverage, onNa
     try {
       const placed = await window.getgo.placeContestSourceFile(folder, file.path!, { level: topicId!, year: cell.year, round: cell.round }, file.pages);
       const before = new Set((await window.getgo.getBackgroundJobs()).jobs.map(job => job.id));
-      const after = await window.getgo.startArchiveV3Import({ includeFiles: [placed], aiProvider: "auto", dynamic: false });
+      const after = await window.getgo.startArchiveV3Import({ includeFiles: [placed], dynamic: false });
       onConverting(after.jobs.map(job => job.id).filter(id => !before.has(id)));
       toast.show({ title: coverage.convertStarted, description: coverage.convertStartedDescription, job: true });
     } catch (cause) { toast.show({ title: coverage.convertFailed, description: errorText(cause), variant: "error" }); }

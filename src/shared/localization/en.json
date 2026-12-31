@@ -2627,6 +2627,7 @@
       "mathSymbols": "Turn styled maths characters (𝑨, 𝟕) into normal ones (A, 7)",
       "vietnameseOptions": "Move choices out of Vietnamese prompts",
       "lineBreaks": "Clean up line breaks and blank lines",
+      "ownLineMaths": "Put expressions and sequences on their own line",
       "spacing": "Normalize punctuation and spaces",
       "sharedFigure": "Move shared trailing figures out of the prompts",
       "duplicateFigures": "Remove duplicate images",

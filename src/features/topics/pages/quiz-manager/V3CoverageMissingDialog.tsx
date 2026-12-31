@@ -24,7 +24,7 @@ export function V3CoverageMissingDialog({ folderPath, cell, slot, candidates, co
     setConverting(rowKey(file));
     try {
       const placed = await window.getgo.placeContestSourceFile(folderPath, file.path!, { level: cell.level, year: cell.year, round: cell.round }, file.pages);
-      await window.getgo.startArchiveV3Import({ includeFiles: [placed], aiProvider: "auto", dynamic: false });
+      await window.getgo.startArchiveV3Import({ includeFiles: [placed], dynamic: false });
       toast.show({ title: copy.convertStarted, description: copy.convertStartedDescription, job: true });
     } catch (cause) { toast.show({ title: copy.convertFailed, description: errorText(cause), variant: "error" }); }
     finally { setConverting(null); }

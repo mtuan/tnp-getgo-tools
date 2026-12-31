@@ -73,7 +73,7 @@ export function SourceSiteDetailView({ locale, siteId, selectedKey, onNavigate }
   // Static only parses the PDF; with Dynamic it also generates and checks Dynamic versions (about three times as long).
   const startConvert = async (files: SourceSiteFile[], dynamic: boolean) => {
     // A PDF with several quizzes has a row per quiz; the import takes the file once.
-    await window.getgo.startArchiveV3Import({ includeFiles: [...new Set(files.map(file => file.path))], aiProvider: "auto", dynamic });
+    await window.getgo.startArchiveV3Import({ includeFiles: [...new Set(files.map(file => file.path))], dynamic });
     toast.show({ title: copy.convertStarted, description: copy.convertStartedDescription, job: true });
     await load();
   };

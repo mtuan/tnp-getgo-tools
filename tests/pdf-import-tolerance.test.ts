@@ -90,6 +90,13 @@ test("the final PDF save check isolates wording review and still rejects substit
     sourceContent: { elements },
   });
   await assert.rejects(verifyPdfDraftSource(directory, ["q1"]), /Mapped PDF artwork missing from q1: p1-image-1/);
+  // A picture beside a choice's words counts as saved too.
+  await writeJson("questions/q1.json", {
+    text: { en: "Which picture is a cat?" },
+    answer: { choices: { A: "This one ![Figure](asset:cat.png?size=custom&width=40&height=30)" } },
+    sourceContent: { elements },
+  });
+  await verifyPdfDraftSource(directory, ["q1"]);
   await writeQuestion("Which picture is a cat?");
   await fs.writeFile(path.join(directory, "assets/cat.png"), "image from another PDF");
   await assert.rejects(verifyPdfDraftSource(directory, ["q1"]), /does not match its mapped PDF artwork/);

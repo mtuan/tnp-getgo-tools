@@ -147,6 +147,13 @@ test("an archive import is Static only unless Dynamic code is asked for", async 
   assert.match(archiveImportJobDescription(plain), /Static only/);
 });
 
+test("an archive import without its own provider follows the AI provider setting", async () => {
+  const { parseArchiveImportRequest, archiveImportJobDescription } = await import("../src/features/source-pdf-sync/domain/source-pdf-browser.js");
+  const request = parseArchiveImportRequest({ includeFiles: ["ikmc/2025/benjamin-1.pdf"], dynamic: false });
+  assert.equal("aiProvider" in request, false);
+  assert.doesNotMatch(archiveImportJobDescription(request), /Auto|Codex|Claude/);
+});
+
 test("plans undated papers into V3 without making up a year", async () => {
   const { planArchiveImport } = await import("../src/features/source-pdf-sync/domain/source-pdf-sync.js");
   const existing = [{ topicId: "mathx-vn-main", quizId: "mathx-vn-2020", title: "MATHX-VN 2020", year: 2020 }];

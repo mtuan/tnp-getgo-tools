@@ -159,7 +159,7 @@ function ImportAllButton({ folder, matrix, coverage, onConverting }: {
     }
     if (placed.length) {
       const before = new Set((await window.getgo.getBackgroundJobs()).jobs.map(job => job.id));
-      const after = await window.getgo.startArchiveV3Import({ includeFiles: [...new Set(placed)], aiProvider: "auto", dynamic: false });
+      const after = await window.getgo.startArchiveV3Import({ includeFiles: [...new Set(placed)], dynamic: false });
       onConverting(after.jobs.map(job => job.id).filter(id => !before.has(id)));
       toast.show({ title: coverage.convertStarted, description: fill(coverage.importAllStarted, { count: placed.length }), job: true });
     }

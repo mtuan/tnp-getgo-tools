@@ -164,7 +164,7 @@ test("a sequence or expression already on its own line stays there, while wrappe
     "Find the next number in\n1, 4, 9, 16, …\nand explain",
   ]) assert.equal(text(kept), kept);
   assert.equal(text("Find the value of\n100 – 98 + 96 –\n94 + 92"), "Find the value of\n100 – 98 + 96 – 94 + 92");
-  assert.equal(text("Find the value of 100 – 98\n+ 96 – 94"), "Find the value of 100 – 98 + 96 – 94");
+  assert.equal(text("Find the value of 100 – 98\n+ 96 – 94"), "Find the value of\n100 – 98 + 96 – 94");
   assert.equal(text("Tom has 12 red\nand 5 blue balls"), "Tom has 12 red and 5 blue balls");
   assert.equal(text("The total number is\n12"), "The total number is 12");
 });

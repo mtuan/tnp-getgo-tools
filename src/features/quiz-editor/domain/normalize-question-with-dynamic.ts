@@ -3,6 +3,7 @@ import { inlineImageAssetReferences } from "../../../shared/domain/inline-image-
 import { hasStyledMathSymbols, plainMathSymbolsIn, withoutStyledMathCode } from "../../../shared/domain/styled-math-symbols";
 import { formatAuthoringChoice, questionService, type RuntimeQuestion } from "../components/question-service";
 import { defaultQuestionNormalization, normalizeQuestionDraft } from "./normalize-question";
+import { ownLineDynamic } from "./own-line-maths-dynamic";
 import { contentValuesEqual } from "./question-comparison";
 import { formatQuestionCode, questionHasDynamicParams } from "./question-dynamics";
 import { vietnameseChoicesOf } from "./vietnamese-choices";
@@ -63,6 +64,15 @@ export async function normalizeQuestionWithDynamic(record: ContestQuizQuestionRe
     const plain = await plainDynamicSymbols(record, sharedCode);
     if (plain) return normalizeQuestionWithDynamic(plain, sharedCode, rules);
     return { draft: normalizeQuestionDraft(record, rules), dynamicNeedsReview: true };
+  }
+  if (rules.ownLineMaths && record.advancedDynamic) {
+    const result = await ownLineDynamic(record, sharedCode).catch(() => ({ left: true, dynamic: undefined }));
+    if (result.dynamic) {
+      const { dynamicValidation: _validation, ...rest } = record;
+      return normalizeQuestionWithDynamic({ ...rest, advancedDynamic: result.dynamic }, sharedCode, rules);
+    }
+    // Static keeps its line too when Dynamic cannot follow.
+    if (result.left) return { ...await normalizeQuestionWithDynamic(record, sharedCode, { ...rules, ownLineMaths: false }), dynamicNeedsReview: true };
   }
   const draft = normalizeQuestionDraft(record, rules);
   const dynamic = record.advancedDynamic;

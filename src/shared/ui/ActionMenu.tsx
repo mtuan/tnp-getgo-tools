@@ -118,6 +118,7 @@ export function ActionMenu({
     },
   } : {};
   const triggerProps = {
+    ref: dropdown.triggerRef,
     className: buttonClassName,
     color,
     disabled,

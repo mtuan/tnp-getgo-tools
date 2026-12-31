@@ -14193,6 +14193,8 @@ body:has(.question-detail-page .advanced-question-layout.is-comparison-layout) {
 .avatar-set-grid figcaption {
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: calc(11px + var(--interface-font-size-increase));
 }
+/* KaTeX has its own font list. A symbol its fonts lack, such as 🕮, comes from the symbol fonts, as in the text around it. */
+:root .katex { font-family: KaTeX_Main, "Noto Sans Symbols", "Noto Sans Symbols 2", "Noto Sans Math", "GetGo Noto Sans Symbols", "Times New Roman", serif; }
 .getgo-math-inline { max-width: 100%; white-space: normal; }
 .getgo-math-block { display: block; width: 100%; max-width: 100%; white-space: normal; }
 .getgo-math-nowrap { display: inline-block; white-space: nowrap; }
