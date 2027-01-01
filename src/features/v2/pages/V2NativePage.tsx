@@ -1,11 +1,12 @@
 import { Cable, ExternalLink, Play, Rocket, UploadCloud } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import type { AppSettings, BackgroundJobsSnapshot, DeploymentOperation } from "../../../shared/domain/models";
+import type { AppSettings, BackgroundJobsSnapshot, DeploymentOperation, NativeRunRecord } from "../../../shared/domain/models";
+import { relativeTime } from "../../../shared/domain/relative-time";
 import * as ui from "../../../shared/ui";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
 import { useAuth } from "../../authentication/components/AuthContext";
-import { V2ActionList, V2ActionRow } from "../components/V2ActionList";
+import { V2ActionList, V2ActionRow, type V2ActionDetail } from "../components/V2ActionList";
 
 type NativeTarget = "development" | "production";
 type NativeTask = `${DeploymentOperation}:${NativeTarget}`;
@@ -15,9 +16,10 @@ const activeStatuses = ["queued", "running", "paused"];
  * iOS or Android development, laid out like the Web page. Local testing (simulator, connected device) is the
  * everyday job and comes first; publishing to the stores is a compact secondary section.
  */
-export function V2NativePage({ locale, platform }: {
+export function V2NativePage({ locale, platform, onNavigate }: {
   locale: AppSettings["locale"];
   platform: "ios" | "android";
+  onNavigate(route: string): void;
 }) {
   const copy = (locale === "vi" ? vi : en).v2Workflow;
   const auth = useAuth();
@@ -70,18 +72,42 @@ export function V2NativePage({ locale, platform }: {
   const running = (operation: DeploymentOperation, target: NativeTarget) => busy === `${operation}:${target}`
     || (active?.component === component && active.operation === operation && active.target === target);
 
-  /** One task row: shows progress while it runs, the error if its last run failed, otherwise the description. */
-  const taskRow = ({ operation, target, icon, title, description, label, solid, tone = "primary" }: {
+  const finishedTime = (record: NativeRunRecord) =>
+    `${new Date(record.finishedAt).toLocaleString(locale === "vi" ? "vi-VN" : "en-GB", { dateStyle: "medium", timeStyle: "short" })} (${relativeTime(record.finishedAt, locale)})`;
+  const recordVersion = (record: NativeRunRecord) => record.version
+    ? `${record.version}${record.buildNumber ? ` (${record.buildNumber})` : ""} · ` : "";
+  /** Last success and last failure of a publish row. The failure is red until a later run succeeds. */
+  const runFacts = (operation: DeploymentOperation, target: NativeTarget): V2ActionDetail[] => {
+    const history = jobs.nativeRuns?.find((item) => item.operation === operation && item.component === component && item.target === target);
+    const { lastSuccess, lastFailure } = history ?? {};
+    const unresolved = lastFailure && (!lastSuccess || lastFailure.finishedAt > lastSuccess.finishedAt);
+    const reason = lastFailure?.error?.split(/\r?\n/).find((line) => line.trim())?.trim();
+    const jobExists = lastFailure && jobs.jobs.some((job) => job.id === lastFailure.jobId);
+    return [
+      { label: operation === "deploy" ? copy.lastPublish : copy.lastRun,
+        value: lastSuccess ? `${recordVersion(lastSuccess)}${finishedTime(lastSuccess)}` : copy.noRunRecord },
+      { label: copy.lastFailure, value: lastFailure
+        ? <span className="v2-run-failure">
+          <span className={unresolved ? "v2-inline-error" : undefined} title={lastFailure.error}>{recordVersion(lastFailure)}{finishedTime(lastFailure)}{reason ? ` · ${reason}` : ""}</span>
+          {jobExists && <ui.Button variant="text" onClick={() => onNavigate(`/v2/jobs/${encodeURIComponent(lastFailure.jobId)}`)}>{copy.viewJob}</ui.Button>}
+        </span>
+        : copy.noFailureRecord },
+    ];
+  };
+
+  /** One task row: shows progress while it runs. A publish row lists its last success and failure; a local one shows the error if its last run failed. */
+  const taskRow = ({ operation, target, icon, title, description, label, solid, tone = "primary", history = false }: {
     operation: DeploymentOperation; target: NativeTarget; icon: ReactNode; title: string; description: string;
-    label: string; solid: boolean; tone?: "primary" | "warning";
+    label: string; solid: boolean; tone?: "primary" | "warning"; history?: boolean;
   }) => {
     const job = latest(operation, target);
     const isRunning = running(operation, target);
-    const failed = !isRunning && job?.status === "failed" ? job : undefined;
+    const failed = !history && !isRunning && job?.status === "failed" ? job : undefined;
     return <V2ActionRow key={`${operation}:${target}`} icon={icon} tone={tone} active={isRunning} title={title}
       description={failed
-        ? <span className="v2-inline-error">{operation === "deploy" ? copy.deployFailed : copy.runFailed}: {failed.error ?? failed.progressLabel}</span>
+        ? <span className="v2-inline-error">{copy.runFailed}: {failed.error ?? failed.progressLabel}</span>
         : description}
+      details={history ? runFacts(operation, target) : []} loading={history && !loadedJobs}
       extra={isRunning && job && activeStatuses.includes(job.status) ? <div className="v2-native-progress" role="status">
         <span>{job.progressLabel ?? copy.running}</span>
         <progress max={Math.max(job.total, 1)} value={job.completed} />
@@ -103,13 +129,13 @@ export function V2NativePage({ locale, platform }: {
         description: copy.connectedDeviceDescription, label: copy.runDevice, solid: true })}
     </V2ActionList>
     <h2 className="v2-section-title">{copy.publishTitle}</h2>
-    <V2ActionList className="v2-compact-list">
+    <V2ActionList className="v2-compact-list v2-publish-list">
       {taskRow({ operation: "deploy", target: "development", icon: <UploadCloud />, title: `${store("development")} · ${copy.devTarget}`,
-        description: ios ? copy.testFlightDevNote : copy.internalTestingDevNote, label: copy.upload, solid: false })}
+        description: ios ? copy.testFlightDevNote : copy.internalTestingDevNote, label: copy.upload, solid: false, history: true })}
       {taskRow({ operation: "run-device", target: "production", icon: <Cable />, title: copy.productionDevice,
-        description: copy.productionDeviceDescription, label: copy.runDevice, solid: false, tone: "warning" })}
+        description: copy.productionDeviceDescription, label: copy.runDevice, solid: false, tone: "warning", history: true })}
       {taskRow({ operation: "deploy", target: "production", icon: <Rocket />, title: `${store("production")} · ${copy.productionTarget}`,
-        description: ios ? copy.testFlightProductionNote : copy.playProductionNote, label: copy.upload, solid: false, tone: "warning" })}
+        description: ios ? copy.testFlightProductionNote : copy.playProductionNote, label: copy.upload, solid: false, tone: "warning", history: true })}
     </V2ActionList>
   </section>;
 }

@@ -99,7 +99,7 @@ export async function syncDynamicWithStatic(input: {
     const missing = await check(dynamic)
     if (!missing.length) return { status: "already-matches" }
     // The original version can match already while new versions still show English options.
-    if (!missing.every(item => item.includes(missingVietnameseDefect)) && (await check(dynamic, input.optionsOnly.previousAnswer)).length)
+    if (!missing.every(item => item.includes(missingVietnameseDefect) || item.includes("holds Vietnamese option texts")) && (await check(dynamic, input.optionsOnly.previousAnswer)).length)
       return { status: "failed", message: "The dynamic version already differed from Static before the translation, so it was not changed." }
   }
   if (input.startFrom) {
@@ -129,7 +129,7 @@ export async function syncDynamicWithStatic(input: {
       instructions: (diagnostics.length
         ? `${matchStaticQuestionCommand.name}\nThe current code was run with the original parameters and did not reproduce Static. Fix every difference listed in context.previousAttemptValidationFailures so the output equals Static character for character, including line breaks, blank lines, list markers, spaces and symbols.`
         : matchStaticQuestionCommand.name)
-        + (input.optionsOnly ? "\nOnly make the answer options match Static: the English text in answer.choices and the Vietnamese text in answer.choices_vn. Do not change the question text, the explanation, the parameters, the correct answer or anything else. New versions need the Vietnamese text too: in questionGeneratorTs return QB.answer.extend(answer, { vi, otherChoiceVi }), where vi maps every option any version can show, or is a function of the option's value when options hold changing numbers, names or words. Use the Vietnamese names of the story, and leave no separate English unit next to a Vietnamese text: write the unit into both texts with format and vi." : ""),
+        + (input.optionsOnly ? "\nOnly make the answer options match Static: the English text in answer.choices and the Vietnamese text in answer.choices_vn. Do not change the question text, the explanation, the parameters, the correct answer or anything else. New versions need the Vietnamese text too: in questionGeneratorTs return QB.answer.extend(answer, { vi, otherChoiceVi }), where vi maps every option any version can show, or is a function of the option's value when options hold changing numbers, names or words. Write them only there, never in paramsGeneratorTs or originParamsTs, and give the original version no special case. Use the Vietnamese names of the story, and leave no separate English unit next to a Vietnamese text: write the unit into both texts with format and vi." : ""),
       provider: "cli",
     })
     if (fix.changes.some(change => !editableFields.has(change.field)))

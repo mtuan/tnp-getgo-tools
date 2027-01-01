@@ -1110,12 +1110,12 @@ export function App() {
             )}
             {view === "v2-ios" && (
               <Suspense fallback={<PageLoading label={settings.locale === "vi" ? "Đang tải trang" : "Loading page"} />}>
-                <V2NativePage locale={settings.locale} platform="ios" />
+                <V2NativePage locale={settings.locale} platform="ios" onNavigate={goToRoute} />
               </Suspense>
             )}
             {view === "v2-android" && (
               <Suspense fallback={<PageLoading label={settings.locale === "vi" ? "Đang tải trang" : "Loading page"} />}>
-                <V2NativePage locale={settings.locale} platform="android" />
+                <V2NativePage locale={settings.locale} platform="android" onNavigate={goToRoute} />
               </Suspense>
             )}
             {isV2Route && view === "jobs" && (

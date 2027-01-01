@@ -804,7 +804,7 @@ export interface WebReleaseReadiness { target: Exclude<WebDeploymentTarget, "dev
 export interface WebBuildRepositoryStatus { id: "web" | "tools" | "logics"; changes: string[]; }
 export interface WebBuildReadiness { checkedAt: string; ready: boolean; repositories: WebBuildRepositoryStatus[]; }
 export interface DeploymentItemState {
-  id: "firestore-rules" | "firestore-indexes" | "storage-rules" | "firebase-inputs" | `functions:${string}` | "web" | "web-inputs" | "web-config";
+  id: "firestore-rules" | "firestore-indexes" | "storage-rules" | "storage-cors" | "firebase-inputs" | `functions:${string}` | "web" | "web-inputs" | "web-config";
   localHash: string | null;
   deployedHash: string | null;
   changed: boolean;
@@ -920,9 +920,25 @@ export interface BackgroundJob {
   logs?: BackgroundJobLog[];
   report?: DeploymentJobReport;
 }
+export interface NativeRunRecord {
+  jobId: string;
+  finishedAt: string;
+  version?: string;
+  buildNumber?: string;
+  error?: string;
+}
+/** Last success and last failure of one native task; outlives the jobs themselves. */
+export interface NativeRunHistory {
+  operation: DeploymentOperation;
+  component: DeploymentComponent;
+  target: WebDeploymentTarget;
+  lastSuccess?: NativeRunRecord;
+  lastFailure?: NativeRunRecord;
+}
 export interface BackgroundJobsSnapshot {
   aiConcurrency: number;
   jobs: BackgroundJob[];
+  nativeRuns?: NativeRunHistory[];
 }
 export interface MarketplaceSyncJobItem {
   kind: "topic" | "quiz";

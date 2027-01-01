@@ -14,6 +14,10 @@ window.getgo.onDynamicValidation?.(async ({ record, quizSharedCode, matchStaticE
   const { dynamicGenerationWorkerClient } = await import("../features/quiz-editor/components/dynamic-generation-worker-client");
   const { dynamicVariantDefects, stuckAnswerDefect } = await import("../features/quiz-editor/domain/dynamic-variant-checks");
   const diagnostics: string[] = [];
+  if (record.advancedDynamic) {
+    const { oneTemplateDefects } = await import("../features/quiz-editor/domain/dynamic-one-template");
+    diagnostics.push(...oneTemplateDefects(record.advancedDynamic));
+  }
   const variants: unknown[] = [];
   const draws: Parameters<typeof stuckAnswerDefect>[0] = [];
   // Both passes exercise many random draws, because a generator must give a valid question for every draw, not only

@@ -1,0 +1,26 @@
+[
+  {
+    "maxAgeSeconds": 3600,
+    "method": [
+      "GET",
+      "HEAD"
+    ],
+    "origin": [
+      "http://localhost:8081",
+      "http://localhost:19006",
+      "http://localhost:3000",
+      "http://localhost:5173",
+      "http://localhost:5175",
+      "https://tnp-portal-e0ee9.web.app",
+      "https://tnp-getgo.web.app",
+      "https://tnp-getgo.firebaseapp.com",
+      "https://getgolearning.vn",
+      "capacitor://localhost",
+      "https://localhost"
+    ],
+    "responseHeader": [
+      "Content-Type",
+      "Access-Control-Allow-Origin"
+    ]
+  }
+]

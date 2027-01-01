@@ -3,9 +3,10 @@ import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { parseEnv } from "node:util";
-import type { BackgroundJob, DeploymentOperation, DeploymentProduct, IosSigningState, NativeVersionState, WebDeploymentTarget } from "../../../shared/domain/models.js";
+import type { BackgroundJob, DeploymentOperation, DeploymentProduct, IosSigningState, NativeRunHistory, NativeVersionState, WebDeploymentTarget } from "../../../shared/domain/models.js";
 import { findRelatedRepository } from "../../../shared/main/repository-locator.js";
 import { spawnCommand } from "../../../shared/main/spawn-command.js";
+import { recordNativeRuns } from "../domain/native-run-history.js";
 import { createJobTask, finishJobTask, finishPendingJobTasks, startJobTask } from "../../jobs/main/job-task-tracker.js";
 
 type NativePlatform = "ios" | "android";
@@ -102,6 +103,7 @@ function failureSummary(job: NativeJob, fallback: string) {
 
 export class NativeDeploymentJobManager {
   private jobs: NativeJob[] = [];
+  private history: NativeRunHistory[] = [];
   private loaded: Promise<void> | null = null;
   private persistChain: Promise<void> = Promise.resolve();
   private runtimes = new Map<string, Runtime>();
@@ -113,12 +115,17 @@ export class NativeDeploymentJobManager {
   ) {}
 
   private get filePath() { return path.join(this.userDataPath, this.config.storageFile); }
+  private get historyPath() { return path.join(this.userDataPath, this.config.storageFile.replace(/-jobs\.json$/, "-history.json")); }
   private ensureLoaded() { return this.loaded ??= this.load(); }
 
   private async load() {
     try {
       this.jobs = (JSON.parse(await fs.readFile(this.filePath, "utf8")) as NativeJob[]).slice(0, 50);
     } catch { this.jobs = []; }
+    try {
+      const history: unknown = JSON.parse(await fs.readFile(this.historyPath, "utf8"));
+      this.history = Array.isArray(history) ? history as NativeRunHistory[] : [];
+    } catch { this.history = []; }
     for (const job of this.jobs) {
       this.ensureReport(job);
       if (["queued", "running", "paused"].includes(job.status)) {
@@ -173,9 +180,13 @@ export class NativeDeploymentJobManager {
 
   private async persist() {
     const contents = JSON.stringify(this.jobs.slice(0, 50), null, 2);
+    const history = recordNativeRuns(this.history, this.jobs);
+    const historyContents = history === this.history ? undefined : JSON.stringify(history, null, 2);
+    this.history = history;
     this.persistChain = this.persistChain.then(async () => {
       await fs.mkdir(this.userDataPath, { recursive: true });
       await fs.writeFile(this.filePath, contents, "utf8");
+      if (historyContents) await fs.writeFile(this.historyPath, historyContents, "utf8");
     });
     await this.persistChain;
   }
@@ -255,6 +266,8 @@ export class NativeDeploymentJobManager {
   }
 
   async list() { await this.ensureLoaded(); return structuredClone(this.jobs); }
+
+  async runHistory() { await this.ensureLoaded(); return structuredClone(this.history); }
 
   async start(operation: DeploymentOperation, platform: NativePlatform, target: WebDeploymentTarget) {
     await this.ensureLoaded();

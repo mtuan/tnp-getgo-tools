@@ -198,6 +198,11 @@ export class WebDeploymentJobManager {
     return path.join(this.toolsAppPath, targetConfig.resourceDir ?? `configs/deploys/${targetName}`);
   }
 
+  /** Which sites and apps may read the target's Storage files. Not every target has the file. */
+  private storageCorsPath(targetName: string) {
+    return path.join(this.deploysRoot(), targetName, "storage-cors.json");
+  }
+
   private deploysRoot() {
     return path.join(this.toolsAppPath, "configs", "deploys");
   }
@@ -314,11 +319,13 @@ export class WebDeploymentJobManager {
       ["firestore-indexes", "firestore.indexes.json"],
       ["storage-rules", "storage.rules"],
     ].map(async ([id, filename]) => ({ id: id as DeploymentItemState["id"], localHash: await this.hashFile(path.join(deployRoot, filename)), deployedHash: null, changed: false })));
+    const corsHash = await this.hashFile(this.storageCorsPath(targetName));
     const functionItems = (await Promise.all((targetConfig.functionCodebases ?? []).map(codebase =>
       this.hashFunctions(path.join(deployRoot, `functions-${codebase.id}`), codebase.name)
     ))).flat();
     return [
       ...ruleItems,
+      ...(corsHash ? [{ id: "storage-cors" as const, localHash: corsHash, deployedHash: null, changed: false }] : []),
       { id: "firebase-inputs", localHash: await this.hashFirebaseInputs(webRoot, targetName, targetConfig.apps ?? ["getgo"]), deployedHash: null, changed: false },
       ...functionItems,
     ];
@@ -337,6 +344,7 @@ export class WebDeploymentJobManager {
       "firestore:rules": "firestore-rules",
       "firestore:indexes": "firestore-indexes",
       storage: "storage-rules",
+      "storage:cors": "storage-cors",
       "firebase:inputs": "firebase-inputs",
     };
     const items = Object.entries(hashes)
@@ -461,6 +469,8 @@ export class WebDeploymentJobManager {
     refreshFirebaseHash("firestore-rules", await this.hashFile(path.join(deployRoot, "firestore.rules")));
     refreshFirebaseHash("firestore-indexes", await this.hashFile(path.join(deployRoot, "firestore.indexes.json")));
     refreshFirebaseHash("storage-rules", await this.hashFile(path.join(deployRoot, "storage.rules")));
+    const corsHash = await this.hashFile(this.storageCorsPath(targetName));
+    if (corsHash) refreshFirebaseHash("storage-cors", corsHash);
     refreshFirebaseHash("firebase-inputs", await this.hashFirebaseInputs(webRoot, targetName, targetConfig.apps ?? ["getgo"]));
     const currentItems: Partial<Record<DeploymentComponent, DeploymentItemState[]>> = {
       web: await this.localItems("web", webRoot, target),
@@ -479,6 +489,7 @@ export class WebDeploymentJobManager {
             ["firestore-rules", "firestore:rules"],
             ["firestore-indexes", "firestore:indexes"],
             ["storage-rules", "storage"],
+            ...(corsHash ? [["storage-cors", "storage:cors"]] : []),
             ["firebase-inputs", "firebase:inputs"],
             ...(currentItems.firebase ?? [])
               .filter((item) => item.id.startsWith("functions:"))

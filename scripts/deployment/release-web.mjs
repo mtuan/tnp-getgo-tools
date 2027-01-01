@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { createRootFirebaseConfig, planReleaseFunctionDeployment } from './release-function-plan.mjs'
 import { deploysDir, logicsRoot, toolsRoot, webRoot } from './deployment-config.mjs'
+import { applyStorageCors } from './storage-cors.mjs'
 import { runWithFirebaseRetry } from './firebase-deploy-retry.mjs'
 
 const root = webRoot
@@ -359,6 +360,18 @@ function deployRelease(environment, releaseId, operation) {
       '--only', phase.targets.join(','), '--force',
       '-m', `${operation} ${releaseId}`,
     ], { cwd: workspace })
+  }
+  // `firebase deploy` leaves out which sites and apps may read Storage files.
+  const corsFile = join(deploysDir, target, 'storage-cors.json')
+  if (existsSync(corsFile)) {
+    try {
+      const cors = applyStorageCors({
+        projectId: targetConfig.firebaseProject, corsFile,
+        wanted: JSON.parse(readFileSync(corsFile, 'utf8')),
+        execute: (executable, args) => spawnSync(executable, args, { encoding: 'utf8' }),
+      })
+      console.log(`Storage allowed origins ${cors.changed ? 'updated' : 'verified'} for ${cors.bucket}.`)
+    } catch (error) { fail(error instanceof Error ? error.message : String(error)) }
   }
   releaseProgress(6, 'Web and Firebase resources deployed')
 

@@ -8,6 +8,7 @@
  *   - Firestore rules  → when configs/deploys/<target>/firestore.rules changes
  *   - Firestore indexes → when configs/deploys/<target>/firestore.indexes.json changes
  *   - Storage rules    → when configs/deploys/<target>/storage.rules changes
+ *   - Storage origins  → when configs/deploys/<target>/storage-cors.json differs from the live bucket
  *
  * After every run, any config/env files accidentally modified by the pipeline
  * (e.g. .firebaserc, tsconfig.app.json) are automatically restored.
@@ -40,6 +41,7 @@ import { readFileSync, writeFileSync, copyFileSync,
 import { dirname, join, relative }           from 'path'
 import { createHash }                        from 'crypto'
 import { loadEnv }                           from 'vite'
+import { applyStorageCors, planStorageCors } from './storage-cors.mjs'
 import { ensureGoogleCloudService, ensureStorageFirestoreRulesIam, missingGoogleCloudSecrets } from './storage-firestore-iam.mjs'
 import { functionDeployHashes } from './function-deploy-hashes.mjs'
 import { deploysDir, loadDeploymentTargets, logicsRoot, resolveDeploymentPath, toolsRoot, webRoot } from './deployment-config.mjs'
@@ -174,6 +176,40 @@ function findMissingRequiredSecrets(projectId, secrets = []) {
     '',
   ].join('\n'))
   return missing
+}
+
+// Which sites and apps may read Storage files. Compared with the live bucket on every deploy, not with a saved hash,
+// because the list can also be changed outside this script.
+function storageCors(action) {
+  const corsFile = join(deploysDir, target, 'storage-cors.json')
+  if (!existsSync(corsFile)) return null
+  return action({
+    projectId: firebaseProject, corsFile,
+    wanted: JSON.parse(readFileSync(corsFile, 'utf8')),
+    execute: (command, args) => spawnSync(command, args, { cwd: root, encoding: 'utf8' }),
+  })
+}
+
+function deployStorageCors() {
+  console.log('\n  🚀 Deploying: storage allowed origins…')
+  try {
+    const result = storageCors(applyStorageCors)
+    if (result.added.length > 0) console.log(`  ✅ Added: ${result.added.join(', ')}`)
+    if (result.removed.length > 0) console.log(`  ✅ Removed: ${result.removed.join(', ')}`)
+    console.log(`  ✅ Allowed origins verified for ${result.bucket}.`)
+  } catch (error) {
+    fail(error instanceof Error ? error.message : String(error))
+  }
+}
+
+function storageCorsPlan() {
+  try { return storageCors(planStorageCors) }
+  catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    if (!buildOnly) fail(message)
+    console.warn(`  ⚠️  ${message}`)
+    return null
+  }
 }
 
 const PREFLIGHT_CACHE_MS = 15 * 60 * 1000
@@ -475,7 +511,7 @@ if (!deployOnly) {
   // deployable Firebase inputs changed.
   if (firebaseOnlyScope && !buildOnly && !force) {
     const firebaseInputHash = hashFirebaseInputs()
-    if (storedHashes['firebase:inputs'] === firebaseInputHash) {
+    if (storedHashes['firebase:inputs'] === firebaseInputHash && !storageCorsPlan()?.changed) {
       console.log('  ⚡ Firebase source inputs match the last successful deployment.')
       console.log('  ⚡ Everything is already up to date. No preparation or cloud deployment is needed.\n')
       console.log(`GETGO_DEPLOY_RESULT ${JSON.stringify({ outcome: 'up-to-date', deployed: [] })}`)
@@ -1186,6 +1222,8 @@ currentHashes['firebase:inputs'] = hashFirebaseInputs()
 if (hasStorageRules) {
   currentHashes['storage'] = hashFile(join(deployDir, 'storage.rules'))
 }
+const corsHash = hashFile(join(deploysDir, target, 'storage-cors.json'))
+if (corsHash) currentHashes['storage:cors'] = corsHash
 if (hasFunctions) {
   for (const codebase of effectiveFunctionCodebases) {
     const legacyDigest = createHash('sha256')
@@ -1222,6 +1260,8 @@ const willDeployHosting   = !firebaseOnlyScope && !firebaseOnly && !skipHosting 
   (hashChanged('hosting') || hashChanged('hosting:config'))
 const willDeployRules     = !webOnly && hashChanged('firestore:rules')
 const willDeployIndexes   = !webOnly && hashChanged('firestore:indexes')
+const corsPlan            = !webOnly ? storageCorsPlan() : null
+const willDeployCors      = Boolean(corsPlan?.changed)
 const willDeployStorage   = !webOnly && hasStorageRules && hashChanged('storage')
 // buildFunctionsOnly: assemble + compile but never deploy functions to production
 const skippedFunctionCodebases = !webOnly && hasFunctions && !buildFunctionsOnly
@@ -1266,6 +1306,7 @@ const deployTargets = [
   willDeployRules     && 'firestore:rules',
   willDeployIndexes   && 'firestore:indexes',
   willDeployStorage   && 'storage',
+  willDeployCors      && 'storage:cors',
   ...changedFunctionTargets,
 ].filter(Boolean)
 releaseProgress(4, 'Deployment plan ready')
@@ -1285,6 +1326,7 @@ console.log([
   `    Firestore rules    ${mark(true, willDeployRules)}`,
   `    Firestore indexes  ${mark(true, willDeployIndexes)}`,
   `    Storage rules      ${mark(hasStorageRules, willDeployStorage)}`,
+  `    Storage origins    ${mark(corsPlan !== null, willDeployCors)}`,
   `    Functions          ${buildFunctionsOnly && hasFunctions ? '🔨 build-only (not deployed)' : mark(hasFunctions, willDeployFunctions)}`,
   ...effectiveFunctionCodebases.map(codebase =>
     `      ${codebase.name ?? 'default'} ${skippedFunctionCodebases.includes(codebase) ? '⚠️  skipped (missing secret)' : mark(true, changedFunctionCodebases.includes(codebase))}`
@@ -1365,6 +1407,9 @@ if (!buildOnly && (deployTargets.length > 0 || (buildFunctionsOnly && hasFunctio
     },
   ]
 
+  // Not a Firebase CLI resource, so it is never passed to `firebase deploy --only`.
+  if (willDeployCors) deployStorageCors()
+
   // Deploy functions separately so Firebase receives only the changed
   // codebases. Rules, indexes, storage, and hosting remain independent.
   if (willDeployFunctions) {
@@ -1391,9 +1436,7 @@ if (!buildOnly && (deployTargets.length > 0 || (buildFunctionsOnly && hasFunctio
   }
   releaseProgress(6, 'Deploying remaining Firebase resources')
 
-  const nonFunctionTargets = willDeployFunctions
-    ? deployTargets.filter(t => !t.startsWith('functions:'))
-    : deployTargets
+  const nonFunctionTargets = deployTargets.filter(t => t !== 'storage:cors' && !(willDeployFunctions && t.startsWith('functions:')))
 
   if (nonFunctionTargets.length > 0) {
     const only = nonFunctionTargets.join(',')
@@ -1420,6 +1463,8 @@ if (!buildOnly && (deployTargets.length > 0 || (buildFunctionsOnly && hasFunctio
   if (willDeployHosting) newHashes['hosting:inputs'] = currentHashes['hosting:inputs']
   if (willDeployHosting) newHashes['hosting:config'] = currentHashes['hosting:config']
   if (!webOnly && deployTargets.length > 0 && skippedFunctionCodebases.length === 0) newHashes['firebase:inputs'] = currentHashes['firebase:inputs']
+  // The live list was read for this plan, so it is known to match the file even when nothing had to change.
+  if (corsPlan) newHashes['storage:cors'] = corsHash
   saveHashes(target, newHashes)
   console.log(`GETGO_DEPLOY_RESULT ${JSON.stringify({
     outcome: skippedFunctionCodebases.length > 0 ? 'warning' : 'deployed',

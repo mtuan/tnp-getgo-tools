@@ -343,7 +343,7 @@ export function registerBackgroundJobsIpc(
       // Rule: every job has a View result.
       .map(withJobResultRoute)
       .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
-    return { aiConcurrency: migration.concurrency, jobs };
+    return { aiConcurrency: migration.concurrency, jobs, nativeRuns: await nativeDeploymentJobs.runHistory() };
   };
   ipcMain.handle("jobs:list", snapshot);
   ipcMain.handle("jobs:archive-v3-import:start", async (_event, value: unknown) => {

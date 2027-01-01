@@ -58,7 +58,8 @@ export function QuestionTestAnswer({ question, runtime, answer, phase, manifestP
     const hint = (part?: AnswerField) => part?.answerType === "multiple_answer" && !part.fields ? listHint(part, copy) : undefined;
     // Labels get a column of their own when no part has its own question text.
     const labelsOnly = runtime.inputParts.every(part => !part.questionEn?.trim() && !part.questionVn?.trim() && (part.labelEn || part.labelVn));
-    return <div className={`question-test-parts${runtime.inputParts[0].label ? " is-labelled" : labelsOnly ? " is-label-column" : ""}`}>{parts.map((part, index) => {
+    const compact = labelsOnly && areCompactParts(runtime.inputParts);
+    return <div className={`question-test-parts${runtime.inputParts[0].label ? " is-labelled" : compact ? ` is-compact${runtime.inputParts.length === 4 ? " is-pairs" : ""}` : labelsOnly ? " is-label-column" : ""}`}>{parts.map((part, index) => {
       const texts = [part.questionEn, part.questionVn].map(text => text?.replace(/^\s*(?:[a-z]|\d+)[.)]\s*/i, "").trim()).filter(Boolean);
       return <section key={part.id}>
         {(part.label || texts.length || !(part.labelEn || part.labelVn)) ? <b>{answerLabelText(part.label ?? String.fromCharCode(97 + index))}</b> : null}
@@ -73,7 +74,7 @@ export function QuestionTestAnswer({ question, runtime, answer, phase, manifestP
               <QuestionTestAnswer question={question} runtime={{ ...runtime, inputParts: part.fields }} answer={values[index] ?? ""} phase={phase}
                 manifestPath={manifestPath} copy={copy} group={{ autoFocus: index === 0 }} onChange={value => update(index, value)} />
             </div>
-          </div> : <TypedAnswer field={part} manifestPath={manifestPath} answer={values[index] ?? ""} phase={phase} copy={copy}
+          </div> : <TypedAnswer field={part} manifestPath={manifestPath} answer={values[index] ?? ""} phase={phase} copy={copy} labelAbove={compact}
             autoFocus={index === 0 && (group?.autoFocus ?? true)}
             hideHint={hint(part) === hint(runtime.inputParts![index + 1])}
             onChange={value => update(index, value)} />}
@@ -111,9 +112,22 @@ export function QuestionTestAnswer({ question, runtime, answer, phase, manifestP
   return <TypedAnswer field={runtime} manifestPath={manifestPath} answer={answer} phase={phase} copy={copy} autoFocus hideHint onChange={onChange} />;
 }
 
+/** Single numbers with short labels, such as "AB =", stand side by side. GetGo Web has the same rule. */
+function areCompactParts(parts: NonNullable<IRuntimeQuizQuestion["inputParts"]>) {
+  const length = (en?: string, vi?: string) => localizedInputText(en, vi, "both").replace(/\$/g, "").trim().length;
+  return parts.length > 1 && parts.every(part => {
+    const label = length(part.labelEn, part.labelVn);
+    return label > 0 && label <= 12 && length(part.unit, part.unitVn) <= 4
+      && part.inputType === "number" && part.answerType !== "multiple_answer" && !part.fields && !part.solutionRequired;
+  });
+}
+
+/** Above a box the "=" of "AB =" has nothing to point at, so it is left out on screen only. */
+const labelAboveInput = (label: string) => label.replace(/\s*=\s*(\$?)\s*$/, "$1").replace(/^\$+$/, "") || label;
+
 type AnswerField = MatchableQuestion & IRuntimeInputPresentation & { separator?: string; unit?: string; fields?: unknown };
 
-function TypedAnswer({ field, manifestPath, answer, phase, copy, autoFocus, hideHint = false, onChange }: {
+function TypedAnswer({ field, manifestPath, answer, phase, copy, autoFocus, hideHint = false, labelAbove = false, onChange }: {
   field: AnswerField;
   manifestPath: string;
   answer: string;
@@ -121,6 +135,7 @@ function TypedAnswer({ field, manifestPath, answer, phase, copy, autoFocus, hide
   copy: Copy;
   autoFocus: boolean;
   hideHint?: boolean;
+  labelAbove?: boolean;
   onChange(answer: string): void;
 }) {
   const phone = useContext(QuestionTestPhoneContext);
@@ -133,7 +148,7 @@ function TypedAnswer({ field, manifestPath, answer, phase, copy, autoFocus, hide
   const text = (value: string | undefined): ReactNode => list ? answerValues(value).join(field.separator?.trim() ? ` ${field.separator.trim()} ` : ", ")
     : options ? inline(inputAnswerText(value ?? "", options, "both")) : timeAnswerText(value ?? "", field.timeFormat);
   return <div className="question-test-field">
-    {label && <span className="question-test-label">{inline(label)}</span>}
+    {label && <span className="question-test-label">{inline(labelAbove ? labelAboveInput(label) : label)}</span>}
     <div className={`question-test-input${phase === "wrong" ? " is-wrong" : ""}`}>
       {phase === "finished" ? <div className={`question-test-result${field.inputType === "time" ? " is-time" : ""}`} role="status">
         {answer && <div className={right ? "is-right" : "is-wrong"} aria-label={copy.yourAnswer}><span>{text(answer)}</span>{right ? <Check size={18} /> : <X size={18} />}</div>}

@@ -5832,6 +5832,11 @@ tbody tr:hover {
 .v2-git-files-toolbar > span { flex: 1; color: var(--muted); font-size: calc(12px + var(--interface-font-size-increase)); }
 .v2-section-title { margin: 6px 0 -4px; color: var(--muted); font-size: calc(11px + var(--interface-font-size-increase)); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
 .v2-compact-list .v2-action-row { align-items: center; padding: 10px 18px; }
+/* Publish rows: last success and last failure on their own lines, so a long failure reason can wrap. */
+.v2-publish-list .v2-action-facts { align-items: flex-start; flex-direction: column; padding-top: 4px; }
+.v2-publish-list .v2-action-facts > div { padding: 0; border-left: 0; }
+.v2-publish-list .v2-action-facts dd { overflow-wrap: anywhere; white-space: normal; }
+.v2-run-failure { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
 .v2-compact-list .v2-action-icon { width: 30px; height: 30px; }
 .v2-compact-list .v2-action-copy h2 { font-size: calc(13px + var(--interface-font-size-increase)); }
 .v2-ready-badge { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; color: var(--success); background: color-mix(in srgb, var(--success) 12%, transparent); font-weight: 650; font-size: calc(13px + var(--interface-font-size-increase)); }
@@ -10092,6 +10097,10 @@ body:has(.question-detail-page .advanced-question-layout.is-comparison-layout) {
 .question-test-parts.is-labelled { grid-template-columns: repeat(auto-fit, minmax(min(140px, calc(50% - 8px)), 1fr)); }
 .question-test-parts.is-labelled > section { grid-template-columns: minmax(24px, auto) minmax(0, 1fr); align-items: baseline; }
 .question-test-parts.is-labelled > section > b { white-space: nowrap; }
+/* As in GetGo Web: labels above the boxes, at most 3 in a row, 4 as 2 by 2, two in a row at phone size. */
+.question-test-parts.is-compact { grid-template-columns: repeat(auto-fit, minmax(max(26%, min(144px, calc(50% - 8px))), 1fr)); gap: 12px 16px; }
+.question-test-parts.is-compact.is-pairs { grid-template-columns: repeat(auto-fit, minmax(max(34%, min(144px, calc(50% - 8px))), 1fr)); }
+.question-test-parts.is-compact .question-test-field { display: grid; grid-template-columns: minmax(0, 1fr); align-content: space-between; gap: 4px; }
 .question-test-parts > section { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 8px; }
 .question-test-parts > section > div { display: grid; gap: 8px; }
 .question-test-parts:not(.is-labelled) > section:not(:has(> b)) { grid-template-columns: minmax(0, 1fr); }
