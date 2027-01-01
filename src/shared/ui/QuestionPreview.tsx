@@ -734,8 +734,10 @@ function splitAnswerList(text: string, separator: unknown, values: readonly unkn
 }
 
 /** "Trả lời (Chọn 1 đáp án đúng)": the heading of every answer says what to do, as in the GetGo app. */
-export function AnswerHeading({ question, manifestPath, locale, sample = false }: {
+export function AnswerHeading({ question, manifestPath, locale, language = "both", sample = false }: {
   question: RuntimeQuestion; manifestPath: string; locale: "en" | "vi";
+  /** The language of the question's own instruction. */
+  language?: "en" | "vi" | "both";
   /** The answer below is one of several right ones. */
   sample?: boolean;
 }) {
@@ -743,7 +745,7 @@ export function AnswerHeading({ question, manifestPath, locale, sample = false }
   const note = useMemo(() => {
     try {
       const runtime = questionTestPayload(question);
-      const own = localizedInputText(runtime.promptEn, runtime.promptVn, "both");
+      const own = localizedInputText(runtime.promptEn, runtime.promptVn, language);
       if (own) return { own };
       const prompt = answerPrompt(runtime);
       const hasPicture = Boolean(runtime.images?.length) || [runtime.textEn, runtime.textVn].some(text => text?.includes("!["));
@@ -752,7 +754,7 @@ export function AnswerHeading({ question, manifestPath, locale, sample = false }
       // An unfinished answer has no inputs yet; the preview itself shows what is wrong.
       return undefined;
     }
-  }, [copy, question]);
+  }, [copy, language, question]);
   return <div className="question-preview-heading">{copy.quizCompare.answerColumn}
     {note && <span> ({note.own ? <span className="question-preview-answer-text"><PreviewValue manifestPath={manifestPath} value={note.own} alt="" /></span> : note.text}{sample && `. ${copy.quizCompare.sampleAnswerNote}`})</span>}
     {!note && sample && <span> ({copy.quizCompare.sampleAnswerNote})</span>}
@@ -1256,11 +1258,11 @@ function QuestionPreviewContent({
         />)}
         {!threeColumns && (Boolean(questionImages.length) || editor) && questionGallery}
         {!threeColumns && !hideAnswer && <section className="question-preview-section">
-          <AnswerHeading question={question} manifestPath={manifestPath} locale={locale} sample={showsSample && !answerSlot} />
+          <AnswerHeading question={question} manifestPath={manifestPath} locale={locale} language={inputLanguage} sample={showsSample && !answerSlot} />
           {answerSlot ?? answerArea}
         </section>}
         {threeColumns && <table className="question-preview-table">
-          <thead><tr><th /><th>English</th><th>Tiếng Việt</th><th><AnswerHeading question={question} manifestPath={manifestPath} locale={locale} sample={showsSample} /></th></tr></thead>
+          <thead><tr><th /><th>English</th><th>Tiếng Việt</th><th><AnswerHeading question={question} manifestPath={manifestPath} locale={locale} language={inputLanguage} sample={showsSample} /></th></tr></thead>
           <tbody>
             <tr>
               <th scope="row" rowSpan={questionImages.length ? 2 : 1}>{previewCopy.questionRow}</th>

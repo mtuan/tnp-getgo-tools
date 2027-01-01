@@ -6,6 +6,7 @@ import { checkAnswer, isMarkedQuestion } from "@tnp/getgo-logics/domain";
 import type { AppSettings, ContestQuizQuestionRecord } from "../../../shared/domain/models";
 import { ActionMenuAction } from "../../../shared/ui/ActionMenuAction";
 import { Button } from "../../../shared/ui/Button";
+import { SegmentedControl } from "../../../shared/ui/SegmentedControl";
 import { DialogFrame } from "../../../shared/ui/DialogFrame";
 import { QuestionReviewPreview } from "../../../shared/ui/QuestionPreview";
 import { withGenerateShortcut } from "../../../shared/ui/generate-shortcut";
@@ -14,6 +15,7 @@ import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
 import { isAnswerComplete, questionTestPayload } from "./question-test-payload";
 import { QuestionTestAnswer, type QuestionTestPhase } from "./QuestionTestAnswer";
+import { QuestionTestLanguageContext, useQuestionTestLanguage } from "./question-test-language";
 import { QuestionTestPhoneContext, useQuestionTestSize } from "./question-test-size";
 import { questionService, type RuntimeQuestion } from "./question-service";
 
@@ -52,6 +54,8 @@ export function QuestionTestDialog({ locale, question: tested, record, manifestP
   const quiz = useContext(QuestionTestQuizContext);
   const [size, toggleSize] = useQuestionTestSize();
   const phone = size === "phone";
+  const [language, chooseLanguage] = useQuestionTestLanguage(supportedLanguages);
+  const shownLanguages = useMemo<Array<"en" | "vi">>(() => language === "both" ? ["en", "vi"] : [language], [language]);
   const [question, setQuestion] = useState(tested);
   const [attempt, setAttempt] = useState(0);
   const [answer, setAnswer] = useState("");
@@ -60,6 +64,13 @@ export function QuestionTestDialog({ locale, question: tested, record, manifestP
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const runtime = useMemo(() => questionTestPayload(question), [question]);
+  // As in the GetGo app, an explanation in only the other language still shows.
+  const shownQuestion = useMemo(() => {
+    const { explanation } = question;
+    const other = language === "vi" ? explanation?.en : explanation?.vi;
+    return language === "both" || !explanation || String(explanation[language] ?? "").trim() || !other ? question
+      : { ...question, explanation: { ...explanation, [language]: other } };
+  }, [language, question]);
   const contextRef = "contextRef" in record ? record.contextRef
     : quiz.find(item => String(item.question_no) === String(record.question_no))?.contextRef;
   const context = contextRef ? quiz.find(item => item.kind === "context" && item.contextId === contextRef) : undefined;
@@ -101,6 +112,8 @@ export function QuestionTestDialog({ locale, question: tested, record, manifestP
     onSubmit={() => { if (phase === "answering" && isAnswerComplete(answer, runtime.inputParts?.length)) submit(); }}
     headerAction={<Button variant="icon" icon={phone ? <Monitor /> : <Smartphone />} aria-label={sizeLabel} title={sizeLabel} onClick={toggleSize} />}
     footer={<>
+      {supportedLanguages.length > 1 && <SegmentedControl className="question-test-language" ariaLabel={copy.language} value={language} onValueChange={chooseLanguage}
+        options={[{ value: "en", label: "EN" }, { value: "vi", label: "VI" }, { value: "both", label: copy.bothLanguages }]} />}
       {phase === "wrong"
         ? <Button color="neutral" onClick={() => { setRight(false); setPhase("finished"); }}>{copy.giveUp}</Button>
         : <Button color="neutral" onClick={onClose}>{copy.close}</Button>}
@@ -115,12 +128,12 @@ export function QuestionTestDialog({ locale, question: tested, record, manifestP
             </Button>}
     </>}>
     {context && <QuestionReviewPreview heading={heading} hideAnswer question={questionService.loadStatic(context).question}
-      manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale} />}
-    <QuestionReviewPreview heading={context ? undefined : heading} question={question} manifestPath={manifestPath} supportedLanguages={supportedLanguages} locale={locale}
+      manifestPath={manifestPath} supportedLanguages={shownLanguages} locale={locale} />}
+    <QuestionReviewPreview heading={context ? undefined : heading} question={shownQuestion} manifestPath={manifestPath} supportedLanguages={shownLanguages} locale={locale}
       hideExplanation={phase !== "finished"}
       answerSlot={<>
-        <QuestionTestPhoneContext.Provider value={phone}><QuestionTestAnswer key={attempt} seed={String(attempt)} question={question} runtime={runtime} answer={answer} phase={phase}
-          manifestPath={manifestPath} copy={copy} onChange={setAnswer} /></QuestionTestPhoneContext.Provider>
+        <QuestionTestLanguageContext.Provider value={language}><QuestionTestPhoneContext.Provider value={phone}><QuestionTestAnswer key={attempt} seed={String(attempt)} question={question} runtime={runtime} answer={answer} phase={phase}
+          manifestPath={manifestPath} copy={copy} onChange={setAnswer} /></QuestionTestPhoneContext.Provider></QuestionTestLanguageContext.Provider>
         {phase === "finished" && right && <p className="question-test-correct" role="status"><Check size={18} strokeWidth={3} />{copy.correct}</p>}
       </>} />
   </DialogFrame>;

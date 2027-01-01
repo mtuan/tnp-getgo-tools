@@ -11,6 +11,7 @@
     "check:v3-bilingual-content": "node --import tsx scripts/check-v3-bilingual-content.mts",
     "repair:v3-dynamic-prompts": "node --import tsx scripts/repair-v3-dynamic-prompts.mts",
     "repair:v3-dynamic-indents": "node --import tsx scripts/repair-v3-dynamic-indents.mts",
+    "check:v3-answer-language": "node --import tsx scripts/check-v3-answer-language.mts",
     "fix:v3-content-spacing": "node --import tsx scripts/fix-v3-content-spacing.mts",
     "fix:v3-own-line-maths": "node --import tsx scripts/fix-v3-own-line-maths.mts",
     "fix:v3-pdf-quotes": "node --import tsx scripts/fix-v3-pdf-quotes.mts",

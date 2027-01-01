@@ -2,7 +2,7 @@ import { Check, RotateCcw, X } from "lucide-react";
 import { checkAnswer, inputAnswerText, orderAnswerValues, shuffledOrderOptions, toggleOrderAnswer } from "@tnp/getgo-logics/domain";
 import type { IRuntimeQuizQuestion } from "@tnp/getgo-logics/runtime";
 import { Button } from "../../../shared/ui/Button";
-import { PreviewValue } from "../../../shared/ui/QuestionPreview";
+import { LocalizedTestOption } from "./question-test-language";
 import type { QuestionTestPhase } from "./QuestionTestAnswer";
 import en from "../../../shared/localization/en.json";
 
@@ -18,9 +18,7 @@ export function OrderTestAnswer({ runtime, answer, phase, manifestPath, copy, se
   onChange(answer: string): void;
 }) {
   const picked = orderAnswerValues(answer);
-  const item = (value: string) => <span className="question-preview-answer-text">
-    <PreviewValue manifestPath={manifestPath} value={inputAnswerText(value, runtime.options, "both")} alt={value} />
-  </span>;
+  const item = (value: string) => <LocalizedTestOption value={value} options={runtime.options} manifestPath={manifestPath} />;
   // A picture is not readable on the item's colour, so it sits on white.
   const look = (value: string) => inputAnswerText(value, runtime.options, "both").includes("![") ? "is-picture" : undefined;
   const items = shuffledOrderOptions(runtime, seed);

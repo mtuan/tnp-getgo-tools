@@ -1,7 +1,7 @@
 import { Check, X } from "lucide-react";
 import { inputAnswerText, orderAnswerValues, togglePickAnswer } from "@tnp/getgo-logics/domain";
 import type { IRuntimeQuizQuestion } from "@tnp/getgo-logics/runtime";
-import { PreviewValue } from "../../../shared/ui/QuestionPreview";
+import { LocalizedTestOption } from "./question-test-language";
 import type { QuestionTestPhase } from "./QuestionTestAnswer";
 import en from "../../../shared/localization/en.json";
 
@@ -23,7 +23,7 @@ export function PickTestAnswer({ runtime, answer, phase, manifestPath, copy, onC
           const text = inputAnswerText(value, runtime.options, "both");
           const used = picked.includes(value);
           const right = runtime.correctAnswers?.includes(value);
-          const item = <span className="question-preview-answer-text"><PreviewValue manifestPath={manifestPath} value={text} alt={value} /></span>;
+          const item = <LocalizedTestOption value={value} options={runtime.options} manifestPath={manifestPath} />;
           if (finished) return <span key={value} className={used ? right ? "is-right" : "is-wrong" : right ? "is-missed" : "is-open"}>
             {item}
             {right ? <Check className="question-test-pick-mark" size={14} strokeWidth={3} aria-label={copy.correct} />

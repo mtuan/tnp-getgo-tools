@@ -10071,6 +10071,12 @@ body:has(.question-detail-page .advanced-question-layout.is-comparison-layout) {
 /* Only the place of the size and close buttons is the window's own; everything else is the shared question preview. */
 .question-test-dialog .question-preview-content > .question-preview-heading:first-child { padding-right: 80px; }
 .question-test-dialog .crud-body > .ui-error-frame { margin-right: 84px; }
+/* The language choice stands apart from the buttons, as wide as its options. */
+.question-test-language { width: auto; margin-right: auto; }
+.question-test-language > button { flex: 0 0 auto; padding-inline: 8px; }
+/* The Vietnamese part of a label, as the Vietnamese question text; on an item to pick it keeps the item's colour. */
+.question-test-second-language { color: var(--muted); font-weight: 400; font-style: italic; }
+.question-test-order .question-test-second-language { color: inherit; opacity: .8; }
 .question-test-correct { display: flex; align-items: center; gap: 6px; margin: 0; color: #059669; font-weight: 700; }
 .question-test-choices { display: grid; }
 /* While the widths are measured, each option is as wide as its content. */
@@ -10094,16 +10100,15 @@ body:has(.question-detail-page .advanced-question-layout.is-comparison-layout) {
 .question-test-result > div > span { min-width: 0; overflow-wrap: anywhere; }
 .question-test-result > div > svg { flex: 0 0 auto; align-self: center; }
 .question-test-parts { display: grid; gap: 16px; }
-.question-test-parts.is-labelled { grid-template-columns: repeat(auto-fit, minmax(min(140px, calc(50% - 8px)), 1fr)); }
-.question-test-parts.is-labelled > section { grid-template-columns: minmax(24px, auto) minmax(0, 1fr); align-items: baseline; }
-.question-test-parts.is-labelled > section > b { white-space: nowrap; }
 /* As in GetGo Web: labels above the boxes, at most 3 in a row, 4 as 2 by 2, two in a row at phone size. */
 .question-test-parts.is-compact { grid-template-columns: repeat(auto-fit, minmax(max(26%, min(144px, calc(50% - 8px))), 1fr)); gap: 12px 16px; }
 .question-test-parts.is-compact.is-pairs { grid-template-columns: repeat(auto-fit, minmax(max(34%, min(144px, calc(50% - 8px))), 1fr)); }
+.question-test-parts.is-compact > section { grid-template-columns: minmax(0, 1fr); align-content: space-between; gap: 4px; }
+.question-test-parts.is-compact > section > b, .question-test-parts.is-compact > section .question-test-label { font-weight: 600; overflow-wrap: anywhere; }
 .question-test-parts.is-compact .question-test-field { display: grid; grid-template-columns: minmax(0, 1fr); align-content: space-between; gap: 4px; }
 .question-test-parts > section { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 8px; }
 .question-test-parts > section > div { display: grid; gap: 8px; }
-.question-test-parts:not(.is-labelled) > section:not(:has(> b)) { grid-template-columns: minmax(0, 1fr); }
+.question-test-parts > section:not(:has(> b)) { grid-template-columns: minmax(0, 1fr); }
 /* The label is left of the input, which fills the rest; a label too long for a narrow window goes above it. */
 .question-test-field { display: flex; min-width: 0; align-items: baseline; flex-wrap: wrap; gap: 8px 12px; }
 .question-test-label { max-width: 100%; }

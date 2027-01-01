@@ -47,14 +47,21 @@ export function choiceDisplayValue(value: unknown, unit?: string): { value: unkn
   return { value, trailingUnit: unit }
 }
 
+type LocalizedChoices = { [key: string]: unknown; choices?: Record<string, unknown>; choices_vn?: Record<string, string>; unit?: string }
+
 /** The Vietnamese line under an option when both languages show, as in the app; undefined when it would repeat the English one. */
-export function secondChoiceText(answer: { [key: string]: unknown; choices?: Record<string, unknown>; choices_vn?: Record<string, string>; unit?: string }, label: string): string | undefined {
+export const secondChoiceText = (answer: LocalizedChoices, label: string) => vietnameseLine(answer, label, "both")
+
+/** An option when only Vietnamese shows; undefined when it has no Vietnamese text of its own. */
+export const vietnameseChoiceText = (answer: LocalizedChoices, label: string) => vietnameseLine(answer, label, "vi")
+
+function vietnameseLine(answer: LocalizedChoices, label: string, language: "vi" | "both"): string | undefined {
   const textVn = answer.choices_vn?.[label]
   if (!textVn) return undefined
   const value = answer.choices?.[label]
   const other = label === answer.otherChoiceKey
   const unit = other ? undefined : answer.unit
   const unitVn = other || typeof answer.unit_vn !== "string" ? undefined : answer.unit_vn
-  const second = choiceContents({ text: typeof value === "string" ? value : undefined, value, unit, textVn, unitVn }, "both")[1]
+  const second = choiceContents({ text: typeof value === "string" ? value : undefined, value, unit, textVn, unitVn }, language)[language === "both" ? 1 : 0]
   return second && [displayQuestionValue(second.text ?? second.value), second.unit].filter(Boolean).join(" ")
 }

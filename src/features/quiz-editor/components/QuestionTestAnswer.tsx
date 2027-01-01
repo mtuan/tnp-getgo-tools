@@ -1,17 +1,18 @@
 import { Fragment, useContext, useState, type ReactNode } from "react";
 import { Check, X } from "lucide-react";
-import { answerLabelText, checkAnswer, choiceAnswerKeys, hasSeveralCorrectChoices, inputAnswerText, inputPartsForAnswer, isOrderAnswer, isPickAnswer, localizedInputText, numberAnswerExample, timeAnswerText, toggleChoiceAnswer, type MatchableQuestion } from "@tnp/getgo-logics/domain";
+import { answerLabelText, checkAnswer, choiceAnswerKeys, hasSeveralCorrectChoices, inputPartsForAnswer, isOrderAnswer, isPickAnswer, localizedInputText, numberAnswerExample, timeAnswerText, toggleChoiceAnswer, type MatchableQuestion } from "@tnp/getgo-logics/domain";
 import { choicePictureSizesKnown, isPictureChoice, type IRuntimeInputPresentation, type IRuntimeQuizQuestion } from "@tnp/getgo-logics/runtime";
 import { Input } from "../../../shared/ui/Input";
 import { Select } from "../../../shared/ui/Select";
 import { PreviewValue } from "../../../shared/ui/QuestionPreview";
 import { parseImageAssetReference } from "../../../shared/domain/image-asset-reference";
-import { choiceDisplayValue, secondChoiceText } from "../domain/question-value-display";
+import { choiceDisplayValue, secondChoiceText, vietnameseChoiceText } from "../domain/question-value-display";
 import { OrderTestAnswer } from "./OrderTestAnswer";
 import { PickTestAnswer } from "./PickTestAnswer";
 import { TestChoiceGrid } from "./TestChoiceGrid";
 import { TimeAnswer } from "./TimeAnswer";
 import { QuestionTestPicture } from "./QuestionTestPicture";
+import { LocalizedTestOption, LocalizedTestText, QuestionTestLanguageContext } from "./question-test-language";
 import { QuestionTestPhoneContext } from "./question-test-size";
 import { answerValues } from "./question-test-payload";
 import { formatAuthoringChoice, type RuntimeQuestion } from "./question-service";
@@ -42,6 +43,7 @@ export function QuestionTestAnswer({ question, runtime, answer, phase, manifestP
   onChange(answer: string): void;
 }) {
   const phone = useContext(QuestionTestPhoneContext);
+  const language = useContext(QuestionTestLanguageContext);
   if (isPickAnswer(runtime)) return <PickTestAnswer runtime={runtime} answer={answer} phase={phase}
     manifestPath={manifestPath} copy={copy} onChange={onChange} />;
   if (isOrderAnswer(runtime)) return <OrderTestAnswer runtime={runtime} answer={answer} phase={phase}
@@ -58,18 +60,20 @@ export function QuestionTestAnswer({ question, runtime, answer, phase, manifestP
     const hint = (part?: AnswerField) => part?.answerType === "multiple_answer" && !part.fields ? listHint(part, copy) : undefined;
     // Labels get a column of their own when no part has its own question text.
     const labelsOnly = runtime.inputParts.every(part => !part.questionEn?.trim() && !part.questionVn?.trim() && (part.labelEn || part.labelVn));
-    const compact = labelsOnly && areCompactParts(runtime.inputParts);
-    return <div className={`question-test-parts${runtime.inputParts[0].label ? " is-labelled" : compact ? ` is-compact${runtime.inputParts.length === 4 ? " is-pairs" : ""}` : labelsOnly ? " is-label-column" : ""}`}>{parts.map((part, index) => {
-      const texts = [part.questionEn, part.questionVn].map(text => text?.replace(/^\s*(?:[a-z]|\d+)[.)]\s*/i, "").trim()).filter(Boolean);
+    const labelled = Boolean(runtime.inputParts[0].label);
+    const compact = labelled || (labelsOnly && areCompactParts(runtime.inputParts));
+    return <div className={`question-test-parts${compact ? ` is-compact${runtime.inputParts.length === 4 ? " is-pairs" : ""}` : labelsOnly ? " is-label-column" : ""}`}>{parts.map((part, index) => {
+      const [textEn, textVn] = [part.questionEn, part.questionVn].map(text => text?.replace(/^\s*(?:[a-z]|\d+)[.)]\s*/i, "").trim());
+      const texts = (language === "both" ? [textEn, textVn] : [language === "vi" ? textVn || textEn : textEn || textVn]).filter(Boolean);
       return <section key={part.id}>
-        {(part.label || texts.length || !(part.labelEn || part.labelVn)) ? <b>{answerLabelText(part.label ?? String.fromCharCode(97 + index))}</b> : null}
+        {(part.label || texts.length || !(part.labelEn || part.labelVn)) ? <b>{labelled ? labelAboveInput(answerLabelText(part.label ?? "")) : answerLabelText(part.label ?? String.fromCharCode(97 + index))}</b> : null}
         <div>
           {texts.map((text, line) => <div key={line} className={line ? "question-preview-translation" : undefined}>
             <PreviewValue manifestPath={manifestPath} value={text} alt="" />
           </div>)}
           {part.fields ? <div className="question-test-field">
-            {(part.labelEn || part.labelVn) && <span className="question-test-label question-preview-answer-text">
-              <PreviewValue manifestPath={manifestPath} value={localizedInputText(part.labelEn, part.labelVn, "both")} alt="" /></span>}
+            {(part.labelEn || part.labelVn) && <span className="question-test-label">
+              <LocalizedTestText manifestPath={manifestPath} en={part.labelEn} vi={part.labelVn} /></span>}
             <div className="question-test-input is-group">
               <QuestionTestAnswer question={question} runtime={{ ...runtime, inputParts: part.fields }} answer={values[index] ?? ""} phase={phase}
                 manifestPath={manifestPath} copy={copy} group={{ autoFocus: index === 0 }} onChange={value => update(index, value)} />
@@ -83,12 +87,13 @@ export function QuestionTestAnswer({ question, runtime, answer, phase, manifestP
     })}</div>;
   }
   const several = hasSeveralCorrectChoices(runtime);
-  if (runtime.choices?.length) return <TestChoiceGrid key={JSON.stringify([phone, runtime.choices])} several={several}
+  if (runtime.choices?.length) return <TestChoiceGrid key={JSON.stringify([phone, language, runtime.choices])} several={several}
     stacked={!choicePictureSizesKnown(runtime.choices, hasImageSize)}>
     {({ sideBySide, pictureScale }) => Object.entries(question.answer.choices ?? {}).map(([label, value]) => {
       const other = label === question.answer.otherChoiceKey;
-      const shown = choiceDisplayValue(other ? value : formatAuthoringChoice(question.answer, value), other ? undefined : question.answer.unit);
-      const vietnamese = secondChoiceText(question.answer, label);
+      const onlyVietnamese = language === "vi" ? vietnameseChoiceText(question.answer, label) : undefined;
+      const shown = onlyVietnamese ? { value: onlyVietnamese } : choiceDisplayValue(other ? value : formatAuthoringChoice(question.answer, value), other ? undefined : question.answer.unit);
+      const vietnamese = language === "both" ? secondChoiceText(question.answer, label) : undefined;
       const picture = runtime.choices!.some(choice => choice.id === label && isPictureChoice(choice));
       const selected = choiceAnswerKeys(answer).includes(label);
       const correct = choiceAnswerKeys(runtime.correctAnswer).includes(label);
@@ -114,16 +119,16 @@ export function QuestionTestAnswer({ question, runtime, answer, phase, manifestP
 
 /** Single numbers with short labels, such as "AB =", stand side by side. GetGo Web has the same rule. */
 function areCompactParts(parts: NonNullable<IRuntimeQuizQuestion["inputParts"]>) {
-  const length = (en?: string, vi?: string) => localizedInputText(en, vi, "both").replace(/\$/g, "").trim().length;
+  const length = (en?: string, vi?: string) => Math.max(...[en, vi].map(text => (text ?? "").replace(/\$/g, "").trim().length));
   return parts.length > 1 && parts.every(part => {
     const label = length(part.labelEn, part.labelVn);
-    return label > 0 && label <= 12 && length(part.unit, part.unitVn) <= 4
+    return label > 0 && label <= 20 && length(part.unit, part.unitVn) <= 4
       && part.inputType === "number" && part.answerType !== "multiple_answer" && !part.fields && !part.solutionRequired;
   });
 }
 
-/** Above a box the "=" of "AB =" has nothing to point at, so it is left out on screen only. */
-const labelAboveInput = (label: string) => label.replace(/\s*=\s*(\$?)\s*$/, "$1").replace(/^\$+$/, "") || label;
+/** Above a box the "=" of "AB =" and the ":" of "First box:" have nothing to point at, so they are left out on screen only. */
+const labelAboveInput = (label = "") => label.replace(/\s*[=:]\s*(\$?)\s*$/, "$1").replace(/^\$+$/, "") || label;
 
 type AnswerField = MatchableQuestion & IRuntimeInputPresentation & { separator?: string; unit?: string; fields?: unknown };
 
@@ -139,16 +144,17 @@ function TypedAnswer({ field, manifestPath, answer, phase, copy, autoFocus, hide
   onChange(answer: string): void;
 }) {
   const phone = useContext(QuestionTestPhoneContext);
+  const language = useContext(QuestionTestLanguageContext);
   const list = field.answerType === "multiple_answer";
   const inline = (value: string) => <span className="question-preview-answer-text"><PreviewValue manifestPath={manifestPath} value={value} alt="" /></span>;
-  const label = localizedInputText(field.labelEn, field.labelVn, "both");
-  const unit = localizedInputText(field.unit, field.unitVn, "both");
+  const [labelEn, labelVn] = labelAbove ? [labelAboveInput(field.labelEn), labelAboveInput(field.labelVn)] : [field.labelEn, field.labelVn];
+  const unit = localizedInputText(field.unit, field.unitVn, language);
   const options = field.inputType === "dropdown" && field.options?.length ? field.options : undefined;
   const right = phase === "finished" && checkAnswer(field, answer).correct;
   const text = (value: string | undefined): ReactNode => list ? answerValues(value).join(field.separator?.trim() ? ` ${field.separator.trim()} ` : ", ")
-    : options ? inline(inputAnswerText(value ?? "", options, "both")) : timeAnswerText(value ?? "", field.timeFormat);
+    : options ? <LocalizedTestOption value={value ?? ""} options={options} manifestPath={manifestPath} /> : timeAnswerText(value ?? "", field.timeFormat);
   return <div className="question-test-field">
-    {label && <span className="question-test-label">{inline(labelAbove ? labelAboveInput(label) : label)}</span>}
+    {(labelEn || labelVn) && <span className="question-test-label"><LocalizedTestText manifestPath={manifestPath} en={labelEn} vi={labelVn} /></span>}
     <div className={`question-test-input${phase === "wrong" ? " is-wrong" : ""}`}>
       {phase === "finished" ? <div className={`question-test-result${field.inputType === "time" ? " is-time" : ""}`} role="status">
         {answer && <div className={right ? "is-right" : "is-wrong"} aria-label={copy.yourAnswer}><span>{text(answer)}</span>{right ? <Check size={18} /> : <X size={18} />}</div>}
@@ -156,7 +162,7 @@ function TypedAnswer({ field, manifestPath, answer, phase, copy, autoFocus, hide
       </div>
       : list ? <ListAnswer field={field} answer={answer} phase={phase} copy={copy} autoFocus={autoFocus} onChange={onChange} />
       : options ? <Select value={answer} disabled={phase === "wrong"} placeholder={copy.answerPlaceholder} onValueChange={onChange}
-        options={options.map(option => ({ value: option.value, label: inline(inputAnswerText(option.value, options, "both")) }))} />
+        options={options.map(option => ({ value: option.value, label: <LocalizedTestOption value={option.value} options={options} manifestPath={manifestPath} /> }))} />
       : field.inputType === "time" ? <TimeAnswer value={answer} timeFormat={field.timeFormat} disabled={phase === "wrong"} autoFocus={autoFocus}
         copy={copy} onChange={onChange} />
       : <Input type={field.inputType === "date" ? "date" : "text"} inputMode={field.inputType === "number" ? "decimal" : undefined}
