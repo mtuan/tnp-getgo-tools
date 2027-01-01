@@ -24,9 +24,9 @@ const isQuizRepair = (job: DynamicQuestionAiJob) =>
   job.operation === "pdf-reextract-images" || job.operation === "pdf-reimport";
 
 export function QuizAiJobs({ route, topicId, locale, stage, onNavigate, canRefresh, onRepairCompleted }: { route: string; topicId: string; locale: "en" | "vi"; stage?: "static" | "dynamic"; onNavigate(route: string): void; canRefresh?(): boolean; onRepairCompleted?(canApply: () => boolean): Promise<boolean> }) {
-  const quiz = route.match(/^(\/v2\/topics\/content(?:-v3)?\/.+?\/quizzes\/[^/?]+)/)?.[1];
+  const quiz = route.match(/^(\/v2\/topics\/content(?:-v3)?\/.+\/quizzes\/[^/?]+)/)?.[1];
   // Stored V3 jobs may identify the topic by ID, while the page uses its folder path.
-  const indexedQuiz = quiz?.replace(/^(\/v2\/topics\/content-v3\/).+?(\/quizzes\/)/,
+  const indexedQuiz = quiz?.replace(/^(\/v2\/topics\/content-v3\/).+(\/quizzes\/)/,
     (_, base, suffix) => `${base}${encodeURIComponent(topicId)}${suffix}`);
   const refresh = useRef({ canRefresh, onRepairCompleted });
   refresh.current = { canRefresh, onRepairCompleted };

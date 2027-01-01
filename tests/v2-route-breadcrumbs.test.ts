@@ -31,6 +31,13 @@ test("Content V3: one crumb per folder, then quiz, question and editor, each lin
   assert.equal(trail[3].loading, undefined);
 });
 
+test("Content V3: a quiz inside a group links to the group and to itself", () => {
+  const group = "/v2/topics/content-v3/MATHX-VN/maths/quizzes/group-1";
+  const trail = v2RouteTrail(`${group}/quizzes/de-1/q3/static`, "Static", labels);
+  assert.deepEqual(trail.map(item => item.label).slice(-5), ["quizzes", "group-1", "de-1", "q3", "static"]);
+  assert.deepEqual(trail.map(item => item.route).slice(-4, -2), [group, `${group}/quizzes/de-1`]);
+});
+
 test("Dev and Prod: every folder down to the open quiz preview", () => {
   const route = "/v2/environments/development/IKMC/ikmc-main-benjamin?tab=quizzes&quiz=ikmc-benjamin-2005";
   assert.deepEqual(names(route), ["Firebase", "Dev", "IKMC", "ikmc-main-benjamin", "ikmc-benjamin-2005"]);

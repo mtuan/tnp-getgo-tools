@@ -194,9 +194,10 @@ ipcMain.handle("marketplace:topics:sync-all", async (_event, value: unknown) => 
   });
   return backgroundJobsSnapshot();
 });
-ipcMain.handle("content-v2:route:load", async (_event, topicId: unknown, dataset: unknown, quizId: unknown) => {
+ipcMain.handle("content-v2:route:load", async (_event, topicId: unknown, dataset: unknown, quizId: unknown, groupPath: unknown) => {
   if (topicId !== undefined && typeof topicId !== "string") throw new Error("Invalid topic ID.");
   if (quizId !== undefined && typeof quizId !== "string") throw new Error("Invalid quiz ID.");
+  if (groupPath !== undefined && typeof groupPath !== "string") throw new Error("Invalid group path.");
   const root = await repositoryRoot();
   const target = dataset === "v3" ? undefined : await firebaseAuth.publishingTarget();
   // PERFORMANCE INVARIANT: route/page loading must never calculate canonical
@@ -206,7 +207,7 @@ ipcMain.handle("content-v2:route:load", async (_event, topicId: unknown, dataset
   // at a time, and persisted only after that target finishes successfully.
   const loaded = await withContentDataset(root, dataset, () => {
     const resolvedTopicId = dataset === "v3" && typeof topicId === "string"
-      ? groupedContentV3TopicId(topicId)
+      ? (groupPath ? groupedContentV3TopicId(groupPath) : undefined) ?? groupedContentV3TopicId(topicId)
       : topicId;
     return typeof resolvedTopicId === "string"
       ? loadContentV2TopicFolder(root, resolvedTopicId, { lightweight: true, projectId: target?.projectId, quizId })

@@ -15,6 +15,7 @@ import type { QuestionEditorTab } from "../../../quiz-editor/components/Question
 import type { AlphabetEditorTab } from "../../../quiz-editor/components/AlphabetLetterEditor";
 import { deprecatedQuizTabs, rememberedQuizTab } from "./quiz-tab-preference";
 import { v3TopicRelativePath } from "../../domain/content-v3-folders";
+import { quizMarkerIndex } from "../../../../shared/domain/quiz-route-marker";
 
 export function openStaticQuestionEditor(
   record: QuizQuestionRecord,
@@ -391,9 +392,9 @@ export function restoredPage(
       }
     });
   const contestIndex = routeMode === "topics" ? 1 : 2;
-  const dynamicQuizMarker = dataset === "v3" && routeMode === "topics" ? parts.indexOf("quizzes", contestIndex) : -1;
-  const quizMarkerIndex = dynamicQuizMarker >= 0 ? dynamicQuizMarker : contestIndex + 1;
-  const quizIndex = quizMarkerIndex + 1;
+  const dynamicQuizMarker = dataset === "v3" && routeMode === "topics" ? quizMarkerIndex(parts) : -1;
+  const markerIndex = dynamicQuizMarker >= 0 ? dynamicQuizMarker : contestIndex + 1;
+  const quizIndex = markerIndex + 1;
   const questionMarkerIndex = contestIndex + 3;
   const questionIndex = contestIndex + 4;
   const isLegacyQuestionRoute = parts[questionMarkerIndex] === "questions"
@@ -430,7 +431,11 @@ export function restoredPage(
       ? requestedQuizTab
       : "questions";
   const requestedTopicPath = parts.slice(contestIndex, dynamicQuizMarker >= 0 ? dynamicQuizMarker : parts.length).join("/");
+  // A group of quizzes is a topic too, and its route looks like that of a quiz.
+  const group = dynamicQuizMarker >= 0
+    ? snapshot.contentV2.topics?.find(topic => v3TopicRelativePath(topic.filePath) === parts.slice(contestIndex).join("/")) : undefined;
   const contest = snapshot.contests.find((item) => {
+    if (group) return item.id === group.id;
     if (dataset !== "v3") return item.id === parts[contestIndex];
     const topic = snapshot.contentV2.topics?.find(candidate => candidate.id === item.id);
     return topic ? v3TopicRelativePath(topic.filePath) === requestedTopicPath : item.id === requestedTopicPath;
@@ -445,7 +450,7 @@ export function restoredPage(
       reviewQuestionNo: null,
       standaloneReview: false,
     };
-  if (parts[quizMarkerIndex] !== "quizzes" || !parts[quizIndex])
+  if (group || parts[markerIndex] !== "quizzes" || !parts[quizIndex])
     return {
       page: { kind: "contest", contest: contest.id },
       questionNo: null,

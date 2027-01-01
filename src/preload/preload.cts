@@ -148,8 +148,8 @@ const api: DesktopApi = {
   },
   loadContentV2Topic: (topicId, dataset) =>
     ipcRenderer.invoke("content-v2:topic:load", topicId, dataset),
-  loadContentV2Route: (topicId, dataset, quizId) =>
-    ipcRenderer.invoke("content-v2:route:load", topicId, dataset, quizId),
+  loadContentV2Route: (topicId, dataset, quizId, groupPath) =>
+    ipcRenderer.invoke("content-v2:route:load", topicId, dataset, quizId, groupPath),
   loadContentV2SyncPreview: () =>
     ipcRenderer.invoke("content-v2:sync-preview:load"),
   loadContentV2Quiz: (topicId, quizId, dataset) =>

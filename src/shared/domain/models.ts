@@ -1253,7 +1253,8 @@ export interface DesktopApi extends StartupEnvironmentDesktopApi, AvatarSetDeskt
   onContentSafetyWarning(listener: (warning: ContentSafetyWarning) => void): () => void;
   loadContentV2Topic(topicId: string, dataset?: "v2" | "v3"): Promise<ContentV2Topic>;
   /** With `quizId`, reads only that quiz of the topic (a quiz or question page). */
-  loadContentV2Route(topicId?: string, dataset?: "v2" | "v3", quizId?: string): Promise<ContentV2RouteData>;
+  /** `groupPath`: the group of quizzes the route may name; loaded instead of the topic when it is one. */
+  loadContentV2Route(topicId?: string, dataset?: "v2" | "v3", quizId?: string, groupPath?: string): Promise<ContentV2RouteData>;
   loadContentV2SyncPreview(): Promise<ContentV2RouteData>;
   loadContentV2Quiz(topicId: string, quizId: string, dataset?: "v2" | "v3"): Promise<ContentV2Quiz>;
   loadContentV2Question(

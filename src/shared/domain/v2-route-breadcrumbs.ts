@@ -1,4 +1,5 @@
 import { environmentOfPath, type EnvironmentTarget } from "./environments.js";
+import { quizMarkerIndex } from "./quiz-route-marker.js";
 /**
  * The one breadcrumb rule of every v2 page. The trail comes from the route alone:
  *
@@ -73,7 +74,7 @@ const segmentCrumbs = (root: string, segments: string[], query = "", loading = f
  * part of the quiz's route, not a level.
  */
 function contentTrail(root: string, rest: string[]): V2RouteBreadcrumb[] {
-  const marker = rest.indexOf("quizzes");
+  const marker = quizMarkerIndex(rest);
   const folders = marker >= 0 ? rest.slice(0, marker) : rest;
   const crumbs = segmentCrumbs(root, folders);
   if (marker < 0) return crumbs;

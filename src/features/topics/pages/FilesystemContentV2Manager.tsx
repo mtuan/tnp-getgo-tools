@@ -7,7 +7,7 @@ import { V3FolderContentsTable } from "./quiz-manager/V3FolderContentsTable";
 import { useNextRoundColumn } from "./quiz-manager/useNextRoundColumn";
 import en from "../../../shared/localization/en.json";
 import vi from "../../../shared/localization/vi.json";
-import { topicIdFromManagerRoute } from "../domain/content-manager-route";
+import { groupPathFromManagerRoute, topicIdFromManagerRoute } from "../domain/content-manager-route";
 
 type Props = {
   locale: AppSettings["locale"];
@@ -44,6 +44,7 @@ export function FilesystemContentV2Manager(props: Props) {
   const initialTopicId = dataset === "v3" && !new URL(props.initialRoute, "https://getgo.local").pathname.includes("/quizzes/")
     ? undefined
     : topicIdFromManagerRoute(props.initialRoute);
+  const groupPath = dataset === "v3" ? groupPathFromManagerRoute(props.initialRoute) : undefined;
   const url = new URL(props.initialRoute, "https://getgo.local");
   const pdfImport = url.searchParams.get("pdfImport");
   const requestedQuizId = /^\/topics\/[^/]+\/quizzes\/([^/]+)/.exec(url.pathname)?.[1];
@@ -65,7 +66,7 @@ export function FilesystemContentV2Manager(props: Props) {
     // A detail route reads only its topic folder. Never load the repository
     // overview first: doing both creates avoidable work and delays two-quiz
     // topics behind hundreds of unrelated quiz manifests.
-    void window.getgo.loadContentV2Route(initialTopicId, dataset).then((next) => {
+    void window.getgo.loadContentV2Route(initialTopicId, dataset, undefined, groupPath).then((next) => {
       const translations = localeRef.current === "vi" ? vi : en;
       if (dataset === "v3" && next.dataset !== "v3")
         throw new Error(translations.contentV3Migration.workspaceUnavailable);
