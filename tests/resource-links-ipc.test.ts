@@ -9,6 +9,10 @@ test("allows the configured HTTPS localhost Web runtime", () => {
   );
 });
 
+test("allows the localhost Web runtime with the Prod Firebase", () => {
+  assert.equal(assertAllowedExternalUrl("http://localhost:5175/__preview").port, "5175");
+});
+
 test("allows supported HTTP local development services", () => {
   assert.equal(
     assertAllowedExternalUrl("http://127.0.0.1:8766").toString(),

@@ -19,7 +19,7 @@ import { PublishJobManager } from "../../features/jobs/main/publish-jobs.js";
 import { WebDeploymentJobManager } from "../../features/deployment/main/web-deployment-jobs.js";
 import { FullReleaseJobManager } from "../../features/deployment/main/full-release-jobs.js";
 import { firebaseCliAccess, openFirebaseCliLogin } from "../../features/deployment/main/firebase-cli-access.js";
-import { getGoAppRuntimeConfig, getGoDesignRuntimeConfig, LocalWebRuntimeManager } from "../../features/deployment/main/local-web-runtime.js";
+import { getGoAppRuntimeConfig, getGoDesignRuntimeConfig, getGoWebProductionRuntimeConfig, LocalWebRuntimeManager } from "../../features/deployment/main/local-web-runtime.js";
 import { registerWebGitIpc, WebGitService } from "../../features/deployment/main/web-git.js";
 import { WebGitJobManager } from "../../features/deployment/main/web-git-jobs.js";
 import { getGoAppNativeConfig, NativeDeploymentJobManager } from "../../features/deployment/main/native-deployment-jobs.js";
@@ -531,6 +531,12 @@ app.whenReady().then(async () => {
     app.getPath("userData"),
   );
   localWebRuntime.setPreferredProtocol(initialSettings.localWebProtocol);
+  const localWebProductionRuntime = new LocalWebRuntimeManager(
+    app.getAppPath(),
+    app.getPath("userData"),
+    getGoWebProductionRuntimeConfig,
+  );
+  localWebProductionRuntime.setPreferredProtocol(initialSettings.localWebProtocol);
   const localAppRuntime = new LocalWebRuntimeManager(
     app.getAppPath(),
     app.getPath("userData"),
@@ -579,7 +585,7 @@ app.whenReady().then(async () => {
   const contestScheduleJobs = registerContestScheduleIpc(ipcMain, { userDataPath: app.getPath("userData"), preference: async () => (await settings.read()).aiCliProvider ?? "auto" });
   const backgroundJobsSnapshot = registerBackgroundJobsIpc(
     ipcMain, aiMigrationJobs, dynamicQuestionAiJobs, publishJobs, webDeploymentJobs, nativeDeploymentJobs, fullReleaseJobs, localWebRuntime,
-    appNativeRuntimeJobs, localAppRuntime, localDesignRuntime,
+    appNativeRuntimeJobs, localAppRuntime, localDesignRuntime, localWebProductionRuntime,
     amcImportJobs, settings, sourcePdfSyncJobs, repositoryRoot, webGitJobs, contestScheduleJobs,
   );
   ipcMain.handle(

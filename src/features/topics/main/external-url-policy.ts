@@ -16,7 +16,7 @@ export function assertAllowedExternalUrl(requestedUrl: unknown): URL {
   const firebase = url.hostname === "console.firebase.google.com" && firebasePaths.some((prefix) => url.pathname.startsWith(prefix));
   const local = ["http:", "https:"].includes(url.protocol)
     && (["localhost", "127.0.0.1"].includes(url.hostname) || isPrivateIpv4(url.hostname))
-    && ["5173", "8081", "8766"].includes(url.port);
+    && ["5173", "5175", "8081", "8766"].includes(url.port);
   if (!local && (url.protocol !== "https:" || (!hosts.has(url.hostname) && !firebase)))
     throw new Error("External URL is not allowed");
   return url;

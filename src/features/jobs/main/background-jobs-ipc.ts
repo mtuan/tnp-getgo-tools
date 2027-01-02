@@ -47,6 +47,7 @@ export function registerBackgroundJobsIpc(
   appNativeRuntimeJobs: NativeDeploymentJobManager,
   localAppRuntime: LocalWebRuntimeManager,
   localDesignRuntime: LocalWebRuntimeManager,
+  localWebProductionRuntime: LocalWebRuntimeManager,
   amcImportJobs: AmcImportJobManager,
   settings: SettingsStore,
   sourcePdfSyncJobs: SourcePdfSyncJobManager,
@@ -486,6 +487,7 @@ export function registerBackgroundJobsIpc(
   });
   const runtime = (value: unknown) => {
     if (value === "design") return localDesignRuntime;
+    if (value === "web-production") return localWebProductionRuntime;
     return deploymentProduct(value) === "app" ? localAppRuntime : localWebRuntime;
   };
   ipcMain.handle("local-web:state", (_event, runtimeId: unknown = "web") => runtime(runtimeId).state());

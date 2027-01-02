@@ -20,6 +20,8 @@ export function V2WebDevelopmentPage({ locale }: { locale: AppSettings["locale"]
   const copy = (locale === "vi" ? vi : en).v2Workflow;
   const auth = useAuth();
   const [runtime, setRuntime] = useState<LocalWebRuntimeSnapshot | null>(null);
+  const [productionRuntime, setProductionRuntime] = useState<LocalWebRuntimeSnapshot | null>(null);
+  const [productionBusy, setProductionBusy] = useState<"start" | "restart" | "stop" | null>(null);
   const [protocol, setProtocol] = useState<LocalWebProtocol>("https");
   const [runtimeBusy, setRuntimeBusy] = useState<"start" | "restart" | "stop" | null>(null);
   const [states, setStates] = useState<Partial<Record<DeployTarget, DeploymentStateSnapshot>>>({});
@@ -28,6 +30,8 @@ export function V2WebDevelopmentPage({ locale }: { locale: AppSettings["locale"]
   const [error, setError] = useState<string | null>(null);
   const runtimeBusyRef = useRef(runtimeBusy);
   runtimeBusyRef.current = runtimeBusy;
+  const productionBusyRef = useRef(productionBusy);
+  productionBusyRef.current = productionBusy;
   const loadingRef = useRef(false);
   const statesLoadingRef = useRef(false);
 
@@ -36,14 +40,16 @@ export function V2WebDevelopmentPage({ locale }: { locale: AppSettings["locale"]
     if (loadingRef.current) return;
     loadingRef.current = true;
     try {
-      const [nextRuntime, nextJobs] = await Promise.all([
+      const [nextRuntime, nextProductionRuntime, nextJobs] = await Promise.all([
         window.getgo.getLocalWebRuntime("web"),
+        window.getgo.getLocalWebRuntime("web-production"),
         window.getgo.getBackgroundJobs(),
       ]);
       if (!runtimeBusyRef.current) {
         setRuntime(nextRuntime);
         setProtocol(nextRuntime.protocol ?? "https");
       }
+      if (!productionBusyRef.current) setProductionRuntime(nextProductionRuntime);
       setJobs(nextJobs);
     } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
     finally { loadingRef.current = false; }
@@ -88,6 +94,19 @@ export function V2WebDevelopmentPage({ locale }: { locale: AppSettings["locale"]
     } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
     finally { setRuntimeBusy(null); }
   };
+  // The same code with the Prod Firebase, on its own port. It uses the Dev server's protocol, so the preview can switch.
+  const controlProductionRuntime = async (action: "start" | "restart" | "stop") => {
+    setProductionBusy(action);
+    setError(null);
+    try {
+      setProductionRuntime(action === "start"
+        ? await window.getgo.startLocalWebRuntime("web-production", "production", protocol)
+        : action === "restart"
+          ? await window.getgo.restartLocalWebRuntime("web-production", "production", protocol)
+          : await window.getgo.stopLocalWebRuntime("web-production"));
+    } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
+    finally { setProductionBusy(null); }
+  };
   const startDeploy = (component: "web" | "firebase", target: DeployTarget) => {
     auth.requireAuth(() => void (async () => {
       setDeployBusy(`${component}:${target}`); setError(null);
@@ -113,7 +132,9 @@ export function V2WebDevelopmentPage({ locale }: { locale: AppSettings["locale"]
     <ui.ConfirmPopover label={label} description={description} triggerLabel={copy.deploy} confirmLabel={copy.deploy} cancelLabel={(locale === "vi" ? vi : en).v2WebGit.cancel}
       icon={icon} color={production ? "danger" : "primary"} busy={busy} disabled={anyDeploying} onConfirm={async () => run()} />;
   const online = runtime?.status === "online";
-  const runtimeLabel = runtime?.status === "online" ? copy.online : runtime?.status === "starting" ? copy.starting : runtime?.status === "error" ? copy.runtimeError : copy.offline;
+  const labelOf = (value: LocalWebRuntimeSnapshot | null) => value?.status === "online" ? copy.online : value?.status === "starting" ? copy.starting : value?.status === "error" ? copy.runtimeError : copy.offline;
+  const runtimeLabel = labelOf(runtime);
+  const productionOnline = productionRuntime?.status === "online";
   // Deploy states arrive after the page shows (they hash the sources); until then their rows show skeletons.
   const backend = states.development?.rules;
   const backendDeploying = deploying("firebase", "development");
@@ -172,6 +193,13 @@ export function V2WebDevelopmentPage({ locale }: { locale: AppSettings["locale"]
             <ui.Button color="danger" icon={<Square />} loading={runtimeBusy === "stop"} onClick={() => void controlRuntime("stop")}>{copy.stopLocal}</ui.Button>
           </>}
         </ui.ControlGroup>} />
+      <V2ActionRow icon={<MonitorPlay />} tone={productionOnline ? "warning" : "neutral"} title={copy.localhostProduction} loading={!productionRuntime} loadingLabel={copy.loadingLocal}
+        description={<>{productionOnline && productionRuntime ? <a href={productionRuntime.url} onClick={(event) => { event.preventDefault(); void window.getgo.openExternal(productionRuntime.url); }}>{productionRuntime.url}</a> : labelOf(productionRuntime)} · <span className="v2-inline-warning">{copy.localhostProductionWarning}</span></>}
+        actions={!productionRuntime ? controlSkeletons("7em") : productionOnline ? <ui.ControlGroup>
+          <ui.Button icon={<MonitorPlay />} onClick={() => void window.getgo.openExternal(new URL("/__preview", productionRuntime.url).href)}>{copy.openLocal}</ui.Button>
+          <ui.Button icon={<RefreshCw />} loading={productionBusy === "restart"} onClick={() => void controlProductionRuntime("restart")}>{copy.restartLocal}</ui.Button>
+          <ui.Button color="danger" icon={<Square />} loading={productionBusy === "stop"} onClick={() => void controlProductionRuntime("stop")}>{copy.stopLocal}</ui.Button>
+        </ui.ControlGroup> : <ui.Button icon={<Play />} loading={productionBusy === "start" || productionRuntime.status === "starting"} onClick={() => void controlProductionRuntime("start")}>{copy.startLocal}</ui.Button>} />
       <WebGitRow locale={locale} localhostOnline={online} jobs={jobs} />
       <V2ActionRow icon={<CloudCog />} tone={!backend ? "neutral" : backendReady ? "success" : "warning"} active={backendDeploying} title={copy.devBackend}
         loading={!backend && !backendDeploying && !backendFailed} loadingLabel={copy.loadingState}

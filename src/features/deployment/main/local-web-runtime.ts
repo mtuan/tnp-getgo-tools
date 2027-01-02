@@ -12,7 +12,7 @@ import { resolveLocalNetworkUrl } from "./local-network-address.js";
 import { stopWindowsProcessTree } from "./stop-windows-process-tree.js";
 
 export interface LocalWebRuntimeConfig {
-  id: "web" | "app" | "design";
+  id: "web" | "web-production" | "app" | "design";
   product: DeploymentProduct;
   displayName: string;
   repositoryName: string;
@@ -26,6 +26,9 @@ export interface LocalWebRuntimeConfig {
   startupTimeoutMs?: number;
   requiresFirebaseConfig?: boolean;
   exposeToNetwork?: boolean;
+  /** Always this Firebase environment, whatever the caller asks for. */
+  target?: WebDeploymentTarget;
+  env?: Record<string, string>;
 }
 
 export const getGoWebRuntimeConfig: LocalWebRuntimeConfig = {
@@ -43,6 +46,22 @@ export const getGoWebRuntimeConfig: LocalWebRuntimeConfig = {
   // Vite binds its port. A cold Windows checkout regularly exceeds one minute.
   startupTimeoutMs: 10 * 60_000,
   exposeToNetwork: true,
+};
+
+/**
+ * The same Web checkout connected to the Prod Firebase, beside the Dev server. The port is its own browser origin, so
+ * sign-ins and saved data never mix. Keep the port in step with devPreviewPorts in tnp-getgo-web.
+ */
+export const getGoWebProductionRuntimeConfig: LocalWebRuntimeConfig = {
+  ...getGoWebRuntimeConfig,
+  id: "web-production",
+  displayName: "GetGo Web (Prod Firebase)",
+  url: "https://localhost:5175",
+  command: () => ["run", "dev:getgo:production", "--", "--host", "0.0.0.0", "--port", "5175", "--strictPort"],
+  warmCommand: ["run", "warm:dev", "--", "--url", "https://localhost:5175"],
+  target: "production",
+  // The Dev server installs changed packages; two installs at once in one folder would break each other.
+  env: { GETGO_DEPS_SYNC: "follow" },
 };
 
 export const getGoAppRuntimeConfig: LocalWebRuntimeConfig = {
@@ -69,6 +88,7 @@ export const getGoDesignRuntimeConfig: LocalWebRuntimeConfig = {
   requiresFirebaseConfig: false,
 };
 
+const servesWeb = (config: LocalWebRuntimeConfig) => config.id === "web" || config.id === "web-production";
 const execFileAsync = promisify(execFile);
 const npmExecutable = process.platform === "win32" ? "npm.cmd" : "npm";
 interface PersistedRuntime {
@@ -124,7 +144,7 @@ export class LocalWebRuntimeManager {
   }
 
   setPreferredProtocol(protocol: LocalWebProtocol) {
-    if (this.config.id === "web") this.protocol = protocol;
+    if (servesWeb(this.config)) this.protocol = protocol;
   }
 
   private async loadLastJob() {
@@ -360,7 +380,7 @@ export class LocalWebRuntimeManager {
       url: this.runtimeUrl(),
       networkUrl: this.config.exposeToNetwork ? resolveLocalNetworkUrl(this.runtimeUrl()) : undefined,
       managed,
-      target: this.lastJob?.target ?? "development",
+      target: this.config.target ?? this.lastJob?.target ?? "development",
       pid,
       startedAt,
       error: this.error ?? undefined,
@@ -373,11 +393,12 @@ export class LocalWebRuntimeManager {
     return this.singleFlight(() => this.startInternal(operation, target, protocol));
   }
 
-  private async startInternal(operation: "start" | "restart", target: WebDeploymentTarget, protocol?: LocalWebProtocol) {
+  private async startInternal(operation: "start" | "restart", requestedTarget: WebDeploymentTarget, protocol?: LocalWebProtocol) {
+    const target = this.config.target ?? requestedTarget;
     await this.ensureLastJobLoaded();
     this.lastConfirmedOnlineAt = 0;
     await this.clearExistingRuntime();
-    if (protocol && this.config.id === "web") this.protocol = protocol;
+    if (protocol && servesWeb(this.config)) this.protocol = protocol;
     const runtimeUrl = this.runtimeUrl();
     const repositoryRoot = await this.repositoryRoot();
     const operationStartedAt = new Date().toISOString();
@@ -425,7 +446,8 @@ export class LocalWebRuntimeManager {
         cwd: repositoryRoot,
         env: {
           ...process.env,
-          ...(this.config.id === "web" ? { GETGO_LOCAL_PROTOCOL: this.protocol } : {}),
+          ...(servesWeb(this.config) ? { GETGO_LOCAL_PROTOCOL: this.protocol } : {}),
+          ...this.config.env,
           ...((this.config.requiresFirebaseConfig ?? this.config.product === "web") ? {
             VITE_FIREBASE_API_KEY: apiKey!,
             VITE_FIREBASE_PROJECT_ID: projectId!,
