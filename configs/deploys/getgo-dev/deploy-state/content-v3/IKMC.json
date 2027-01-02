@@ -212,10 +212,10 @@
   "IKMC/Main Round/ikmc-main-benjamin/quizzes/ikmc-benjamin-2015-euro": {
     "kind": "quiz",
     "id": "ikmc-benjamin-2015-euro",
-    "hash": "2de8340d4c76fa3f44dc558b",
-    "content": "getgo-content-v3/quizzes/ikmc-benjamin-2015-euro/f677a3cf496644d21233.json",
+    "hash": "d5283c807a19e747d8e4af8d",
+    "content": "getgo-content-v3/quizzes/ikmc-benjamin-2015-euro/f1deb1241a08dab7f2cc.json",
     "questions": 24,
-    "deployedAt": "2026-12-31T15:03:33.732Z",
+    "deployedAt": "2027-01-02T10:15:18.943Z",
     "deployedFrom": "Tuans-MacBook-Pro-2"
   },
   "IKMC/Main Round/ikmc-main-benjamin/quizzes/ikmc-benjamin-2016-1763440309947": {
@@ -275,10 +275,10 @@
   "IKMC/Main Round/ikmc-main-benjamin/quizzes/ikmc-benjamin-2018-euro": {
     "kind": "quiz",
     "id": "ikmc-benjamin-2018-euro",
-    "hash": "8f3f4cb4ce963938f47484e6",
-    "content": "getgo-content-v3/quizzes/ikmc-benjamin-2018-euro/bbbd32edc0cb68102e85.json",
+    "hash": "06ebffdeb9060999f065ef9c",
+    "content": "getgo-content-v3/quizzes/ikmc-benjamin-2018-euro/478a01c4aeff0185f287.json",
     "questions": 24,
-    "deployedAt": "2026-12-31T15:03:33.732Z",
+    "deployedAt": "2027-01-02T10:15:18.943Z",
     "deployedFrom": "Tuans-MacBook-Pro-2"
   },
   "IKMC/Main Round/ikmc-main-benjamin/quizzes/ikmc-benjamin-2019": {
@@ -302,10 +302,10 @@
   "IKMC/Main Round/ikmc-main-benjamin/quizzes/ikmc-benjamin-2020": {
     "kind": "quiz",
     "id": "ikmc-benjamin-2020",
-    "hash": "a5e51b3fbffa390a4145014b",
-    "content": "getgo-content-v3/quizzes/ikmc-benjamin-2020/95f193e4235a074d988d.json",
+    "hash": "3d93451d99f4f4c20d3792b4",
+    "content": "getgo-content-v3/quizzes/ikmc-benjamin-2020/6a474cadd2d27c6097b1.json",
     "questions": 30,
-    "deployedAt": "2026-12-31T15:03:33.732Z",
+    "deployedAt": "2027-01-02T10:15:18.943Z",
     "deployedFrom": "Tuans-MacBook-Pro-2"
   },
   "IKMC/Main Round/ikmc-main-benjamin/quizzes/ikmc-benjamin-2020-euro": {
@@ -910,10 +910,10 @@
   "IKMC/Main Round/ikmc-main-pre-ecolier/quizzes/ikmc-pre-ecolier-2015-1763383653656": {
     "kind": "quiz",
     "id": "ikmc-pre-ecolier-2015-1763383653656",
-    "hash": "f1b6d788839f1dcb165ce61d",
-    "content": "getgo-content-v3/quizzes/ikmc-pre-ecolier-2015-1763383653656/763fa9d7cb74d6dc4a6e.json",
+    "hash": "b2a47b370d14c1e0ab4bd774",
+    "content": "getgo-content-v3/quizzes/ikmc-pre-ecolier-2015-1763383653656/cd0cab8168485a5a6cfa.json",
     "questions": 24,
-    "deployedAt": "2026-12-31T15:03:33.732Z",
+    "deployedAt": "2027-01-02T10:15:18.943Z",
     "deployedFrom": "Tuans-MacBook-Pro-2"
   },
   "IKMC/Main Round/ikmc-main-pre-ecolier/quizzes/ikmc-pre-ecolier-2015-euro": {
