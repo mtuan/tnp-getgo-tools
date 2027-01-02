@@ -44,7 +44,10 @@ function questionImageFiles(directory: string, record: ContestQuizQuestionRecord
   }))];
 }
 
-const imageQuestionInstructions = "Some questions show images; their files are attached and listed per question in imageFiles. Every variant must keep each image reference exactly as in Static, in the same place. Randomize a question with images only when its images are decorative, i.e. the image shows no number, count, length, label, position or shape that the question or answer depends on. When an image shows data the answer depends on, return a fixed template (paramsGeneratorTs \"() => ({})\") that reproduces Static exactly.";
+const imageQuestionInstructions = "Some questions show images; their files are attached and listed per question in imageFiles. Every variant must keep each image reference exactly as in Static, in the same place. Randomize a question with images only when its images are decorative, i.e. the image shows no number, count, length, label, position or shape that the question or answer depends on. When an image shows data the answer depends on, keep everything as in Static except the order of the choices.";
+
+/** What still varies when nothing else can: the choice order. */
+const shuffleInstructions = "When no value can safely vary in a text_choice question, still vary the order of its choices: build the answer in paramsGeneratorTs with QB.answer.choice, build the Static order in originParamsTs with QB.answer.fixedChoice, and read every choice letter in the explanation from the answer parameter. A catch-all option such as None of the above stays last, also when it is correct. Use a fixed template (paramsGeneratorTs \"() => ({})\") that reproduces Static exactly only when the choices name letters, are comparison signs or are pictures, when the text, image or explanation depends on their order, or when the question has no choices.";
 
 async function questionFiles(directory: string) {
   return (await fs.readdir(path.join(directory, "questions")))
@@ -142,7 +145,7 @@ export async function generateV3DynamicQuestions(
       try {
         const request = buildDynamicQuestionAiRequest({
           question: {}, context,
-          instructions: (missing.some(entry => entry.imageFiles.length) ? imageQuestionInstructions + " " : "") + "Generate each supplied static question independently. At original parameters, reproduce the supplied Static question text, assets, ordered choices, correct answer, units, and full bilingual explanation exactly, including punctuation, Markdown and whitespace. Use each Static explanation as the template, not as a summary to rewrite. For random variants, substitute values and labels from the generated question while preserving the reasoning. If there is no safe way to vary the question and its explanation, use a fixed template that reproduces Static. Preserve each locale's exact number presentation: use QB.en/vi.number for written cardinal numbers, QB.en/vi.ordinal for ordinal words, and QB.en/vi.ordinal(value, true) for numeric ordinals such as 1st or thứ 1; keep digits when the static locale uses digits. Use a fixed template whenever variation is unsafe. Return each result with its matching questionId.",
+          instructions: (missing.some(entry => entry.imageFiles.length) ? imageQuestionInstructions + " " : "") + "Generate each supplied static question independently. At original parameters, reproduce the supplied Static question text, assets, ordered choices, correct answer, units, and full bilingual explanation exactly, including punctuation, Markdown and whitespace. Use each Static explanation as the template, not as a summary to rewrite. For random variants, substitute values and labels from the generated question while preserving the reasoning. Preserve each locale's exact number presentation: use QB.en/vi.number for written cardinal numbers, QB.en/vi.ordinal for ordinal words, and QB.en/vi.ordinal(value, true) for numeric ordinals such as 1st or thứ 1; keep digits when the static locale uses digits. " + shuffleInstructions + " Return each result with its matching questionId.",
         });
         const response = await codex.generate({
           ...request, promptCacheKey: "getgo-qb-v3-batch",
@@ -291,7 +294,7 @@ export async function validateV3DynamicQuestions(
           originalQuestion: sanitizeQuestionForAi(original, true),
           currentCode: { paramsGeneratorTs, originParamsTs, questionGeneratorTs, explanationGeneratorTs },
           currentSummary: { parameterizedValues: [], explanation: "Generated during V3 migration.", assumptions: [], warnings: [], confidence: 0 },
-          instructions: "Repair the listed validation failures. Reproduce the original Static question content, assets, answer, and complete bilingual explanations exactly at original parameters, including Markdown and whitespace. Use the full supplied Static explanations as the template. Parameterize only what varies, and keep the explanation consistent with generated answers. Ensure random bounds and dependent parameters are valid on every run. Preserve problem intent and assets; use a fixed template when safe variation is impossible.",
+          instructions: "Repair the listed validation failures. Reproduce the original Static question content, assets, answer, and complete bilingual explanations exactly at original parameters, including Markdown and whitespace. Use the full supplied Static explanations as the template. Parameterize only what varies, and keep the explanation consistent with generated answers. Ensure random bounds and dependent parameters are valid on every run. Preserve problem intent and assets; vary only the choice order when no other safe variation exists. " + shuffleInstructions,
           diagnostics: initialDiagnostics,
           context: {
             contestId: quiz.topicId, quizId: quiz.id, title: quiz.title,

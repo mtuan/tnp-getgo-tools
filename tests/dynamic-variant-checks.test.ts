@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dynamicVariantDefects, stuckAnswerDefect } from "../src/features/quiz-editor/domain/dynamic-variant-checks.js";
+import { canShuffleChoices, dynamicVariantDefects, stuckAnswerDefect } from "../src/features/quiz-editor/domain/dynamic-variant-checks.js";
 
 const origin = {
   text_en: "A safe holds 2520 coins and 252 are left.",
@@ -38,6 +38,23 @@ test("a varied choice question whose correct letter never moves is reported", ()
   // Letters that belong to the picture stay in place, and a fixed template has nothing to vary.
   assert.equal(stuckAnswerDefect(draws(() => "B", () => ({ A: "in A", B: "in B" }))), undefined);
   assert.equal(stuckAnswerDefect(draws(() => "B").map(() => draws(() => "B")[0])), undefined);
+});
+
+test("a correct catch-all option may keep its last letter while the wrong choices move", () => {
+  const draws = (otherChoiceKey?: string) => Array.from({ length: 40 }, (_, index) => ({ text_en: "Find y.", answer: {
+    type: "text_choice", correct: "C", ...(otherChoiceKey ? { otherChoiceKey } : {}),
+    choices: index % 2 ? { A: 1, B: 2, C: "None of the above" } : { A: 2, B: 1, C: "None of the above" } } }));
+  assert.equal(stuckAnswerDefect(draws("C")), undefined);
+  assert.match(stuckAnswerDefect(draws()) ?? "", /correct answer is C/);
+});
+
+test("choices can change places unless they name letters or are signs or pictures", () => {
+  const answer = (...choices: unknown[]) => ({ type: "text_choice", correct: "A", choices: Object.fromEntries(choices.map((choice, index) => ["ABCDE"[index], choice])) });
+  assert.equal(canShuffleChoices({ ...answer("106°", "108°", "None of the above"), otherChoiceKey: "C" }), true);
+  assert.equal(canShuffleChoices(answer("in A", "in B")), false);
+  assert.equal(canShuffleChoices(answer("<", ">", "=")), false);
+  assert.equal(canShuffleChoices(answer("![](asset:a.png)", "![](asset:b.png)")), false);
+  assert.equal(canShuffleChoices({ type: "text_input", value: "8" }), false);
 });
 
 test("a new version whose options lost their Vietnamese text is reported", () => {

@@ -4,6 +4,7 @@ import { loadAiSharedContext } from "./question-shared-context.js"
 import { currentQuizBuilderApiVersion } from "../../../shared/domain/models.js"
 import { isAiCliProviderPreference, type AiCliProviderPreference } from "../../../shared/domain/ai-cli-provider.js"
 import { dynamicConversationCommands } from "../domain/conversation-commands.js"
+import { canShuffleChoices } from "../../quiz-editor/domain/dynamic-variant-checks.js"
 import { questionHasDynamicParams } from "../../quiz-editor/domain/question-dynamics.js"
 import { normalizeOtherChoiceAnswer } from "../../quiz-editor/domain/question-other-choice.js"
 import { contentValuesEqual } from "../../quiz-editor/domain/question-comparison.js"
@@ -204,6 +205,9 @@ async function solverSolvesStatic(runtime: AiMigrationRuntime, record: ContestQu
   }
 }
 
+/** Asked once when the AI keeps a question fixed although its choices can still change places. */
+export const shuffleChoicesInstruction = `${generateCommand.name} You kept this question fixed, but its choices can still change places. Keep the text, pictures, values and explanation as in Static and vary only the order of the choices: build the answer in paramsGeneratorTs with QB.answer.choice, build the Static order in originParamsTs with QB.answer.fixedChoice, and read every choice letter in the explanation from the answer parameter. A catch-all option such as "None of the above" stays last, also when it is correct. Return no changes only when the text, the picture or the explanation depends on the order or letters of the choices, and say where.`
+
 /** Styled maths characters (𝑨, 𝟕) become normal ones, so that the dynamic code has none to reproduce. */
 const withPlainSymbols = (question: CompetitionQuestionV2): CompetitionQuestionV2 => ({
   ...question, text: plainMathSymbolsIn(question.text), answer: plainMathSymbolsIn(question.answer),
@@ -285,6 +289,7 @@ async function convertQuestion(
   let parameterized = false
   let solverTrusted: boolean | undefined
   let solverNote = ""
+  let askedToShuffle = false
   try {
     for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
       await waitWhilePaused(runtime)
@@ -294,7 +299,9 @@ async function convertQuestion(
         currentCode: current,
         currentSummary: { parameterizedValues: [], explanation: "Static question to convert.", assumptions: [], warnings: [], confidence: 1 },
         context: { ...context, ...(diagnostics.length ? { previousAttemptValidationFailures: diagnostics } : {}) },
-        instructions: attempt === 0
+        instructions: askedToShuffle && !diagnostics.length
+          ? shuffleChoicesInstruction
+          : attempt === 0
           ? generateCommand.name
           : `${generateCommand.name} The current code is your previous attempt. It was run and failed the checks listed in context.previousAttemptValidationFailures. Fix every one of them: with the original parameters the output must equal Static character for character, including line breaks, blank lines, list markers, spaces and symbols, and every random draw must be valid with exactly one correct answer. Keep the question truly dynamic.`,
         provider: "cli",
@@ -302,12 +309,22 @@ async function convertQuestion(
       if (runtime.cancelled) return { status: "cancelled" }
       reply = fix.explanation ?? ""
       // No code means the AI judged that the question cannot vary, or, after a failed attempt, that it gave up.
-      if (!fix.changes.length) break
+      // The choice order can usually still vary, so that is asked for once before the question is kept fixed.
+      const askForShuffle = !askedToShuffle && !diagnostics.length && canShuffleChoices(record.answer)
+      if (!fix.changes.length) {
+        if (!askForShuffle) break
+        askedToShuffle = true
+        continue
+      }
       const candidate = plainCode({ ...current, ...Object.fromEntries(fix.changes.map(change => [change.field, change.source])) })
       if (diagnostics.length && contentValuesEqual(candidate, current)) break
       current = candidate
       parameterized = questionHasDynamicParams(current)
-      if (!parameterized) break
+      if (!parameterized) {
+        if (!askForShuffle) break
+        askedToShuffle = true
+        continue
+      }
       diagnostics = await matchesStatic(validatePreview, record, current, sharedCode, true)
       if (diagnostics.length) continue
       // Matching Static only proves the original numbers, so the AI also solves a few random draws.

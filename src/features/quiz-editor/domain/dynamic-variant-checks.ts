@@ -97,15 +97,34 @@ export function dynamicVariantDefects(variant: Variant, origin: Variant): string
 // "A", "in B" or "Both (A) and (B)": the letters are part of the question, so the choices cannot move.
 const namesLetter = /(?:^|[\s(])[A-H](?=$|[\s).,])/u
 
+const comparisonSign = /^\$?\s*(?:[<>=≤≥≠]|\\(?:lt|gt|leq?|geq?|neq?)\b)\s*\$?$/u
+const choicePicture = /asset:|!\[/u
+
+/**
+ * True when the choices can at least change places. Choices that name letters, comparison signs and pictures keep
+ * their order, and so does the catch-all option, which always stays last.
+ */
+export function canShuffleChoices(answer: unknown): boolean {
+  const { type, choices, otherChoiceKey } = (answer && typeof answer === "object" ? answer : {}) as
+    { type?: unknown; choices?: Record<string, unknown>; otherChoiceKey?: unknown }
+  if (type !== "text_choice" || !choices || typeof choices !== "object" || Array.isArray(choices)) return false
+  const shown = Object.entries(choices).filter(([key]) => key !== otherChoiceKey)
+    .map(([, choice]) => texts(choice).join(" ") || String(choice ?? ""))
+  return shown.length > 1 && shown.every(choice => choice.trim() && !namesLetter.test(choice)
+    && !comparisonSign.test(choice.trim()) && !choicePicture.test(choice))
+}
+
 /**
  * Reports a varied choice question whose correct answer has the same letter in every random draw, so that a student
- * learns the letter instead of solving the question. Fixed templates and choices that name letters are left alone.
+ * learns the letter instead of solving the question. Fixed templates and choices that name letters are left alone,
+ * and so is a correct "None of the above": it always stays last, and only the wrong choices move.
  */
 export function stuckAnswerDefect(draws: Variant[]): string | undefined {
   if (draws.length < 20) return undefined
   const sets = draws.map(choiceSet)
   const letter = sets[0]?.correct
   if (typeof letter !== "string" || sets.some(set => set?.correct !== letter)) return undefined
+  if (draws.every(draw => (draw.answer as { otherChoiceKey?: unknown }).otherChoiceKey === letter)) return undefined
   if (new Set(draws.map(draw => JSON.stringify([draw.text_en, draw.text_vn, choiceSet(draw)?.choices]))).size < 2) return undefined
   const shown = Object.values(sets[0]!.choices).map(choice => texts(choice).join(" ") || String(choice))
   if (shown.some(choice => !choice.trim() || namesLetter.test(choice))) return undefined
